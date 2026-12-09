@@ -67,6 +67,7 @@ public sealed class DaemonLauncherTests
         environment.Variables["HOME"] = "/home/u";
         environment.Variables["PATH"] = "/usr/bin";
         environment.Variables["DISPLAY"] = ":0";
+        environment.Variables["AUTOSYS_APPS_USER"] = "apps";
         environment.Variables["XDG_RUNTIME_DIR"] = "/run/user/1";
         environment.Variables["AWS_SECRET_ACCESS_KEY"] = "secret";
         environment.Variables["GITHUB_TOKEN"] = "token";
@@ -77,6 +78,7 @@ public sealed class DaemonLauncherTests
         Assert.Equal("/home/u", seen!.Environment["HOME"]);
         Assert.Equal("/usr/bin", seen.Environment["PATH"]);
         Assert.Equal(":0", seen.Environment["DISPLAY"]);
+        Assert.Equal("apps", seen.Environment["AUTOSYS_APPS_USER"]);
         Assert.Equal("/run/user/1", seen.Environment["XDG_RUNTIME_DIR"]);
         Assert.False(seen.Environment.ContainsKey("AWS_SECRET_ACCESS_KEY"));
         Assert.False(seen.Environment.ContainsKey("GITHUB_TOKEN"));

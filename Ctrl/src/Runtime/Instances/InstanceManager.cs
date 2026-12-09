@@ -59,6 +59,12 @@ internal interface IInstanceManager : IAsyncDisposable
     IReadOnlyList<IInstance> FindAll(string target);
 
     /// <summary>
+    /// Removes an instance that has ended from the list, and with it everything it still holds in memory; a running one stays.
+    /// </summary>
+    /// <param name="instance">The instance.</param>
+    void Forget(IInstance instance);
+
+    /// <summary>
     /// Stops every instance.
     /// </summary>
     /// <param name="cancellation">Stops waiting.</param>
@@ -219,6 +225,15 @@ internal sealed class InstanceManager : IInstanceManager
     {
         string path = Path.GetFullPath(target);
         return [.. Instances.Where(instance => instance.Id == target || instance.Name == target || instance.File == path)];
+    }
+
+    /// <inheritdoc />
+    public void Forget(IInstance instance)
+    {
+        if (instance is Instance own && !IsRunning(own))
+        {
+            Remove(own);
+        }
     }
 
     /// <inheritdoc />

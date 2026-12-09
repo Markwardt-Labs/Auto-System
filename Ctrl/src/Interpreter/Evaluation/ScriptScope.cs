@@ -98,12 +98,15 @@ internal static class ScriptScopeExtensions
 }
 
 /// <summary>
-/// The default scope: a dictionary of variables.
+/// The default scope: variables in numbered slots, in the order they were declared. A scope holds few names, so they are found by scanning the slots, and only a large one (a module) keeps an index of its names.
 /// </summary>
 /// <param name="parent">The enclosing scope.</param>
 internal sealed class ScriptScope(IScriptScope? parent = null) : IScriptScope
 {
-    private readonly Dictionary<string, Variable> variables = new(StringComparer.Ordinal);
+    private readonly int indexedFrom = 9;
+    private Variable[] slots = [];
+    private int count;
+    private Dictionary<string, Variable>? index;
 
     /// <inheritdoc />
     public IScriptScope? Parent { get; } = parent;
@@ -112,27 +115,57 @@ internal sealed class ScriptScope(IScriptScope? parent = null) : IScriptScope
     public string? Identity { get; set; }
 
     /// <inheritdoc />
-    public IEnumerable<string> VisibleNames => variables.Keys.Concat(Parent?.VisibleNames ?? []);
+    public IEnumerable<string> VisibleNames => Variables.Select(variable => variable.Name).Concat(Parent?.VisibleNames ?? []);
 
     /// <summary>
-    /// Gets the variables declared in this scope.
+    /// Gets the variables declared in this scope, by slot.
     /// </summary>
-    public IReadOnlyDictionary<string, Variable> Variables => variables;
+    public IReadOnlyList<Variable> Variables => new ArraySegment<Variable>(slots, 0, count);
 
     /// <inheritdoc />
     public Variable? FindLocal(string name)
-        => variables.GetValueOrDefault(name);
+    {
+        if (index is not null)
+        {
+            return index.GetValueOrDefault(name);
+        }
+
+        for (int slot = 0; slot < count; slot++)
+        {
+            if (string.Equals(slots[slot].Name, name, StringComparison.Ordinal))
+            {
+                return slots[slot];
+            }
+        }
+
+        return null;
+    }
 
     /// <inheritdoc />
     public Variable? Find(string name)
-        => variables.GetValueOrDefault(name) ?? Parent?.Find(name);
+        => FindLocal(name) ?? Parent?.Find(name);
 
     /// <inheritdoc />
     public Variable Add(Variable variable)
     {
-        if (!variables.TryAdd(variable.Name, variable))
+        if (FindLocal(variable.Name) is not null)
         {
             throw ScriptException.ReferenceError($"'{variable.Name}' is already declared in this scope");
+        }
+
+        if (count == slots.Length)
+        {
+            Array.Resize(ref slots, count == 0 ? 2 : count * 2);
+        }
+
+        slots[count++] = variable;
+        if (index is not null)
+        {
+            index.Add(variable.Name, variable);
+        }
+        else if (count == indexedFrom)
+        {
+            index = Variables.ToDictionary(declared => declared.Name, StringComparer.Ordinal);
         }
 
         return variable;

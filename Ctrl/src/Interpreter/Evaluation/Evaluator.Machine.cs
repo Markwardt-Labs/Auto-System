@@ -1,0 +1,829 @@
+namespace Markwardt.ControlScript;
+
+internal sealed partial class Evaluator
+{
+    private readonly ConcurrentBag<Machine> machines = [];
+    private IBytecodeCompiler? compiler;
+    private Machine? spare;
+
+    /// <summary>
+    /// Gets or initializes whether function bodies are compiled to bytecode.
+    /// </summary>
+    public bool Compiles { get; init; } = true;
+
+    private CompiledBody? Code(ScriptFunction function)
+    {
+        if (!Compiles)
+        {
+            return null;
+        }
+
+        if (!function.IsCompilationTried)
+        {
+            compiler ??= new BytecodeCompiler(this, new SyntaxWalker());
+            function.Code = compiler.Compile(function.ParameterSyntaxes, function.Body, function.ExpressionBody);
+            function.IsCompilationTried = true;
+        }
+
+        return function.Code;
+    }
+
+    // Not async, so that a body that never waits costs no state machine: callbacks run one for every item of a list.
+    private ValueTask<ScriptValue> RunCompiled(ScriptFunction function, CompiledBody code, ScriptValue?[] values, CancellationToken cancellation = default)
+    {
+        ExecutionFrame? previous = callStack.Current;
+        Machine machine = Interlocked.Exchange(ref spare, null) ?? (machines.TryTake(out Machine? kept) ? kept : new Machine());
+        machine.Caller = previous;
+        machine.Cancellation = cancellation;
+        try
+        {
+            Activation activation = Start(machine, function, code, -1);
+            for (int index = 0; index < values.Length; index++)
+            {
+                machine.Registers[activation.Registers + index] = values[index];
+            }
+
+            Pause pause = Step(machine);
+            if (pause != Pause.Done)
+            {
+                // The rest runs with its own copy of the ambient values, so restoring them here does not disturb it.
+                ValueTask<ScriptValue> rest = Continue(machine, pause);
+                Restore(previous);
+                return rest;
+            }
+
+            ScriptValue result = machine.Result;
+            Restore(previous);
+            Release(machine);
+            return new(result);
+        }
+        catch (Exception exception)
+        {
+            ValueTask<ScriptValue> failed = Unwind(machine, exception);
+            Restore(previous);
+            return failed;
+        }
+    }
+
+    private async ValueTask<ScriptValue> Continue(Machine machine, Pause pause)
+    {
+        try
+        {
+            while (true)
+            {
+                switch (pause)
+                {
+                    case Pause.Done:
+                        ScriptValue result = machine.Result;
+                        Release(machine);
+                        return result;
+                    case Pause.Value:
+                        try
+                        {
+                            ScriptValue value = await machine.PendingValue;
+                            machine.Registers[machine.Target] = value;
+                        }
+                        catch (FlowSignalException signal)
+                        {
+                            Follow(machine, signal.Flow);
+                        }
+
+                        machine.IsInterpreting = false;
+                        break;
+                    case Pause.Flow:
+                        try
+                        {
+                            Follow(machine, await machine.PendingFlow);
+                        }
+                        catch (FlowSignalException signal)
+                        {
+                            Follow(machine, signal.Flow);
+                        }
+
+                        machine.IsInterpreting = false;
+                        break;
+                    case Pause.Item:
+                        Take(machine, await machine.PendingItem);
+                        break;
+                    case Pause.Close:
+                        await machine.PendingClose;
+                        break;
+                }
+
+                pause = Step(machine);
+            }
+        }
+        catch (Exception exception)
+        {
+            return await Unwind(machine, exception);
+        }
+    }
+
+    // Gives a script error its trace, closes what was open and passes the exception on.
+    private async ValueTask<ScriptValue> Unwind(Machine machine, Exception exception)
+    {
+        if (exception is ScriptException error)
+        {
+            if (machine.Depth > 0)
+            {
+                FillTrace(error.Error, Materialize(machine));
+            }
+
+            exception = new ScriptException(error.Error);
+        }
+
+        await Abandon(machine);
+        Release(machine);
+        ExceptionDispatchInfo.Throw(exception);
+        return NullValue.Instance;
+    }
+
+    private void Restore(ExecutionFrame? previous)
+    {
+        if (!ReferenceEquals(callStack.Current, previous))
+        {
+            callStack.Current = previous;
+        }
+    }
+
+    private void Release(Machine machine)
+    {
+        machine.Reset();
+        if (Interlocked.CompareExchange(ref spare, machine, null) is not null)
+        {
+            machines.Add(machine);
+        }
+    }
+
+    // Closes what an error left open, innermost first.
+    private async ValueTask Abandon(Machine machine)
+    {
+        while (machine.Depth > 0)
+        {
+            Activation activation = machine.Top;
+            for (int index = activation.Code.Iterators - 1; index >= 0; index--)
+            {
+                switch (machine.Iterators[activation.Iterators + index])
+                {
+                    case IScriptStream stream:
+                        machine.Iterators[activation.Iterators + index] = null;
+                        await stream.Close();
+                        break;
+                    case IDisposable enumerator:
+                        enumerator.Dispose();
+                        break;
+                }
+            }
+
+            machine.Pop();
+        }
+    }
+
+    private Activation Start(Machine machine, ScriptFunction function, CompiledBody code, int result)
+    {
+        int depth = (machine.Caller?.Depth ?? 0) + machine.Depth + 1;
+        if (depth > MaximumCallDepth)
+        {
+            throw ScriptException.StackError($"The call depth limit of {MaximumCallDepth} was exceeded in {function.Name}");
+        }
+
+        if (!RuntimeHelpers.TryEnsureSufficientExecutionStack())
+        {
+            throw ScriptException.StackError($"The native stack is exhausted at call depth {depth} in {function.Name}");
+        }
+
+        ScriptType? returnType = function.ReturnType;
+        if (machine.Depth > 0 && machine.Top.Frame is { } caller)
+        {
+            caller.Current = machine.Top.Span;
+        }
+
+        Activation activation = machine.Push(function, code);
+        activation.Result = result;
+        activation.ReturnType = returnType;
+        activation.Scope = code.NeedsScope ? function.Scope.CreateChild() : function.Scope;
+        return activation;
+    }
+
+    // Makes the frames that built-ins, errors and the interpreter need; calls between compiled functions do without them.
+    private ExecutionFrame Materialize(Machine machine)
+    {
+        int first = machine.Depth - 1;
+        while (first >= 0 && machine.At(first).Frame is null)
+        {
+            first--;
+        }
+
+        for (int depth = first + 1; depth < machine.Depth; depth++)
+        {
+            Activation activation = machine.At(depth);
+            activation.Frame = new ExecutionFrame(activation.Function.Name, depth == 0 ? machine.Caller : machine.At(depth - 1).Frame, activation.ReturnType, machine.Cancellation) { Current = activation.Span };
+        }
+
+        ExecutionFrame frame = machine.Top.Frame!;
+        if (!machine.IsInterpreting)
+        {
+            frame.Current = machine.Top.Span;
+        }
+
+        return frame;
+    }
+
+    private ExecutionFrame Reveal(Machine machine)
+    {
+        ExecutionFrame frame = Materialize(machine);
+
+        // Setting an ambient value costs an allocation, and it is usually this one already.
+        if (!ReferenceEquals(callStack.Current, frame))
+        {
+            callStack.Current = frame;
+        }
+
+        return frame;
+    }
+
+    private CallArguments Arguments(CallSite site, ScriptValue?[] registers, int first)
+    {
+        List<ScriptValue> positional = new(site.Count);
+        List<KeyValuePair<string, ScriptValue>> named = [];
+        for (int index = 0; index < site.Count; index++)
+        {
+            ScriptValue value = registers[first + index]!;
+            if (site.Names?[index] is string name)
+            {
+                named.Add(new(name, value));
+            }
+            else
+            {
+                positional.Add(value);
+            }
+        }
+
+        return new CallArguments { Positional = positional, Named = named };
+    }
+
+    private bool IsInlinable(ScriptFunction function)
+        => ReferenceEquals(function.Runner, this) && function.Stub is null && !function.IsExclusive && !function.IsQueued && (function.DebounceDelay is null || function.Policies is null) && Code(function) is not null;
+
+    private void Enter(Machine machine, ScriptFunction function, CallSite site, int first, int result)
+    {
+        CompiledBody code = function.Code!;
+        IReadOnlyList<ScriptParameter> parameters = function.Parameters;
+        if (site.Names is null && site.Count == parameters.Count && function.RestIndex < 0)
+        {
+            Activation direct = Start(machine, function, code, result);
+            Array.Copy(machine.Registers, first, machine.Registers, direct.Registers, site.Count);
+            return;
+        }
+
+        ScriptValue?[] values = function.Bind(Arguments(site, machine.Registers, first));
+        Activation activation = Start(machine, function, code, result);
+        Array.Copy(values, 0, machine.Registers, activation.Registers, values.Length);
+    }
+
+    private bool Invoke(Machine machine, ValueTask<ScriptValue> task, int target)
+    {
+        if (task.IsCompleted)
+        {
+            machine.Registers[target] = task.GetAwaiter().GetResult();
+            return true;
+        }
+
+        machine.Target = target;
+        machine.PendingValue = task;
+        return false;
+    }
+
+    private bool CallValue(Machine machine, ScriptValue callee, CallSite site, int first, int target)
+    {
+        ThrowIfCancelled(machine);
+        if (callee is FunctionValue { Callable: ScriptFunction function } && IsInlinable(function))
+        {
+            Enter(machine, function, site, first, target);
+            return true;
+        }
+
+        CallArguments arguments = Arguments(site, machine.Registers, first);
+        Reveal(machine);
+        return Invoke(
+            machine,
+            callee is RecordType record ? CreateRecord(record, arguments, machine.Cancellation) : ResolveValue(callee, site.Name).Invoke(arguments, machine.Cancellation),
+            target);
+    }
+
+    private bool IsNamespaceFunction(string owner, string name)
+        => registry.FindProperty(owner, name) is null && registry.FindFunction(owner, name) is not null;
+
+    private void ThrowIfCancelled(Machine machine)
+    {
+        if (machine.Cancellation.IsCancellationRequested)
+        {
+            throw ScriptException.CancelledError("The task was cancelled");
+        }
+    }
+
+    private void RequireCallable(ScriptValue value, string name)
+    {
+        if (value is not (FunctionValue or RecordType))
+        {
+            throw ScriptException.TypeError($"'{name}' is not callable, it is a {value.TypeName}");
+        }
+    }
+
+    // Goes on after interpreted syntax: at the next instruction, or where return, break or continue lead.
+    private void Follow(Machine machine, Flow flow)
+    {
+        Activation activation = machine.Top;
+        Instruction instruction = activation.Code.Instructions[activation.Next - 1];
+        FlowSite site = (FlowSite)instruction.Operand!;
+        if (flow.Value is not null)
+        {
+            machine.Registers[activation.Registers + instruction.A] = flow.Value;
+        }
+
+        int next = flow.Kind switch
+        {
+            FlowKind.Return => site.Return,
+            FlowKind.Break => site.Break,
+            FlowKind.Continue => site.Continue,
+            _ => activation.Next,
+        };
+        activation.Next = next >= 0 ? next : throw new FlowSignalException(flow);
+    }
+
+    private void Take(Machine machine, ScriptValue? item)
+    {
+        Activation activation = machine.Top;
+        if (item is null)
+        {
+            activation.Next = activation.Code.Instructions[activation.Next - 1].C;
+            return;
+        }
+
+        machine.Registers[machine.Target] = item;
+    }
+
+    private ScriptValue Load(NameSite site, IScriptScope scope)
+        => Locate(site, scope).Read();
+
+    private Variable Locate(NameSite site, IScriptScope scope)
+        => scope.Find(site.Name) ?? throw (site.IsImplicit
+            ? ScriptException.ReferenceError("'_' is only valid as an argument of a call")
+            : ScriptException.ReferenceError($"Unknown name '{site.Name}'.{site.Locals.Concat(scope.VisibleNames).DidYouMean(site.Name)}"));
+
+    private ScriptValue Add(ScriptValue left, ScriptValue right)
+    {
+        if (left is IntegerValue first && right is IntegerValue second)
+        {
+            long sum = unchecked(first.Value + second.Value);
+            if (((first.Value ^ sum) & (second.Value ^ sum)) >= 0)
+            {
+                return IntegerValue.Of(sum);
+            }
+        }
+
+        return operations.Add(left, right);
+    }
+
+    private ScriptValue Subtract(ScriptValue left, ScriptValue right)
+    {
+        if (left is IntegerValue first && right is IntegerValue second)
+        {
+            long difference = unchecked(first.Value - second.Value);
+            if (((first.Value ^ second.Value) & (first.Value ^ difference)) >= 0)
+            {
+                return IntegerValue.Of(difference);
+            }
+        }
+
+        return operations.Subtract(left, right);
+    }
+
+    private ScriptValue Remainder(ScriptValue left, ScriptValue right)
+    {
+        if (left is IntegerValue first && right is IntegerValue second && second.Value > 0)
+        {
+            long remainder = first.Value % second.Value;
+            return IntegerValue.Of(remainder < 0 ? remainder + second.Value : remainder);
+        }
+
+        return operations.Remainder(left, right);
+    }
+
+    // Runs instructions until the outermost call returns or something has to be waited for. It is optimized from the start,
+    // because it can be entered once and loop for the life of a script, which tiered compilation would never revisit.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private Pause Step(Machine machine)
+    {
+        while (true)
+        {
+            Activation activation = machine.Top;
+            Instruction[] instructions = activation.Code.Instructions;
+            int depth = machine.Depth;
+            Span<ScriptValue?> r = machine.Registers.AsSpan(activation.Registers, activation.Code.Registers);
+
+            // This inner loop runs one call; it is left when a call starts or ends, which moves the registers.
+            while (machine.Depth == depth)
+            {
+                ref readonly Instruction instruction = ref instructions[activation.Next++];
+                switch (instruction.Code)
+                {
+                    case OpCode.Constant:
+                        r[instruction.A] = (ScriptValue)instruction.Operand!;
+                        break;
+                    case OpCode.Null:
+                        r[instruction.A] = NullValue.Instance;
+                        break;
+                    case OpCode.Move:
+                        r[instruction.A] = r[instruction.B];
+                        break;
+                    case OpCode.LoadCell:
+                        r[instruction.A] = machine.Cells[activation.Cells + instruction.B]!.Read();
+                        break;
+                    case OpCode.StoreCell:
+                        machine.Cells[activation.Cells + instruction.B]!.Assign(r[instruction.A]!);
+                        break;
+                    case OpCode.DeclareCell:
+                        {
+                            CompiledLocal local = (CompiledLocal)instruction.Operand!;
+                            Variable variable = new(local.Name, local.Kind, local.Type is null ? null : ResolveType(local.Type, activation.Scope));
+                            variable.Initialize(r[instruction.A]!);
+                            machine.Cells[activation.Cells + instruction.B] = activation.Scope.Add(variable);
+                            break;
+                        }
+
+                    case OpCode.LoadName:
+                        r[instruction.A] = Load((NameSite)instruction.Operand!, activation.Function.Scope);
+                        break;
+                    case OpCode.FindName:
+                        machine.Cells[activation.Cells + instruction.B] = Locate((NameSite)instruction.Operand!, activation.Function.Scope);
+                        break;
+                    case OpCode.CoerceDeclared:
+                        {
+                            VariableDeclarationSyntax declaration = (VariableDeclarationSyntax)instruction.Operand!;
+                            r[instruction.A] = CoerceTo(ResolveType(declaration.Type!, activation.Scope), r[instruction.A]!, $"Annotation of '{((BindingPatternSyntax)declaration.Pattern).Name}'");
+                            break;
+                        }
+
+                    case OpCode.CoerceAssigned:
+                        r[instruction.A] = ResolveType((TypeSyntax)instruction.Operand!, activation.Scope).Coerce(r[instruction.A]!);
+                        break;
+                    case OpCode.Default:
+                        if (r[instruction.A] is null)
+                        {
+                            ScriptParameter parameter = activation.Function.Parameters[instruction.B];
+                            if (parameter.Default is null)
+                            {
+                                r[instruction.A] = NullValue.Instance;
+                                break;
+                            }
+
+                            ExecutionFrame frame = Reveal(machine);
+                            machine.IsInterpreting = true;
+                            if (!Invoke(machine, Eval(parameter.Default, activation.Scope, frame, parameter.Type), activation.Registers + instruction.A))
+                            {
+                                return Pause.Value;
+                            }
+
+                            machine.IsInterpreting = false;
+                        }
+
+                        break;
+                    case OpCode.CoerceParameter:
+                        {
+                            ScriptParameter parameter = activation.Function.Parameters[instruction.B];
+                            if (parameter.Type is not null)
+                            {
+                                r[instruction.A] = CoerceTo(parameter.Type, r[instruction.A] ?? NullValue.Instance, $"Parameter '{parameter.Name}' of {activation.Function.Name}");
+                            }
+
+                            break;
+                        }
+
+                    case OpCode.Add:
+                        r[instruction.A] = Add(r[instruction.B]!, r[instruction.C]!);
+                        break;
+                    case OpCode.Subtract:
+                        r[instruction.A] = Subtract(r[instruction.B]!, r[instruction.C]!);
+                        break;
+                    case OpCode.Multiply:
+                        r[instruction.A] = operations.Multiply(r[instruction.B]!, r[instruction.C]!);
+                        break;
+                    case OpCode.Divide:
+                        r[instruction.A] = operations.Divide(r[instruction.B]!, r[instruction.C]!);
+                        break;
+                    case OpCode.Remainder:
+                        r[instruction.A] = Remainder(r[instruction.B]!, r[instruction.C]!);
+                        break;
+                    case OpCode.Power:
+                        r[instruction.A] = operations.Power(r[instruction.B]!, r[instruction.C]!);
+                        break;
+                    case OpCode.Less:
+                        r[instruction.A] = BooleanValue.Of(r[instruction.B] is IntegerValue a && r[instruction.C] is IntegerValue b ? a.Value < b.Value : operations.Less(r[instruction.B]!, r[instruction.C]!));
+                        break;
+                    case OpCode.LessOrEqual:
+                        r[instruction.A] = BooleanValue.Of(r[instruction.B] is IntegerValue c && r[instruction.C] is IntegerValue d ? c.Value <= d.Value : operations.LessOrEqual(r[instruction.B]!, r[instruction.C]!));
+                        break;
+                    case OpCode.Greater:
+                        r[instruction.A] = BooleanValue.Of(r[instruction.B] is IntegerValue e && r[instruction.C] is IntegerValue f ? e.Value > f.Value : operations.Greater(r[instruction.B]!, r[instruction.C]!));
+                        break;
+                    case OpCode.GreaterOrEqual:
+                        r[instruction.A] = BooleanValue.Of(r[instruction.B] is IntegerValue g && r[instruction.C] is IntegerValue h ? g.Value >= h.Value : operations.GreaterOrEqual(r[instruction.B]!, r[instruction.C]!));
+                        break;
+                    case OpCode.Equal:
+                        r[instruction.A] = BooleanValue.Of(operations.Equal(r[instruction.B]!, r[instruction.C]!));
+                        break;
+                    case OpCode.NotEqual:
+                        r[instruction.A] = BooleanValue.Of(!operations.Equal(r[instruction.B]!, r[instruction.C]!));
+                        break;
+                    case OpCode.In:
+                        r[instruction.A] = BooleanValue.Of(operations.Contains(r[instruction.B]!, r[instruction.C]!));
+                        break;
+                    case OpCode.Negate:
+                        r[instruction.A] = operations.Negate(r[instruction.B]!);
+                        break;
+                    case OpCode.Not:
+                        r[instruction.A] = BooleanValue.Of(!operations.IsTrue(r[instruction.B]!));
+                        break;
+                    case OpCode.Truth:
+                        r[instruction.A] = BooleanValue.Of(operations.IsTrue(r[instruction.B]!));
+                        break;
+                    case OpCode.Jump:
+                        activation.Next = instruction.A;
+                        break;
+                    case OpCode.JumpIfFalse:
+                        if (!(r[instruction.B] is BooleanValue condition ? condition.Value : operations.IsTrue(r[instruction.B]!)))
+                        {
+                            activation.Next = instruction.A;
+                        }
+
+                        break;
+                    case OpCode.JumpIfNotNull:
+                        if (r[instruction.B] is not NullValue)
+                        {
+                            activation.Next = instruction.A;
+                        }
+
+                        break;
+                    case OpCode.Text:
+                        r[instruction.A] = r[instruction.B] is StringValue text ? text : new StringValue(r[instruction.B]!.ToText());
+                        break;
+                    case OpCode.Interpolate:
+                        {
+                            StringBuilder builder = new();
+                            string?[] parts = (string?[])instruction.Operand!;
+                            int register = instruction.B;
+                            foreach (string? part in parts)
+                            {
+                                builder.Append(part ?? ((StringValue)r[register++]!).Text);
+                            }
+
+                            r[instruction.A] = new StringValue(builder.ToString());
+                            break;
+                        }
+
+                    case OpCode.NewList:
+                        r[instruction.A] = new ListValue();
+                        break;
+                    case OpCode.ListAdd:
+                        ((ListValue)r[instruction.A]!).Items.Add(r[instruction.B]!);
+                        break;
+                    case OpCode.Range:
+                        r[instruction.A] = operations.MakeRange(instruction.B < 0 ? NullValue.Instance : r[instruction.B]!, instruction.C < 0 ? NullValue.Instance : r[instruction.C]!, (bool)instruction.Operand!);
+                        break;
+                    case OpCode.IsType:
+                        r[instruction.A] = BooleanValue.Of(operations.IsType(r[instruction.B]!, ResolveType((TypeSyntax)instruction.Operand!, activation.Scope)));
+                        break;
+                    case OpCode.GetMember:
+                        r[instruction.A] = operations.GetMember(r[instruction.B]!, (string)instruction.Operand!);
+                        break;
+                    case OpCode.SetMember:
+                        operations.SetMember(r[instruction.B]!, (string)instruction.Operand!, r[instruction.C]!);
+                        break;
+                    case OpCode.GetIndex:
+                        r[instruction.A] = operations.Index(r[instruction.B]!, r[instruction.C]!);
+                        break;
+                    case OpCode.SetIndex:
+                        operations.SetIndex(r[instruction.A]!, r[instruction.B]!, r[instruction.C]!);
+                        break;
+                    case OpCode.Lambda:
+                        {
+                            LambdaExpressionSyntax lambda = (LambdaExpressionSyntax)instruction.Operand!;
+                            r[instruction.A] = new FunctionValue(new ScriptFunction("lambda", lambda.Parameters, null, lambda.Body, null, activation.Scope, this, types, lambda.Span));
+                            break;
+                        }
+
+                    case OpCode.ImplicitLambda:
+                        {
+                            ExpressionSyntax body = (ExpressionSyntax)instruction.Operand!;
+                            if (activation.Scope.Find("_") is null || !implicits.ReachesBare(body))
+                            {
+                                r[instruction.A] = ImplicitLambda(body, activation.Scope);
+                                break;
+                            }
+
+                            ExecutionFrame frame = Reveal(machine);
+                            machine.IsInterpreting = true;
+                            if (!Invoke(machine, Eval(body, activation.Scope, frame), activation.Registers + instruction.A))
+                            {
+                                return Pause.Value;
+                            }
+
+                            machine.IsInterpreting = false;
+                            break;
+                        }
+
+                    case OpCode.Function:
+                        {
+                            FunctionDeclarationSyntax declaration = (FunctionDeclarationSyntax)instruction.Operand!;
+                            Reveal(machine);
+                            Variable variable = new(declaration.Name, VariableKind.Definition);
+                            variable.Initialize(new FunctionValue(CreateFunction(declaration, activation.Scope)));
+                            machine.Cells[activation.Cells + instruction.A] = activation.Scope.Add(variable);
+                            break;
+                        }
+
+                    case OpCode.CheckCallable:
+                        RequireCallable(r[instruction.B]!, (string)instruction.Operand!);
+                        break;
+                    case OpCode.PrepareMethod:
+                        if (r[instruction.B] is TypeValue type && !(type is NamespaceValue && IsNamespaceFunction(type.Name, (string)instruction.Operand!)))
+                        {
+                            ScriptValue member = operations.GetMember(type, (string)instruction.Operand!);
+                            RequireCallable(member, $"{type.Name}.{instruction.Operand}");
+                            r[instruction.A] = member;
+                        }
+                        else
+                        {
+                            r[instruction.A] = null;
+                        }
+
+                        break;
+                    case OpCode.Call:
+                        if (!CallValue(machine, r[instruction.B]!, (CallSite)instruction.Operand!, activation.Registers + instruction.C, activation.Registers + instruction.A))
+                        {
+                            return Pause.Value;
+                        }
+
+                        break;
+                    case OpCode.CallMethod:
+                        {
+                            CallSite site = (CallSite)instruction.Operand!;
+                            if (r[site.Member] is ScriptValue member)
+                            {
+                                if (!CallValue(machine, member, site, activation.Registers + instruction.C, activation.Registers + instruction.A))
+                                {
+                                    return Pause.Value;
+                                }
+
+                                break;
+                            }
+
+                            ScriptValue receiver = r[instruction.B]!;
+                            CallArguments arguments = Arguments(site, machine.Registers, activation.Registers + instruction.C);
+                            ThrowIfCancelled(machine);
+                            Reveal(machine);
+                            ValueTask<ScriptValue> called = receiver is NamespaceValue space
+                                ? registry.FindFunction(space.Name, site.Name)!.Invoke(null, arguments, machine.Cancellation)
+                                : operations.FindMethod(receiver, site.Name) is { } method ? method.Invoke(receiver, arguments, machine.Cancellation) : operations.CallMethod(receiver, site.Name, arguments, machine.Cancellation);
+                            if (!Invoke(machine, called, activation.Registers + instruction.A))
+                            {
+                                return Pause.Value;
+                            }
+
+                            break;
+                        }
+
+                    case OpCode.Return:
+                        {
+                            ScriptValue result = r[instruction.A] ?? NullValue.Instance;
+                            if (activation.ReturnType is { } returnType)
+                            {
+                                result = CoerceTo(returnType, result, $"The result of {activation.Function.Name}");
+                            }
+
+                            int target = activation.Result;
+                            machine.Pop();
+                            if (machine.Depth == 0)
+                            {
+                                machine.Result = result;
+                                return Pause.Done;
+                            }
+
+                            machine.Registers[target] = result;
+                            break;
+                        }
+
+                    case OpCode.EnterScope:
+                        activation.Scope = activation.Scope.CreateChild();
+                        break;
+                    case OpCode.LeaveScope:
+                        for (int level = 0; level < instruction.A; level++)
+                        {
+                            activation.Scope = activation.Scope.Parent!;
+                        }
+
+                        break;
+                    case OpCode.CheckCancellation:
+                        ThrowIfCancelled(machine);
+                        break;
+                    case OpCode.Iterate:
+                        machine.Iterators[activation.Iterators + instruction.A] = r[instruction.B] is IScriptStream stream ? stream : operations.Iterate(r[instruction.B]!).GetEnumerator();
+                        break;
+                    case OpCode.Next:
+                        if (machine.Iterators[activation.Iterators + instruction.A] is IEnumerator<ScriptValue> items)
+                        {
+                            if (!items.MoveNext())
+                            {
+                                activation.Next = instruction.C;
+                                break;
+                            }
+
+                            ThrowIfCancelled(machine);
+                            r[instruction.B] = items.Current;
+                            break;
+                        }
+
+                        ThrowIfCancelled(machine);
+                        ValueTask<ScriptValue?> next = ((IScriptStream)machine.Iterators[activation.Iterators + instruction.A]!).Next(machine.Cancellation);
+                        machine.Target = activation.Registers + instruction.B;
+                        if (!next.IsCompleted)
+                        {
+                            machine.PendingItem = next;
+                            return Pause.Item;
+                        }
+
+                        Take(machine, next.GetAwaiter().GetResult());
+                        break;
+                    case OpCode.Close:
+                        {
+                            object? open = machine.Iterators[activation.Iterators + instruction.A];
+                            machine.Iterators[activation.Iterators + instruction.A] = null;
+                            if (open is IScriptStream closing)
+                            {
+                                machine.PendingClose = closing.Close();
+                                return Pause.Close;
+                            }
+
+                            (open as IDisposable)?.Dispose();
+                            break;
+                        }
+
+                    case OpCode.Throw:
+                        throw ScriptException.FromThrown(r[instruction.A]!);
+                    case OpCode.Fail:
+                        throw ((Func<string, ScriptException>)instruction.Operand!)(activation.Function.Name);
+                    case OpCode.Evaluate:
+                        {
+                            FlowSite site = (FlowSite)instruction.Operand!;
+                            ExecutionFrame frame = Reveal(machine);
+                            ScriptType? expected = site.Expected is null ? null : ResolveType(site.Expected, activation.Scope);
+                            machine.IsInterpreting = true;
+                            try
+                            {
+                                if (!Invoke(machine, Eval(site.Expression!, activation.Scope, frame, expected), activation.Registers + instruction.A))
+                                {
+                                    return Pause.Value;
+                                }
+                            }
+                            catch (FlowSignalException signal)
+                            {
+                                Follow(machine, signal.Flow);
+                            }
+
+                            machine.IsInterpreting = false;
+                            break;
+                        }
+
+                    case OpCode.Execute:
+                        {
+                            FlowSite site = (FlowSite)instruction.Operand!;
+                            ExecutionFrame frame = Reveal(machine);
+                            machine.IsInterpreting = true;
+                            try
+                            {
+                                ValueTask<Flow> executing = Exec(site.Statement!, activation.Scope, frame, site.IsResult ? activation.ReturnType : null);
+                                if (!executing.IsCompleted)
+                                {
+                                    machine.PendingFlow = executing;
+                                    return Pause.Flow;
+                                }
+
+                                Follow(machine, executing.GetAwaiter().GetResult());
+                            }
+                            catch (FlowSignalException signal)
+                            {
+                                Follow(machine, signal.Flow);
+                            }
+
+                            machine.IsInterpreting = false;
+                            break;
+                        }
+
+                    default:
+                        throw new InvalidOperationException($"The instruction {instruction.Code} is not known");
+                }
+            }
+        }
+    }
+}

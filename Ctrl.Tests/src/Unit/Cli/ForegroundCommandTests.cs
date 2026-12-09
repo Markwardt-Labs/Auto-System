@@ -8,13 +8,23 @@ public sealed class ForegroundCommandTests
         Mock<IHostServices> host = new();
         Mock<IDataStore> store = new();
         host.SetupGet(item => item.Store).Returns(store.Object);
+        Mock<ILogSink> log = new();
+        log.Setup(item => item.Subscribe(It.IsAny<Action<LogEntry>>())).Callback<Action<LogEntry>>(callback => subscriber = callback).Returns(new Mock<IDisposable>().Object);
+        host.SetupGet(item => item.Log).Returns(log.Object);
         RuntimeHost runtime = new(manager.Object, host.Object, new Mock<IBuiltinRegistry>().Object, fixture.Tooling.Object, new Mock<IInstanceGateway>().Object, new Mock<IStoreAdmin>().Object, new Mock<IIpcEncoder>().Object);
         hosts.Setup(item => item.Create(It.IsAny<RuntimeHostOptions>())).Callback<RuntimeHostOptions>(options.Add).Returns(runtime);
         fixture.Services.SetupGet(item => item.Hosts).Returns(hosts.Object);
         fixture.Services.SetupGet(item => item.Environment).Returns(environment);
-        manager.Setup(item => item.Start(It.IsAny<StartRequest>(), It.IsAny<CancellationToken>())).Callback<StartRequest, CancellationToken>((request, _) => requests.Add(request)).ReturnsAsync(instance.Object);
-        instance.Setup(item => item.SubscribeLogs(It.IsAny<Action<LogEntry>>())).Callback<Action<LogEntry>>(callback => subscriber = callback).Returns(new Mock<IDisposable>().Object);
-        instance.Setup(item => item.Logs(It.IsAny<int>(), It.IsAny<CancellationToken>())).ReturnsAsync(() => history);
+        manager.Setup(item => item.Start(It.IsAny<StartRequest>(), It.IsAny<CancellationToken>())).Callback<StartRequest, CancellationToken>((request, _) =>
+        {
+            requests.Add(request);
+            foreach (LogEntry entry in logged)
+            {
+                subscriber!(entry);
+            }
+        }).ReturnsAsync(instance.Object);
+        instance.SetupGet(item => item.Id).Returns("i1");
+        instance.Setup(item => item.Logs(It.IsAny<int>(), It.IsAny<CancellationToken>())).ReturnsAsync([]);
         instance.Setup(item => item.Wait(It.IsAny<CancellationToken>())).ReturnsAsync(new InstanceOutcome { Status = InstanceStatus.Stopped, ExitCode = 0 });
     }
 
@@ -26,13 +36,16 @@ public sealed class ForegroundCommandTests
     private readonly List<RuntimeHostOptions> options = [];
     private readonly FakeEnvironment environment = new("/work");
     private Action<LogEntry>? subscriber;
-    private List<LogEntry> history = [];
+    private List<LogEntry> logged = [];
 
     private ForegroundCommand Command()
         => new(fixture.Services.Object);
 
-    private LogEntry Entry(string level, string message, int ticks = 1, long sequence = 0)
-        => new() { Time = new DateTimeOffset(2026, 11, 21, 9, 0, 0, TimeSpan.Zero).AddMilliseconds(ticks), Sequence = sequence, Instance = "i1", Level = level, Message = message };
+    private LogEntry Entry(string level, string message, string source = "i1")
+        => new() { Time = DateTimeOffset.UtcNow, Instance = source, Level = level, Message = message };
+
+    private void Notify(string stream, string text)
+        => fixture.Client.Raise(item => item.Notified += null, "output", new JsonObject { ["stream"] = stream, ["text"] = text });
 
     private string[] Lines(CliResult result)
         => [.. result.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(line => line.TrimEnd('\r'))];
@@ -80,7 +93,7 @@ public sealed class ForegroundCommandTests
     [Fact]
     public async Task PrintGoesToStandardOutputAndOtherLevelsToStandardError()
     {
-        history = [Entry("Print", "hello", 1), Entry("Warning", "careful", 2), Entry("Debug", "noise", 3), Entry("Error", "bad", 4)];
+        logged = [Entry("Print", "hello"), Entry("Warning", "careful"), Entry("Debug", "noise"), Entry("Error", "bad")];
 
         CliResult result = await fixture.Invoke(Command(), OutputFormat.Compact, "tool.ctrl");
 
@@ -93,7 +106,7 @@ public sealed class ForegroundCommandTests
     [Fact]
     public async Task ErrorEntriesShowKindAndLocation()
     {
-        history = [new LogEntry { Time = DateTimeOffset.UtcNow, Instance = "i1", Level = "Error", Message = "Cannot read 'X'", Kind = "TypeError", File = "/a.ctrl", Line = 4, Column = 2 }];
+        logged = [new LogEntry { Time = DateTimeOffset.UtcNow, Instance = "i1", Level = "Error", Message = "Cannot read 'X'", Kind = "TypeError", File = "/a.ctrl", Line = 4, Column = 2 }];
 
         CliResult result = await fixture.Invoke(Command(), OutputFormat.Compact, "tool.ctrl");
 
@@ -101,91 +114,100 @@ public sealed class ForegroundCommandTests
     }
 
     [Fact]
-    public async Task EntriesOfEarlierRunsInTheSameLogFileAreNotReplayed()
+    public async Task EntriesLoggedWhileTheInstanceRunsFollowThoseOfItsStart()
     {
-        instance.SetupGet(item => item.StartedAt).Returns(new DateTimeOffset(2026, 11, 21, 9, 0, 0, TimeSpan.Zero).AddMilliseconds(100));
-        history = [Entry("Print", "old run", 1), Entry("Print", "this run", 500)];
-
-        CliResult result = await fixture.Invoke(Command(), OutputFormat.Compact, "tool.ctrl");
-
-        Assert.Equal("this run\n", result.Output.Replace("\r\n", "\n"));
-    }
-
-    [Fact]
-    public async Task LiveEntriesAreStreamedAndNotDuplicatedByTheHistory()
-    {
-        history = [Entry("Print", "one", 1)];
+        logged = [Entry("Print", "one")];
         instance.Setup(item => item.Wait(It.IsAny<CancellationToken>())).Returns(async () =>
         {
-            subscriber!(Entry("Print", "one", 1));
-            subscriber(Entry("Print", "two", 2));
+            subscriber!(Entry("Print", "two"));
             await Task.Yield();
             return new InstanceOutcome { Status = InstanceStatus.Stopped, ExitCode = 0 };
         });
 
         CliResult result = await fixture.Invoke(Command(), OutputFormat.Compact, "tool.ctrl");
 
-        Assert.Equal(["one", "two"], result.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(line => line.TrimEnd('\r')));
+        Assert.Equal(["one", "two"], Lines(result));
     }
 
     [Fact]
-    public async Task AnEntryIsPrintedOnceWhenTheHistoryAndTheLiveCopyDifferInTimeResolution()
+    public async Task EntriesOfOtherInstancesAreNotShown()
     {
-        LogEntry stored = Entry("Print", "one", 5, 100);
-        history = [stored];
+        logged = [Entry("Print", "other", "i2"), Entry("Print", "mine")];
         instance.Setup(item => item.Wait(It.IsAny<CancellationToken>())).Returns(async () =>
         {
-            subscriber!(stored with { Time = stored.Time.AddTicks(3456) });
+            subscriber!(Entry("Print", "other again", "i2"));
             await Task.Yield();
             return new InstanceOutcome { Status = InstanceStatus.Stopped, ExitCode = 0 };
         });
 
         CliResult result = await fixture.Invoke(Command(), OutputFormat.Compact, "tool.ctrl");
 
-        Assert.Equal(["one"], Lines(result));
+        Assert.Equal(["mine"], Lines(result));
     }
 
     [Fact]
-    public async Task IdenticalPrintsInTheSameInstantAreAllShownBecauseTheirSequencesDiffer()
+    public async Task IdenticalPrintsAreAllShown()
     {
-        history = [Entry("Print", "same", 5, 1), Entry("Print", "same", 5, 2), Entry("Print", "same", 5, 3)];
+        logged = [Entry("Print", "same"), Entry("Print", "same")];
 
         CliResult result = await fixture.Invoke(Command(), OutputFormat.Compact, "tool.ctrl");
 
-        Assert.Equal(["same", "same", "same"], Lines(result));
+        Assert.Equal(["same", "same"], Lines(result));
     }
 
     [Fact]
-    public async Task EntriesThatArriveWhileTheHistoryIsReadComeOutInSequenceOrderWithoutDuplicates()
+    public async Task WithDaemonTheRuntimeRunsTheFileAndItsOutputAndExitCodeAreRelayed()
     {
-        bool first = true;
-        history = [Entry("Print", "one", 1, 1), Entry("Print", "three", 3, 3)];
-        instance.Setup(item => item.Logs(It.IsAny<int>(), It.IsAny<CancellationToken>())).ReturnsAsync(() =>
+        fixture.Reply("exec", _ =>
         {
-            if (first)
-            {
-                first = false;
-                subscriber!(Entry("Print", "two", 2, 2));
-                subscriber(Entry("Print", "three", 3, 3));
-            }
-
-            return history;
+            Notify("out", "hello\n");
+            Notify("error", "careful\n");
+            return new JsonObject { ["exitCode"] = 3 };
         });
 
-        CliResult result = await fixture.Invoke(Command(), OutputFormat.Compact, "tool.ctrl");
+        CliResult result = await fixture.Invoke(Command(), OutputFormat.Compact, "--daemon", "tool.ctrl", "a", "--b");
 
-        Assert.Equal(["one", "two", "three"], Lines(result));
+        Assert.Equal(3, result.Exit);
+        Assert.Equal("hello\n", result.Output);
+        Assert.Equal("careful\n", result.Error);
+        JsonObject sent = fixture.ParametersOf("exec")!;
+        Assert.Equal("/work/tool.ctrl", sent["file"]!.GetValue<string>());
+        Assert.Equal(["a", "--b"], sent["args"]!.AsArray().Select(item => item!.GetValue<string>()));
+        Assert.Equal("/work", sent["cwd"]!.GetValue<string>());
+        Assert.Empty(requests);
+        Assert.Empty(options);
     }
 
     [Fact]
-    public async Task AnEntryStampedInTheStartMillisecondIsNotDroppedByTheStartFilter()
+    public async Task WithDaemonARuntimeThatCannotBeReachedMeansTheFileRunsHere()
     {
-        instance.SetupGet(item => item.StartedAt).Returns(new DateTimeOffset(2026, 11, 21, 9, 0, 0, TimeSpan.Zero).AddMilliseconds(5).AddTicks(4000));
-        history = [Entry("Print", "first", 5, 1)];
+        fixture.Runtime.Setup(item => item.Start(It.IsAny<CommandInvocation>(), It.IsAny<CancellationToken>())).ThrowsAsync(new RuntimeUnreachableException("no"));
 
-        CliResult result = await fixture.Invoke(Command(), OutputFormat.Compact, "tool.ctrl");
+        await fixture.Invoke(Command(), OutputFormat.Compact, "--daemon", "tool.ctrl");
 
-        Assert.Equal(["first"], Lines(result));
+        Assert.Single(requests);
+    }
+
+    [Fact]
+    public async Task WithDaemonARuntimeWithoutTheMethodMeansTheFileRunsHere()
+    {
+        fixture.Reply("exec", _ => throw new IpcException(IpcErrorCode.MethodNotFound, "no such method"));
+
+        await fixture.Invoke(Command(), OutputFormat.Compact, "--daemon", "tool.ctrl");
+
+        Assert.Single(requests);
+    }
+
+    [Fact]
+    public async Task WithDaemonALostConnectionIsReportedAndTheFileIsNotRunAgain()
+    {
+        fixture.Reply("exec", _ => throw new IpcException(IpcErrorCode.InternalError, "gone") { Transport = true });
+
+        CliResult result = await fixture.Invoke(Command(), OutputFormat.Compact, "--daemon", "tool.ctrl");
+
+        Assert.Equal((int)ExitCode.Unreachable, result.Exit);
+        Assert.Contains("gone", result.Error);
+        Assert.Empty(requests);
     }
 
     [Fact]
@@ -202,7 +224,7 @@ public sealed class ForegroundCommandTests
     [Fact]
     public async Task AnUncaughtErrorAlreadyLoggedIsNotPrintedAgain()
     {
-        history = [new LogEntry { Time = DateTimeOffset.UtcNow, Instance = "i1", Level = "Error", Message = "boom", Kind = "TypeError" }];
+        logged = [new LogEntry { Time = DateTimeOffset.UtcNow, Instance = "i1", Level = "Error", Message = "boom", Kind = "TypeError" }];
         instance.Setup(item => item.Wait(It.IsAny<CancellationToken>())).ReturnsAsync(new InstanceOutcome { Status = InstanceStatus.Failed, ExitCode = 1, Error = new ErrorValue(BuiltinEnumerations.ErrorKind.Member("TypeError"), "boom") });
 
         CliResult result = await fixture.Invoke(Command(), OutputFormat.Compact, "tool.ctrl");
@@ -298,6 +320,14 @@ public sealed class ForegroundCommandTests
         await fixture.Invoke(Command(), OutputFormat.Compact, "tool.ctrl");
 
         manager.Verify(item => item.StopAll(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task TheEndedInstanceIsForgotten()
+    {
+        await fixture.Invoke(Command(), OutputFormat.Compact, "tool.ctrl");
+
+        manager.Verify(item => item.Forget(instance.Object), Times.Once);
     }
 
     [Fact]

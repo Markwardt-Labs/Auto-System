@@ -65,7 +65,7 @@ internal sealed class ProgramLoader(IModuleSource source, ISourceParser parser, 
 
         ISecretMask secrets = options.SecretMask ?? new SecretMask();
         GlobalScope globals = new(registry, options.Reactive, secrets, options.Arguments);
-        Evaluator evaluator = new(operations, registry, options.Reactive, new CallStack(), new TypeResolver(registry), secrets, options.StateStore, options.Handoff, options.Policies);
+        Evaluator evaluator = new(operations, registry, options.Reactive, new CallStack(), new TypeResolver(registry), secrets, options.StateStore, options.Handoff, options.Policies) { Compiles = options.Compiles };
         ModuleHoister hoister = new(evaluator);
         Dictionary<LoadedModule, ScriptModule> built = [];
         List<IScriptModule> modules = [];

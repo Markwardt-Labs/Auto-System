@@ -149,6 +149,26 @@ internal sealed class ScriptFunction : IScriptCallable
     })];
 
     /// <summary>
+    /// Gets the position of the rest parameter, or -1.
+    /// </summary>
+    public int RestIndex => restIndex ??= Parameters.ToList().FindIndex(parameter => parameter.IsRest);
+
+    /// <summary>
+    /// Gets what executes the body.
+    /// </summary>
+    public IFunctionRunner Runner => runner;
+
+    /// <summary>
+    /// Gets or sets the compiled body, once <see cref="IsCompilationTried"/> is set; <see langword="null" /> when the interpreter runs the body.
+    /// </summary>
+    public CompiledBody? Code { get; set; }
+
+    /// <summary>
+    /// Gets or sets whether compiling the body has been tried.
+    /// </summary>
+    public bool IsCompilationTried { get; set; }
+
+    /// <summary>
     /// Gets or sets how the evaluator calls this function, kept so that a call does not rebuild it.
     /// </summary>
     public CallTarget? Target { get; set; }
@@ -169,8 +189,6 @@ internal sealed class ScriptFunction : IScriptCallable
             return returnType;
         }
     }
-
-    private int RestIndex => restIndex ??= Parameters.ToList().FindIndex(parameter => parameter.IsRest);
 
     private IScriptCallable? Debouncer
     {

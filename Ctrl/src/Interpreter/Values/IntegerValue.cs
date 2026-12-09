@@ -6,6 +6,16 @@ namespace Markwardt.ControlScript;
 /// <param name="value">The number.</param>
 internal sealed class IntegerValue(long value) : ScriptValue
 {
+    private static readonly IntegerValue[] small = [.. Enumerable.Range(-128, 1153).Select(number => new IntegerValue(number))];
+
+    /// <summary>
+    /// Gets a value for an integer, a shared one for a small number, so that counting does not allocate.
+    /// </summary>
+    /// <param name="value">The number.</param>
+    /// <returns>The value.</returns>
+    public static IntegerValue Of(long value)
+        => value is >= -128 and <= 1024 ? small[value + 128] : new IntegerValue(value);
+
     /// <summary>
     /// Tests an integer and a float for equality by exact value.
     /// </summary>

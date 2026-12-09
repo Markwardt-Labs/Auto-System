@@ -65,6 +65,7 @@ internal sealed class RuntimeDaemon(IRuntimeHostFactory hosts, IRuntimeLocations
         yield return new HelloMethods(new IpcLimits(), version, options.RuntimeName, options.Headless);
         yield return new ToolingMethods(host.Tooling, checker, host.Encoder);
         yield return new InstanceMethods(host.Gateway, lifetime, host.Encoder);
+        yield return new ExecMethods(new ProgramRunner(host.Manager, host.Host.Log, host.Tooling, new TextFiles()), options.Headless);
         yield return new LogMethods(host.Gateway, host.Encoder);
         yield return new UiMethods(host.Gateway, new UiInputParser());
         yield return new StoreMethods(host.Store);

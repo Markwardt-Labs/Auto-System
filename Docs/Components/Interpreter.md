@@ -1,6 +1,6 @@
 # Interpreter
 
-The interpreter loads a program from disk and evaluates it. It depends on the language front end and on host interfaces only, never on windows. Loading never runs script code; evaluation is a tree walk over the syntax records.
+The interpreter loads a program from disk and evaluates it. It depends on the language front end and on host interfaces only, never on windows. Loading never runs script code. Evaluation walks the syntax records, except for function bodies, which are compiled to bytecode.
 
 ## Loading a program
 
@@ -26,9 +26,9 @@ Public names are exported, `private` ones are not. A named import binds the expo
 
 ## Evaluator
 
-The evaluator walks the tree with `ValueTask`, so a suspension point is just an await and tasks interleave only there. Every call enters an execution frame holding the function name, the current span, the cancellation token and the parent frame; frames form the stack trace attached to an error when it first leaves a frame, and the depth limit (10,000) and the native stack check both raise `StackError`. The native check is a backstop for frames heavier than the scheduler thread's stack budget allows. The current frame travels in an async-local, so it survives awaits.
+The evaluator runs on `ValueTask`, so a suspension point is just an await and tasks interleave only there. Every call enters an execution frame holding the function name, the current span, the cancellation token and the parent frame; frames form the stack trace attached to an error when it first leaves a frame, and the depth limit (10,000) and the native stack check both raise `StackError`. The native check is a backstop for frames heavier than the scheduler thread's stack budget allows. The current frame travels in an async-local, so it survives awaits.
 
-- **Scopes.** A scope is a dictionary of variables with a parent. A variable knows its kind (let, constant, state, derive, definition, import), and assignment enforces the kind, the annotation and initialization. The global scope resolves built-in namespaces, functions, enumerations and records lazily from the registry.
+- **Scopes.** A scope is a short list of variables with a parent, indexed by name once it grows large. A variable knows its kind (let, constant, state, derive, definition, import), and assignment enforces the kind, the annotation and initialization. The global scope resolves built-in namespaces, functions, enumerations and records lazily from the registry.
 - **Synchronous evaluation.** Bindings, derived values and record defaults run through `EvaluateSynchronously`, which evaluates normally and then demands the result already be complete; a suspension inside them is a `ValueError`.
 - **Control flow** uses a flow value (normal, return, break, continue) returned by statement execution rather than exceptions on the hot path.
 - **Reactive declarations** go through the reactive factory: states get cells, derived values get lazy cells, effects get runners. Hot reload offers the cell of a same-named earlier state through the handoff, after converting its value to the new annotation; an unconvertible value is reported and the state restarts from its initializer.

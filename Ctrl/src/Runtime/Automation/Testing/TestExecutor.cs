@@ -147,7 +147,7 @@ internal sealed class TestExecutor : ITestExecutor
             return;
         }
 
-        foreach (Variable variable in old.Variables.Values)
+        foreach (Variable variable in old.Variables)
         {
             scope.Declare(variable.Name, variable.Read(), variable.Kind, variable.Type);
         }

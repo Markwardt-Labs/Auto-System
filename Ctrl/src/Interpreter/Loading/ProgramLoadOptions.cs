@@ -44,4 +44,9 @@ internal sealed record ProgramLoadOptions
     /// Gets the policies that enforce <c>@Debounced</c> on the program's functions, or <see langword="null" /> to leave the annotation as metadata.
     /// </summary>
     public IFunctionPolicies? Policies { get; init; }
+
+    /// <summary>
+    /// Gets whether function bodies are compiled to bytecode before they run. Without it the interpreter runs them, with the same results.
+    /// </summary>
+    public bool Compiles { get; init; } = true;
 }

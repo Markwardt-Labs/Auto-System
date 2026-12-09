@@ -33,6 +33,10 @@ internal sealed class FakeInstanceManager(InstanceManagerOptions options) : IIns
     public IReadOnlyList<IInstance> FindAll(string target)
         => [];
 
+    public void Forget(IInstance instance)
+    {
+    }
+
     public ValueTask StopAll(CancellationToken cancellation = default)
         => ValueTask.CompletedTask;
 

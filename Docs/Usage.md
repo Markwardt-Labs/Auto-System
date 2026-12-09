@@ -20,7 +20,7 @@ The machine starts with a splash (the logo) instead of text. If the display cann
 
 ## autoctl
 
-`autoctl` is the script `System/Autoctl.ctrl` run by `ctrl`: it talks to the compositor from a terminal, and is how the agent inspects and drives windows.
+`autoctl` is the script `System/Autoctl.ctrl` run by `ctrl`: it talks to the compositor from a terminal, and is how the agent inspects and drives windows. The first call starts a `ctrl` runtime named `autoctl` that stays running and takes the later ones; after replacing `/usr/bin/ctrl`, end it with `ctrl --runtime autoctl shutdown`.
 
 ```sh
 autoctl windows                       # id, role, monitor, geometry, application, title, flags

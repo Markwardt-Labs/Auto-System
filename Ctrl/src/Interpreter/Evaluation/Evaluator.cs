@@ -165,7 +165,8 @@ internal interface IEvaluator
 internal sealed partial class Evaluator(IValueOperations operations, IBuiltinRegistry registry, IReactiveFactory reactive, ICallStack callStack, ITypeResolver types, ISecretMask secrets, IStateStore? stateStore = null, IStateHandoff? handoff = null, IFunctionPolicies? policies = null) : IEvaluator, IFunctionRunner
 {
     private readonly int relayDepth = 64;
-    private readonly ConcurrentDictionary<SyntaxNode, bool> implicitCache = new(ReferenceEqualityComparer.Instance);
+    private readonly IImplicitParameters implicits = new ImplicitParameters();
+    private readonly ConcurrentDictionary<SyntaxNode, ParameterSyntax[]> implicitParameters = new(ReferenceEqualityComparer.Instance);
     private readonly ConcurrentDictionary<TypeSyntax, ScriptType> typeCache = new(ReferenceEqualityComparer.Instance);
     private readonly ConcurrentDictionary<RecordType, (RecordSyntax Syntax, IScriptScope Scope)> records = new(ReferenceEqualityComparer.Instance);
 
@@ -371,7 +372,10 @@ internal sealed partial class Evaluator(IValueOperations operations, IBuiltinReg
         => () => EvaluateSynchronously(expression, scope, expected, "<default>");
 
     /// <inheritdoc />
-    public async ValueTask<ScriptValue> Run(ScriptFunction function, ScriptValue?[] values, CancellationToken cancellation = default)
+    public ValueTask<ScriptValue> Run(ScriptFunction function, ScriptValue?[] values, CancellationToken cancellation = default)
+        => Code(function) is { } code ? RunCompiled(function, code, values, cancellation) : Interpret(function, values, cancellation);
+
+    private async ValueTask<ScriptValue> Interpret(ScriptFunction function, ScriptValue?[] values, CancellationToken cancellation = default)
     {
         ExecutionFrame? previous = callStack.Current;
         ScriptType? returnType = function.ReturnType;

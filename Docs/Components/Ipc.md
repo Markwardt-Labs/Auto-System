@@ -10,7 +10,7 @@ Errors carry a numeric code in the JSON-RPC ranges and a `data.kind` that is a l
 
 ## Method table
 
-The server knows no methods. Each method group (hello, tooling, instances, logs, UI, store) registers named handlers into a table at startup, and registering a name twice is a startup error. A handler receives the request, the session and a cancellation token that fires when the connection closes, so abandoning a client cancels its work, including a wait on an instance. Groups hold only a gateway or admin interface, never the manager, which keeps the wire layer testable with fakes and keeps result encoding (instances, logs, diagnostics, reload reports, values) in one encoder. Values with no JSON form degrade to their description instead of failing the call.
+The server knows no methods. Each method group (hello, tooling, instances, programs, logs, UI, store) registers named handlers into a table at startup, and registering a name twice is a startup error. A handler receives the request, the session and a cancellation token that fires when the connection closes, so abandoning a client cancels its work, including a wait on an instance. Groups hold only a gateway or admin interface, never the manager, which keeps the wire layer testable with fakes and keeps result encoding (instances, logs, diagnostics, reload reports, values) in one encoder. Values with no JSON form degrade to their description instead of failing the call.
 
 ## Security checks
 
@@ -29,6 +29,8 @@ A subscription is an ordinary request that returns an id and then pushes notific
 ## Code-running requests
 
 `run` returns the instance id at once, or with `wait` the exit code, result and error after the instance ends. A start that cannot proceed is reported in the shape the cause needs: diagnostics for a file with errors, a usage text when the script asked for `--help`, and an error with kind `PermissionError` (declined approval), `ValueError` or `NotFoundError` and the CLI exit code in its details. Starting a file that is already running as a singleton returns the existing instance instead of a second one.
+
+`exec` runs a file like a command line program, with the same runner as `ctrl <file>`, and sends what it writes as `output` notifications ahead of its reply. Writing never waits for the client, because output is written while the runtime's log is locked; a client more than 16 million characters behind has its program stopped instead. A runtime that has finished a program and stays quiet for two seconds collects its garbage, since nothing else would while it waits.
 
 `eval` without an instance and `call` with a file have no script of their own, so the gateway writes a small generated module into an `eval` folder under the state folder, starts it as a throwaway instance with a permission ceiling equal to what was allowed, runs the code and stops and deletes it. Going through a real instance keeps one execution path, so trust, permissions and logging behave as for any script. The price is that this generated module is itself subject to trust, and `test` likewise starts a headless instance per test so tests cannot affect each other.
 

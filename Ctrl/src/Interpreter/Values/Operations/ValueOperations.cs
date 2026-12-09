@@ -785,7 +785,7 @@ internal sealed class ValueOperations(IBuiltinRegistry registry) : IValueOperati
         => value switch
         {
             ListValue list => IterateList(list),
-            RangeValue range => range.Values().Select(number => (ScriptValue)new IntegerValue(number)),
+            RangeValue range => range.Values().Select(number => (ScriptValue)IntegerValue.Of(number)),
             StringValue text => text.Scalars().Select(scalar => (ScriptValue)new StringValue(scalar)),
             MapValue map => map.Entries.ToList().Select(entry => (ScriptValue)ListValue.Of([new StringValue(entry.Key), entry.Value])),
             SetValue set => set.Items.ToList(),

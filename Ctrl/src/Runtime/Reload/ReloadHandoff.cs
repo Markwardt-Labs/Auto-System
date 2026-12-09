@@ -191,7 +191,7 @@ internal sealed class ReloadHandoff : IReloadHandoff
             return;
         }
 
-        foreach (Variable variable in scope.Variables.Values)
+        foreach (Variable variable in scope.Variables)
         {
             if (variable is { Kind: VariableKind.State, State: IStateCell cell })
             {

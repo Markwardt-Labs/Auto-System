@@ -159,8 +159,8 @@ internal sealed partial class Evaluator
             }
 
             ScriptType? expected = target.ExpectedType?.Invoke(argument.Name is null ? positional.Count : -1, argument.Name);
-            ScriptValue value = argument.Value is not LambdaExpressionSyntax && ContainsImplicit(argument.Value) && (scope.Find("_") is null || !ReachesBare(argument.Value))
-                ? new FunctionValue(new ScriptFunction("lambda", [new ParameterSyntax { Name = "_", Span = argument.Value.Span }], null, argument.Value, null, scope, this, types, argument.Value.Span))
+            ScriptValue value = argument.Value is not LambdaExpressionSyntax && implicits.Uses(argument.Value) && (scope.Find("_") is null || !implicits.ReachesBare(argument.Value))
+                ? ImplicitLambda(argument.Value, scope)
                 : await Eval(argument.Value, scope, frame, expected);
             if (argument.Name is null)
             {
@@ -175,32 +175,8 @@ internal sealed partial class Evaluator
         return new CallArguments { Positional = positional, Named = named };
     }
 
-    private bool ReachesBare(ExpressionSyntax expression)
-        => expression is ImplicitParameterSyntax || (expression is CallExpressionSyntax call && !FindImplicit(call.Callee) && call.Arguments.Any(argument => ReachesBare(argument.Value)));
-
-    private bool ContainsImplicit(ExpressionSyntax expression)
-        => implicitCache.GetOrAdd(expression, node => FindImplicit((ExpressionSyntax)node));
-
-    private bool FindImplicit(ExpressionSyntax expression)
-        => expression switch
-        {
-            ImplicitParameterSyntax => true,
-            CallExpressionSyntax call => FindImplicit(call.Callee) || call.Arguments.Any(argument => argument.Value is ImplicitParameterSyntax || (argument.Value is CallExpressionSyntax nested && FindImplicit(nested))),
-            MemberExpressionSyntax member => FindImplicit(member.Target),
-            IndexExpressionSyntax index => FindImplicit(index.Target) || FindImplicit(index.Index),
-            SliceExpressionSyntax slice => FindImplicit(slice.Target) || FindImplicit(slice.Range),
-            BinaryExpressionSyntax binary => FindImplicit(binary.Left) || FindImplicit(binary.Right),
-            UnaryExpressionSyntax unary => FindImplicit(unary.Operand),
-            GroupExpressionSyntax group => FindImplicit(group.Inner),
-            InlineIfExpressionSyntax conditional => FindImplicit(conditional.Condition) || FindImplicit(conditional.Then) || (conditional.Else is not null && FindImplicit(conditional.Else)),
-            IsExpressionSyntax test => FindImplicit(test.Operand),
-            ListExpressionSyntax list => list.Elements.Any(FindImplicit),
-            RangeExpressionSyntax range => (range.Start is not null && FindImplicit(range.Start)) || (range.End is not null && FindImplicit(range.End)),
-            SpreadSyntax spread => FindImplicit(spread.Operand),
-            StringLiteralSyntax text => text.Parts.OfType<InterpolationPartSyntax>().Any(part => FindImplicit(part.Expression)),
-            CommandLiteralSyntax command => command.Parts.OfType<InterpolationPartSyntax>().Any(part => FindImplicit(part.Expression)),
-            _ => false,
-        };
+    private FunctionValue ImplicitLambda(ExpressionSyntax body, IScriptScope scope)
+        => new(new ScriptFunction("lambda", implicitParameters.GetOrAdd(body, node => [new ParameterSyntax { Name = "_", Span = node.Span }]), null, body, null, scope, this, types, body.Span));
 
     private async ValueTask<ScriptValue> CreateRecord(RecordType record, CallArguments arguments, CancellationToken cancellation = default)
     {

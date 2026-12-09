@@ -32,3 +32,4 @@ global using EmulatorColorKind = Terminal.Emulation.ColorKind;
 global using EmulatorLine = Terminal.Emulation.TerminalLine;
 global using EmulatorCell = Terminal.Emulation.Cell;
 global using EmulatorCellFlags = Terminal.Emulation.CellFlags;
+global using System.Runtime.ExceptionServices;
