@@ -13,6 +13,19 @@ public sealed class BuiltinRegistryTests
     }
 
     [Fact]
+    public void NamespacesAreBuiltOnceAndAgainAfterARegistration()
+    {
+        BuiltinRegistry registry = new();
+        registry.Function("Second", "Run()", "summary", _ => V.Null);
+        IReadOnlyList<string> namespaces = registry.Namespaces;
+        Assert.Same(namespaces, registry.Namespaces);
+        registry.Function("First", "Run()", "summary", _ => V.Null);
+        Assert.Equal(["First", "Second"], registry.Namespaces);
+        registry.Constant("Third", "Value", "summary", V.I(1));
+        Assert.Equal(["First", "Second", "Third"], registry.Namespaces);
+    }
+
+    [Fact]
     public void SignaturesParseNamesAndDefaults()
     {
         BuiltinFunction function = Define("Format(count, decimals = 1, name = \"a, b\", flag = true, nothing = null, items = [], span = 5Seconds, mode = TimeFormat.Date, ratio = 0.5, size?)");

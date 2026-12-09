@@ -171,6 +171,8 @@ internal sealed class BuiltinRegistry : IBuiltinRegistry
     private readonly Dictionary<string, BuiltinProperty> propertyIndex = new(StringComparer.Ordinal);
     private readonly Dictionary<string, BuiltinProperty> instancePropertyIndex = new(StringComparer.Ordinal);
 
+    private IReadOnlyList<string>? namespaces;
+
     /// <inheritdoc />
     public IReadOnlyList<BuiltinFunction> Functions => functions;
 
@@ -184,7 +186,7 @@ internal sealed class BuiltinRegistry : IBuiltinRegistry
     public IReadOnlyList<RecordType> Records => records;
 
     /// <inheritdoc />
-    public IReadOnlyList<string> Namespaces => [.. functions.Where(function => !function.IsMethod && function.Owner.Length > 0).Select(function => function.Owner)
+    public IReadOnlyList<string> Namespaces => namespaces ??= [.. functions.Where(function => !function.IsMethod && function.Owner.Length > 0).Select(function => function.Owner)
         .Concat(properties.Where(property => property.IsStatic).Select(property => property.Owner)).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
 
     /// <inheritdoc />
@@ -204,6 +206,7 @@ internal sealed class BuiltinRegistry : IBuiltinRegistry
         }
 
         functions.Add(function);
+        namespaces = null;
     }
 
     /// <inheritdoc />
@@ -216,6 +219,7 @@ internal sealed class BuiltinRegistry : IBuiltinRegistry
         }
 
         properties.Add(property);
+        namespaces = null;
     }
 
     /// <inheritdoc />

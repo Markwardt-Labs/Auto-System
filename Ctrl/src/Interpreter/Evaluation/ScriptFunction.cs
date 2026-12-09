@@ -54,6 +54,7 @@ internal sealed class ScriptFunction : IScriptCallable
     private IReadOnlyList<ScriptParameter>? resolved;
     private ScriptType? returnType;
     private bool returnTypeResolved;
+    private int? restIndex;
 
     /// <inheritdoc />
     public string Name { get; }
@@ -148,6 +149,11 @@ internal sealed class ScriptFunction : IScriptCallable
     })];
 
     /// <summary>
+    /// Gets or sets how the evaluator calls this function, kept so that a call does not rebuild it.
+    /// </summary>
+    public CallTarget? Target { get; set; }
+
+    /// <summary>
     /// Gets the declared return type, or <see langword="null" />.
     /// </summary>
     public ScriptType? ReturnType
@@ -163,6 +169,8 @@ internal sealed class ScriptFunction : IScriptCallable
             return returnType;
         }
     }
+
+    private int RestIndex => restIndex ??= Parameters.ToList().FindIndex(parameter => parameter.IsRest);
 
     private IScriptCallable? Debouncer
     {
@@ -194,10 +202,9 @@ internal sealed class ScriptFunction : IScriptCallable
             return parameters.FirstOrDefault(parameter => parameter.Name == name && !parameter.IsRest)?.Type;
         }
 
-        int restIndex = parameters.ToList().FindIndex(parameter => parameter.IsRest);
-        if (restIndex >= 0 && position >= restIndex)
+        if (RestIndex >= 0 && position >= RestIndex)
         {
-            return parameters[restIndex].ItemType;
+            return parameters[RestIndex].ItemType;
         }
 
         return position >= 0 && position < parameters.Count ? parameters[position].Type : null;
@@ -213,16 +220,15 @@ internal sealed class ScriptFunction : IScriptCallable
     {
         IReadOnlyList<ScriptParameter> parameters = Parameters;
         ScriptValue?[] values = new ScriptValue?[parameters.Count];
-        int restIndex = parameters.ToList().FindIndex(parameter => parameter.IsRest);
-        int positionalCount = restIndex >= 0 ? restIndex : parameters.Count;
-        ListValue rest = new();
+        int positionalCount = RestIndex >= 0 ? RestIndex : parameters.Count;
+        ListValue? rest = RestIndex >= 0 ? new() : null;
         for (int index = 0; index < arguments.Positional.Count; index++)
         {
             if (index < positionalCount)
             {
                 values[index] = arguments.Positional[index];
             }
-            else if (restIndex >= 0)
+            else if (rest is not null)
             {
                 rest.Items.Add(arguments.Positional[index]);
             }
@@ -232,8 +238,9 @@ internal sealed class ScriptFunction : IScriptCallable
             }
         }
 
-        foreach (KeyValuePair<string, ScriptValue> named in arguments.Named)
+        for (int position = 0; position < arguments.Named.Count; position++)
         {
+            KeyValuePair<string, ScriptValue> named = arguments.Named[position];
             int index = parameters.ToList().FindIndex(parameter => parameter.Name == named.Key && !parameter.IsRest);
             if (index < 0)
             {

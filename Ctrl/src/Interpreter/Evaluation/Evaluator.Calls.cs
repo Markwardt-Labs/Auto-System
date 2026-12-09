@@ -47,7 +47,7 @@ internal sealed partial class Evaluator
         switch (callee)
         {
             case FunctionValue { Callable: ScriptFunction function }:
-                return new CallTarget { Name = function.Name, Invoke = function.Invoke, ExpectedType = function.ExpectedArgumentType };
+                return function.Target ??= new CallTarget { Name = function.Name, Invoke = function.Invoke, ExpectedType = function.ExpectedArgumentType };
             case FunctionValue { Callable: TypedCallable typed }:
                 CallTarget inner = ResolveValue(new FunctionValue(typed.Inner), name);
                 return new CallTarget
@@ -134,7 +134,7 @@ internal sealed partial class Evaluator
 
     private async ValueTask<CallArguments> EvalArguments(IReadOnlyList<ArgumentSyntax> syntaxes, IScriptScope scope, ExecutionFrame frame, CallTarget target, ScriptValue? piped)
     {
-        List<ScriptValue> positional = [];
+        List<ScriptValue> positional = new(syntaxes.Count + (piped is null ? 0 : 1));
         List<KeyValuePair<string, ScriptValue>> named = [];
         if (piped is not null)
         {
@@ -159,7 +159,7 @@ internal sealed partial class Evaluator
             }
 
             ScriptType? expected = target.ExpectedType?.Invoke(argument.Name is null ? positional.Count : -1, argument.Name);
-            ScriptValue value = argument.Value is not LambdaExpressionSyntax && (scope.Find("_") is null || !ReachesBare(argument.Value)) && ContainsImplicit(argument.Value)
+            ScriptValue value = argument.Value is not LambdaExpressionSyntax && ContainsImplicit(argument.Value) && (scope.Find("_") is null || !ReachesBare(argument.Value))
                 ? new FunctionValue(new ScriptFunction("lambda", [new ParameterSyntax { Name = "_", Span = argument.Value.Span }], null, argument.Value, null, scope, this, types, argument.Value.Span))
                 : await Eval(argument.Value, scope, frame, expected);
             if (argument.Name is null)

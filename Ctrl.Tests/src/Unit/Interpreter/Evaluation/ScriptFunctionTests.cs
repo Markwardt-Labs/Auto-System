@@ -241,4 +241,10 @@ public sealed class ScriptFunctionTests
     [Fact]
     public async Task GlobalConversionsWork()
         => Assert.Equal("[12, 1.5, \"7\"]", await harness.Eval("[ToInteger(\"12\"), ToFloat(\"1.5\"), ToString(7)]"));
+
+    [Fact]
+    public async Task RepeatedCallsBindTheirOwnArguments()
+        => Assert.Equal("[[1, [], 0], [2, [3, 4], 0], [5, [], 6]]", await new ScriptHarness().Eval(
+            "[Collect(1), Collect(2, 3, 4), Collect(last: 6, first: 5)]",
+            "function Collect(first, ...others, last = 0) => [first, others, last]"));
 }
