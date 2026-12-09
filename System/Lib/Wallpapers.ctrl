@@ -1,0 +1,22 @@
+/// Wallpapers reach the compositor as PNG files: other formats are converted once with ImageMagick.
+
+/// Returns the path of a PNG for a picture, converting the picture when it is another format.
+function Prepare(picture: String) -> String
+  constant full = Path.Absolute(picture)
+  if !FileSystem.IsFile(full)
+    throw "{full} does not exist."
+  constant kind = Process.Run(["file", "--mime-type", "-b", full])
+  if kind.Success && kind.Output.Trim() == "image/png"
+    return full
+  constant folder = Path.Combine(Storage.DataDirectory(), "wallpapers")
+  FileSystem.CreateDirectory(folder)
+  constant name = Hash.Compute("{full}{FileSystem.GetInformation(full).Modified}")[..16]
+  constant target = Path.Combine(folder, "{Path.Stem(full)}-{name}.png")
+  if FileSystem.IsFile(target)
+    return target
+  for tool in ["magick", "convert"]
+    if Process.FindExecutable(tool) != null
+      constant converted = Process.Run([tool, "{full}[0]", "PNG24:{target}"])
+      if converted.Success && FileSystem.IsFile(target)
+        return target
+  throw "The picture is not a PNG and ImageMagick could not convert it. Install it with: apt-get install imagemagick (and webp for WebP files)."

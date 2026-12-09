@@ -1,0 +1,8 @@
+#!/usr/bin/env ctrl
+
+/// Prints a greeting.
+/// name: who to greet
+/// shout: print the greeting in capitals
+function Main(name: String = "world", shout: Boolean = false)
+  constant greeting = "Hello, {name}!"
+  Print(if shout then greeting.ToUpperCase() else greeting)

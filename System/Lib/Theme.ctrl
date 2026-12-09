@@ -1,0 +1,13 @@
+/// The dark look of the Auto System shell: the palette of the Avalonia shell as a theme, for a window that shows the pages.
+theme AutoSystemDark extends Dark
+  Background: #1E1E1E
+  Surface: #252526
+  SurfaceAlternate: #2D2D2D
+  Text: #CCCCCC
+  TextMuted: #969696
+  Accent: #007ACC
+  AccentText: #FFFFFF
+  Border: #3C3C3C
+  Danger: #C74E39
+  Success: #89D185
+  CornerRadius: 6

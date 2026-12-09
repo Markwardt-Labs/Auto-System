@@ -1,0 +1,144 @@
+#!/usr/bin/env ctrl
+// Basics: comments, every literal kind, every operator, spread, destructuring and the common string and list methods.
+// A small inventory report is the thread through the file. Run it with `ctrl Basics.ctrl`, it only prints.
+
+/* A block comment, /* nested block comments are allowed */ and this is still inside the first one. */
+
+/// The page size used by the report. A doc comment attaches to the item that follows and shows up in `ctrl docs`.
+constant pageSize = 1_000
+
+function Main()
+  Literals()
+  Operators()
+  Collections()
+  TextTour()
+
+function Literals()
+  constant mask = 0xFF            // hexadecimal
+  constant flags = 0b1010_1010    // binary, with a separator
+  constant tiny = 2.5e-3          // float with an exponent
+  constant thousand = 1e3
+  constant escaped = "tab\there, quote \" backslash \\ brace \{ \} smile \u{1F600} line\n"
+  constant path = r"C:\temp\{not interpolated}"
+  constant owner = "Ada"
+  constant banner = """
+    Inventory for {owner}
+      pageSize = {pageSize}
+    """
+  constant accent = #3b82f6
+  constant translucent = #00000080
+  constant delays = [250Milliseconds, 1.5Seconds, 2Minutes, 1Hour, 3Days]
+  constant opacity = 50%
+  constant stock = Map(apples: 12, pears: 0, plums: 7)
+  constant listing = `ls -l {path} {escaped}`    // quoted for the shell, never run here
+  Print(mask, flags, tiny, thousand, escaped, path)
+  Print(banner)
+  Print(accent, translucent, delays, opacity, listing)
+  Print("{owner} has {stock.apples} apples and {stock.Get("pears") ?? "no"} pears, {"nested".ToUpperCase()}")
+  Print(Dump(stock))
+
+function Operators()
+  constant power = 2 ** 3 ** 2         // right associative: 512
+  constant ratio = 7 / 2               // always a float: 3.5
+  constant remainder = -7 % 3          // follows the sign of the divisor: 2
+  constant inStock = 12 > 0 && !(0 > 0) || false
+  constant text = "seven"
+  constant digits = [1, 2, 3, 4, 5, 6]
+  Print(power, ratio, remainder, inStock, 3 <= 4, "a" < "b", 1 != 2)
+
+  let nickname = null
+  nickname ??= "guest"                 // assigns only while null
+  constant missing = null
+  Print(
+    nickname,
+    missing ?? "none",
+    "ven" in text,
+    4 in digits,
+    "apples" in Map(apples: 1),
+    power is Integer)
+
+  Print(
+    digits[1..3],
+    digits[..2],
+    digits[2..],
+    digits[..],
+    digits[-1],
+    digits[-3..],
+    text[1..=2],
+    text[-1])
+  Print(missing?.Length, missing?[0], digits?[0])
+  constant callback = null
+  Print(callback?.(3))
+
+  Print(150 |> Math.Clamp(0, 100), 3.14159 |> Math.Round(2))
+  for step in 0..=2
+    Print("step {step + 1} of 3")
+
+function Collections()
+  constant first = [1, 2, 3]
+  constant second = [10, 20]
+  constant defaults = Map(color: "blue", size: 3)
+  constant merged = [...first, ...second, 99]
+  constant custom = Map(...defaults, size: 5, label: "big")
+  constant pair = [4, 9]
+  Print(merged, Dump(custom), Math.Maximum(...pair))
+
+  let [head, next] = merged
+  let [onlyOne, absent] = [1]                  // a missing element binds null
+  let Map(color, size: width, ...others) = custom
+  Print(head, next, onlyOne, absent, color, width, others)
+
+  let counter = 0                              // mutable
+  constant limit = 3                           // never reassigned
+  counter += 1
+  Print(counter < limit, limit)
+
+  let verdict =
+    constant total = merged.Sum()
+    if total > 100
+      "large: {total}"
+    else
+      "small: {total}"
+  Print(verdict)
+
+  constant evens = merged
+    .Where(item => item % 2 == 0)
+    .Select(_ * 10)
+    .Sorted()
+    .Reversed()
+  Print(
+    evens,
+    merged.Minimum(),
+    merged.Maximum(),
+    merged.First(),
+    merged.Last(),
+    merged.Take(2),
+    merged.Skip(5))
+  Print(
+    merged.Join("-"),
+    merged.Zip(second),
+    merged.IndexOf(99),
+    merged.Contains(2),
+    merged.Distinct().Length)
+
+function TextTour()
+  constant line = "  Name, Quantity , Price  "
+  constant cells = line.Trim().Split(",").Select(_.Trim())
+  Print(
+    cells,
+    cells.Join("|").ToLowerCase(),
+    "ab".Repeat(3),
+    "7".PadStart(3, "0"),
+    "x".PadEnd(3, "."))
+  Print(
+    "report.txt".StartsWith("rep"),
+    "report.txt".EndsWith(".md"),
+    "report.txt".IndexOf("."),
+    "a-b".Replace("-", "+"))
+  Print(
+    "one\ntwo\n".Lines(),
+    "abc".Characters(),
+    "42".ToInteger(0),
+    "x".ToInteger(-1),
+    "a b  c".Split().Length)
+  Print(Dump(cells))

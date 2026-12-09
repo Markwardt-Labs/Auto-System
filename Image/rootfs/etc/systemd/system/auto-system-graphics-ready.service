@@ -1,0 +1,6 @@
+[Unit]
+Description=Check a guarded graphics change once the compositor presented its first frame
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/auto-system/graphics-guard ready

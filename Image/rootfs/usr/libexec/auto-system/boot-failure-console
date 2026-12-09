@@ -1,0 +1,5 @@
+#!/bin/sh
+# Brings the log console (tty2, see auto-system-console.service) to the front, because the display did not start.
+# Any boot splash is closed first so that it does not cover the text.
+plymouth quit 2>/dev/null
+chvt "${AUTOSYS_VT:-2}"

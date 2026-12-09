@@ -1,0 +1,2 @@
+# The agent user runs the shell and the agent; the agent administers the machine.
+agent ALL=(ALL) NOPASSWD:ALL

@@ -1,0 +1,23 @@
+state samples: List = []
+
+timer Sampler every 250Milliseconds
+  constant previous = if samples.Length > 0 then samples.Last() else 50
+  samples.Add(Math.Clamp(previous + Math.Random() * 10 - 5, 0, 100))
+  if samples.Length > 120 then samples.RemoveAt(0)
+
+window MainWindow
+  Title: "Graph"
+  Width: 480
+  Height: 240
+
+  Canvas
+    Grow: 1
+
+    on Draw(surface)
+      surface.FillRectangle(0, 0, surface.Width, surface.Height, Theme.Surface)
+
+      if samples.Length > 1
+        constant step = surface.Width / 119
+        constant points = samples.Select(
+          (value, index) => [index * step, surface.Height - value / 100 * surface.Height])
+        surface.DrawPolyline(points, Theme.Accent, 2)

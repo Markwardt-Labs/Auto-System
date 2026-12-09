@@ -1,0 +1,169 @@
+// Layout tour: a live flexbox playground (sliders and dropdowns drive the properties) above a gallery
+// of Stack, Grid, ScrollView, absolute positioning, sizes, aspect ratio and overflow.
+
+enumeration WidthChoice
+  Pixels
+  Percent
+  Automatic
+
+state split = 0.32
+state align: Alignment = Alignment.Stretch
+state justify: Justification = Justification.Start
+state selfAlign: Alignment = Alignment.Center
+state widthChoice = WidthChoice.Pixels
+state wrap = false
+state clip = false
+state gap = 8
+state grow = 1
+state basis = 80
+
+derive boxWidth =
+  match widthChoice
+    WidthChoice.Pixels => 120
+    WidthChoice.Percent => 30%
+    WidthChoice.Automatic => SizeMode.Automatic
+
+component Box(label: String, tint: Color)
+  Row
+    Background: tint
+    CornerRadius: 4
+    PaddingHorizontal: 12
+    PaddingVertical: 8
+    Align: .Center
+    Justify: .Center
+
+    Text label
+      Color: #ffffff
+
+component Setting(label: String)
+  Row
+    Gap: 8
+    Align: .Center
+
+    Text label
+      Width: 80
+      Color: Theme.TextMuted
+
+    slot
+
+window MainWindow
+  Title: "Layout playground"
+  Width: 900
+  Height: 640
+
+  Splitter
+    Orientation: .Horizontal
+    Ratio <=> split
+
+    ScrollView
+      Column
+        Padding: 12
+        Gap: 8
+        Setting("Align")
+          Dropdown
+            Items: Alignment.Members()
+            Value <=> align
+        Setting("Justify")
+          Dropdown
+            Items: Justification.Members()
+            Value <=> justify
+        Setting("Item align")
+          Dropdown
+            Items: Alignment.Members()
+            Value <=> selfAlign
+        Setting("Width")
+          Dropdown
+            Items: WidthChoice.Members()
+            Value <=> widthChoice
+        Setting("Gap")
+          Slider
+            Maximum: 40
+            Value <=> gap
+        Setting("Grow")
+          Slider
+            Maximum: 3
+            Value <=> grow
+        Setting("Basis")
+          Slider
+            Maximum: 200
+            Value <=> basis
+        Switch "Wrap"
+          Checked <=> wrap
+        Switch "Clip overflow"
+          Checked <=> clip
+
+    ScrollView
+      Column
+        Padding: 12
+        Gap: 12
+        // The playground: three boxes in a Row that the controls reshape.
+        Row
+          Height: 150
+          Background: Theme.SurfaceAlternate
+          Align: align
+          Justify: justify
+          Wrap: wrap
+          Gap: gap
+          Padding: 8
+          Overflow: if clip then .Hidden else .Visible
+          Box("One", #3b82f6)
+            Basis: basis
+            Grow: grow
+            MaximumWidth: 240
+          Box("Two", #10b981)
+            Width: boxWidth
+            Height: 50
+          Box("Three", #f59e0b)
+            AlignSelf: selfAlign
+            Shrink: 0
+            Width: 100
+            MinimumHeight: 40
+        // Stack: children overlap, absolute ones are placed from the edges and ordered with StackOrder.
+        Stack
+          Height: 90
+          Background: Theme.Surface
+          Padding: [4, 8, 12, 16]
+          Box("Back", #64748b)
+            MarginTop: 8
+            MarginHorizontal: 24
+          Box("Badge", #ef4444)
+            Position: .Absolute
+            Top: 6
+            Right: 6
+            StackOrder: 2
+          Box("Corner", #8b5cf6)
+            Position: .Absolute
+            Bottom: 6
+            Left: 6
+        // Grid: three columns, with a wide cell and a tall cell.
+        Grid
+          Columns: 3
+          ColumnGap: 6
+          RowGap: 6
+          Box("Wide", #0ea5e9)
+            ColumnSpan: 2
+          Box("Tall", #14b8a6)
+            RowSpan: 2
+          Box("C", #f97316)
+          Box("D", #ec4899)
+        // A horizontal ScrollView whose scrollbar is always shown, with items that refuse to shrink.
+        ScrollView
+          Axis: .Horizontal
+          ScrollbarVisibility: .Always
+          Height: 72
+          Row
+            Gap: 6
+            for number in 1..=12
+              Box("Item {number}", #6366f1)
+                Width: 90
+                Shrink: 0
+        Row
+          Gap: 8
+          Box("16:9 at 40%", #22c55e)
+            Width: 40%
+            AspectRatio: 1.78
+            MinimumWidth: 120
+          Spacer
+          Box("Automatic", #eab308)
+            Width: SizeMode.Automatic
+            MaximumHeight: 40

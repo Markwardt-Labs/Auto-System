@@ -1,0 +1,67 @@
+application
+  Name: "Media Controller"
+  Description: "Controls any MPRIS media player from the tray and a global hotkey"
+  KeepAlive: true
+  Singleton: true
+  Permissions: [.Dbus, .GlobalHotkeys]
+
+constant playerPath = "/org/mpris/MediaPlayer2"
+constant playerInterface = "org.mpris.MediaPlayer2.Player"
+
+enumeration PlayerCommand
+  PlayPause = "PlayPause"
+  Next = "Next"
+  Previous = "Previous"
+
+state nowPlaying = "Nothing playing"
+
+/// A proxy for the first running media player, or null when none is running.
+function FindPlayer() -> DbusProxy?
+  constant serviceName = Dbus.ListServices(.Session)
+    .Find(_.StartsWith("org.mpris.MediaPlayer2."))
+  if serviceName == null then return null
+  return Dbus.Proxy(.Session, serviceName, playerPath, playerInterface)
+
+function SendCommand(choice: PlayerCommand)
+  constant player = FindPlayer()
+  if player == null
+    Desktop.Notify("Media Controller", "No media player is running")
+    return
+  player.Call(choice.Value)
+
+function TogglePlayback() => SendCommand(PlayerCommand.PlayPause)
+function SkipForward() => SendCommand(PlayerCommand.Next)
+function SkipBack() => SendCommand(PlayerCommand.Previous)
+
+function ReadTitle() -> String
+  constant player = FindPlayer()
+  if player == null then return "Nothing playing"
+  constant metadata = player.GetProperty("Metadata")
+  return metadata.Get("xesam:title") ?? "Unknown title"
+
+on Start
+  nowPlaying = ReadTitle()
+  if Desktop.Supports(.GlobalHotkeys)
+    Desktop.RegisterHotkey(.Space, [.Control, .Alternate], TogglePlayback)
+
+service WatchPlayer restart 2Seconds
+  for change in Dbus.Subscribe(
+    MessageBus.Session,
+    objectPath: playerPath,
+    member: "PropertiesChanged")
+    nowPlaying = ReadTitle()
+
+tray PlayerIcon
+  Icon: "multimedia-player"
+  Tooltip: nowPlaying
+  on Click => TogglePlayback()
+
+  MenuItem "Play or pause" => TogglePlayback()
+
+  MenuItem "Next" => SkipForward()
+
+  MenuItem "Previous" => SkipBack()
+
+  Separator
+
+  MenuItem "Quit" => Exit()

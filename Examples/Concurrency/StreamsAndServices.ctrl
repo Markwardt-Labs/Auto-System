@@ -1,0 +1,112 @@
+// Long-running services over streams: process output and errors, a file watch, and timers
+// that are started and stopped. A window and a tray show what arrived.
+
+application
+  Name: "Build Monitor"
+  Description: "Follows a build watcher process and the files it builds"
+  Permissions: [.Shell, .ReadFiles]
+
+constant folder = Path.Expand("~/Projects/Site")
+
+state worker: Process? = null
+state output: List<String> = []
+state problems: List<String> = []
+state changes = 0
+
+/// Runs the build watcher and reads its output. When the process ends the service throws,
+/// so restart brings it back after two seconds.
+service Build restart 2Seconds
+  constant job = Process.Start(["make", "watch"], workingDirectory: folder)
+  worker = job
+  // A second task reads the error stream, because one loop can follow only one stream.
+  Task.Start(ReadProblems, job)
+  try
+    constant lines = job.Lines
+    // Next gives exactly one item, here the banner, and null if the stream is already over.
+    constant banner = lines.Next()
+    output.Add("Started: {banner ?? "no output"}")
+    for line in lines
+      output.Add(line)
+      if output.Length > 200 then output.RemoveAt(0)
+  finally
+    // Runs on a restart and when the instance stops, so no process is left behind.
+    job.Kill()
+    worker = null
+  throw Error(ErrorKind.ProcessError, "The build watcher ended")
+
+function ReadProblems(job: Process)
+  for line in job.ErrorLines
+    problems.Add(line)
+
+/// Counts every change below the source folder. A change that deletes a file is also logged.
+service SourceWatcher restart
+  for change in FileSystem.Watch(Path.Combine(folder, "src"), recursive: true)
+    changes += 1
+    if change.Kind == .Deleted
+      Log.Warning("Removed {change.Path}")
+
+/// Checks every ten seconds that the worker is alive. A tick that is still running is skipped.
+timer Health every 10Seconds => CheckWorker()
+
+timer IdleReminder after 2Minutes paused
+  Desktop.Notify("Build monitor", body: "No new output for two minutes")
+
+function CheckWorker()
+  if worker != null && !worker.IsRunning
+    Log.Warning("Worker exited with code {worker.ExitCode}")
+
+/// Starts the reminder when it is stopped and stops it when it is running.
+function ToggleReminder()
+  if IdleReminder.IsRunning
+    IdleReminder.Stop()
+  else
+    IdleReminder.Start()
+
+/// Asks the worker to stop with an interrupt. The service restarts it.
+function InterruptWorker()
+  if worker != null
+    worker.Kill(signalToSend: .Interrupt)
+
+window MainWindow
+  Title: "Build Monitor"
+  Width: 520
+  Height: 420
+
+  Column
+    Padding: 12
+    Gap: 8
+
+    Row
+      Gap: 8
+
+      Text "{changes} file changes, {problems.Length} problems"
+        Grow: 1
+
+      Button "Interrupt" => InterruptWorker()
+        Variant: .Danger
+
+      Button "Toggle reminder" => ToggleReminder()
+        Variant: .Flat
+
+    ListView
+      Grow: 1
+      Items: output
+      ItemHeight: 22
+
+      item(line, index)
+        Text line
+
+    Button "Clear problems" => problems.Clear()
+
+tray StatusIcon
+  Icon: "utilities-terminal"
+  Tooltip: "{problems.Length} problems, {changes} changes"
+  on Click => MainWindow.Open()
+
+  MenuItem "Show"
+    on Click => MainWindow.Open()
+
+  Separator
+
+  MenuItem "Quit"
+    on Click => Exit()

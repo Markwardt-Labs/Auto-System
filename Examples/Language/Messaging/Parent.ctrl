@@ -1,0 +1,161 @@
+// Starts Worker.ctrl as a child instance and supervises it: start options, reactive Status, ExitCode,
+// Error, RestartCount, logs, Send, Call, Stop and Restart, and Runtime.Execute to read a result.
+
+import WorkerMode from "Worker.ctrl"
+
+application
+  Name: "Worker Supervisor"
+  Description: "Starts, watches and talks to a worker script"
+  Permissions: [.RunScripts]
+
+state worker: Instance? = null
+state keepRunning = false
+state exitCode: Integer? = null
+state failureText = ""
+state restarts = 0
+state followed: List<String> = []
+state recent: List<String> = []
+state reply = ""
+state batchText = ""
+state number = 7
+
+derive statusText = if worker != null then ToString(worker.Status) else "Not started"
+derive isRunning = worker != null && worker.Status == .Running
+
+function WorkerFile() => Path.Combine(Runtime.Directory, "Worker.ctrl")
+
+function Follow(instance: Instance)
+  for entry in instance.FollowLogs()
+    followed.Insert(0, "{entry.Level}: {entry.Message}")
+    if followed.Length > 6 then followed.RemoveLast()
+
+function StartWorker(mode: WorkerMode)
+  if worker != null && worker.Status == .Running then worker.Stop()
+  worker = Runtime.Start(
+    WorkerFile(),
+    arguments: [ToString(mode)],
+    name: "supervised-worker",
+    detached: keepRunning,
+    maximumRestarts: 3,
+    restartDelay: 2Seconds)
+  followed = []
+  Task.Start(Follow, worker)
+
+// ExitCode, Error and RestartCount are plain members, so a timer copies them into state.
+function Refresh()
+  if worker == null then return
+  exitCode = worker.ExitCode
+  failureText = if worker.Error != null then worker.Error.Message else ""
+  restarts = worker.RestartCount
+
+function ShowLogs()
+  if worker != null
+    recent = worker.Logs(5).Select(entry => "{entry.Level} {entry.Message}")
+
+function AskForSummary()
+  if worker != null then reply = ToString(worker.Call("Summarize", "asked"))
+
+@Exclusive
+function RunToCompletion(mode: WorkerMode)
+  batchText = "Running..."
+  try
+    constant result = Runtime.Execute(WorkerFile(), [ToString(mode), "5"])
+    batchText = "Result: {ToString(result)}"
+  catch failure
+    batchText = "Failed: {failure.Message}, exit code {failure.Data.ExitCode}"
+
+timer Watcher every 1Second => Refresh()
+
+component Field(label: String, value: String)
+  Row
+    Gap: 8
+
+    Text label
+      Width: 100
+      Color: Theme.TextMuted
+
+    Text value
+
+window MainWindow
+  Title: "Worker Supervisor"
+  Width: 520
+  Height: 600
+
+  Column
+    Grow: 1
+    Padding: 16
+    Gap: 8
+
+    Row
+      Gap: 8
+
+      Button "Start" => StartWorker(.Serve)
+        Variant: .Primary
+
+      Button "Start unstable" => StartWorker(.Unstable)
+
+      Button "Stop" => worker?.Stop()
+        Enabled: isRunning
+        Variant: .Danger
+
+      Button "Restart" => worker?.Restart()
+        Enabled: worker != null
+
+    Switch "Keep the worker running after this window closes"
+      Checked <=> keepRunning
+
+    Field("Status", statusText)
+    Field("Exit code", ToString(exitCode))
+    Field("Restarts", "{restarts}")
+    Field("Error", failureText)
+
+    Divider
+
+    Row
+      Gap: 8
+      Align: .Center
+
+      Slider
+        Minimum: 1
+        Maximum: 20
+        Step: 1
+        Value <=> number
+        Grow: 1
+
+      Button "Send {number}" => worker?.Send(number)
+        Enabled: isRunning
+
+      Button "Send fail" => worker?.Send("fail")
+        Enabled: isRunning
+        Variant: .Danger
+
+      Button "Ask" => AskForSummary()
+        Enabled: isRunning
+
+    Field("Reply", reply)
+
+    Divider
+
+    Row
+      Gap: 8
+
+      Button "Run batch" => RunToCompletion(.Batch)
+      Button "Run unstable" => RunToCompletion(.Unstable)
+      Button "Show logs" => ShowLogs()
+        Variant: .Flat
+
+    Field("Execute", batchText)
+
+    Text "Followed log"
+      FontWeight: .Bold
+
+    for line in followed
+      Text line
+        Color: Theme.TextMuted
+
+    Text "Recent entries"
+      FontWeight: .Bold
+
+    for line in recent
+      Text line
+        Color: Theme.TextMuted

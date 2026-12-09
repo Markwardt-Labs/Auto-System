@@ -1,0 +1,59 @@
+// Shared text helpers, imported by Main.ctrl both as a namespace (`Strings.Title`) and by name (`Slugify`, `Truncate`).
+// `ellipsis` and `Capitalize` are private to this module, so importers cannot see them.
+
+private constant ellipsis = "..."
+
+/// Shortens text to at most `maximum` characters, ending in `suffix` when something was cut.
+function Truncate(text: String, maximum: Integer = 20, suffix: String = ellipsis) -> String
+  if text.Length <= maximum then text else text[..(maximum - suffix.Length)] + suffix
+
+/// Lowercase words joined with hyphens: "Herb Spiral!" becomes "herb-spiral".
+function Slugify(text: String) -> String
+  constant dashed = RegularExpression.Replace(r"[^a-z0-9]+", text.ToLowerCase(), "-")
+  RegularExpression.Replace(r"^-+|-+$", dashed, "")
+
+function Title(text: String) -> String => text.Split().Select(word => Capitalize(word)).Join(" ")
+
+function Initials(text: String) -> String
+  text.Split().Select(word => word[..1].ToUpperCase()).Join("")
+
+/// "1 plot" or "3 plots". The plural form can be given for irregular nouns.
+function Pluralize(count: Integer, noun: String, plural: String? = null) -> String
+  constant word = if count == 1 then noun else plural ?? "{noun}s"
+  "{count} {word}"
+
+/// Breaks text into lines of at most `width` characters, only between words.
+function Wrap(text: String, width: Integer = 40) -> List<String>
+  constant lines = []
+  let current = ""
+  for word in text.Split()
+    if current != "" && current.Length + 1 + word.Length > width
+      lines.Add(current)
+      current = word
+    else
+      current = if current == "" then word else "{current} {word}"
+  if current != "" then lines.Add(current)
+  lines
+
+/// Centers text in a field of `width` characters, padding with `fill`.
+function Center(text: String, width: Integer, fill: String = " ") -> String
+  constant total = Math.Maximum(width - text.Length, 0)
+  constant left = Math.FloorDivide(total, 2)
+  fill.Repeat(left) + text + fill.Repeat(total - left)
+
+/// A heading line: the title centered between rules.
+function Banner(text: String, width: Integer = 40) -> String => Center(" {text} ", width, "=")
+
+/// "1st", "2nd", "3rd", "4th", with 11, 12 and 13 as the exceptions.
+function Ordinal(number: Integer) -> String
+  match number % 100
+    11 | 12 | 13 => "{number}th"
+    _ =>
+      match number % 10
+        1 => "{number}st"
+        2 => "{number}nd"
+        3 => "{number}rd"
+        _ => "{number}th"
+
+private function Capitalize(word: String) -> String
+  word[..1].ToUpperCase() + word[1..].ToLowerCase()

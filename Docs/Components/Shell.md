@@ -1,0 +1,19 @@
+# Shell
+
+The shell is `System/Shell.ctrl`, one Control Script application run by the `ctrl` runtime as the compositor's shell command (`ctrl /usr/share/auto-system/System/Shell.ctrl`, restarted by the compositor when it exits). It has a window per purpose, all without decorations because the compositor sizes and places them: the control window (title `auto-system.control`), and per output one overview window (`auto-system.overview.<output>`) and one query window (`auto-system.query.<output>`). The compositor recognises them by title and by the owning user.
+
+The shell is a system script: it lies in a trusted directory marked `"system": true` in the `ctrl` configuration of the `agent` user, so it starts without approval, within the permission ceiling of that directory, and its windows carry no runtime header strip. Its scripts and the libraries below are the only code of the shell, so an agent changes the interface by editing them and the runtime reloads them in place.
+
+Layout of `System/`. `Shell.ctrl` owns the state and the windows. `Pages/` has one component per screen (`Overview`, `AgentChat`, `Configuration`, `FirstRun`, `Network`, `Questions`, `Tour`). `Lib/` has the typed wrappers over the `Compositor` namespace (`Auto`), the machine helpers (`Machine`: volume, Wi-Fi, power and status through `wpctl`, `nmcli` and `systemctl`, and running programs as the `apps` user), `Wallpapers`, the theme and shared widgets (`Theme`, `Kit`), `MarkdownView`, `TerminalView` and `Tmux`. `Autoctl.ctrl` is the command line tool over the same wrappers.
+
+Connection. The shell reads `Compositor.Events()` in a restarting service: any event reloads the windows, monitors and mode, a mode change to the overview also refreshes thumbnails. Overview and query windows are opened and closed as monitors come and go. The shell may start before the compositor socket exists, because the link retries until it does.
+
+Overview. Each overview shows the windows whose output is its monitor as tiles with their thumbnails (`Compositor.Thumbnail` returns a PNG made from the compositor's thumbnail file), refreshed every two seconds while the overview is the mode. Clicking a tile focuses the window. Only the primary monitor shows the Control button, the network, sound and battery line, and the process sidebar sampled from `System.Processes()`.
+
+Control screen. A tab view with the Agent, Terminal and Configuration pages (F1, F2, F3); Escape returns to the application. The pages that create or edit an agent are one component, `AgentSetupPage`, used by the first run and by the Configuration page. The Terminal tab attaches a `TerminalView` to a root tmux session (the first one that exists, else a new one) so the terminal survives a restart of the shell. Questions from the agent come through `Questions` and the page `Questions.ctrl` shows the oldest one under the tabs.
+
+First run. Until `FirstRun.State()` reports `Done` the control window shows the wizard instead of the tabs: network (`Network.ctrl` lists Wi-Fi networks and connects), an optional password, the agent's own setup flow and the agent's setup of the computer. While it shows, the shell has the compositor lock the window shortcuts (`lock_shortcuts`).
+
+Agent tab. Each session keeps its own transcript built from the events of the agent (deltas become one line replaced by the final message, neighbouring tool calls fold into one item that lists the commands and results when opened, replies are rendered as Markdown). The query box starts a session from the text and shows the control screen, or with Shift+Enter keeps the user where they are.
+
+Boot notice and introduction. `Boot.Notice()` gives the text of a notice bar shown above the tabs after an unusual start, dismissed for good with Dismiss. `Tour.Seen()` decides whether the five slides of `Tour.ctrl` show the first time the control screen is usable after the setup; Enter or Right goes on, Left goes back, Escape closes.

@@ -1,0 +1,78 @@
+import "../Lib/Machine" as Machine
+
+/// The network step of the first run: the Wi-Fi networks in range to connect to, with a box for the password of a secured one. A wired connection needs nothing here.
+/// onChanged: called after a connection attempt, so the caller can read the state of the network again.
+component NetworkPicker(onChanged: Function()? = null)
+  state networks: List<Machine.WifiNetwork> = []
+  state selected: String = ""
+  state password = ""
+  state message = ""
+  state busy = false
+
+  derive current = networks.Find(network => network.Ssid == selected)
+  derive needsPassword = current != null && current.IsSecured
+
+  function Scan()
+    busy = true
+    networks = Machine.WifiNetworks()
+    busy = false
+
+  function Connect()
+    if current == null
+      return
+    busy = true
+    message = "Connecting to {current.Ssid}..."
+    constant connected = Machine.ConnectWifi(current.Ssid, password)
+    message = if connected then "Connected to {current.Ssid}." else "Could not connect to {current.Ssid}."
+    busy = false
+    onChanged?.()
+
+  effect
+    Task.Start(Scan)
+
+  Column
+    Gap: 8
+
+    Row
+      Gap: 8
+      Align: .Center
+
+      Text "Wi-Fi networks"
+        Grow: 1
+        FontWeight: .Bold
+      Button "Scan" => Scan()
+        Enabled: !busy
+
+    if networks.Length == 0
+      Text "No Wi-Fi networks found. A wired connection is used as soon as it is plugged in."
+        Color: Theme.TextMuted
+
+    for network in networks key network.Ssid
+      Row
+        Gap: 8
+        Padding: 8
+        CornerRadius: 6
+        Background: if network.Ssid == selected then Theme.Accent else Theme.Surface
+        Cursor: .Pointer
+        on Click => selected = network.Ssid
+
+        Text network.Ssid
+          Grow: 1
+          Color: if network.Ssid == selected then Theme.AccentText else Theme.Text
+        Text "{network.Signal}%{if network.IsSecured then " secured" else ""}"
+          Color: if network.Ssid == selected then Theme.AccentText else Theme.TextMuted
+
+    if needsPassword
+      Input "Password"
+        Secret: true
+        Value <=> password
+        on Submit(value) => Connect()
+
+    if current != null
+      Button "Connect" => Connect()
+        Variant: .Primary
+        Enabled: !busy
+
+    if message != ""
+      Text message
+        Color: Theme.TextMuted

@@ -1,0 +1,85 @@
+application
+  Name: "Weather"
+  Description: "Current weather for a city, using the free Open-Meteo service"
+  Permissions: [.Network]
+
+record Forecast
+  Place: String
+  Temperature: Float
+  WindSpeed: Float
+
+state city = "Berlin" persisted
+state current: Forecast? = null
+state problem: String? = null
+state loading = false
+
+/// Looks up a city and returns its current weather. Throws NotFoundError for an unknown city and NetworkError when the service cannot be reached.
+function LoadForecast(name: String) -> Forecast
+  constant places = Http.GetJson(
+    "https://geocoding-api.open-meteo.com/v1/search",
+    query: Map(name: name, count: 1))
+  if places.results == null || places.results.Length == 0
+    throw Error(ErrorKind.NotFoundError, "No place called {name}")
+
+  constant place = places.results[0]
+  constant weather = Http.GetJson(
+    "https://api.open-meteo.com/v1/forecast",
+    query: Map(latitude: place.latitude, longitude: place.longitude, current_weather: true))
+
+  return Forecast(
+    Place: "{place.name}, {place.country}",
+    Temperature: weather.current_weather.temperature,
+    WindSpeed: weather.current_weather.windspeed)
+
+@Exclusive
+function Search()
+  loading = true
+  problem = null
+  try
+    current = LoadForecast(city.Trim())
+  catch failure
+    current = null
+    problem = failure.Message
+  loading = false
+
+on Start => Search()
+
+window MainWindow
+  Title: "Weather"
+  Width: 360
+  Height: 260
+
+  Column
+    Grow: 1
+    Padding: 16
+    Gap: 12
+
+    Row
+      Gap: 8
+
+      Input "City" => Search()
+        Value <=> city
+        Grow: 1
+
+      Button "Search" => Search()
+        Variant: .Primary
+        Enabled: !loading
+
+    if loading
+      Progress
+        Variant: .Spinner
+
+    if problem != null
+      Text problem
+        Color: Theme.Danger
+
+    if current != null
+      Text current.Place
+        FontSize: 20
+        FontWeight: .Bold
+
+      Text "{Format.Number(current.Temperature, 1)} degrees"
+        FontSize: 32
+
+      Text "Wind {Format.Number(current.WindSpeed, 1)} km/h"
+        Color: Theme.TextMuted

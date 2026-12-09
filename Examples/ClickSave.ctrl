@@ -1,0 +1,24 @@
+#!/usr/bin/env ctrl
+
+/// Presses the Save button of another application, found through its accessibility interface.
+/// applicationName: the application as listed by Accessibility.Applications()
+function Main(applicationName: String) -> Integer
+  if !Desktop.Supports(.Accessibility)
+    Console.WriteError("This desktop session does not expose application controls.")
+    return 1
+
+  constant saveButton = Accessibility.Find(
+    application: applicationName,
+    role: .Button,
+    name: "Save")
+  if saveButton == null
+    Console.WriteError("No Save button found in {applicationName}.")
+    return 1
+
+  if !saveButton.IsEnabled
+    Print("The Save button is disabled, so there is nothing to save.")
+    return 0
+
+  saveButton.Click()
+  Print("Pressed Save in {applicationName}.")
+  return 0

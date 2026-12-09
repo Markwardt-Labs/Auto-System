@@ -1,0 +1,10 @@
+[Unit]
+Description=Undo a graphics change whose previous start never presented a frame
+Before=auto-system.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/auto-system/graphics-guard boot
+
+[Install]
+WantedBy=graphical.target

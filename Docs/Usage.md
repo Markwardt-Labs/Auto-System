@@ -1,0 +1,47 @@
+# Usage
+
+## Using the machine
+
+The system starts in the control screen. Tabs along the top, stretched evenly, switch with F1 (Agent), F2 (Terminal) and F3 (Configuration). There is no general settings screen: change things in the terminal or ask the agent (Wi-Fi with `nmcli`, monitors and wallpapers with `autoctl`, power with `systemctl`). On the Agent tab the sidebar lists conversations that can be created, renamed, deleted and marked complete (the tick); the round tick button at the top switches it between Active Sessions and Complete Sessions. Type what you want done and the agent does it. Click the selected conversation or press Esc to deselect it: what you type next starts a new one, which is also what happens when none exists. Ctrl+Enter marks the selected conversation complete and deselects it; a conversation that becomes complete (also when the agent completes it after a one-off action such as changing the resolution or opening an application) is deselected. Complete conversations can be moved back (or by writing in them) and are deleted two days after they were completed. Messages are full-width bubbles, the agent's replies are shown as Markdown, and every run of tool calls is folded into one thin bar (animated while the agent works) that expands into a short scrolling box. The agent is told not to send status updates, only the result or something extremely important. The sidebars of the Agent and Terminal tabs can be resized by dragging their edge. If the agent needs a decision it asks in a box over the screen with the answer field already focused. When there is more than one agent a picker beside the input shows the agent of the conversation (the default agent for a new one): choose another before the first message to start the conversation with it, or while a conversation is selected to use it for the rest of that chat. An agent of the same provider continues the conversation. An agent of another provider cannot, since a conversation lives in its tool: it starts a new conversation with the same name in the place of the old one, and when there is a history the chat first asks you to confirm that the history will be wiped. The Terminal tab is a root terminal; its sidebar lists terminals the same way, and they survive a shell restart. The Configuration tab lists the agents of the machine (each a name that maps to a provider, a model and that model's settings). Add, edit and delete them there, and make one the default, which is the agent a new session starts with (the last agent cannot be deleted). Adding an agent shows the same pages as the first run: choose the provider, install it, sign in, then name the agent and choose its model and settings. Editing shows the last page only: the name, the model and the settings can be changed, the provider cannot.
+
+Tap Super and a box opens over whatever is showing: type what you want and press Enter to start a new agent session on the control screen, Shift+Enter to run it in the background, or Escape to cancel. Tap Super again while the box is open (twice in all) to see every open window as a thumbnail on the monitor it is on, with the date and time at the top centre and, on the primary monitor, the Control button at the top left, the network, sound and battery icons at the top right (each has its own icon and color for its state and floats a card with details when you click it) and the machine's CPU and memory totals and a list of every process. Click a thumbnail to go to that window; Escape goes back to the window you left. Tap Super once more (three times in all), or press the Control button there, to reach the control screen. Windows open maximized and can be unmaximized, moved by their title bar and resized by their edges. Alt+Tab shows a switcher while Alt is held (Super+Tab only for the windows of the monitor you are on), Alt+F4 asks and then kills the window that has focus immediately (it does nothing on the control screen), Super+D minimizes everything so that only the wallpapers are shown (press it again to come back), Super+arrows snap the focused window (left and right halves, up maximizes, down restores) and dragging a window to a screen edge snaps it too. Super+L locks the computer: wallpapers only, and a password if you set one during install (any key otherwise). Toasts appear at the top centre when the agent finishes or asks something while you are in another window, and when a program sends a desktop notification (`notify-send "Title" "Text"` works from any terminal as the apps user). Each monitor can have several wallpapers that take turns; ask the agent, or use `autoctl wallpaper add <output> <picture>` (JPEG and WebP are converted).
+
+When the control screen first appears after the setup, a few slides explain how to use the system (once). During the first boot the same screen shows the setup wizard instead of the tabs, and Super, Alt+Tab, Alt+F4, Super+D and Super+L do nothing until it is finished; the Terminal button in its header opens a single root terminal at any time. Everything uses dark colors: the title bars, and GTK, libadwaita and Firefox through the environment of programs the shell starts and the files in `/etc/gtk-3.0` and `/etc/gtk-4.0`.
+
+The agent keeps a `context` folder (in the data directory, `/var/lib/auto-system/context`) that describes the computer, its programs, your preferences, your rules (`rules.md`: ask the agent to add, remove or list rules and it edits that file) and quick recipes for common requests. Every agent session is told to read it, and the agent's global instruction file (`~/.claude/CLAUDE.md` for Claude) carries the same operating rules.
+
+## Choosing the agent
+
+The first run asks which provider runs your first agent: Claude, Codex or a local model. The provider is installed, and you sign in (in a small browser window that closes by itself, or by pasting an API key; a local model needs no account). Then you name the agent and choose its model: the models are the ones the provider offers once it is installed, one is already selected (Gemma 4 in the largest size that suits the computer's memory for the local provider: 12B from 16 GB, 26B from 32 GB, 31B from 40 GB, which leaves room for other programs), and so are the default values of that model's settings, so nothing has to be changed. Pick another model to change it and its settings, which start at their defaults again. A local model is downloaded after you choose it (between 2.5 and 21 GB; it runs on the computer with no account and nothing leaves it, but it is slower and less capable than the cloud providers, especially without a strong graphics card). A failed install can be retried or another provider chosen, and the sign-in page has a button for choosing another provider too. The first agent is the default one. More agents, for instance the same provider with another model, are added in the Configuration tab.
+
+## The boot and its log
+
+The machine starts with a splash (the logo) instead of text. If the display cannot start, the log appears by itself on a text console. To look at it on purpose, press F4 on the control screen for the Boot log (warnings and errors, with switches for everything and for the previous boot), press Ctrl+Alt+F2 for the log console (Ctrl+Alt+F1 returns), or ask the agent. To see the full boot text once, press Esc while the machine starts and choose "Auto System (show the boot log)", or put an empty file named `auto-system-verbose` in the top folder of the boot partition. `sudo /usr/libexec/auto-system/boot-verbose on` shows it at every start and `off` goes back to the quiet boot. When the display had to fall back to software drawing, or restarted unexpectedly, the control screen says so with a Show log button.
+
+## autoctl
+
+`autoctl` is the script `System/Autoctl.ctrl` run by `ctrl`: it talks to the compositor from a terminal, and is how the agent inspects and drives windows.
+
+```sh
+autoctl windows                       # id, role, monitor, geometry, application, title, flags
+autoctl outputs
+autoctl focus 3
+autoctl maximize 3 off
+autoctl move 3 100 100
+autoctl resize 3 800 600
+autoctl screenshot /tmp/look.png HDMI-1
+autoctl mode overview
+autoctl modes HDMI-1                  # resolutions and refresh rates, * marks the current one
+autoctl resolution HDMI-1 1920x1080@60 # applied at once and kept after a restart
+autoctl scale HDMI-1 1.5
+autoctl arrange HDMI-2 right-of HDMI-1
+autoctl volume up | volume 40 | volume mute
+autoctl wifi list | wifi connect <ssid> [password]
+autoctl power suspend                 # or poweroff, reboot
+autoctl status                        # network, volume and battery
+autoctl key Return | type "hello" | scroll 0 -3   # inject keys, text and wheel turns
+```
+
+## Configuration
+
+`/etc/auto-system/compositor.conf` (`key = value`) sets the shell command, the primary output, per-output mode, position and scale, the keyboard layout, the background colour, the title bar height whether new windows open maximized and which other user (`x11_allow_user`) may use XWayland. `/etc/auto-system/compositor.env` can set wlroots variables such as `WLR_DRM_DEVICES` for a machine with two GPUs. Both are written by the agent during setup and editable by hand.

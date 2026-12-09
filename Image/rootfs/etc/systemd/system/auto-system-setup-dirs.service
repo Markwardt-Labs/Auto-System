@@ -1,0 +1,13 @@
+[Unit]
+Description=Prepare the unprivileged apps user
+Before=auto-system.service
+After=systemd-logind.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -c 'id apps >/dev/null 2>&1 || useradd --create-home --shell /bin/bash --groups video,render,audio,input apps'
+ExecStart=/usr/bin/loginctl enable-linger apps
+
+[Install]
+WantedBy=graphical.target

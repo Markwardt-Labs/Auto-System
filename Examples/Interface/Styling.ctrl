@@ -1,0 +1,171 @@
+// Styling: reusable styles with state blocks and style lists, themes that extend others and are switched
+// at run time, theme tokens, gradients, shadows, cursors, transitions, typography and color helpers.
+
+enumeration Look
+  Standard
+  Ocean
+  Paper
+
+theme Ocean extends Dark
+  Background: #0b1d26
+  Surface: #12303f
+  Accent: #06b6d4
+  AccentText: #04222a
+  CornerRadius: 10
+
+theme Paper extends Light
+  Accent: #b45309
+  AccentText: #ffffff
+  Font: "Georgia"
+  CornerRadius: 2
+
+style Chip
+  PaddingHorizontal: 12
+  PaddingVertical: 6
+  CornerRadius: 999
+  Background: Theme.SurfaceAlternate
+  Cursor: .Pointer
+  Transition: [150Milliseconds, Easing.EaseOut]
+
+  Hover
+    Background: Theme.Border
+  Pressed
+    Opacity: 0.8
+  Focused
+    BorderWidth: 2
+    BorderColor: Theme.Accent
+  Disabled
+    Opacity: 0.4
+    Cursor: .NotAllowed
+  Selected
+    Background: Theme.Accent
+    Color: Theme.AccentText
+
+style Wide
+  PaddingHorizontal: 32
+
+style Elevated
+  Background: Theme.Surface
+  CornerRadius: [12, 12, 4, 4]
+  BorderWidth: 1
+  BorderColor: Theme.Border
+  Shadow: [
+    Shadow(X: 0, Y: 4, Blur: 12, Spread: 0, Color: #00000040),
+    Shadow(X: 0, Y: 1, Blur: 2, Spread: 0, Color: #00000020)]
+
+state look = Look.Standard
+state easing: Easing = Easing.EaseInOut
+state red = 59
+
+function ThemeFor(choice: Look)
+  match choice
+    Look.Standard => Dark
+    Look.Ocean => Ocean
+    Look.Paper => Paper
+
+effect => UserInterface.SetTheme(ThemeFor(look))
+
+component Swatch(label: String, tint: Color)
+  Column
+    Gap: 4
+    Align: .Center
+    Stack
+      Width: 56
+      Height: 40
+      Background: tint
+      CornerRadius: 6
+      BorderWidth: 1
+      BorderColor: Theme.Border
+    Text label
+      FontSize: 11
+      Color: Theme.TextMuted
+
+component Section(title: String)
+  Column
+    Gap: 8
+    Padding: 12
+    Style: Elevated
+    Text title
+      FontWeight: .SemiBold
+      TextDecoration: .Underline
+    slot
+
+window MainWindow
+  Title: "Styling"
+  Width: 640
+  Height: 720
+
+  ScrollView
+    Column
+      Padding: 16
+      Gap: 12
+
+      Section("Themes and styles")
+        Row
+          Gap: 8
+          for choice in Look.Members()
+            Button(ToString(choice)) => look = choice
+              Style: Chip
+              Selected: look == choice
+          Button "Disabled"
+            Style: [Chip, Wide]
+            Enabled: false
+
+      Section("Theme tokens")
+        Row
+          Gap: 10
+          Swatch("Accent", Theme.Accent)
+          Swatch("Danger", Theme.Danger)
+          Swatch("Warning", Theme.Warning)
+          Swatch("Success", Theme.Success)
+        Text "Spacing {Theme.Spacing}, base size {Theme.FontSize}, accent {Theme.Accent.ToHexadecimal()}"
+          Font: Theme.MonospaceFont
+
+      Section("Color helpers")
+        Slider
+          Maximum: 255
+          Value <=> red
+        Row
+          Gap: 10
+          Swatch("FromRgb", Color.FromRgb(red, 100, 200))
+          Swatch("WithAlpha", Color.FromRgb(red, 100, 200).WithAlpha(0.4))
+          Swatch("Lighten", Color.FromRgb(red, 100, 200).Lighten(0.2))
+          Swatch("Darken", Color.FromRgb(red, 100, 200).Darken(0.2))
+          Swatch("Mix", Color.FromRgb(red, 100, 200).Mix(Theme.Accent, 0.5))
+
+      Section("Gradient, shadow, cursor and motion")
+        Dropdown "Easing"
+          Items: Easing.Members()
+          Value <=> easing
+        Row
+          Height: 90
+          Align: .Center
+          Justify: .Center
+          Background: LinearGradient(135, Theme.Accent, [0.7, Theme.Accent.Mix(#ec4899, 0.6)])
+          CornerRadius: [24, 6, 24, 6]
+          Opacity: 0.95
+          Cursor: .Grab
+          Transition: [400Milliseconds, easing]
+          Shadow: Shadow(X: 0, Y: 6, Blur: 16, Spread: 2, Color: #0000004d)
+          Hover
+            Opacity: 0.7
+          Text "Hover and press me"
+            Color: Theme.AccentText
+
+      Section("Typography")
+        Column
+          Color: Theme.TextMuted
+          FontSize: 15
+          Text "Inherited color and size, with letter spacing"
+            LetterSpacing: 1.5
+          Text "Bold italic centered"
+            FontWeight: .Bold
+            FontStyle: .Italic
+            TextAlign: .Center
+          Text "A numeric weight and a struck-through run"
+            FontWeight: 300
+            TextDecoration: .Strikethrough
+          Text "Monospace, right aligned, tall lines"
+            Font: [Theme.MonospaceFont, "DejaVu Sans Mono"]
+            TextAlign: .Right
+            LineHeight: 1.6

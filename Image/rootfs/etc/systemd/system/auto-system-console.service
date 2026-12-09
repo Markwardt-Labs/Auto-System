@@ -1,0 +1,18 @@
+[Unit]
+Description=Log console on tty2
+After=systemd-journald.service
+Conflicts=getty@tty2.service
+
+[Service]
+Type=simple
+ExecStart=/usr/libexec/auto-system/log-console
+StandardInput=null
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/tty2
+TTYReset=yes
+TTYVHangup=yes
+Restart=always
+
+[Install]
+WantedBy=multi-user.target

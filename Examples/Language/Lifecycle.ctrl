@@ -1,0 +1,133 @@
+// Instance lifecycle: every application property, every instance handler, timers (every, after, paused),
+// a restarting service, a tray with a menu, Main with a result and exit codes, and a small status window.
+
+application
+  Name: "Lifecycle Demo"
+  Description: "Follows an instance from load to stop and shows what each stage does"
+  Singleton: true
+  KeepAlive: true
+  Permissions: [.Network, .ReadFiles, .WriteFiles, .RunScripts, .ClipboardWrite]
+  Paths: ["~/Documents/Reports", "/tmp/lifecycle"]
+  Callable: true
+  SharedStorage: true
+  MaximumMemory: 268_435_456
+
+state events: List<String> = []
+state ticks = 0
+state remoteStatus: String? = null
+state lastMessage: String? = null
+state reloads = 0
+
+derive heartbeatLabel = if Heartbeat.IsRunning then "Pause heartbeat" else "Resume heartbeat"
+
+function Record(text: String)
+  events.Insert(0, "{Time.Format(Time.UnixMilliseconds(), format: TimeFormat.Time)}  {text}")
+  if events.Length > 8 then events.RemoveLast()
+
+/// Toggles the heartbeat timer from the window, the tray or a message.
+function ToggleHeartbeat()
+  if Heartbeat.IsRunning then Heartbeat.Stop() else Heartbeat.Start()
+  Record(if Heartbeat.IsRunning then "Heartbeat resumed" else "Heartbeat paused")
+
+// Runs under ctrl test only, before everything else, to keep the machine out of the test.
+on Prepare
+  Automation.Stub(Desktop.Notify, () => null)
+  Automation.Stub(Http.GetJson, () => Map(status: "stubbed"))
+
+// Runs once all windows exist, before Main and before the timers begin.
+on Start
+  Record("Started with {arguments.Length} arguments")
+  Storage.Set("lastStart", Time.UnixMilliseconds())
+
+// Runs on Exit, on a stop request or when the instance goes idle. It has two seconds to finish.
+on Stop
+  Storage.Set("lastStop", Time.UnixMilliseconds())
+  Log.Information("Stopping after {ticks} ticks")
+
+// Receives whatever another script sends with Instance.Send.
+on Message(value)
+  lastMessage = ToString(value)
+  Record("Message: {lastMessage}")
+  if value == "toggle" then ToggleHeartbeat()
+  if value == "quit" then Exit(ExitCode.Success)
+
+on Reload
+  reloads += 1
+  Record("Hot reload number {reloads}")
+
+// Errors nobody caught land here instead of the default log and window notice.
+on Error(failure)
+  Record("Error: {failure.Message}")
+  Log.Error("Unhandled: {failure.Message}", failure.Data)
+
+timer Heartbeat every 1Second => ticks += 1
+
+timer IdleReminder after 30Seconds paused
+  Desktop.Notify("Still here", body: "{ticks} heartbeats so far", urgency: .Low)
+  Record("Reminder fired")
+
+// A failed request ends the service by throwing, and restart brings it back after three seconds.
+service Poller restart 3Seconds
+  while true
+    constant response = Http.GetJson("https://example.com/status.json", timeout: 5Seconds)
+    remoteStatus = response.status
+    Time.Sleep(10Seconds)
+
+/// Entry point. Reports its findings as the instance result and picks the exit code itself.
+function Main() -> ExitCode
+  constant trayReady = Desktop.Supports(DesktopCapability.TrayIcon)
+  Runtime.SetResult(Map(trayReady, arguments, started: Time.UnixMilliseconds()))
+  Record("Main finished, tray available: {trayReady}")
+  if arguments.Contains("--check")
+    Exit(if trayReady then ExitCode.Success else ExitCode.Unavailable)
+  if arguments.Contains("--fail") then Exit(3)
+  ExitCode.Success
+
+tray StatusIcon
+  Icon: "utilities-system-monitor"
+  Tooltip: "Heartbeat {ticks}"
+  on Click => MainWindow.Open()
+
+  MenuItem "Show window" => MainWindow.Open()
+
+  MenuItem "Heartbeat running"
+    Checked: Heartbeat.IsRunning
+    on Click => ToggleHeartbeat()
+
+  Separator
+
+  MenuItem "Quit" => Exit()
+
+  MenuItem "Quit with failure" => Exit(ExitCode.Failure)
+
+window MainWindow
+  Title: "Lifecycle ({ticks})"
+  Width: 420
+  Height: 360
+
+  Column
+    Grow: 1
+    Padding: 16
+    Gap: 8
+
+    Text "Heartbeat {ticks}, remote {remoteStatus ?? "unknown"}"
+      FontSize: 18
+
+    Row
+      Gap: 8
+
+      Button heartbeatLabel => ToggleHeartbeat()
+        Name: HeartbeatButton
+
+      Button "Remind me" => IdleReminder.Start()
+        Enabled: !IdleReminder.IsRunning
+        Variant: .Flat
+
+      Button "Quit" => Exit()
+        Variant: .Danger
+
+    Divider
+
+    for entry in events
+      Text entry
+        Color: Theme.TextMuted

@@ -1,0 +1,51 @@
+// A contact list built from the same kit as Tasks.ctrl, with its own style on top of the kit's.
+
+import "Kit/Look" as Look
+import styles from "Kit/Look"
+import Page, RemovableList, Confirm from "Kit/Widgets"
+
+application
+  Name: "Kit Contacts"
+  Permissions: []
+
+record Contact
+  Email: String key
+  Person: String
+
+state contacts: List<Contact> = [
+  Contact(Email: "ada@example.com", Person: "Ada"),
+  Contact(Email: "grace@example.com", Person: "Grace")]
+
+derive emails = contacts.Select(_.Email)
+
+style Pill for Button extends Look.Primary
+  CornerRadius: 999
+
+function Describe(email: String) -> String
+  constant found = contacts.Find(_.Email == email)
+  return if found == null then email else "{found.Person} <{email}>"
+
+function Forget(email: String)
+  if Confirm.Ask("Forget {Describe(email)}?") == true
+    contacts = contacts.Where(_.Email != email)
+
+function Invite()
+  contacts.Add(Contact(Email: "guest{contacts.Length}@example.com", Person: "Guest"))
+
+on Start => UserInterface.SetTheme(Look.Slate)
+
+window MainWindow
+  Title: "Contacts"
+  Width: 460
+  Height: 320
+
+  Page("Contacts")
+    slot Actions
+      Button "Invite" => Invite()
+        Style: Pill
+
+    RemovableList(emails, describe: Describe, onRemove: Forget)
+
+test InvitingAddsAContact
+  Automation.Click(MainWindow.InviteButton)
+  AssertEqual(contacts.Length, 3)

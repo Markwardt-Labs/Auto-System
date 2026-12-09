@@ -1,0 +1,179 @@
+// A gallery of the content widgets in a TabView. Every control binds to state that the summary
+// strip at the bottom of the window shows, so a change is visible away from the control.
+
+enumeration Urgency
+  Low
+  Normal
+  High
+
+record Job
+  Identifier: Integer key
+  Title: String
+  Hours: Float
+  Urgency: Urgency = Urgency.Normal
+
+state tab = 0
+state name = ""
+state notes = ""
+state password = ""
+state quantity = "1"
+state agreed = false
+state notifications = true
+state volume = 40
+state urgency: Urgency? = Urgency.Normal
+state variant: ButtonVariant = ButtonVariant.Default
+state due: Integer? = null
+state selected: Integer? = null
+state jobs: List<Job> = [
+  Job(Identifier: 1, Title: "Write report", Hours: 3.5, Urgency: Urgency.High),
+  Job(Identifier: 2, Title: "Review code", Hours: 1.5),
+  Job(Identifier: 3, Title: "Water plants", Hours: 0.5, Urgency: Urgency.Low)]
+
+derive selectedTitle = if selected != null then jobs[selected].Title else "nothing"
+
+component Caption(text: String)
+  Text text
+    Color: Theme.TextMuted
+
+component Page
+  Column
+    Padding: 16
+    Gap: 10
+    slot
+
+window MainWindow
+  Title: "Widget gallery"
+  Width: 640
+  Height: 560
+
+  Column
+    Grow: 1
+
+    TabView
+      Grow: 1
+      SelectedIndex <=> tab
+      Tab "Text"
+        Page()
+          Caption("Plain text wraps at the width it is given and can be selectable.")
+          Text "Selectable text that is cut after two lines with an ellipsis when it gets very long."
+            Selectable: true
+            MaximumLines: 2
+            Ellipsis: true
+          Divider
+          Row
+            Text "Left"
+            Spacer
+            Text "Right"
+      Tab "Buttons"
+        Page()
+          Caption("Each variant, a disabled button, and a button with its own content.")
+          Row
+            Gap: 8
+            for option in ButtonVariant.Members()
+              Button(ToString(option)) => variant = option
+                Variant: option
+          Button "Disabled"
+            Enabled: false
+      Tab "Input"
+        Page()
+          Caption("Text, number and secret (masked) inputs, a multi-line area, and Submit.")
+          Input "Your name"
+            Value <=> name
+            on Submit(value) => notes = "{value} pressed Enter"
+          Input "Quantity"
+            Kind: .Integer
+            Value <=> quantity
+          Input "Password"
+            Secret: true
+            Value <=> password
+          TextArea "Notes"
+            Rows: 4
+            Value <=> notes
+      Tab "Choices"
+        Page()
+          Caption("Toggles, a slider, a dropdown with labelled items and a date.")
+          CheckBox "I agree"
+            Checked <=> agreed
+          Switch "Notifications"
+            Checked <=> notifications
+          Slider
+            Minimum: 0
+            Maximum: 100
+            Value <=> volume
+          Dropdown "Urgency"
+            Items: Urgency.Members().Select(member => DropdownOption(member, "{member} priority"))
+            Value <=> urgency
+          DatePicker
+            Value <=> due
+      Tab "Media"
+        Page()
+          Caption("Progress as a bar, a spinner and indeterminate, and an image with a fit mode.")
+          Progress
+            Minimum: 0
+            Maximum: 100
+            Value: volume
+          Progress(volume / 100)
+            Variant: .Spinner
+          Progress(null)
+          Image "Assets/Logo.png"
+            Fit: .Cover
+            Height: 100
+      Tab "Lists"
+        Page()
+          Caption("A virtualized list and a sortable table share one selection.")
+          ListView
+            Items: jobs
+            ItemHeight: 28
+            Height: 130
+            SelectedIndex <=> selected
+            item(job, index)
+              Row
+                Gap: 8
+                Text job.Title
+                Spacer
+                Text "{job.Hours}h"
+                  Color: Theme.TextMuted
+
+          TableView
+            Items: jobs
+            Striped: true
+            Grow: 1
+            SelectedIndex <=> selected
+            TableColumn "Title"
+              Value: job => job.Title
+            TableColumn "Hours"
+              Value: job => job.Hours
+              SortKey: job => job.Hours
+              TextAlign: .Right
+            TableColumn "Urgency"
+              SortKey: job => job.Urgency.Value
+              cell(job, index)
+                Text(ToString(job.Urgency))
+                  Color: if job.Urgency == Urgency.High then Theme.Danger else Theme.Text
+      Tab "Canvas"
+        Page()
+          Caption("Bars for each job, and a circle that follows the volume slider.")
+          Canvas
+            Height: 160
+            on Draw(canvas)
+              canvas.FillRectangle(0, 0, canvas.Width, canvas.Height, Theme.SurfaceAlternate)
+              for index in 0..jobs.Length
+                constant height = jobs[index].Hours * 30
+                canvas.FillRoundedRectangle(
+                  16 + index * 44,
+                  150 - height,
+                  32,
+                  height,
+                  4,
+                  Theme.Accent)
+              canvas.FillCircle(canvas.Width - 60, 60, volume / 4, Theme.Success)
+
+    Row
+      Padding: 8
+      Gap: 12
+
+      Text "Tab {tab}, {name}, x{quantity}"
+      Text "{if agreed then "agreed" else "undecided"}, alerts {notifications}, {volume}%"
+      Spacer
+      Text "{urgency ?? Urgency.Low}, {if due != null then Time.Format(due, format: TimeFormat.Date) else "no date"}, {selectedTitle}, {variant}"
+        Color: Theme.TextMuted

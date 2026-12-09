@@ -1,0 +1,138 @@
+import "../Lib/Auto" as Auto
+import "../Lib/Machine" as Machine
+
+/// One row of the process list of the overview.
+record ProcessRow
+  Name: String
+  Memory: String
+
+/// The overview of one monitor: the clock, the windows of that monitor as tiles, and on the primary monitor the system status and the biggest processes.
+/// output: the monitor this overview covers
+/// isPrimary: whether this is the primary monitor
+/// windows: all application windows
+/// pictures: the newest thumbnail path of each window, by window identifier
+/// clock: the time text
+/// date: the date text
+/// status: the network, sound and battery state, or null before it is known
+/// processes: the biggest processes
+/// processor: the processor load from 0 to 1
+/// memory: the memory use text
+/// onFocus: called with a window identifier when its tile is clicked
+/// onControl: called when the Control button is clicked
+component OverviewPage(
+  output: String,
+  isPrimary: Boolean,
+  windows: List<Auto.WindowInfo>,
+  pictures: Map,
+  clock: String,
+  date: String,
+  status: String,
+  processes: List<ProcessRow>,
+  processor: String,
+  memory: String,
+  onFocus: Function(Integer),
+  onControl: Function())
+  Row
+    Grow: 1
+    Background: Theme.Background
+
+    if isPrimary
+      Column
+        Width: 310
+        Background: Theme.Surface
+        Padding: 16
+        Gap: 4
+
+        Text "SYSTEM"
+          Color: Theme.TextMuted
+          FontSize: 11
+          FontWeight: .Bold
+        Text processor
+          FontSize: 18
+          FontWeight: .Bold
+        Text memory
+          FontSize: 14
+
+        ScrollView
+          Grow: 1
+
+          Column
+            Gap: 2
+            Padding: 4
+
+            for row in processes key row.Name
+              Row
+                Text row.Name
+                  Grow: 1
+                  MaximumLines: 1
+                  Ellipsis: true
+                  FontSize: 12
+                Text row.Memory
+                  Color: Theme.TextMuted
+                  FontSize: 12
+
+    Column
+      Grow: 1
+      Padding: 24
+      Gap: 16
+
+      Row
+        Align: .Start
+
+        if isPrimary
+          Button "Control" => onControl()
+            Variant: .Primary
+
+        Column
+          Grow: 1
+          Align: .Center
+
+          Text clock
+            FontSize: 44
+          Text date
+            Color: Theme.TextMuted
+            FontSize: 15
+
+        if isPrimary
+          Text status
+            Color: Theme.TextMuted
+
+      if windows.Length == 0
+        Column
+          Grow: 1
+          Align: .Center
+          Justify: .Center
+
+          Text "No windows open on this monitor"
+            Color: Theme.TextMuted
+            FontSize: 16
+      else
+        ScrollView
+          Grow: 1
+
+          Row
+            Wrap: true
+            Gap: 16
+
+            for window in windows key window.Id
+              Column
+                Width: 300
+                Background: Theme.Surface
+                CornerRadius: 8
+                Padding: 8
+                Gap: 6
+                Cursor: .Pointer
+                on Click => onFocus(window.Id)
+
+                Image(pictures.Get("{window.Id}", ""))
+                  Height: 170
+                  Fit: .Contain
+
+                Text window.Title
+                  MaximumLines: 1
+                  Ellipsis: true
+                  FontWeight: .Bold
+                Text window.AppId
+                  Color: Theme.TextMuted
+                  FontSize: 11
+                  MaximumLines: 1

@@ -1,0 +1,172 @@
+// Nodes and events: components with slots and callbacks, for/if/match in trees, named nodes, all kinds of
+// two-way bindings, pointer and key events, shortcuts, menus, and hidden dialog and popup windows.
+
+enumeration Filter
+  All
+  Open
+  Done
+
+record Card
+  Identifier: Integer key
+  Title: String
+  Done: Boolean = false
+
+state cards: List<Card> = [
+  Card(Identifier: 1, Title: "Write report"),
+  Card(Identifier: 2, Title: "Call Sam")]
+state nextIdentifier = 2
+state filter = Filter.All
+state query = ""
+state notes = ""
+state zoom = 14
+state searching = false
+state hovered: Integer? = null
+state lastClick = "none"
+state settings: Map = Map(compact: false, owner: "me")
+
+function Matches(card: Card) -> Boolean
+  constant found = card.Title.ToLowerCase().Contains(query.ToLowerCase())
+  match filter
+    Filter.All => found
+    Filter.Open => found && !card.Done
+    Filter.Done => found && card.Done
+
+derive visibleCards = cards.Where(Matches)
+
+function AddCard()
+  nextIdentifier += 1
+  cards.Add(Card(Identifier: nextIdentifier, Title: "New card {nextIdentifier}"))
+
+function ClearDone() => cards = cards.Where(!_.Done)
+function SetFilter(choice: Filter) => filter = choice
+function EditCard(card: Card) => Editor.Open(card)
+
+function FocusFirstEdit()
+  if visibleCards.Length > 0 then MainWindow.EditButton[visibleCards[0].Identifier].Focus()
+
+component Panel(title: String, onClear: Function)
+  Column
+    Gap: 6
+    Background: Theme.Surface
+    Row
+      Text title
+        Grow: 1
+        FontWeight: .Bold
+      Button "Clear done" => onClear()
+    slot
+
+window MainWindow
+  Title: "Cards ({visibleCards.Length})"
+  Width: 520
+  Height: 600
+  shortcut Key.N with ModifierKey.Control => AddCard()
+  shortcut Key.F with [ModifierKey.Control, ModifierKey.Shift]
+    SearchBox.Focus()
+  MenuBar
+    Menu "File"
+      MenuItem "New card"
+        shortcut Key.N with ModifierKey.Control => AddCard()
+      MenuItem "Edit first card"
+        Enabled: visibleCards.Length > 0
+        shortcut Key.E with ModifierKey.Control => FocusFirstEdit()
+      Separator
+      MenuItem "Quit" => MainWindow.Close()
+    Menu "View"
+      MenuItem "Compact rows"
+        Checked: settings.compact
+        on Click => settings.compact = !settings.compact
+
+  Column
+    Grow: 1
+    Padding: 12
+    Gap: 8
+    Row
+      Gap: 8
+      Input "Search"
+        Name: SearchBox
+        Grow: 1
+        Value <=> query
+        BorderWidth: 2
+        BorderColor: if searching then Theme.Accent else Theme.Border
+        on GotFocus => searching = true
+        on LostFocus => searching = false
+      Button "Filter" => FilterPopup.Open(filter, SetFilter)
+
+    match filter
+      Filter.All => Text "Showing every card"
+      Filter.Open => Text "Open cards only"
+      Filter.Done =>
+        Text "Done cards only"
+          Color: Theme.Success
+
+    Panel("Cards", onClear: ClearDone)
+      if visibleCards.Length == 0
+        Text "Nothing to show"
+      for card in visibleCards key card.Identifier
+        Row
+          Gap: 8
+          Align: .Center
+          Padding: if settings.compact then 2 else 8
+          Background: if hovered == card.Identifier then Theme.SurfaceAlternate else Theme.Surface
+          on PointerEnter => hovered = card.Identifier
+          on PointerLeave => hovered = null
+          on DoubleClick => EditCard(card)
+          CheckBox
+            Checked <=> card.Done
+          Text card.Title
+            Grow: 1
+          Button "Edit" => EditCard(card)
+            Name: EditButton
+          ContextMenu
+            MenuItem "Edit" => EditCard(card)
+            MenuItem "Remove" => cards.Remove(card)
+    Input "Owner"
+      Value <=> settings["owner"]
+
+    TextArea "Notes, Control+Enter to stamp"
+      Value <=> notes
+      on KeyDown(event)
+        if event.Key == Key.Enter && event.Modifiers.Contains(ModifierKey.Control)
+          notes = "{notes}\n{Time.Format(Time.UnixMilliseconds(), format: TimeFormat.Time)}"
+          event.StopPropagation()
+
+    Row
+      Gap: 12
+      on Click(event) => lastClick = "{event.X}, {event.Y}"
+      on RightClick => lastClick = "context"
+      Text "Size {zoom}, click to reset, wheel to change" => zoom = 14
+        on Wheel(event) => zoom = Math.Clamp(zoom - Math.Sign(event.DeltaY), 8, 32)
+      Spacer
+      Text "Last click {lastClick}"
+        Color: Theme.TextMuted
+
+window Editor(card: Card) hidden
+  Title: "Edit {card.Title}"
+  Kind: .Dialog
+  Parent: MainWindow
+  Width: 360
+  state draft = card.Title
+  shortcut Key.Escape => thisWindow.Close()
+  on Close(event)
+    if draft != card.Title && !UserInterface.Dialog.Confirm("Discard your edit?")
+      event.Cancel()
+  Column
+    Padding: 12
+    Gap: 8
+    Input "Title" => thisWindow.Close()
+      Value <=> draft
+    Button "Save"
+      Variant: .Primary
+      on Click
+        card.Title = draft
+        thisWindow.Close()
+
+window FilterPopup(current: Filter, onPick: Function) hidden
+  Kind: .Popup
+  function Pick(choice: Filter)
+    onPick(choice)
+    thisWindow.Close()
+  Column
+    for choice in Filter.Members()
+      Button(ToString(choice)) => Pick(choice)
+        Selected: choice == current

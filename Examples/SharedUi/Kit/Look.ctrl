@@ -1,0 +1,27 @@
+// The shared look: a theme, named styles that build on each other, and type styles that apply only
+// to a script that asks for them with `import styles from`.
+
+theme Slate extends Dark
+  Accent: #38bdf8
+  Brand: #a78bfa
+
+style Rounded
+  CornerRadius: 8
+
+style Primary for Button extends Rounded
+  Background: Theme.Accent
+  Color: Theme.AccentText
+
+style Danger for Button extends Primary
+  Background: Theme.Danger
+
+style Heading for Text
+  FontSize: 20
+  FontWeight: .Bold
+  Color: Theme.Accent
+
+style for Button extends Rounded
+  PaddingHorizontal: 14
+
+style for Input extends Rounded
+  PaddingHorizontal: 10

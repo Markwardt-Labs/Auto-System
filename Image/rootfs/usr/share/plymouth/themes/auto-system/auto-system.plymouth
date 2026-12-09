@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=Auto System
+Description=The Auto System logo on a dark background
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/auto-system
+ScriptFile=/usr/share/plymouth/themes/auto-system/auto-system.script

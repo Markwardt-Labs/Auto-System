@@ -1,0 +1,471 @@
+import "../Lib/Agents.ctrl"
+import "../Lib/MarkdownView.ctrl"
+
+/// One session in the list on the left: a dot while the agent works, the name (a box while it is renamed) and the buttons to complete, rename and delete it, or to reopen and delete a completed one.
+component SessionRow(
+  session: SessionInfo,
+  selected: Boolean,
+  onSelect: Function(String),
+  onBeginRename: Function(SessionInfo),
+  onCommitRename: Function(SessionInfo),
+  onComplete: Function(SessionInfo),
+  onReopen: Function(SessionInfo),
+  onDelete: Function(SessionInfo))
+  Row
+    Gap: 6
+    Align: .Center
+    PaddingHorizontal: 10
+    PaddingVertical: 4
+    CornerRadius: 4
+    Background: if selected then Theme.Accent.Darken(0.35) else null
+    Hover
+      Background: if selected then Theme.Accent.Darken(0.35) else Theme.SurfaceAlternate
+    on Click => onSelect(session.Id)
+
+    if session.Working
+      Column
+        Width: 8
+        Height: 8
+        CornerRadius: 4
+        Background: Theme.Accent
+
+    if session.Editing
+      Input
+        Name: RenameInput
+        Value <=> session.Name
+        Grow: 1
+        on Submit(value) => onCommitRename(session)
+    else
+      Text(session.Name)
+        Grow: 1
+        Basis: 0
+        MaximumLines: 1
+        Ellipsis: true
+        Color: if session.Completed then Theme.TextMuted else Theme.Text
+
+    if session.Completed
+      Button "Reopen" => onReopen(session)
+        Variant: .Flat
+        Tooltip: "Move back to the active sessions"
+    else
+      Button "Done" => onComplete(session)
+        Variant: .Flat
+        Tooltip: "Mark as complete"
+      Button "Rename" => onBeginRename(session)
+        Variant: .Flat
+    Button "Delete" => onDelete(session)
+      Variant: .Flat
+
+/// A run of tool calls folded into a thin bar that opens a short list of the commands and their results.
+component WorkGroup(entry: ChatEntry)
+  Column
+    Gap: 4
+    Column
+      PaddingVertical: 5
+      on Click => entry.Expanded = !entry.Expanded
+      Tooltip: WorkTitle(entry)
+      Progress(if entry.Active then null else 1)
+        Height: 4
+    if entry.Expanded
+      Column
+        Padding: 8
+        Gap: 4
+        Background: Theme.SurfaceAlternate
+        CornerRadius: 6
+        ScrollView
+          MaximumHeight: 150
+          Column
+            Gap: 6
+            for step in entry.Steps key step.Number
+              Column
+                Gap: 2
+                Text(step.Text)
+                  Font: Theme.MonospaceFont
+                  FontSize: 12
+                  Selectable: true
+                if step.Detail != ""
+                  Text(step.Detail)
+                    Font: Theme.MonospaceFont
+                    FontSize: 12
+                    Color: Theme.TextMuted
+                    Selectable: true
+
+/// One line of a conversation: what the user typed, the agent's reply as Markdown, a folded run of tool calls, or an error.
+component ChatLine(entry: ChatEntry, onLink: Function(String)? = null)
+  match entry.Kind
+    ChatKind.User =>
+      Column
+        Padding: 10
+        CornerRadius: 6
+        Background: Theme.Accent.Darken(0.35)
+        Text(entry.Text)
+          Selectable: true
+    ChatKind.Assistant =>
+      Column
+        Padding: 10
+        CornerRadius: 6
+        Background: Theme.Surface
+        MarkdownView(entry.Text, onLink)
+    ChatKind.Working => WorkGroup(entry)
+    ChatKind.Error =>
+      Column
+        Padding: 10
+        CornerRadius: 6
+        Background: Theme.Surface
+        Text(entry.Text)
+          Color: Theme.Danger
+    ChatKind.Tool => Column
+
+/// The Agent page: the sessions on the left and the conversation with its input on the right. Sessions keep working while another is open, replies are shown as Markdown, and the agent of a conversation can be changed (with a confirmation when the other provider cannot continue the history).
+///
+/// onFinished: called with the name of a session when its agent stopped working.
+/// onLink: called with the address of a link in a reply.
+/// request: a Map with text and select; each new Map starts a session with that first message (select decides whether it is shown).
+component AgentChatPage(
+  onFinished: Function(String)? = null,
+  onLink: Function(String)? = null,
+  request: Map? = null)
+  state sessions: List<SessionInfo> = []
+  state selectedId: String? = null
+  state showCompleted = false
+  state transcripts: Map = Map()
+  state agents: List<AgentInfo> = []
+  state sessionAgents: Map = Map()
+  state chosenAgentId: String? = null
+  state pendingAgentId: String? = null
+  state draft = ""
+  state notice: String? = null
+
+  derive shown = sessions.Where(session => session.Completed == showCompleted)
+  derive current = if selectedId == null then [] else transcripts.Get(selectedId, [])
+  derive selectedSession = if selectedId == null then null else sessions.Find(session => session.Id == selectedId)
+  derive isWorking = selectedSession != null && selectedSession.Working
+  derive sessionAgentId = if selectedId == null then chosenAgentId else sessionAgents.Get(selectedId)
+  derive availableAgents = AgentsFor(selectedId, agents, sessionAgents)
+  derive shownAgentId = sessionAgentId ?? DefaultAgentId(agents)
+  derive pendingAgent = if pendingAgentId == null then null else agents.Find(agent => agent.Id == pendingAgentId)
+  derive tail = if current.Length == 0 then 0 else current.Length * 1000000 + current.Last().Text.Length + current.Last().Steps.Length
+
+  function DefaultAgentId(list: List<AgentInfo>) -> String?
+    constant fallback = list.Find(agent => agent.IsDefault) ?? list.First()
+    if fallback == null then null else fallback.Id
+
+  function AgentsFor(selected: String?, list: List<AgentInfo>, known: Map) -> List<AgentInfo>
+    if selected == null || known.Get(selected) == null
+      list
+    else
+      constant own = list.Find(agent => agent.Id == known.Get(selected))
+      if own == null then list else list.Where(agent => agent.ProviderId == own.ProviderId)
+
+  function SessionOf(id: String) -> SessionInfo?
+    sessions.Find(session => session.Id == id)
+
+  function Fail(id: String, message: String)
+    constant entries = transcripts.Get(id)
+    if entries != null then entries.Add(NewEntry(ChatKind.Error, message))
+
+  function Load()
+    if Agents.Default() == null
+      notice = "No agent is set up yet."
+      return
+    notice = null
+    agents = ListAgents()
+    DeleteExpired()
+    for info in ListSessions()
+      if SessionOf(info.Id) == null then sessions.Add(info)
+    if selectedId == null
+      constant first = sessions.Find(session => !session.Completed)
+      if first != null then Select(first.Id)
+
+  function DeleteExpired()
+    for id in Sessions.Expired(2Days)
+      Discard(id)
+
+  function Select(id: String?)
+    selectedId = id
+    pendingAgentId = null
+    if id != null then OpenSession(id)
+
+  function OpenSession(id: String)
+    if transcripts.ContainsKey(id) then return
+    try
+      constant agent = Sessions.Open(id)
+      transcripts[id] = LoadTranscript(Sessions.History(id))
+      if agent != null then sessionAgents[id] = agent.id
+    catch failure
+      transcripts[id] = [NewEntry(ChatKind.Error, failure.Message)]
+
+  function Deselect()
+    Select(null)
+
+  function Apply(event: Map)
+    if event.kind == "input" then return
+    constant entries = transcripts.Get(event.session)
+    constant session = SessionOf(event.session)
+    if event.kind == "state"
+      if session != null
+        constant was = session.Working
+        session.Working = event.working
+        if was && !event.working then onFinished?.(session.Name)
+      if entries != null then UpdateActive(entries, event.working)
+    else if entries != null
+      ApplyEvent(entries, event, session != null && session.Working)
+
+  function Pump()
+    for event in Sessions.Events()
+      Apply(event)
+
+  function WatchCompletion()
+    for change in Sessions.Changes()
+      for info in ListSessions()
+        constant known = SessionOf(info.Id)
+        if known != null && known.Completed != info.Completed
+          known.Completed = info.Completed
+          if info.Completed && selectedId == info.Id
+            Select(null)
+          else if !info.Completed
+            showCompleted = false
+
+  function WatchAgents()
+    for change in Agents.Changes()
+      agents = ListAgents()
+
+  function Create(prompt: String?, select: Boolean, agentId: String?) -> String?
+    try
+      constant id = Sessions.Create(agentId)
+      constant name = SessionNameFor(prompt)
+      Sessions.Rename(id, name)
+      constant agent = Sessions.Agent(id)
+      if agent != null then sessionAgents[id] = agent.id
+      transcripts[id] = []
+      sessions.Insert(0, SessionInfo(Id: id, Name: name, Created: Time.UnixMilliseconds()))
+      notice = null
+      if agentId == chosenAgentId then chosenAgentId = null
+      if select then Select(id)
+      if prompt != null
+        transcripts[id].Add(NewEntry(ChatKind.User, prompt))
+        Sessions.Send(id, prompt)
+      id
+    catch failure
+      notice = failure.Message
+      null
+
+  function NewSession()
+    Create(null, true, chosenAgentId)
+
+  function Send()
+    constant text = draft.Trim()
+    if text == "" then return
+    draft = ""
+    if selectedId == null
+      Create(text, true, chosenAgentId)
+      return
+    constant id = selectedId
+    transcripts[id].Add(NewEntry(ChatKind.User, text))
+    constant session = SessionOf(id)
+    if session != null && session.Completed then session.Completed = false
+    try
+      Sessions.Send(id, text)
+    catch failure
+      Fail(id, failure.Message)
+
+  function Interrupt()
+    if selectedId != null then Sessions.Interrupt(selectedId)
+
+  function BeginRename(session: SessionInfo)
+    session.Editing = true
+
+  function CommitRename(session: SessionInfo)
+    session.Editing = false
+    Sessions.Rename(session.Id, session.Name)
+
+  function Complete(session: SessionInfo)
+    Sessions.Complete(session.Id)
+    session.Completed = true
+    if selectedId == session.Id then Select(null)
+
+  function Reopen(session: SessionInfo)
+    Sessions.Reopen(session.Id)
+    session.Completed = false
+
+  function CompleteSelected()
+    if selectedSession != null && !selectedSession.Completed then Complete(selectedSession)
+
+  function Discard(id: String)
+    Sessions.Delete(id)
+    sessions.RemoveAt(sessions.FindIndex(session => session.Id == id))
+    transcripts.Remove(id)
+    sessionAgents.Remove(id)
+    if selectedId == id then Select(null)
+
+  function Delete(session: SessionInfo)
+    constant wasSelected = selectedId == session.Id
+    Discard(session.Id)
+    if wasSelected
+      constant first = sessions.Find(candidate => !candidate.Completed)
+      if first != null then Select(first.Id)
+
+  function ChooseAgent(agentId: String)
+    if selectedId == null
+      chosenAgentId = agentId
+      return
+    constant chosen = agents.Find(agent => agent.Id == agentId)
+    if chosen == null || agentId == sessionAgentId then return
+    constant own = agents.Find(agent => agent.Id == sessionAgentId)
+    if SwitchKind(own, chosen) == AgentSwitch.Wipe
+      if current.Length > 0 then pendingAgentId = agentId else Replace(chosen)
+    else
+      try
+        Sessions.SwitchAgent(selectedId, agentId)
+        sessionAgents[selectedId] = agentId
+      catch failure
+        notice = failure.Message
+
+  function Replace(agent: AgentInfo)
+    constant old = selectedSession
+    if old == null then return
+    pendingAgentId = null
+    try
+      constant id = Sessions.Create(agent.Id)
+      Sessions.Rename(id, old.Name)
+      transcripts[id] = []
+      sessionAgents[id] = agent.Id
+      sessions.Insert(sessions.IndexOf(old), SessionInfo(
+        Id: id,
+        Name: old.Name,
+        Created: Time.UnixMilliseconds()))
+      Select(id)
+      Discard(old.Id)
+    catch failure
+      notice = failure.Message
+
+  function ConfirmSwitch()
+    if pendingAgent != null then Replace(pendingAgent)
+
+  function StartRequest(text: String, select: Boolean)
+    Create(text, select, chosenAgentId)
+
+  function Cleanup()
+    while true
+      Time.Sleep(30Minutes)
+      DeleteExpired()
+
+  effect
+    constant tasks = [
+      Task.Start(Load),
+      Task.Start(Pump),
+      Task.Start(WatchCompletion),
+      Task.Start(WatchAgents),
+      Task.Start(Cleanup)]
+    OnCleanup(() => tasks.ForEach(task => task.Cancel()))
+
+  effect
+    constant wanted = request
+    if wanted != null && wanted.Get("text") != null
+      Task.Start(StartRequest, wanted.text, wanted.Get("select") ?? true)
+
+  effect
+    constant mark = tail
+    Scroller.ScrollTo(0, 100000000)
+
+  Splitter
+    shortcut Key.Escape => Deselect()
+    shortcut Key.Enter with ModifierKey.Control => CompleteSelected()
+    Orientation: .Horizontal
+    Ratio: 0.25
+    Grow: 1
+
+    Column
+      Background: Theme.Surface
+      Row
+        PaddingHorizontal: 12
+        PaddingVertical: 8
+        Gap: 6
+        Align: .Center
+        Text(if showCompleted then "COMPLETE SESSIONS" else "ACTIVE SESSIONS")
+          Grow: 1
+          FontSize: 11
+          FontWeight: .SemiBold
+          Color: Theme.TextMuted
+        Button(if showCompleted then "Active" else "Done") => showCompleted = !showCompleted
+          Variant: .Flat
+          Tooltip: if showCompleted then "Show active sessions" else "Show complete sessions"
+        Button "+ New" => NewSession()
+          Variant: .Flat
+      ScrollView
+        Grow: 1
+        Column
+          PaddingHorizontal: 6
+          Gap: 2
+          for session in shown key session.Id
+            SessionRow(
+              session,
+              session.Id == selectedId,
+              onSelect: id => if id == selectedId then Select(null) else Select(id),
+              onBeginRename: BeginRename,
+              onCommitRename: CommitRename,
+              onComplete: Complete,
+              onReopen: Reopen,
+              onDelete: Delete)
+
+    Column
+      if notice != null
+        Column
+          Grow: 1
+          Align: .Center
+          Justify: .Center
+          Text(notice)
+            Color: Theme.TextMuted
+            TextAlign: .Center
+      ScrollView
+        Name: Scroller
+        Grow: 1
+        Visible: notice == null
+        Column
+          Padding: 16
+          Gap: 8
+          for entry in current key entry.Number
+            ChatLine(entry, onLink)
+      Column
+        Padding: 12
+        Gap: 10
+        Background: Theme.Surface
+        BorderWidth: 1
+        BorderColor: Theme.Border
+        if pendingAgent != null
+          Row
+            Gap: 8
+            Align: .Center
+            Padding: 10
+            Background: Theme.SurfaceAlternate
+            CornerRadius: 8
+            Text("{pendingAgent.Name} runs on another provider, which cannot continue this conversation. Switching starts the conversation over: its history will be wiped.")
+              Grow: 1
+              Basis: 0
+            Button "Switch and wipe history" => ConfirmSwitch()
+              Variant: .Danger
+            Button "Keep this agent" => pendingAgentId = null
+        Row
+          Gap: 8
+          Align: .Center
+          if availableAgents.Length > 1
+            Dropdown
+              Name: AgentChoice
+              Width: 170
+              Items: availableAgents.Select(agent => DropdownOption(
+                Value: agent.Id,
+                Label: agent.Name))
+              Value: shownAgentId
+              Tooltip: "The agent this conversation runs with"
+              on Change(value) => ChooseAgent(value)
+          Input "Message the agent"
+            Name: MessageInput
+            Value <=> draft
+            Grow: 1
+            Enabled: notice == null
+            on Submit(value) => Send()
+          if isWorking
+            Button "Stop" => Interrupt()
+              Variant: .Danger
+          Button "Send" => Send()
+            Variant: .Primary

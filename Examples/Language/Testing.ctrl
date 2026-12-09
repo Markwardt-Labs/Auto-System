@@ -1,0 +1,138 @@
+// Tests for a small shopping list: a window, its functions and test entities that drive the
+// window with Automation, stub the network and the desktop, move time and restart with saved data.
+
+application
+  Name: "Shopping List"
+  Permissions: [.Network]
+
+enumeration Section
+  Food
+  Home
+  Other
+
+record Item
+  Name: String
+  Quantity: Integer = 1
+  Urgent: Boolean = false
+  Section: Section = Section.Other
+
+constant syncAddress = "https://lists.example.org/api/sync"
+
+state items: List<Item> = [] persisted
+state draft = ""
+state quantity = 1
+state urgent = false
+state section = Section.Food
+state selectedIndex = 0
+state syncStatus = if Runtime.IsTest then "Test mode" else "Not synced yet"
+
+function AddItem(name: String, amount: Integer, group: Section)
+  if name.Trim() == ""
+    throw Error(ErrorKind.ValueError, "An item needs a name")
+  items.Add(Item(Name: name.Trim(), Quantity: amount, Urgent: urgent, Section: group))
+  draft = ""
+
+@Exclusive
+function Synchronize()
+  syncStatus = "Syncing"
+  try
+    Http.Post(syncAddress, jsonBody: items, throwOnFailure: true)
+    syncStatus = "Synced {items.Length} items"
+  catch failure
+    syncStatus = "Sync failed: {failure.Message}"
+
+timer AutoSync every 5Minutes => Synchronize()
+
+window MainWindow
+  Title: "Shopping List ({items.Length})"
+
+  Column
+    Padding: 12
+    Gap: 8
+
+    Row
+      Input "Item name" => AddItem(draft, ToInteger(quantity), section)
+        Name: NameInput
+        Value <=> draft
+
+      Dropdown "Section"
+        Items: Section.Members()
+        Value <=> section
+
+      Slider
+        Name: QuantitySlider
+        Minimum: 1
+        Maximum: 9
+        Value <=> quantity
+
+      CheckBox "Urgent"
+        Checked <=> urgent
+
+      Button "Add" => AddItem(draft, ToInteger(quantity), section)
+
+    ListView
+      Name: ItemList
+      Items: items
+      ItemHeight: 24
+      SelectedIndex <=> selectedIndex
+
+      item(entry, index)
+        Text("{entry.Quantity} x {entry.Name}")
+
+    Text "{syncStatus}"
+      Name: StatusText
+      on DoubleClick => syncStatus = "Not synced yet"
+
+// Runs before on Start in every test, so nothing touches the network or the desktop.
+on Prepare
+  Automation.Stub(Http.Post, () => null)
+
+test TypingAnItemAndPressingEnterAddsIt
+  Automation.TypeText(MainWindow.NameInput, "Milk")
+  Automation.SetValue(MainWindow.QuantitySlider, 3)
+  Automation.PressKey(Key.Enter)
+  AssertEqual("Milk", items.First().Name)
+  AssertEqual(3, items.First().Quantity)
+  Assert(Automation.Text(MainWindow.StatusText) == "Test mode")
+  Automation.FindText("3 x Milk")
+
+test AddButtonUsesTheSectionAndUrgentFlag
+  Automation.SetValue(MainWindow.UrgentCheckBox, true)
+  Automation.Select(MainWindow.SectionDropdown, Section.Home)
+  Automation.TypeText(MainWindow.NameInput, "Soap")
+  Automation.Click(MainWindow.AddButton)
+  AssertEqual(Item(Name: "Soap", Urgent: true, Section: Section.Home), items.First())
+  AssertEqual("", draft)
+
+test SelectingARowMovesTheSelection
+  items.Add(Item(Name: "Eggs"), Item(Name: "Flour"))
+  Automation.Select(MainWindow.ItemList, items[1])
+  AssertEqual(1, selectedIndex)
+  AssertThrows(ErrorKind.NotFoundError, () => Automation.FindText("1 x Ghost"))
+  Assert(Automation.Tree().Contains("Flour"))
+
+test AnEmptyNameIsRejected
+  AssertThrows(ErrorKind.ValueError, () => AddItem("  ", 1, Section.Food))
+
+test TheTimerSyncsOnceEveryFiveMinutes
+  items.Add(Item(Name: "Tea"))
+  Automation.AdvanceTime(5Minutes)
+  Automation.WaitUntil(() => syncStatus == "Synced 1 items")
+  AssertEqual(1, Automation.CallsTo(Http.Post).Length)
+  AssertEqual(syncAddress, Automation.CallsTo(Http.Post).First().First())
+
+test AFailedSyncShowsTheErrorAndDoubleClickClearsIt
+  Automation.Stub(Http.Post, FailOffline)
+  Synchronize()
+  AssertEqual("Sync failed: Offline", syncStatus)
+  Automation.DoubleClick(MainWindow.StatusText)
+  AssertEqual("Not synced yet", syncStatus)
+
+test SavedListsFromAnOlderVersionStillLoad
+  Automation.Restart(stored: Map(items: [Map(Name: "Rice", Quantity: 2)]))
+  AssertEqual(Item(Name: "Rice", Quantity: 2), items.First())
+  AssertEqual(1, Automation.Windows().Length)
+  MainWindow.Close()
+  AssertEqual(0, Automation.Windows().Length)
+
+function FailOffline() => throw Error(ErrorKind.NetworkError, "Offline")

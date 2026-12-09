@@ -1,0 +1,16 @@
+{
+  "manifest_version": 2,
+  "name": "Auto System sign-in",
+  "version": "1.0",
+  "description": "Hands the sign-in code that the vendor's page shows to the Auto System shell, so nobody has to copy it.",
+  "applications": { "gecko": { "id": "signin@auto-system" } },
+  "permissions": ["http://127.0.0.1/*"],
+  "background": { "scripts": ["background.js"] },
+  "content_scripts": [
+    {
+      "matches": ["https://platform.claude.com/*", "https://console.anthropic.com/*", "https://claude.com/*", "https://claude.ai/*"],
+      "js": ["grab.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

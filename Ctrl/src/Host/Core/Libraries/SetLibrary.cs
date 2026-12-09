@@ -1,0 +1,49 @@
+namespace Markwardt.ControlScript;
+
+/// <summary>
+/// The methods and properties of <c>Set</c>.
+/// </summary>
+/// <param name="operations">The value operations.</param>
+internal sealed class SetLibrary(IValueOperations operations) : IBuiltinLibrary
+{
+    private readonly string type = "Set";
+
+    /// <inheritdoc />
+    public void Register(IBuiltinRegistry registry)
+    {
+        registry.Property(type, "Length", "The number of items.", value => new IntegerValue(((SetValue)value).Count));
+        registry.Method(type, "Add(...items)", "Adds items and returns whether the set changed.", arguments =>
+        {
+            SetValue set = arguments.Self<SetValue>();
+            bool changed = false;
+            foreach (ScriptValue item in arguments.As<ListValue>(0).Items)
+            {
+                changed |= set.Add(item);
+            }
+
+            return changed;
+        });
+        registry.Method(type, "Remove(item)", "Removes an item and returns whether the set changed.", arguments => arguments.Self<SetValue>().Remove(arguments[0]));
+        registry.Method(type, "Clear()", "Removes every item.", arguments =>
+        {
+            arguments.Self<SetValue>().Clear();
+            return NullValue.Instance;
+        });
+        registry.Method(type, "Contains(item)", "Membership test.", arguments => arguments.Self<SetValue>().Contains(arguments[0]));
+        registry.Method(type, "Union(other)", "A new set of the items of both.", arguments => SetValue.Of(arguments.Self<SetValue>().Items.Concat(Other(arguments))));
+        registry.Method(type, "Intersect(other)", "A new set of the items in both.", arguments =>
+        {
+            SetValue other = SetValue.Of(Other(arguments));
+            return SetValue.Of(arguments.Self<SetValue>().Items.Where(other.Contains));
+        });
+        registry.Method(type, "Subtract(other)", "A new set of the items not in the other.", arguments =>
+        {
+            SetValue other = SetValue.Of(Other(arguments));
+            return SetValue.Of(arguments.Self<SetValue>().Items.Where(item => !other.Contains(item)));
+        });
+        registry.Method(type, "ToList()", "A list in insertion order.", arguments => ListValue.Of(arguments.Self<SetValue>().Items));
+    }
+
+    private List<ScriptValue> Other(BoundArguments arguments)
+        => [.. operations.Iterate(arguments[0])];
+}

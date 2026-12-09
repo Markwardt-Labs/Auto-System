@@ -1,0 +1,8 @@
+#!/bin/sh
+# Runs the real update-grub, then removes the "Loading Linux ..." and "Loading initial ramdisk ..." lines from the
+# menu, so that a normal boot starts with the splash instead of text. Anything that rebuilds the menu (kernel
+# updates, boot-verbose, the graphics guard) finds this one first because /usr/local/sbin comes first in the path.
+/usr/sbin/update-grub "$@" || exit $?
+config="${AUTOSYS_GRUB_CFG:-/boot/grub/grub.cfg}"
+[ -f "$config" ] && sed -i "/^[[:space:]]*echo[[:space:]]*'Loading /d" "$config"
+exit 0

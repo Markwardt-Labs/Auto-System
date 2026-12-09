@@ -1,0 +1,127 @@
+#!/usr/bin/env ctrl
+// Functions: defaults, rest parameters, named arguments, closures, lambdas, pipelines, recursion, annotations and a typed Main.
+// A price calculator shaped as a command-line tool: ctrl Functions.ctrl Corner --rate 0.1 --rounding down prices.txt
+
+enumeration Rounding
+  Exact
+  Nearest
+  Down
+
+/// Total for one line item. Defaults are evaluated at call time, left to right,
+/// so `subtotal` can use the earlier `price` and `quantity`.
+function LineTotal(
+  price: Number,
+  quantity: Integer = 1,
+  subtotal: Number = price * quantity,
+  discount: Float = 0.0) -> Float
+  subtotal * (1 - discount)
+
+/// Joins the details after the title. A parameter after the rest parameter can only be passed by name.
+function Describe(title: String, ...details: List<String>, separator: String = ", ") -> String
+  if details.Length == 0 then title else "{title}: {details.Join(separator)}"
+
+/// Returns a function that counts up, starting with `start`. `current` is captured by reference and stays alive between calls.
+function MakeCounter(start: Integer = 0, step: Integer = 1) -> Function
+  let current = start
+  function Next()
+    let value = current
+    current += step
+    value
+  Next
+
+function Compose(first: Function, second: Function) -> Function => value => second(first(value))
+
+function Apply(action: Function, times: Integer, value)
+  let result = value
+  for _ in 0..times
+    result = action(result)
+  result
+
+function Factorial(count: Integer) -> Integer
+  if count <= 1 then 1 else count * Factorial(count - 1)
+
+/// How deeply lists are nested. A recursive function with a block body.
+function Depth(tree: List) -> Integer
+  constant deepest = tree.Select(item => if item is List then Depth(item) else 0).Maximum() ?? 0
+  deepest + 1
+
+/// `Float?` may be null, `Map<Float>` constrains the values of the map.
+function FindPrice(name: String, prices: Map<Float>) -> Float?
+  prices.Get(name)
+
+function Display(value: Number | String) -> String => "<{value}>"
+
+private function Money(value: Float) -> String => Format.Currency(value, "USD")
+
+function Receipt(items: Map<Float>, count: Integer, rate: Float, rounding: Rounding) -> List<String>
+  function Row(name: String, amount: Float) => "{name.PadEnd(8)}{Money(amount).PadStart(8)}"
+  constant lines = []
+  let subtotal = 0.0
+  for [name, price] in items
+    constant total = LineTotal(price, count)
+    subtotal += total
+    lines.Add(Row(name, total))
+  constant tax = Round(subtotal * rate, rounding)
+  lines.Add(Row("Tax", tax))
+  lines.Add(Row("Total", Round(subtotal + tax, rounding)))
+  lines
+
+private function Round(value: Float, rounding: Rounding) -> Float
+  match rounding
+    Rounding.Exact => value
+    Rounding.Nearest => Math.Round(value, 2)
+    Rounding.Down => Math.Floor(value * 100) / 100
+
+/// Runs at most once at a time: calls made while one runs are ignored and return null.
+/// Meant for a button handler that starts something slow.
+@Exclusive
+function Refresh()
+  Time.Sleep(1Second)
+  Print("Prices refreshed")
+
+/// Every call runs, one after another in arrival order.
+@Queued
+function Record(entry: String)
+  Print("Recorded {entry}")
+
+/// A call waits until 300 milliseconds pass without another call, so only the last one
+/// of a burst of keystrokes runs. Meant for search as you type.
+@Debounced(300Milliseconds)
+function Search(query: String)
+  Print("Searching {query}")
+
+/// Prints a priced receipt.
+/// label: the shop name
+/// files: price lists named in the header
+/// count: how many of each item are bought
+/// rate: the tax rate as a fraction
+/// verbose: also print the helper demonstrations
+/// pause: how long to wait before printing
+/// rounding: how totals are rounded
+function Main(
+  label: String,
+  ...files: List<String>,
+  count: Integer = 1,
+  rate: Float = 0.2,
+  verbose: Boolean = false,
+  pause: Duration = 0Seconds,
+  rounding: Rounding = .Nearest) -> ExitCode
+  if count < 1
+    Console.WriteError("count must be at least 1")
+    return .UsageError
+  Time.Sleep(pause)
+  constant prices = Map(coffee: 3.5, tea: 2.25, cake: 4.8)
+  constant number = MakeCounter(1)
+  Print(Describe(label, ...files))
+  Print(Describe(label, "open", "late", separator: " / "))
+  for line in Receipt(prices, count, rate, rounding)
+    Print("{number()}. {line}")
+
+  if verbose
+    constant tidy = Compose(_.Trim(), _.ToUpperCase())
+    constant double = value => value * 2
+    Print(tidy("  quiet  "), Apply(double, 3, 1), Factorial(5), Depth([1, [2, [3]]]))
+    Print(FindPrice("tea", prices) ?? 0.0, FindPrice("milk", prices), Display(4), Display("x"))
+    Print(prices.Values().Where(_ > 3), 7 |> double |> Display, LineTotal(10, 3, discount: 0.5))
+    Record("receipt")
+  return .Success

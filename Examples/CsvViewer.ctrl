@@ -1,0 +1,70 @@
+application
+  Name: "Csv Viewer"
+  Description: "Opens a CSV file as a sortable table and exports it as Json"
+  Permissions: [.ReadFiles, .WriteFiles]
+
+state headers: List<String> = []
+state rows: List = []
+state filePath: String? = null
+state lastDirectory: String? = null persisted
+
+constant csvFilters = [FileFilter("CSV files", ["*.csv"])]
+
+function OpenFile()
+  constant chosen = UserInterface.Dialog.Open(
+    title: "Open CSV",
+    filters: csvFilters,
+    startDirectory: lastDirectory)
+  if chosen == null then return
+  Load(chosen[0])
+
+function Load(source: String)
+  constant parsed = Csv.ReadFile(source)
+  rows = parsed
+  headers = if parsed.Length > 0 then parsed.First().Keys() else []
+  filePath = source
+  lastDirectory = Path.Directory(source)
+
+function ExportJson()
+  if filePath == null then return
+  constant target = Path.Combine(Path.Directory(filePath), "{Path.Stem(filePath)}.json")
+  Json.WriteFile(target, rows)
+  Desktop.Notify("Csv Viewer", "Wrote {target}")
+
+on Start
+  if arguments.Length > 0 then Load(arguments[0])
+
+window MainWindow
+  Title: if filePath != null then "Csv Viewer: {Path.FileName(filePath)}" else "Csv Viewer"
+  Width: 760
+  Height: 480
+
+  shortcut .O with .Control => OpenFile()
+
+  Column
+    Grow: 1
+    Padding: 8
+    Gap: 8
+
+    Row
+      Gap: 8
+
+      Button "Open" => OpenFile()
+
+      Button "Export as Json" => ExportJson()
+        Name: ExportButton
+        Enabled: filePath != null
+
+      Spacer
+
+      Text "{rows.Length} rows"
+        Color: Theme.TextMuted
+
+    TableView
+      Name: DataTable
+      Grow: 1
+      Items: rows
+
+      for header in headers
+        TableColumn header
+          Value: line => line.Get(header)

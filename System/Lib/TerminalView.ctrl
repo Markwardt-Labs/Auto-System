@@ -1,0 +1,276 @@
+/// A terminal screen: draws a TerminalSession on a Canvas that fills its container and forwards keys, typed text, paste and the wheel to it.
+/// session: the session to show, from Terminal.Open
+/// fontSize: the font size in pixels, which with the font decides the cell size and so how many columns and rows fit
+/// padding: the margin around the grid
+/// scrollLines: how many lines one wheel step scrolls
+component TerminalView(session: TerminalSession, fontSize = 14, padding = 4, scrollLines = 3)
+  state version = 0
+  state focused = false
+  state composing = ""
+  state selection: List? = null
+  let selecting = false
+  let anchorColumn = 0
+  let anchorRow = 0
+  let swallowUntil = 0
+  constant font = [
+    Theme.MonospaceFont,
+    "DejaVu Sans Mono",
+    "Liberation Mono",
+    "Noto Sans Mono",
+    "monospace"]
+  constant punctuation = [
+    "Space",
+    "Comma",
+    "Period",
+    "Slash",
+    "Backslash",
+    "Minus",
+    "Equals",
+    "Semicolon",
+    "Quote",
+    "Backquote",
+    "BracketLeft",
+    "BracketRight"]
+  // Draw may not assign, so it leaves what it measured in this map (updated in place, never a state) for the pump and the pointer handlers
+  constant measured = Map(columns: 0, rows: 0, cellWidth: 8.0, cellHeight: 17.5)
+
+  effect
+    constant target = session
+    constant pump = Task.Start(Pump, target)
+    OnCleanup(() => pump.Cancel())
+
+  /// Redraws on every change of the session and resizes it, once the measured grid has stayed the same for 150 milliseconds, to the grid that fits the canvas.
+  function Pump(target)
+    let seenColumns = 0
+    let seenRows = 0
+    let seenAt = 0
+    while true
+      constant changed = target.Wait(150Milliseconds)
+      constant now = Time.UnixMilliseconds()
+      constant columns = measured["columns"]
+      constant rows = measured["rows"]
+      if changed
+        if selection != null && !selecting
+          selection = null
+        version += 1
+      if columns > 0
+        constant differs = columns != target.Columns || rows != target.Rows
+        if columns != seenColumns || rows != seenRows
+          constant first = seenAt == 0
+          seenColumns = columns
+          seenRows = rows
+          seenAt = now
+          if first && differs
+            target.Resize(columns, rows)
+        else if differs && now - seenAt >= 150
+          target.Resize(columns, rows)
+      if !changed && !target.IsRunning
+        version += 1
+        break
+
+  function IsPrintable(key) -> Boolean
+    constant name = ToString(key)
+    name.Length == 1 || name.StartsWith("Digit") || punctuation.Contains(name)
+
+  function CharacterAt(line, column) -> String
+    for run in line.Runs
+      if column >= run.Column && column < run.Column + run.Width
+        constant index = column - run.Column
+        return if index < run.Text.Length then run.Text.Characters()[index] else " "
+    " "
+
+  function LineText(line) -> String
+    let text = ""
+    for run in line.Runs
+      text = text + " ".Repeat(Math.Maximum(0, run.Column - text.Length)) + run.Text
+    text
+
+  function Ordered(range) -> List
+    if range[1] > range[3] || (range[1] == range[3] && range[0] > range[2])
+      return [range[2], range[3], range[0], range[1]]
+    range
+
+  function SelectedText() -> String
+    if selection == null
+      return ""
+    constant snapshot = session.Snapshot()
+    constant range = Ordered(selection)
+    let rows = []
+    for row in range[1]..=Math.Minimum(range[3], snapshot.Lines.Length - 1)
+      constant firstColumn = if row == range[1] then range[0] else 0
+      constant lastColumn = if row == range[3] then range[2] else snapshot.Columns - 1
+      constant text = LineText(snapshot.Lines[row]).PadEnd(snapshot.Columns)
+      rows.Add(text.Characters().Slice(firstColumn, lastColumn + 1).Join("").TrimEnd())
+    rows.Join("\n")
+
+  function Copy()
+    constant text = SelectedText()
+    if text != ""
+      try
+        Desktop.Clipboard.Write(text)
+      catch failure
+        Log.Warning("The selection could not be copied: {failure.Message}")
+
+  function Paste()
+    try
+      constant text = Desktop.Clipboard.Read()
+      if text != null && text != ""
+        session.Paste(text)
+    catch failure
+      Log.Warning("The clipboard could not be pasted: {failure.Message}")
+
+  function ColumnOf(x) -> Integer
+    Math.Clamp(
+      Math.Floor((x - padding) / measured["cellWidth"]),
+      0,
+      Math.Maximum(0, session.Columns - 1))
+
+  function RowOf(y) -> Integer
+    Math.Clamp(
+      Math.Floor((y - padding) / measured["cellHeight"]),
+      0,
+      Math.Maximum(0, session.Rows - 1))
+
+  function DrawSelection(canvas, row, y, cellWidth, cellHeight)
+    if selection == null
+      return
+    constant range = Ordered(selection)
+    if row < range[1] || row > range[3]
+      return
+    constant firstColumn = if row == range[1] then range[0] else 0
+    constant lastColumn = if row == range[3] then range[2] else session.Columns - 1
+    canvas.FillRectangle(
+      padding + firstColumn * cellWidth,
+      y,
+      (lastColumn - firstColumn + 1) * cellWidth,
+      cellHeight,
+      #264f78)
+
+  function DrawCursor(canvas, snapshot, cellWidth, cellHeight)
+    constant x = padding + snapshot.CursorColumn * cellWidth
+    constant y = padding + snapshot.CursorRow * cellHeight
+    if composing != ""
+      constant width = composing.Length * cellWidth
+      canvas.FillRectangle(x, y, width, cellHeight, snapshot.Background)
+      canvas.DrawText(x, y, composing, snapshot.Foreground, fontSize, font)
+      canvas.DrawLine(x, y + cellHeight - 2, x + width, y + cellHeight - 2, snapshot.Foreground)
+    else if focused
+      canvas.FillRectangle(x, y, cellWidth, cellHeight, snapshot.Foreground)
+      constant under = CharacterAt(snapshot.Lines[snapshot.CursorRow], snapshot.CursorColumn)
+      if under != " "
+        canvas.DrawText(x, y, under, snapshot.Background, fontSize, font)
+    else
+      canvas.StrokeRectangle(x + 0.5, y + 0.5, cellWidth - 1, cellHeight - 1, snapshot.Foreground)
+
+  Canvas
+    Name: TerminalSurface
+    Grow: 1
+    Focusable: true
+    Cursor: .Text
+
+    on Draw(canvas)
+      constant tick = version
+      constant snapshot = session.Snapshot()
+      constant size = canvas.MeasureText("M", fontSize, font)
+      constant cellWidth = size[0]
+      constant cellHeight = size[1]
+      constant fitColumns = Math.Floor((canvas.Width - 2 * padding) / cellWidth)
+      constant fitRows = Math.Floor((canvas.Height - 2 * padding) / cellHeight)
+      constant laidOut = fitColumns >= 2 && fitRows >= 1
+      measured.Update(Map(
+        columns: if laidOut then fitColumns else 0,
+        rows: if laidOut then fitRows else 0,
+        cellWidth: cellWidth,
+        cellHeight: cellHeight))
+      canvas.FillRectangle(0, 0, canvas.Width, canvas.Height, snapshot.Background)
+      for row in 0..snapshot.Lines.Length
+        constant line = snapshot.Lines[row]
+        constant y = padding + row * cellHeight
+        for run in line.Runs
+          if run.Background != snapshot.Background
+            canvas.FillRectangle(
+              padding + run.Column * cellWidth,
+              y,
+              run.Width * cellWidth,
+              cellHeight,
+              run.Background)
+        DrawSelection(canvas, row, y, cellWidth, cellHeight)
+        for run in line.Runs
+          constant x = padding + run.Column * cellWidth
+          constant color = if run.Faint then run.Foreground.Mix(run.Background, 0.5) else run.Foreground
+          canvas.DrawText(x, y, run.Text, color, fontSize, font, run.Bold, run.Italic)
+          if run.Underline
+            canvas.DrawLine(
+              x,
+              y + cellHeight - 2,
+              x + run.Width * cellWidth,
+              y + cellHeight - 2,
+              color)
+          if run.Strike
+            canvas.DrawLine(
+              x,
+              y + cellHeight / 2,
+              x + run.Width * cellWidth,
+              y + cellHeight / 2,
+              color)
+      if snapshot.CursorVisible
+        DrawCursor(canvas, snapshot, cellWidth, cellHeight)
+
+    on GotFocus => focused = true
+
+    on LostFocus => focused = false
+
+    on Press(event)
+      if event.Button == MouseButton.Left
+        selecting = true
+        anchorColumn = ColumnOf(event.X)
+        anchorRow = RowOf(event.Y)
+        selection = null
+
+    on PointerMove(event)
+      if selecting
+        selection = [anchorColumn, anchorRow, ColumnOf(event.X), RowOf(event.Y)]
+
+    on Release(event)
+      if selecting
+        selecting = false
+        if selection != null && selection[0] == selection[2] && selection[1] == selection[3]
+          selection = null
+
+    on Wheel(event)
+      session.ScrollBack(Math.Round(event.DeltaY * scrollLines))
+
+    on KeyDown(event)
+      if event.Key == null
+        return
+      constant control = event.Modifiers.Contains(ModifierKey.Control)
+      constant shift = event.Modifiers.Contains(ModifierKey.Shift)
+      if control && shift && event.Key == Key.C
+        Copy()
+        event.StopPropagation()
+        return
+      if control && shift && event.Key == Key.V
+        Paste()
+        event.StopPropagation()
+        return
+      constant printable = IsPrintable(event.Key)
+      if printable
+        && !control
+        && !event.Modifiers.Contains(ModifierKey.Alternate)
+        && !event.Modifiers.Contains(ModifierKey.Super)
+        return
+      selection = null
+      session.SendKey(event.Key, event.Modifiers)
+      if printable && !control
+        swallowUntil = Time.UnixMilliseconds() + 100
+      event.StopPropagation()
+
+    on TextInput(event)
+      composing = ""
+      if Time.UnixMilliseconds() < swallowUntil
+        return
+      selection = null
+      session.SendKey(null, [], event.Text)
+
+    on Composition(event)
+      composing = event.Text

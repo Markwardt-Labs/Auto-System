@@ -1,0 +1,37 @@
+#!/bin/bash
+# Chooses whether the boot log is shown on screen at every start.
+#   boot-verbose on       show the log (no splash) at every boot; for finding out why a machine boots badly
+#   boot-verbose off      quiet boot with the splash again
+#   boot-verbose status   say which one is set
+# One boot only: create an empty file named auto-system-verbose in the top folder of the boot partition (or any
+# other partition), or press Esc while the machine starts and choose "Auto System (show the boot log)".
+# AUTOSYS_VERBOSE_ROOT prefixes every path (for tests); AUTOSYS_VERBOSE_DRY=1 only prints the system commands.
+set -u
+root="${AUTOSYS_VERBOSE_ROOT:-}"
+file="$root/etc/default/grub.d/auto-system-verbose.cfg"
+system() {
+  if [ "${AUTOSYS_VERBOSE_DRY:-0}" = 1 ]; then echo "DRY $*"; else "$@"; fi
+}
+case "${1:-}" in
+  on)
+    mkdir -p "$(dirname "$file")"
+    cat > "$file" <<'CFG'
+# Written by boot-verbose: show the boot log instead of the splash.
+GRUB_CMDLINE_LINUX_DEFAULT="$(printf '%s' "$GRUB_CMDLINE_LINUX_DEFAULT" | sed -E 's/(^| )(quiet|splash|loglevel=[0-9]+|systemd\.show_status=[a-z0-9]+|rd\.systemd\.show_status=[a-z0-9]+)//g') loglevel=7 systemd.show_status=1"
+CFG
+    system update-grub
+    echo "The boot log will be shown at every start."
+    ;;
+  off)
+    rm -f "$file"
+    system update-grub
+    echo "The boot is quiet again."
+    ;;
+  status)
+    if [ -f "$file" ]; then echo on; else echo off; fi
+    ;;
+  *)
+    sed -n '2,9p' "$0"
+    exit 2
+    ;;
+esac

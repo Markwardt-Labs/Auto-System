@@ -1,0 +1,29 @@
+state count = 0
+
+window MainWindow
+  Title: "Counter"
+  Width: 280
+  Height: 160
+
+  Column
+    Grow: 1
+    Padding: 16
+    Gap: 12
+    Align: .Center
+    Justify: .Center
+
+    Text "Count: {count}"
+      FontSize: 24
+
+    Row
+      Gap: 8
+
+      Button "-" => count -= 1
+        Name: MinusButton
+
+      Button "Reset" => count = 0
+        Variant: .Flat
+
+      Button "+" => count += 1
+        Name: PlusButton
+        Variant: .Primary

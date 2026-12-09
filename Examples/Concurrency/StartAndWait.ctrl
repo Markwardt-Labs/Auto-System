@@ -1,0 +1,105 @@
+// Task.Start and Wait in a command-line tool: independent tasks, errors, fire and forget,
+// task lists, cancellation with cleanup, task state, a lambda versus a named function with
+// arguments, implicit waiting and a check-then-act fix.
+
+application
+  Name: "Start And Wait"
+  Description: "Tour of Task.Start and Wait"
+  Permissions: [.Shell, .ReadFiles]
+
+state reserved = 0
+state ledger: List<String> = []
+
+/// Runs every case of the tour in order.
+/// folder: the folder whose files are measured
+/// pause: how long the simulated slow work takes
+function Main(folder: String, pause: Duration = 200Milliseconds) -> ExitCode
+  // Two independent tasks: both start at once, then both are waited for.
+  constant sizeTask = Task.Start(MeasureFolder, folder)
+  constant branchTask = Task.Start(
+    () => Process.Output(["git", "-C", folder, "branch", "--show-current"]))
+  Print("Folder holds {sizeTask.Wait()} bytes on branch {branchTask.Wait()}")
+
+  // A task that throws rethrows its error at Wait.
+  constant failing = Task.Start(Explode, "bad input", pause)
+  try
+    failing.Wait()
+  catch failure
+    Print("Task failed as expected: {failure.Message}")
+
+  // Fire and forget: never waited for, it only logs. An error would be logged, not rethrown.
+  Task.Start(LogLater, "heartbeat", pause)
+
+  // One task per item, collected in a list, waited for in a second loop so they overlap.
+  constant tasks = []
+  for name in ["alpha", "beta", "gamma"]
+    tasks.Add(Task.Start(Shout, name, pause))
+  for task in tasks
+    Print(task.Wait())
+
+  // Cancel runs the finally block of the task at its next suspension point.
+  constant sleeper = Task.Start(Sleepy, pause * 10)
+  Time.Sleep(pause)
+  sleeper.Cancel()
+  Time.Sleep(pause)
+  Print("Sleeper completed: {sleeper.IsCompleted}")
+
+  // IsCompleted and Result read a task without waiting for it.
+  constant quick = Task.Start(Shout, "quick", 10Milliseconds)
+  Time.Sleep(pause)
+  if quick.IsCompleted
+    Print("Result without Wait: {quick.Result}")
+
+  // Task.Start takes a function value. A lambda closes over local values, while a named
+  // function receives its arguments from Task.Start. Both run the same work.
+  constant greeting = "lambda"
+  constant viaLambda = Task.Start(() => Shout(greeting, pause))
+  constant viaArguments = Task.Start(Shout, "arguments", pause)
+  Print("{viaLambda.Wait()} and {viaArguments.Wait()}")
+
+  // A direct call waits right here. A started task returns at once and runs alongside.
+  Shout("direct", pause)
+  constant alongside = Task.Start(Shout, "started", pause)
+  Print("Started without waiting, completed: {alongside.IsCompleted}")
+  alongside.Wait()
+
+  // Two overlapping reservations stay correct only because Reserve is exclusive.
+  constant first = Task.Start(Reserve, "first", pause)
+  constant second = Task.Start(Reserve, "second", pause)
+  first.Wait()
+  second.Wait()
+  Print("Ledger: {ledger.Join(", ")}, reserved {reserved}")
+  return .Success
+
+function MeasureFolder(folder: String) -> Integer
+  return FileSystem.ListDirectory(folder, recursive: true).Sum(_.Size)
+
+function Explode(reason: String, pause: Duration)
+  Time.Sleep(pause)
+  throw Error(ErrorKind.ValueError, reason)
+
+function LogLater(label: String, pause: Duration)
+  Time.Sleep(pause)
+  Log.Information("Background task {label} finished")
+
+function Shout(name: String, pause: Duration) -> String
+  Time.Sleep(pause)
+  return name.ToUpperCase()
+
+function Sleepy(pause: Duration)
+  try
+    Time.Sleep(pause)
+    Print("Never printed when cancelled")
+  finally
+    Print("Cleanup runs even though the task was cancelled")
+
+// Hazard without an annotation: both calls test "reserved == 0" before either one writes,
+// because Time.Sleep is a suspension point between the check and the act, so both reserve.
+// @Exclusive ignores the second call while one runs. @Queued would run it afterwards, and the
+// recheck would then refuse it.
+@Exclusive
+function Reserve(label: String, pause: Duration)
+  if reserved == 0
+    Time.Sleep(pause)
+    reserved += 1
+    ledger.Add(label)

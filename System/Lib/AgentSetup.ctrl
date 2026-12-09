@@ -1,0 +1,327 @@
+import "Agents.ctrl"
+import "Kit.ctrl" as Kit
+
+/// The mark in front of a row of the install checklist.
+function PreparationMark(progress: String) -> String
+  match PreparationState.Parse(progress)
+    PreparationState.Done => "+"
+    PreparationState.Failed => "x"
+    PreparationState.Working => "..."
+    _ => "."
+
+/// The editor of one model setting: a dropdown for a choice, a switch for a toggle, a number box for a number.
+component SettingEditor(setting: ModelSetting, value: String, onChange: Function(String))
+  Column
+    Gap: 4
+    Text(setting.Name)
+      FontSize: 12
+      Color: Theme.TextMuted
+    match setting.Kind
+      "Choice" =>
+        Dropdown
+          Items: setting.Choices
+          Value: value
+          on Change(chosen) => onChange(chosen)
+      "Toggle" =>
+        Switch(setting.Name)
+          Checked: value == "true"
+          on Change(checked) => onChange(if checked then "true" else "false")
+      _ =>
+        Input
+          Kind: .Integer
+          Value: value
+          Minimum: setting.Minimum
+          Maximum: setting.Maximum
+          on Change(text) => onChange(text)
+    if setting.Description != null && setting.Description != ""
+      Text(setting.Description)
+        FontSize: 12
+        Color: Theme.TextMuted
+
+/// The pages that create an agent or edit one: choose a provider, install its tool, sign in, then name the agent and choose its model and the values of the model's settings. The flow is one of the Setup namespace, named by its identifier, and onFinished is called once the agent was created or saved.
+component AgentSetupPage(flow: String, onFinished: Function()? = null)
+  state setup: Map = Setup.State(flow)
+  state providers: List<ProviderInfo> = ListProviders()
+  state apiKeyMode = false
+  state apiKey = ""
+  state loginCode = ""
+  state name = ""
+  state models: List<ModelInfo> = []
+  state modelId: String? = null
+  state settingValues: Map = Map()
+  state formFor = ""
+  state formError: String? = null
+  state finishedRaised = false
+
+  derive step = SetupStep.Parse(setup.step)
+  derive provider = providers.Find(candidate => candidate.Id == setup.providerId)
+  derive login = setup.login
+  derive selectedModel = models.Find(model => model.Id == modelId)
+  derive failed = !setup.busy && setup.error != null
+
+  function Apply(snapshot: Map)
+    setup = snapshot
+    if SetupStep.Parse(snapshot.step) == SetupStep.ChooseModel
+      PrepareForm()
+    else if SetupStep.Parse(snapshot.step) == SetupStep.Done
+      if !finishedRaised
+        finishedRaised = true
+        onFinished?.()
+    else
+      formFor = ""
+      finishedRaised = false
+
+  function Watch()
+    for snapshot in Setup.Events(flow)
+      Apply(snapshot)
+
+  function ShowSettings(model: ModelInfo, values: Map)
+    constant defaults = Providers.DefaultSettings(setup.providerId, model.Id)
+    let shown = Map()
+    for modelSetting in model.Settings
+      shown[modelSetting.Id] = values.Get(modelSetting.Id)
+        ?? defaults.Get(modelSetting.Id)
+        ?? modelSetting.Default
+    settingValues = shown
+
+  function PrepareForm()
+    constant key = "{setup.providerId}/{setup.editing?.id}"
+    if formFor == key then return
+    formFor = key
+    constant others = ListAgents()
+      .Where(agent => agent.Id != setup.editing?.id)
+      .Select(agent => agent.Name)
+    name = if setup.editing == null then UniqueAgentName(setup.providerName, others) else setup.editing.name
+    formError = null
+    models = ListModels(setup.providerId)
+    constant wanted = if setup.editing == null then null else setup.editing.modelId
+    constant model = models.Find(candidate => candidate.Id == wanted)
+      ?? models.Find(candidate => candidate.IsDefault)
+      ?? models.First()
+    modelId = if model == null then null else model.Id
+    if model != null then ShowSettings(model, if setup.editing == null then Map() else setup.editing.settings)
+
+  function ChooseModel(id: String)
+    modelId = id
+    constant model = models.Find(candidate => candidate.Id == id)
+    if model != null then ShowSettings(model, Map())
+
+  function SetValue(id: String, text: String)
+    settingValues[id] = text
+
+  function Finish()
+    constant others = ListAgents()
+      .Where(agent => agent.Id != setup.editing?.id)
+      .Select(agent => agent.Name)
+    constant problem = AgentNameProblem(name, others)
+    formError = problem
+    if problem == null then Setup.Finish(flow, name.Trim(), modelId, settingValues)
+
+  function UseKeyMode(enabled: Boolean)
+    apiKeyMode = enabled
+    Setup.ClearError(flow)
+
+  function SubmitCode()
+    if loginCode.Trim() != "" then Setup.SubmitCode(flow, loginCode)
+
+  effect
+    constant task = Task.Start(Watch)
+    OnCleanup(() => task.Cancel())
+
+  Column
+    Gap: 20
+
+    match step
+      SetupStep.ChooseProvider =>
+        Column
+          Gap: 16
+          Kit.Title(
+            "Choose your AI provider",
+            "The provider is installed and signed in first, then you name the agent and pick its model, which the provider offers. The defaults need no changes.")
+          for option in providers key option.Id
+            Row
+              Padding: 14
+              Gap: 16
+              Align: .Center
+              Background: Theme.SurfaceAlternate
+              BorderWidth: 1
+              BorderColor: Theme.Border
+              CornerRadius: 8
+              Column
+                Width: 44
+                Height: 44
+                CornerRadius: 22
+                Background: Theme.Accent
+                Align: .Center
+                Justify: .Center
+                Text(option.Badge)
+                  FontSize: 20
+                  FontWeight: .SemiBold
+                  Color: Theme.AccentText
+              Column
+                Grow: 1
+                Basis: 0
+                Gap: 2
+                Text(option.DisplayName)
+                  FontSize: 17
+                  FontWeight: .SemiBold
+                Text("by {option.Vendor}")
+                  Color: Theme.TextMuted
+                Text(option.Detail)
+                  FontSize: 12
+                  Color: Theme.TextMuted
+              Button "Use this provider" => Setup.ChooseProvider(flow, option.Id)
+                Variant: .Primary
+      SetupStep.Install =>
+        Column
+          Gap: 16
+          Kit.Title(if provider == null then "Installing" else "Installing {provider.DisplayName}")
+          Kit.PercentBar(setup.percent)
+          if setup.preparation.Length > 0
+            Column
+              Gap: 4
+              for item in setup.preparation key item.name
+                Row
+                  Gap: 8
+                  Text(PreparationMark(item.state))
+                    Width: 16
+                  Text(item.name)
+                  Text(item.detail)
+                    Color: Theme.TextMuted
+          Kit.Disclosure("Details")
+            Kit.LogBox(setup.log, setup.currentTask)
+          if failed
+            Row
+              Gap: 8
+              Button "Try again" => Setup.RetryInstall(flow)
+                Variant: .Primary
+                Grow: 1
+              Button "Choose another provider" => Setup.ChangeProvider(flow)
+                Grow: 1
+      SetupStep.SignIn =>
+        Column
+          Gap: 16
+          Kit.Title("Sign in")
+          Row
+            Gap: 0
+            Button "Subscription" => UseKeyMode(false)
+              Grow: 1
+              Variant: if apiKeyMode then .Default else .Primary
+            Button "API key" => UseKeyMode(true)
+              Grow: 1
+              Variant: if apiKeyMode then .Primary else .Default
+          if !apiKeyMode
+            if login == null
+              Column
+                Gap: 14
+                Text "A browser window opens. Sign in there; this page continues by itself."
+                  TextAlign: .Center
+                Button "Start sign-in" => Setup.BeginLogin(flow)
+                  Variant: .Primary
+            else
+              Column
+                Gap: 14
+                Kit.Banner(setup.signInStatus)
+                if login.url != null
+                  Row
+                    Gap: 8
+                    Button "Show the sign-in window" => Setup.OpenBrowser(flow)
+                      Grow: 1
+                    Button "Start over" => Setup.BeginLogin(flow)
+                      Grow: 1
+                  Kit.Disclosure("Sign in on another device")
+                    Column
+                      Gap: 6
+                      Text "Open this address on another device, then enter the code it shows."
+                        Color: Theme.TextMuted
+                      Text(login.url)
+                        Font: Theme.MonospaceFont
+                        Selectable: true
+                  Kit.Disclosure("Enter the code by hand", !login.isAutomatic)
+                    Row
+                      Gap: 8
+                      Input "Paste the code here"
+                        Value <=> loginCode
+                        Grow: 1
+                        on Submit(value) => SubmitCode()
+                      Button "Submit code" => SubmitCode()
+                        Variant: .Primary
+          else
+            Column
+              Gap: 14
+              Text "Paste an API key."
+                TextAlign: .Center
+              Row
+                Gap: 8
+                Input(
+                  if provider == null || provider.ApiKeyHint == "" then "sk-..." else provider.ApiKeyHint)
+                  Secret: true
+                  Value <=> apiKey
+                  Grow: 1
+                  on Submit(value) => Setup.UseApiKey(flow, apiKey)
+                Button "Use this key" => Setup.UseApiKey(flow, apiKey)
+                  Variant: .Primary
+                  Enabled: apiKey.Trim() != ""
+              if setup.busy
+                Progress(null)
+          if !setup.busy
+            Button "Choose another provider" => Setup.ChangeProvider(flow)
+              Variant: .Flat
+      SetupStep.ChooseModel =>
+        Column
+          Gap: 16
+          Kit.Title(
+            if setup.editing == null then "Name the agent and choose its model" else "Edit {setup.editing.name}",
+            "Runs on {setup.providerName}")
+          Column
+            Gap: 4
+            Text "Name"
+              FontSize: 12
+              Color: Theme.TextMuted
+            Input
+              Name: AgentNameInput
+              Value <=> name
+          Column
+            Gap: 4
+            Text "Model"
+              FontSize: 12
+              Color: Theme.TextMuted
+            if models.Length == 0
+              Text "The provider offers no models yet."
+                Color: Theme.TextMuted
+            else
+              Dropdown
+                Name: ModelChoice
+                Items: models.Select(model => DropdownOption(
+                  Value: model.Id,
+                  Label: if model.IsDefault then "{model.Name} (default)" else model.Name))
+                Value: modelId
+                on Change(id) => ChooseModel(id)
+            if selectedModel != null && selectedModel.Description != null
+              Text(selectedModel.Description)
+                FontSize: 12
+                Color: Theme.TextMuted
+          if selectedModel != null
+            for modelSetting in selectedModel.Settings key modelSetting.Id
+              SettingEditor(
+                modelSetting,
+                settingValues.Get(modelSetting.Id) ?? modelSetting.Default,
+                onChange: text => SetValue(modelSetting.Id, text))
+          if formError != null
+            Text(formError)
+              Color: Theme.Danger
+          if setup.busy
+            Column
+              Gap: 6
+              Progress(setup.percent / 100)
+                Height: 8
+              Text("{setup.currentTask}  {setup.percent}%")
+                Color: Theme.TextMuted
+                TextAlign: .Center
+          Button(if setup.editing == null then "Create the agent" else "Save") => Finish()
+            Variant: .Primary
+            Enabled: !setup.busy
+      SetupStep.Done => Column
+
+    if setup.error != null
+      Kit.Banner(setup.error, true)

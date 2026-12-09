@@ -1,0 +1,178 @@
+/// Flattens the inline nodes of Markdown into styled pieces: a Map with text, bold, italic, strike, code and url.
+function Pieces(inlines: List, bold = false, italic = false, strike = false, url = "") -> List
+  let pieces = []
+  for node in inlines
+    match node.kind
+      "text" => pieces.Add(Map(text: node.text, bold, italic, strike, code: false, url))
+      "code" => pieces.Add(Map(text: node.text, bold, italic, strike, code: true, url))
+      "break" => pieces.Add(Map(text: "\n", bold, italic, strike, code: false, url))
+      "image" =>
+        pieces.Add(Map(text: "[{node.text}]", bold, italic, strike, code: false, url: node.url))
+      "strong" => pieces.AddRange(Pieces(node.children, true, italic, strike, url))
+      "emphasis" => pieces.AddRange(Pieces(node.children, bold, true, strike, url))
+      "strike" => pieces.AddRange(Pieces(node.children, bold, italic, true, url))
+      "link" => pieces.AddRange(Pieces(node.children, bold, italic, strike, node.url))
+      _ => null
+  pieces
+
+/// Splits pieces into words that keep their trailing space, so a wrapping row can break lines between them.
+function Words(pieces: List) -> List
+  let words = []
+  let number = 0
+  for piece in pieces
+    if piece.text == "\n" || piece.code
+      words.Add(Map(...piece, number))
+      number += 1
+    else
+      for word in piece.text.Split(" ")
+        words.Add(Map(...piece, text: word + " ", number))
+        number += 1
+  words
+
+/// Tells whether the pieces are all unstyled text, which can be shown as one wrapping text.
+function IsPlain(pieces: List) -> Boolean
+  pieces.All(piece => !piece.bold
+    && !piece.italic
+    && !piece.strike
+    && !piece.code
+    && piece.url == "")
+
+/// The text of the pieces.
+function PlainText(pieces: List) -> String
+  pieces.Select(piece => piece.text).Join("")
+
+/// Inline Markdown content: one wrapping text when nothing in it is styled, otherwise a wrapping row of styled words.
+component InlineText(
+  inlines: List,
+  size = 14,
+  weight = FontWeight.Normal,
+  onLink: Function(String)? = null)
+  derive pieces = Pieces(inlines)
+
+  if IsPlain(pieces)
+    Text(PlainText(pieces))
+      FontSize: size
+      FontWeight: weight
+      Selectable: true
+  else
+    Row
+      Wrap: true
+      for word in Words(pieces) key word.number
+        if word.text == "\n"
+          Row
+            Basis: 100%
+            Height: 0
+        else
+          Text word.text
+            FontSize: size
+            FontWeight: if word.bold then FontWeight.Bold else weight
+            FontStyle: if word.italic then FontStyle.Italic else FontStyle.Normal
+            TextDecoration: if word.url != "" then TextDecoration.Underline else if word.strike then TextDecoration.Strikethrough else TextDecoration.None
+            Color: if word.url != "" then Theme.Accent else Theme.Text
+            Font: if word.code then Theme.MonospaceFont else Theme.Font
+            Background: if word.code then Theme.SurfaceAlternate else null
+            Cursor: if word.url != "" then CursorShape.Pointer else CursorShape.Default
+            WrapText: false
+            on Click
+              if word.url != "" && onLink != null then onLink(word.url)
+
+/// A heading's size by level.
+function HeadingSize(level: Integer) -> Integer
+  match level
+    1 => 22
+    2 => 19
+    3 => 16
+    _ => 14
+
+/// One block of Markdown: a heading, paragraph, code block, quote, list, table or rule.
+component MarkdownBlock(block: Map, onLink: Function(String)? = null)
+  match block.kind
+    "heading" => InlineText(
+      block.inlines,
+      size: HeadingSize(block.level),
+      weight: FontWeight.Bold,
+      onLink: onLink)
+    "paragraph" => InlineText(block.inlines, onLink: onLink)
+    "rule" =>
+      Divider
+        Margin: 4
+    "code" =>
+      Column
+        Padding: 10
+        Gap: 4
+        Background: Theme.Background
+        BorderWidth: 1
+        BorderColor: Theme.Border
+        CornerRadius: 6
+        if block.language != ""
+          Text block.language
+            FontSize: 11
+            Color: Theme.TextMuted
+        Text block.text
+          Font: Theme.MonospaceFont
+          FontSize: 12
+          Selectable: true
+    "quote" =>
+      Row
+        Gap: 10
+        Column
+          Width: 3
+          Background: Theme.Border
+        Column
+          Grow: 1
+          Gap: 6
+          for entry in Numbered(block.blocks) key entry.number
+            MarkdownBlock(entry.item, onLink)
+    "list" =>
+      Column
+        Gap: 4
+        for entry in Numbered(block.items) key entry.number
+          Row
+            Gap: 8
+            Text(if block.ordered then "{block.start + entry.number}." else "-")
+              Width: 22
+              TextAlign: .Right
+              Color: Theme.TextMuted
+            Column
+              Grow: 1
+              Basis: 0
+              Gap: 4
+              for part in Numbered(entry.item) key part.number
+                MarkdownBlock(part.item, onLink)
+    "table" =>
+      Grid
+        Columns: block.header.Length
+        for cell in TableCells(block) key cell.number
+          Column
+            Padding: 6
+            Background: if cell.header then Theme.SurfaceAlternate else Theme.Surface
+            BorderWidth: 1
+            BorderColor: Theme.Border
+            InlineText(
+              cell.inlines,
+              weight: if cell.header then FontWeight.Bold else FontWeight.Normal,
+              onLink: onLink)
+    _ => Column
+
+/// The items of a list with their positions, which identify them in a repeated node.
+function Numbered(items: List) -> List
+  items.Select((item, number) => Map(item, number))
+
+/// The cells of a table in reading order, the header first.
+function TableCells(block: Map) -> List
+  let cells = []
+  for inlines in block.header
+    cells.Add(Map(inlines, header: true, number: cells.Length))
+  for row in block.rows
+    for inlines in row
+      cells.Add(Map(inlines, header: false, number: cells.Length))
+  cells
+
+/// Markdown text drawn with the components of the language: headings, paragraphs, bold, italic, code, code blocks, lists, quotes, tables and links. A click on a link calls onLink with its address.
+component MarkdownView(text: String, onLink: Function(String)? = null)
+  derive blocks = Markdown.Parse(text)
+
+  Column
+    Gap: 8
+    for entry in Numbered(blocks) key entry.number
+      MarkdownBlock(entry.item, onLink)

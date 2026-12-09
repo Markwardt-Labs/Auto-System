@@ -1,0 +1,65 @@
+// Components and a dialog that every script of the kit shares.
+
+import "Look" as Look
+
+/// A titled page with a slot for header actions, the main content and a footer.
+component Page(title: String)
+  Column
+    Grow: 1
+    Padding: 12
+    Gap: 8
+
+    Row
+      Gap: 8
+      Align: .Center
+
+      Text title
+        Style: Look.Heading
+        Grow: 1
+
+      slot Actions
+
+    slot
+
+    slot Footer
+
+/// A list with one remove button per entry. The callbacks are typed, so a wrong function is found by check.
+component RemovableList(
+  entries: List<String>,
+  describe: Function(String) -> String,
+  onRemove: Function(String))
+  Column
+    Gap: 4
+
+    for entry in entries
+      Row
+        Gap: 8
+        Align: .Center
+
+        Text(describe(entry))
+          Grow: 1
+
+        Button "Remove" => onRemove(entry)
+          Style: Look.Danger
+
+/// A yes or no question. `Confirm.Ask(question)` returns true, false, or null when closed from its title bar.
+window Confirm(question: String) hidden
+  Title: "Please confirm"
+  Kind: .Dialog
+  Width: 340
+  Height: 150
+
+  Column
+    Padding: 16
+    Gap: 12
+
+    Text question
+
+    Row
+      Gap: 8
+      Justify: .End
+
+      Button "Cancel" => thisWindow.Close(false)
+
+      Button "Yes, remove" => thisWindow.Close(true)
+        Style: Look.Danger

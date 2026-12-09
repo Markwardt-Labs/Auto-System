@@ -1,0 +1,117 @@
+#!/bin/bash
+# Safety net for graphics changes (drivers, kernel command line, modprobe, initramfs).
+#   graphics-guard begin     take a snapshot and arm the guard; run it before changing anything
+#   graphics-guard confirm   accept the change after checking that the compositor works; disarms the guard
+#   graphics-guard status    say whether the guard is armed
+#   graphics-guard rollback  restore the snapshot now
+# What the system runs by itself, all of it triggered by events and none by a clock:
+#   graphics-guard boot      at the start of every boot: an armed guard whose previous start never presented a
+#                            frame (the machine hung or was reset) undoes the change
+#   graphics-guard ready     when the compositor presented its first frame: reaching it in software rendering,
+#                            which the machine did not use before the change, undoes the change; otherwise
+#                            the guard waits for confirm
+#   graphics-guard failed    when the compositor failed to start three times in a row: undoes the change
+# Undoing restores the snapshot, purges the packages installed since, rebuilds the initramfs and boot loader,
+# and restarts.
+# AUTOSYS_GUARD_ROOT prefixes every path (for tests); AUTOSYS_GUARD_DRY=1 only prints the system commands.
+set -u
+root="${AUTOSYS_GUARD_ROOT:-}"
+state="$root/var/lib/auto-system/graphics-guard"
+runtime="$root/run/auto-system"
+tracked=(/etc/default/grub /etc/auto-system/compositor.env /etc/auto-system/compositor.conf /etc/modprobe.d /etc/initramfs-tools /etc/X11 /etc/apt/sources.list /etc/apt/sources.list.d)
+log() { echo "graphics-guard: $*" >&2; }
+system() {
+  if [ "${AUTOSYS_GUARD_DRY:-0}" = 1 ]; then echo "DRY $*"; else "$@"; fi
+}
+packages() {
+  if [ "${AUTOSYS_GUARD_DRY:-0}" = 1 ] && [ -f "$root/packages-now.txt" ]; then cat "$root/packages-now.txt"; else dpkg-query -W -f='${Package}:${Architecture}\n' 2>/dev/null | sort; fi
+}
+
+begin() {
+  mkdir -p "$state"
+  rm -f "$state/files.tar" "$state/files.list"
+  present=()
+  for path in "${tracked[@]}"; do
+    [ -e "$root$path" ] && present+=("${path#/}")
+  done
+  (cd "${root:-/}" && tar -cpf "$state/files.tar" "${present[@]}" 2>/dev/null)
+  (cd "${root:-/}" && find "${present[@]}" -type f 2>/dev/null | sort > "$state/files.list")
+  packages > "$state/packages.txt"
+  rm -f "$state/software-baseline"
+  [ -e "$runtime/software-render" ] && touch "$state/software-baseline"
+  echo "$(date +%s) ${1:-}" > "$state/pending"
+  rm -f "$state/unfinished"
+  log "armed: the change is undone automatically if the next start does not bring the display up"
+}
+
+confirm() {
+  rm -f "$state/pending" "$state/unfinished"
+  log "confirmed: the guard is disarmed"
+}
+
+status() {
+  if [ -f "$state/pending" ]; then echo armed; else echo idle; fi
+}
+
+rollback() {
+  if [ ! -f "$state/files.tar" ]; then log "no snapshot to restore"; return 1; fi
+  log "rolling back"
+  # Files that were added since the snapshot go first, then the saved ones come back.
+  (cd "${root:-/}" && for dir in etc/modprobe.d etc/initramfs-tools etc/X11 etc/apt/sources.list.d; do
+    [ -d "$dir" ] && find "$dir" -type f
+  done | sort > "$state/files.now")
+  while read -r file; do
+    grep -qxF "$file" "$state/files.list" || rm -f "${root:-}/$file"
+  done < "$state/files.now"
+  (cd "${root:-/}" && tar -xpf "$state/files.tar")
+  packages > "$state/packages.now"
+  added=$(comm -13 "$state/packages.txt" "$state/packages.now" | tr '\n' ' ')
+  if [ -n "$added" ]; then
+    log "removing packages installed since the snapshot: $added"
+    # shellcheck disable=SC2086
+    system env DEBIAN_FRONTEND=noninteractive apt-get purge -y $added
+  fi
+  system update-initramfs -u -k all
+  system update-grub
+  rm -f "$state/pending" "$state/unfinished"
+  echo "$(date +%s) rolled back" > "$state/last"
+  system systemctl reboot
+}
+
+boot() {
+  [ -f "$state/pending" ] || exit 0
+  if [ -f "$state/unfinished" ]; then
+    log "the previous start of the guarded change never presented a frame"
+    rollback
+    exit 0
+  fi
+  touch "$state/unfinished"
+}
+
+ready() {
+  [ -f "$state/pending" ] || exit 0
+  if [ -e "$runtime/software-render" ] && [ ! -e "$state/software-baseline" ]; then
+    log "the display only works in software rendering after the change"
+    rollback
+    exit 0
+  fi
+  rm -f "$state/unfinished"
+  log "the display came up; waiting for confirm"
+}
+
+failed() {
+  [ -f "$state/pending" ] || exit 0
+  log "the display failed to start three times in a row"
+  rollback
+}
+
+case "${1:-}" in
+  begin) begin "${2:-}" ;;
+  confirm) confirm ;;
+  status) status ;;
+  rollback) rollback ;;
+  boot) boot ;;
+  ready) ready ;;
+  failed) failed ;;
+  *) sed -n '2,10p' "$0"; exit 2 ;;
+esac

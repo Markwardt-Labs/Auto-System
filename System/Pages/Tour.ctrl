@@ -1,0 +1,74 @@
+record TourSlide
+  Title: String
+  Text: String
+
+/// The introduction shown once, the first time the control screen is usable after the setup: five slides with Back and Next, closed by the last one or Escape.
+/// onClose: called when the introduction is closed
+component TourPage(onClose: Function())
+  state index = 0
+  constant slides = [
+    TourSlide(
+      "Welcome to Auto System",
+      "An AI agent runs this computer for you. Tell it what you want in plain words: install a program, change the resolution, open a folder, set a wallpaper."),
+    TourSlide(
+      "Talk to the agent",
+      "On the Agent tab, type a request and press Enter. Your conversations are listed on the left. Click the selected one or press Esc to start a fresh one, and press Ctrl+Enter to mark the current one complete. The agent asks in a box when it needs you."),
+    TourSlide(
+      "The Super key",
+      "Tap Super to ask the agent from anywhere. Tap twice for the overview of every window and three times for this screen. In the ask box, Shift+Enter keeps you where you are while the agent works."),
+    TourSlide(
+      "Windows",
+      "Alt+Tab switches windows, Super and the arrow keys snap them, Alt+F4 closes one at once, Super+D shows only the wallpapers and Super+L locks the computer."),
+    TourSlide(
+      "Make it yours",
+      "Tell the agent your rules and preferences and it remembers them. Press F2 for a root terminal and F3 to add or change agents. Everything is dark by default. Whatever you want changed, just ask.")]
+
+  derive slide = slides[index]
+  derive isLast = index == slides.Length - 1
+
+  function Next()
+    if isLast
+      onClose()
+    else
+      index += 1
+
+  function Back()
+    if index > 0
+      index -= 1
+
+  shortcut .Enter => Next()
+  shortcut .Right => Next()
+  shortcut .Left => Back()
+  shortcut .Escape => onClose()
+
+  Column
+    Grow: 1
+    Align: .Center
+    Justify: .Center
+    Background: Theme.Background
+
+    Column
+      Width: 560
+      Padding: 32
+      Gap: 16
+      Background: Theme.Surface
+      CornerRadius: 10
+
+      Text slide.Title
+        FontSize: 24
+        FontWeight: .Bold
+      Text slide.Text
+        Color: Theme.TextMuted
+        FontSize: 15
+
+      Row
+        Gap: 8
+        Align: .Center
+
+        Text "{index + 1} of {slides.Length}"
+          Grow: 1
+          Color: Theme.TextMuted
+        Button "Back" => Back()
+          Enabled: index > 0
+        Button(if isLast then "Get started" else "Next") => Next()
+          Variant: .Primary

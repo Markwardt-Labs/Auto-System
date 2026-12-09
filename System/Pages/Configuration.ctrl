@@ -1,0 +1,159 @@
+import "../Lib/Kit.ctrl" as Kit
+import "../Lib/Agents.ctrl"
+import AgentSetupPage from "../Lib/AgentSetup.ctrl"
+
+/// The Configuration page: the agents of the machine on the left, and on the right the selected agent with the buttons to edit it, make it the default or delete it. Adding and editing run the same pages as the first run.
+component ConfigurationPage
+  state agents: List<AgentInfo> = []
+  state providers: List<ProviderInfo> = []
+  state selectedId: String? = null
+  state setupFlow: String? = null
+  state message: String? = null
+
+  derive selected = if selectedId == null then null else agents.Find(agent => agent.Id == selectedId)
+
+  function Refresh()
+    agents = ListAgents()
+    providers = ListProviders()
+    if selected == null
+      constant first = agents.Find(agent => agent.IsDefault) ?? agents.First()
+      selectedId = if first == null then null else first.Id
+
+  function Select(id: String)
+    selectedId = id
+    message = null
+
+  function Watch()
+    for change in Agents.Changes()
+      agents = ListAgents()
+      if selected == null then selectedId = null
+
+  function BeginSetup(agentId: String?)
+    if setupFlow != null then Setup.Close(setupFlow)
+    constant flow = Setup.Create()
+    if agentId != null then Setup.Edit(flow, agentId)
+    message = if agentId == null then "The agent was added." else "The agent was saved."
+    setupFlow = flow
+
+  function EndSetup()
+    constant flow = setupFlow
+    setupFlow = null
+    if flow != null then Setup.Close(flow)
+
+  function CancelSetup()
+    message = null
+    EndSetup()
+
+  function Delete()
+    if selected == null then return
+    constant name = selected.Name
+    message = if Agents.Delete(selected.Id) then "Deleted {name}." else "The last agent cannot be deleted. Add another one first."
+
+  function MakeDefault()
+    if selected == null then return
+    Agents.SetDefault(selected.Id)
+    message = "{selected.Name} is the default agent now."
+
+  effect
+    constant tasks = [Task.Start(Refresh), Task.Start(Watch)]
+    OnCleanup(() => tasks.ForEach(task => task.Cancel()))
+
+  Splitter
+    Orientation: .Horizontal
+    Ratio: 0.28
+    Grow: 1
+
+    Column
+      Background: Theme.Surface
+      Row
+        PaddingHorizontal: 12
+        PaddingVertical: 8
+        Align: .Center
+        Text "AGENTS"
+          Grow: 1
+          FontSize: 11
+          FontWeight: .SemiBold
+          Color: Theme.TextMuted
+        Button "+  Add" => BeginSetup(null)
+          Variant: .Flat
+      ScrollView
+        Grow: 1
+        Column
+          PaddingHorizontal: 6
+          Gap: 2
+          for agent in agents key agent.Id
+            Column
+              PaddingHorizontal: 10
+              PaddingVertical: 7
+              CornerRadius: 4
+              Gap: 2
+              Background: if agent.Id == selectedId then Theme.Accent.Darken(0.35) else null
+              on Click => Select(agent.Id)
+              Row
+                Gap: 8
+                Align: .Center
+                Text(agent.Name)
+                  FontWeight: .SemiBold
+                if agent.IsDefault
+                  Text "Default"
+                    FontSize: 11
+                    Padding: 2
+                    Background: Theme.Accent.Darken(0.35)
+                    CornerRadius: 9
+              Text("{ProviderNameOf(agent, providers)} - {ModelNameOf(agent, providers)}")
+                FontSize: 12
+                Color: Theme.TextMuted
+                MaximumLines: 1
+                Ellipsis: true
+
+    Stack
+      ScrollView
+        Column
+          Padding: 32
+          Align: .Center
+          Column
+            MaximumWidth: 640
+            Width: 100%
+            Gap: 14
+            if setupFlow != null
+              Kit.Card(28)
+                AgentSetupPage(setupFlow, onFinished: EndSetup)
+              Button "Cancel" => CancelSetup()
+                Variant: .Flat
+            else if selected != null
+              Text(selected.Name)
+                FontSize: 22
+                FontWeight: .SemiBold
+              Grid
+                Columns: 2
+                ColumnGap: 16
+                RowGap: 6
+                Text "Provider"
+                  Color: Theme.TextMuted
+                Text(ProviderNameOf(selected, providers))
+                Text "Model"
+                  Color: Theme.TextMuted
+                Text(ModelNameOf(selected, providers))
+                Text "Settings"
+                  Color: Theme.TextMuted
+                Text(SettingsLine(selected))
+              Row
+                Gap: 8
+                Button "Edit" => BeginSetup(selected.Id)
+                  Variant: .Primary
+                Button "Make default" => MakeDefault()
+                  Enabled: !selected.IsDefault
+                Button "Delete" => Delete()
+                  Variant: .Danger
+            else
+              Text "Select an agent to see its settings, or add a new one."
+                Color: Theme.TextMuted
+                TextAlign: .Center
+      if message != null
+        Column
+          Position: .Absolute
+          Bottom: 16
+          Left: 0
+          Right: 0
+          Align: .Center
+          Kit.Banner(message)

@@ -1,0 +1,72 @@
+application
+  Name: "Launcher"
+  Description: "Starts and stops the scripts in a folder"
+  Singleton: true
+  Permissions: [.ReadFiles, .RunScripts]
+
+constant folder = Path.Expand("~/Scripts")
+
+state files: List<DirectoryEntry> = []
+state instances: Map = Map()
+
+function Rescan()
+  if !FileSystem.IsDirectory(folder)
+    files = []
+    return
+  files = FileSystem.ListDirectory(folder)
+    .Where(entry => !entry.IsDirectory
+      && entry.Name.EndsWith(".ctrl")
+      && entry.Path != Runtime.File)
+
+function IsRunning(file: DirectoryEntry) -> Boolean
+  constant started = instances[file.Path]
+  return started != null && started.Status == .Running
+
+function Toggle(file: DirectoryEntry)
+  if IsRunning(file)
+    instances[file.Path].Stop()
+  else
+    instances[file.Path] = Runtime.Start(file.Path, detached: true, maximumRestarts: 3)
+
+on Start => Rescan()
+
+component LauncherRow(file: DirectoryEntry)
+  Row
+    Gap: 8
+    Align: .Center
+
+    Text file.Name
+      Grow: 1
+
+    Button(if IsRunning(file) then "Stop" else "Run") => Toggle(file)
+      Variant: if IsRunning(file) then .Danger else .Primary
+
+window MainWindow
+  Title: "Launcher"
+  Width: 420
+  Height: 400
+
+  Column
+    Grow: 1
+    Padding: 12
+    Gap: 8
+
+    Row
+      Gap: 8
+      Align: .Center
+
+      Text folder
+        Grow: 1
+        Color: Theme.TextMuted
+
+      Button "Rescan" => Rescan()
+        Variant: .Flat
+
+    ScrollView
+      Grow: 1
+
+      Column
+        Gap: 6
+
+        for file in files
+          LauncherRow file

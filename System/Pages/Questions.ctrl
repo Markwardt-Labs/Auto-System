@@ -1,0 +1,45 @@
+import "../Lib/Agents.ctrl"
+import "../Lib/Kit.ctrl" as Kit
+
+/// The question the agent is waiting on, with a box to answer it. It shows nothing while no question is pending, so a window can lay it over its content. onAsked is called with the text of every question that arrives.
+component QuestionsPage(onAsked: Function(String)? = null)
+  state pending: List<QuestionInfo> = []
+  state answer = ""
+
+  function Submit()
+    if pending.Length > 0 && Questions.Answer(pending[0].Id, answer)
+      answer = ""
+
+  function Watch()
+    for change in Questions.Changes()
+      pending = change.pending.Select(map => QuestionInfo.FromMap(map))
+      if change.asked != null
+        onAsked?.(change.asked.text)
+
+  effect
+    constant task = Task.Start(Watch)
+    OnCleanup(() => task.Cancel())
+
+  if pending.Length > 0
+    Kit.Card
+      Width: 520
+      Text "The agent asks"
+        FontSize: 11
+        FontWeight: .SemiBold
+        Color: Theme.TextMuted
+      Text(pending[0].Text)
+        FontSize: 15
+        Selectable: true
+      Input "Your answer"
+        Name: AnswerInput
+        Value <=> answer
+        on Submit(value) => Submit()
+      Row
+        Gap: 8
+        Align: .Center
+        if pending.Length > 1
+          Text "{pending.Length - 1} more waiting"
+            Color: Theme.TextMuted
+        Spacer
+        Button "Answer" => Submit()
+          Variant: .Primary

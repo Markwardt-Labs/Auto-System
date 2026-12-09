@@ -1,0 +1,72 @@
+application
+  Name: "Window Switcher"
+  Description: "Type to filter open windows, press Enter to focus the first match"
+  Permissions: [.ReadWindows, .ControlWindows]
+
+state windows: List<DesktopWindow> = []
+state query = ""
+state unsupported = false
+
+function IsMatch(desktopWindow: DesktopWindow) -> Boolean
+  constant needle = query.ToLowerCase()
+  if needle == "" then return true
+  return desktopWindow.Title.ToLowerCase().Contains(needle)
+    || desktopWindow.ApplicationName.ToLowerCase().Contains(needle)
+
+derive matches = windows.Where(IsMatch(_))
+
+function Refresh()
+  if Desktop.Supports(.ListWindows)
+    windows = Desktop.Windows()
+  else
+    unsupported = true
+
+function Choose(desktopWindow: DesktopWindow)
+  Desktop.FocusWindow(desktopWindow)
+  Exit()
+
+function ChooseFirst()
+  if matches.Length > 0 then Choose(matches[0])
+
+on Start => Refresh()
+
+window MainWindow
+  Title: "Switch window"
+  Width: 520
+  Height: 360
+
+  shortcut .Escape => Exit()
+
+  Column
+    Grow: 1
+    Padding: 8
+    Gap: 8
+
+    if unsupported
+      Text "This desktop does not allow listing windows."
+        Color: Theme.Danger
+
+    Input "Type to filter" => ChooseFirst()
+      Name: FilterInput
+      Value <=> query
+
+    ListView
+      Name: WindowList
+      Grow: 1
+      Items: matches
+      ItemHeight: 32
+      on Select(index) => Choose(matches[index])
+
+      item(desktopWindow, index)
+        Row
+          Gap: 8
+          Align: .Center
+
+          Text desktopWindow.ApplicationName
+            Color: Theme.TextMuted
+            Width: 140
+
+          Text desktopWindow.Title
+            Grow: 1
+            MaximumLines: 1
+            Ellipsis: true

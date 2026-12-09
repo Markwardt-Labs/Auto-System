@@ -1,0 +1,46 @@
+#!/bin/sh
+# Starts the compositor and counts failed starts without looking at a clock.
+# A start has failed when the compositor ended abnormally before it presented its first frame (it writes
+# compositor-ready then). The count of such starts in a row lives in the runtime directory, so every boot begins
+# at zero and a start that reached its first frame resets it.
+#   3 failures in a row: the next start draws in software (a broken or missing graphics driver), and a guarded
+#                        graphics change, if one is armed, is undone.
+#   5 failures in a row: the log is shown on a text console.
+# A compositor that ends abnormally after its first frame is only noted (abnormal-exit) for the shell to mention.
+# AUTOSYS_RUNTIME, AUTOSYS_COMPOSITOR and AUTOSYS_SYSTEMCTL replace the defaults (for tests).
+runtime="${AUTOSYS_RUNTIME:-/run/auto-system}"
+compositor="${AUTOSYS_COMPOSITOR:-/usr/bin/auto-system-compositor}"
+systemctl_command="${AUTOSYS_SYSTEMCTL:-sudo -n systemctl}"
+# The login session sets XDG_RUNTIME_DIR to the user's private directory; the sockets must be in the shared one.
+export XDG_RUNTIME_DIR="$runtime"
+failures="$runtime/failures"
+count=0
+if [ -f "$failures" ]; then
+  read -r count < "$failures"
+fi
+if [ "$count" -ge 3 ]; then
+  export WLR_RENDERER=pixman
+  touch "$runtime/software-render" "$runtime/software-fallback"
+  echo "falling back to software rendering" >&2
+fi
+rm -f "$runtime/compositor-ready"
+export AUTOSYS_READY_HOOK="$systemctl_command start --no-block auto-system-graphics-ready.service"
+"$compositor"
+status=$?
+case "$status" in
+  0|143) clean=1 ;;
+  *) clean=0 ;;
+esac
+if [ -e "$runtime/compositor-ready" ]; then
+  echo 0 > "$failures"
+  [ "$clean" = 0 ] && touch "$runtime/abnormal-exit"
+elif [ "$clean" = 0 ]; then
+  count=$((count + 1))
+  echo "$count" > "$failures"
+  if [ "$count" -eq 3 ]; then
+    $systemctl_command start --no-block auto-system-guard-failed.service >/dev/null 2>&1
+  elif [ "$count" -eq 5 ]; then
+    $systemctl_command start --no-block auto-system-boot-failure.service >/dev/null 2>&1
+  fi
+fi
+exit "$status"

@@ -1,0 +1,8 @@
+#!/bin/sh
+# The text console on tty2: warnings and errors of this boot, then new ones as they happen.
+# Switch here with Ctrl+Alt+F2 and back with Ctrl+Alt+F1; everything is in "journalctl -b" in the terminal.
+printf '\033c'
+echo "Auto System log (warnings and errors of this boot). Ctrl+Alt+F1 returns to the screen."
+echo "The compositor reports failed starts here. For the complete log run: journalctl -b"
+echo
+exec journalctl -b -p warning -n 200 -f --no-pager

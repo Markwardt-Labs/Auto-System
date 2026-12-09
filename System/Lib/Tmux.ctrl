@@ -1,0 +1,105 @@
+/// The terminals of the control screen: tmux sessions that survive the shell restarting. They run as root through `sudo -n`, as the system's own tmux does. Needs the Shell permission.
+
+/// One tmux session.
+record TmuxSession
+  Name: String
+  Windows: Integer
+  Attached: Boolean
+  Created: Integer
+
+/// The path of the tmux configuration the image ships, used when it exists.
+constant tmuxConfiguration = "/etc/auto-system/tmux.conf"
+
+/// The tmux command line for the given arguments. tmux runs with -u because it decides from the locale whether the terminal speaks UTF-8, and the control screen's pseudo-terminal sets none, so without it every non-ASCII character would be drawn as underscores.
+function TmuxCommand(arguments: List<String>) -> List<String>
+  let command = ["sudo", "-n", "tmux", "-u"]
+  if FileSystem.Exists(tmuxConfiguration)
+    command = command + ["-f", tmuxConfiguration]
+  command + arguments
+
+/// Parses one line of the list-sessions output, `windows|attached|created|name`, or returns null when it is not one.
+function ParseTmuxSession(line: String) -> TmuxSession?
+  constant fields = line.Split("|", 4)
+  if fields.Length < 4
+    return null
+  constant windows = ToInteger(fields[0], -1)
+  constant created = ToInteger(fields[2], -1)
+  if windows < 0 || created < 0
+    return null
+  TmuxSession(
+    Name: fields[3],
+    Windows: windows,
+    Attached: fields[1] != "0",
+    Created: created * 1000)
+
+/// Lists the sessions, or nothing when no tmux server is running.
+function ListSessions() -> List<TmuxSession>
+  constant format = "#\{session_windows\}|#\{session_attached\}|#\{session_created\}|#\{session_name\}"
+  constant result = Process.Run(TmuxCommand(["list-sessions", "-F", format]))
+  if !result.Success
+    return []
+  result.Output.Lines().Select(ParseTmuxSession).Where(_ != null)
+
+/// Creates a detached session and returns its name. Without a name it takes the next free "terminal N".
+function CreateSession(name: String? = null) -> String
+  let chosen = name
+  if chosen == null
+    constant existing = ListSessions().Select(_.Name)
+    let number = 1
+    while existing.Contains("terminal {number}")
+      number += 1
+    chosen = "terminal {number}"
+  constant result = Process.Run(TmuxCommand(["new-session", "-d", "-s", chosen]))
+  if !result.Success
+    throw Error(
+      ErrorKind.ProcessError,
+      "tmux could not create the session: {result.ErrorOutput.Trim()}")
+  chosen
+
+/// Renames a session and says whether it worked.
+function RenameSession(name: String, newName: String) -> Boolean
+  Process.Run(TmuxCommand(["rename-session", "-t", "={name}", newName])).Success
+
+/// Kills a session and says whether it worked.
+function DeleteSession(name: String) -> Boolean
+  Process.Run(TmuxCommand(["kill-session", "-t", "={name}"])).Success
+
+/// The command that attaches to a session, creating it when it does not exist, for Terminal.Open.
+function AttachCommand(name: String) -> List<String>
+  TmuxCommand(["new-session", "-A", "-s", name])
+
+test ParsesTheListFormat
+  constant session = ParseTmuxSession("2|1|1700000000|work|stuff")
+  AssertEqual("work|stuff", session.Name)
+  AssertEqual(2, session.Windows)
+  Assert(session.Attached, "The session should be attached")
+  AssertEqual(1700000000000, session.Created)
+  AssertEqual(null, ParseTmuxSession("not a session"))
+
+test ListsOnlyTheSessionsTmuxReports
+  Automation.Stub(Process.Run, command => ProcessResult(
+    Success: true,
+    ExitCode: 0,
+    Output: "1|0|1700000000|terminal 1\ngarbage\n3|1|1700000500|build\n",
+    ErrorOutput: "",
+    Signal: null,
+    Duration: 0Milliseconds))
+  constant sessions = ListSessions()
+  AssertEqual(["terminal 1", "build"], sessions.Select(_.Name))
+  AssertEqual([false, true], sessions.Select(_.Attached))
+
+test PicksTheNextFreeTerminalName
+  Automation.Stub(Process.Run, command => ProcessResult(
+    Success: true,
+    ExitCode: 0,
+    Output: "1|0|1|terminal 1\n1|0|1|terminal 3\n",
+    ErrorOutput: "",
+    Signal: null,
+    Duration: 0Milliseconds))
+  AssertEqual("terminal 2", CreateSession())
+  AssertEqual("terminal 2", Automation.CallsTo(Process.Run).Last().First().Last())
+
+test AttachesThroughSudoWithUtf8
+  constant command = AttachCommand("work")
+  AssertEqual(["sudo", "-n", "tmux", "-u"], command.Slice(0, 4))
+  AssertEqual(["new-session", "-A", "-s", "work"], command.Slice(command.Length - 4))

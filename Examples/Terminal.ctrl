@@ -1,0 +1,18 @@
+// A terminal window: a shell on a pseudo-terminal, drawn by the TerminalView component of the system library.
+
+import "../System/Lib/TerminalView"
+
+application
+  Name: "Terminal"
+  Description: "A shell in a window"
+  Permissions: [.Shell, .ClipboardRead, .ClipboardWrite]
+
+state session: TerminalSession = Terminal.Open(["/bin/sh"])
+
+window MainWindow
+  Title: "Terminal"
+  Width: 760
+  Height: 480
+
+  TerminalView(session)
+    Name: Screen

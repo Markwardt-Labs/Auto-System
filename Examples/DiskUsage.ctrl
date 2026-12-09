@@ -1,0 +1,96 @@
+application
+  Name: "Disk Usage"
+  Description: "Shows used space on mounted disks"
+  Singleton: true
+
+state disks: List<DiskInformation> = []
+state loading = false
+
+/// Reads the current disk usage. Calls made while a refresh is running are ignored.
+@Exclusive
+function Refresh()
+  loading = true
+  try
+    disks = System.Disks().Sorted(_.Mount)
+  finally
+    loading = false
+
+on Start => Refresh()
+
+timer AutoRefresh every 30Seconds => Refresh()
+
+component DiskRow(disk: DiskInformation)
+  derive ratio = disk.Used / Math.Maximum(disk.Total, 1)
+
+  Column
+    Gap: 4
+
+    Row
+      Gap: 8
+
+      Text disk.Mount
+        Grow: 1
+        FontWeight: .Bold
+
+      Text "{Format.Bytes(disk.Used)} of {Format.Bytes(disk.Total)}"
+        Color: Theme.TextMuted
+
+    Progress ratio
+      Color: if ratio >= 0.9 then Theme.Danger else Theme.Accent
+
+window MainWindow
+  Title: "Disk Usage"
+  Width: 480
+  Height: 360
+
+  Column
+    Grow: 1
+    Padding: 12
+    Gap: 12
+
+    Row
+      Gap: 8
+      Align: .Center
+
+      Text "Mounted disks"
+        Grow: 1
+        FontSize: 18
+
+      if loading
+        Progress
+          Variant: .Spinner
+          Width: 18
+          Height: 18
+
+      Button "Refresh" => Refresh()
+        Enabled: !loading
+
+    ScrollView
+      Grow: 1
+
+      Column
+        Gap: 12
+
+        for disk in disks
+          DiskRow disk
+
+on Prepare
+  Automation.Stub(System.Disks, () => [
+    DiskInformation(
+      Mount: "/data",
+      Device: "fake",
+      FileSystemType: "ext4",
+      Total: 100,
+      Used: 95,
+      Available: 5)])
+
+test ListsTheMountedDisks
+  Automation.WaitUntil(() => disks.Length == 1)
+  AssertEqual("/data", disks.First().Mount)
+  Assert(!loading, "Loading should have finished")
+
+test ARefreshReplacesTheList
+  Automation.WaitUntil(() => disks.Length == 1)
+  Automation.Stub(System.Disks, () => [])
+  Automation.Click(MainWindow.RefreshButton)
+  Automation.WaitUntil(() => disks.Length == 0)

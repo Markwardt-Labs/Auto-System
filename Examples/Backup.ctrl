@@ -1,0 +1,93 @@
+#!/usr/bin/env ctrl
+
+application
+  Name: "Backup"
+  Description: "Copies a folder into a timestamped backup, writes a manifest and prunes old backups"
+  Permissions: [.ReadFiles, .WriteFiles]
+
+record ManifestEntry
+  Path: String
+  FileSize: Integer
+  Sha256: String
+  Modified: Integer
+
+constant backupNamePattern = r"^\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}$"
+
+/// Copies a folder into a new timestamped folder and keeps only the newest backups.
+/// source: the folder to back up
+/// destination: the folder that holds the timestamped backups
+/// keep: how many backups to keep, including the new one
+/// dryRun: only print what would be done
+/// exclude: a pattern of files to skip, such as *.log or build/**, may be repeated
+function Main(
+  source: String,
+  destination: String,
+  keep: Integer = 5,
+  dryRun: Boolean = false,
+  exclude: List<String> = []) -> ExitCode
+  if !FileSystem.IsDirectory(source)
+    Console.WriteError("Source folder does not exist: {source}")
+    return .UsageError
+  if keep < 1
+    Console.WriteError("Keep must be at least 1")
+    return .UsageError
+
+  constant started = Time.Monotonic()
+  constant root = Path.Absolute(source)
+  constant holder = Path.Absolute(destination)
+  constant stamp = Time.Format(Time.UnixMilliseconds(), format: .FileName)
+  constant backup = Path.Combine(holder, stamp)
+  constant files = FileSystem.ListDirectory(root, recursive: true)
+    .Where(entry => !entry.IsDirectory && !IsExcluded(entry.Path, root, exclude))
+
+  constant manifest = []
+  let failed = 0
+  for entry in files
+    constant relative = Path.Relative(entry.Path, root)
+    if dryRun
+      Print("Would copy {relative} ({Format.Bytes(entry.Size)})")
+      continue
+    try
+      constant target = Path.Combine(backup, relative)
+      FileSystem.Copy(entry.Path, target)
+      manifest.Add(ManifestEntry(
+        Path: relative,
+        FileSize: entry.Size,
+        Sha256: Hash.ComputeFile(target),
+        Modified: entry.Modified))
+    catch failure
+      failed += 1
+      Console.WriteError("Failed to copy {relative}: {failure.Message}")
+
+  if !dryRun
+    Json.WriteFile(
+      Path.Combine(backup, "manifest.json"),
+      manifest,
+      keyStyle: .LowerCamelCase)
+
+  constant stale = FindStaleBackups(holder, backup, keep)
+  for old in stale
+    if dryRun
+      Print("Would delete {old.Path}")
+    else
+      FileSystem.Remove(old.Path, recursive: true)
+
+  constant verb = if dryRun then "Would copy" else "Copied"
+  constant summary = "{verb} {files.Length - failed} files ({Format.Bytes(files.Sum(entry => entry.Size))}) to {backup} in {Format.Duration(Time.Monotonic() - started)}, {failed} failed, {stale.Length} old backups removed"
+  Print(summary)
+
+  if !dryRun && Desktop.Supports(.Notifications)
+    Desktop.Notify("Backup finished", summary)
+  return if failed > 0 then .Failure else .Success
+
+function IsExcluded(filePath: String, root: String, patterns: List<String>) -> Boolean
+  constant relative = Path.Relative(filePath, root)
+  return patterns.Any(pattern => Path.Matches(pattern, relative))
+
+function FindStaleBackups(holder: String, current: String, keep: Integer) -> List<DirectoryEntry>
+  if !FileSystem.IsDirectory(holder) then return []
+  constant existing = FileSystem.ListDirectory(holder)
+    .Where(entry => entry.IsDirectory && entry.Path != current)
+    .Where(entry => RegularExpression.Test(backupNamePattern, entry.Name))
+    .Sorted(entry => entry.Name)
+  return existing.Take(Math.Maximum(existing.Length + 1 - keep, 0))

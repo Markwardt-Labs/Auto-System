@@ -1,0 +1,64 @@
+// A task list built from the shared kit. Contacts.ctrl uses the same kit.
+
+import "Kit/Look" as Look
+import styles from "Kit/Look"
+import "Kit/Widgets" as Kit
+
+application
+  Name: "Kit Tasks"
+  Permissions: []
+
+state tasks: List<String> = ["Water the plants", "Send the report"]
+state draft = ""
+
+function Bullet(task: String) -> String => "- {task}"
+
+function Add()
+  constant task = draft.Trim()
+  if task == "" || task in tasks then return
+  tasks.Add(task)
+  draft = ""
+
+function Remove(task: String)
+  if Kit.Confirm.Ask("Remove '{task}'?") == true
+    tasks.Remove(task)
+
+on Start => UserInterface.SetTheme(Look.Slate)
+
+window MainWindow
+  Title: "Tasks"
+  Width: 420
+  Height: 360
+
+  Kit.Page("Tasks")
+    slot Actions
+      Button "Add" => Add()
+        Style: Look.Primary
+
+    Input "New task" => Add()
+      Name: DraftInput
+      Value <=> draft
+
+    Kit.RemovableList(tasks, describe: Bullet, onRemove: Remove)
+
+    slot Footer
+      Text "{tasks.Length} to do"
+
+/// Starts a removal, answers the dialog it opens and waits for the removal to finish.
+function Answer(task: String, remove: Boolean)
+  constant removal = Task.Start(Remove, task)
+  Automation.WaitUntil(() => Automation.Windows().Any(_.Title == "Please confirm"))
+  constant dialog = Automation.Windows().Find(_.Title == "Please confirm")
+  if remove
+    Automation.Click(dialog.YesRemoveButton)
+  else
+    Automation.Click(dialog.CancelButton)
+  removal.Wait()
+
+test RemovingAsksFirst
+  Answer("Send the report", false)
+  AssertEqual(tasks.Length, 2)
+
+test ConfirmingRemovesTheTask
+  Answer("Send the report", true)
+  AssertEqual(tasks, ["Water the plants"])

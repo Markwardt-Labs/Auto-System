@@ -1,0 +1,62 @@
+// The child side of Parent.ctrl: a callable script with a message handler, a public function other
+// scripts can Call, a private helper, a result for Runtime.Execute, and a mode that fails on purpose.
+
+application
+  Name: "Messaging Worker"
+  Description: "Squares numbers on request and can be told to crash"
+  Callable: true
+  Permissions: [.ReadFiles]
+
+enumeration WorkerMode
+  Serve
+  Batch
+  Unstable
+
+state processed = 0
+state total = 0
+
+private function Square(number: Integer) -> Integer => number * number
+
+private function Crash(reason: String)
+  throw Error(ErrorKind.UserError, reason, Map(processed, total))
+
+/// Squares a number and adds it to the running total.
+/// number: the value to square
+function Work(number: Integer) -> Integer
+  constant result = Square(number)
+  total += result
+  processed += 1
+  Log.Information("Worked on {number}, total is {total}")
+  result
+
+/// Describes what has been done so far. Other scripts reach it with Instance.Call.
+function Summarize(label = "worked") -> Map
+  Map(label, processed, total, average: if processed == 0 then 0 else total / processed)
+
+on Message(value)
+  match value
+    "fail" => Crash("Told to fail")
+    "reset" =>
+      processed = 0
+      total = 0
+    is Integer => Work(value)
+    Map(number) if number is Integer => Work(number)
+    _ => Log.Warning("Ignored message {ToString(value)}")
+
+on Stop => Log.Information("Worker stopping after {processed} items")
+
+/// Serve waits for messages, Batch works through a few numbers and returns a result, and Unstable
+/// throws after half a second so the parent's restart settings can be seen.
+function Main(mode: WorkerMode = WorkerMode.Serve, rounds: Integer = 3) -> ExitCode
+  Log.Information("Worker starting in {mode} mode")
+  if mode == .Batch
+    for round in 1..=rounds
+      Work(round)
+    Runtime.SetResult(Summarize("batch"))
+    return ExitCode.Success
+  if mode == .Unstable
+    Time.Sleep(500Milliseconds)
+    Crash("The unstable worker gave up")
+  while true
+    Time.Sleep(1Second)
+  ExitCode.Success

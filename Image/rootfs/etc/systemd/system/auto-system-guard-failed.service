@@ -1,0 +1,6 @@
+[Unit]
+Description=Undo a graphics change after the display failed to start three times
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/auto-system/graphics-guard failed

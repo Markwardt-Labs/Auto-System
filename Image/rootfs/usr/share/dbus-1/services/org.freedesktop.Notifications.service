@@ -1,0 +1,4 @@
+[D-BUS Service]
+Name=org.freedesktop.Notifications
+Exec=/usr/bin/auto-system-notifyd
+SystemdService=auto-system-notifyd.service

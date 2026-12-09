@@ -1,0 +1,284 @@
+#!/usr/bin/env ctrl
+
+import "Lib/Auto" as Auto
+import "Lib/Theme" as Look
+import "Lib/Machine" as Machine
+import "Pages/Overview" as Pages
+import "Lib/TerminalView.ctrl" as Screen
+import "Lib/Tmux.ctrl" as Tmux
+import "Pages/AgentChat" as Chat
+import "Pages/Configuration" as Config
+import "Pages/FirstRun" as Wizard
+import "Pages/Network" as Net
+import "Pages/Questions" as Asking
+import "Pages/Tour" as Intro
+
+application
+  Name: "Auto System Shell"
+  Description: "The overview and control screens of Auto System"
+  Singleton: true
+  Permissions: [
+    Permission.Compositor,
+    Permission.Agents,
+    Permission.Shell,
+    Permission.ClipboardRead,
+    Permission.ClipboardWrite,
+    Permission.Environment,
+    Permission.ReadFiles,
+    Permission.WriteFiles,
+    Permission.ReadProcesses]
+
+state windows: List<Auto.WindowInfo> = []
+state monitors: List<Auto.Monitor> = []
+state pictures: Map = Map()
+state mode = "app"
+state clock = ""
+state date = ""
+state status = ""
+state processes: List<Pages.ProcessRow> = []
+state processor = ""
+state memory = ""
+state overviews: Map = Map()
+state queries: Map = Map()
+state tab = 0
+state queryDraft = ""
+state terminal: TerminalSession? = null
+state request: Map? = null
+state setupDone = FirstRun.State().step == "Done"
+state online = true
+state notice: String? = Boot.Notice()
+state tourSeen = Tour.Seen()
+
+derive primary = monitors.Find(monitor => monitor.IsPrimary)?.Name ?? ""
+
+function WindowsOf(output: String) -> List<Auto.WindowInfo>
+  return windows.Where(window => window.Output == output)
+
+function Refresh()
+  windows = Auto.Applications()
+  monitors = Auto.Monitors()
+  mode = Auto.GetMode()
+  SyncOverviews()
+  if mode == "overview"
+    RefreshThumbnails()
+
+function SyncOverviews()
+  for monitor in monitors
+    if overviews.Get(monitor.Name) == null
+      overviews[monitor.Name] = Overview.Open(monitor.Name)
+  for [name, handle] in overviews
+    if monitors.Find(monitor => monitor.Name == name) == null
+      handle.Close()
+      overviews.Remove(name)
+  for monitor in monitors
+    if queries.Get(monitor.Name) == null
+      queries[monitor.Name] = Query.Open(monitor.Name)
+  for [name, handle] in queries
+    if monitors.Find(monitor => monitor.Name == name) == null
+      handle.Close()
+      queries.Remove(name)
+
+function RefreshThumbnail(window: Integer)
+  try
+    pictures["{window}"] = Compositor.Thumbnail(window)
+  catch failure
+    Log.Warning("No thumbnail for window {window}: {failure.Message}")
+
+function RefreshThumbnails()
+  for window in windows
+    RefreshThumbnail(window.Id)
+
+function Tick()
+  constant now = Time.UnixMilliseconds()
+  clock = Time.Format(now, pattern: "HH:mm")
+  date = Time.Format(now, pattern: "dddd, d MMMM")
+
+function SampleSystem()
+  processor = "{Format.Percent(System.ProcessorUsage())} processor"
+  constant used = System.Memory()
+  memory = "{Format.Bytes(used.Used)} of {Format.Bytes(used.Total)}"
+  processes = System.Processes()
+    .Sorted(item => 0 - item.MemoryBytes)
+    .Take(30)
+    .Select(item => Pages.ProcessRow(Name: item.Name, Memory: Format.Bytes(item.MemoryBytes)))
+
+function SampleStatus()
+  constant info = Machine.Status()
+  constant parts = []
+  if info.NetworkName != ""
+    parts.Add("{info.NetworkName} {info.WifiSignal}%")
+  else
+    parts.Add(info.Network)
+  if info.VolumePercent != null
+    parts.Add("volume {info.VolumePercent}%{if info.IsMuted then " muted" else ""}")
+  if info.BatteryPercent != null
+    parts.Add("battery {info.BatteryPercent}%{if info.IsCharging then " charging" else ""}")
+  status = parts.Join("   ")
+  online = info.Network == "online"
+
+on Start
+  UserInterface.SetTheme(Look.AutoSystemDark)
+  Tick()
+  Refresh()
+  SampleSystem()
+
+service Events restart 1Seconds
+  for event in Compositor.Events()
+    constant name = event.Get("event", "")
+    if name == "thumbnail"
+      continue
+    if name == "mode_changed"
+      mode = event.Get("mode", mode)
+      if mode == "overview"
+        RefreshThumbnails()
+    else
+      Refresh()
+
+timer Clock every 1Seconds => Tick()
+
+timer Sampler every 2Seconds
+  if mode == "overview"
+    SampleSystem()
+    RefreshThumbnails()
+
+timer StatusSampler every 15Seconds => SampleStatus()
+
+window Overview(output: String) hidden
+  Title: "auto-system.overview.{output}"
+  Decorated: false
+  Width: 1280
+  Height: 720
+
+  Pages.OverviewPage(
+    output,
+    output == primary,
+    WindowsOf(output),
+    pictures,
+    clock,
+    date,
+    status,
+    processes,
+    processor,
+    memory,
+    Auto.Focus,
+    ShowControl)
+
+function ShowControl()
+  Auto.SetMode("control")
+
+function ShowAgent(text: String, select: Boolean)
+  if text.Trim() == ""
+    return
+  request = Map(text: text, select: select)
+  queryDraft = ""
+  if select
+    tab = 0
+    ShowControl()
+  Auto.CloseQuery()
+
+function AskAndShow(text: String)
+  ShowAgent(text, true)
+
+function AskInBackground(text: String)
+  ShowAgent(text, false)
+
+window Query(output: String) hidden
+  Title: "auto-system.query.{output}"
+  Decorated: false
+  Width: 640
+  Height: 56
+
+  shortcut .Escape => Auto.CloseQuery()
+  shortcut Key.Enter with ModifierKey.Shift => AskInBackground(queryDraft)
+
+  Row
+    Padding: 8
+    Background: Theme.Surface
+
+    Input "Ask the agent"
+      Name: QueryInput
+      Grow: 1
+      Value <=> queryDraft
+      on Submit(value) => AskAndShow(value)
+
+window ControlWindow
+  Title: "auto-system.control"
+  Decorated: false
+  Width: 1280
+  Height: 720
+
+  effect
+    if tab == 1
+      Task.Start(OpenTerminal)
+
+  effect
+    constant locked = !setupDone
+    Task.Start(LockForSetup, locked)
+
+  shortcut .F1 => tab = 0
+  shortcut .F2 => tab = 1
+  shortcut .F3 => tab = 2
+  shortcut .Escape => Auto.SetMode("app")
+
+  Column
+    Grow: 1
+    Background: Theme.Background
+
+    if !setupDone
+      Wizard.FirstRunPage(online, FinishSetup)
+        Grow: 1
+
+        slot Network
+          Net.NetworkPicker(SampleStatus)
+    else if !tourSeen
+      Intro.TourPage(CloseTour)
+    else
+      if notice != null
+        Row
+          Padding: 8
+          Gap: 8
+          Background: Theme.Surface
+          Align: .Center
+
+          Text notice
+            Grow: 1
+            Color: Theme.TextMuted
+          Button "Dismiss" => DismissNotice()
+
+      TabView
+        Grow: 1
+        SelectedIndex <=> tab
+
+        Tab "Agent"
+          Chat.AgentChatPage(null, null, request)
+
+        Tab "Terminal"
+          if terminal != null
+            Screen.TerminalView(terminal)
+              Grow: 1
+
+        Tab "Configuration"
+          Config.ConfigurationPage()
+
+      Asking.QuestionsPage()
+
+function DismissNotice()
+  Boot.Dismiss()
+  notice = null
+
+function CloseTour()
+  Tour.MarkSeen()
+  tourSeen = true
+
+function LockForSetup(locked: Boolean)
+  Auto.LockShortcuts(locked)
+
+function FinishSetup()
+  setupDone = true
+
+function OpenTerminal()
+  if terminal != null && terminal.IsRunning
+    return
+  constant existing = Tmux.ListSessions()
+  constant name = if existing.Length > 0 then existing[0].Name else Tmux.CreateSession()
+  terminal = Terminal.Open(Tmux.AttachCommand(name))

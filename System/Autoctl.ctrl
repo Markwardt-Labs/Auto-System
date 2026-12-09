@@ -1,0 +1,248 @@
+#!/usr/bin/env ctrl
+
+import "Lib/Auto" as Auto
+import "Lib/Machine" as Machine
+import "Lib/Wallpapers" as Wallpapers
+
+application
+  Name: "autoctl"
+  Description: "Controls the Auto System desktop from the command line"
+  Permissions: [.Compositor, .Shell, .Environment, .ReadFiles, .WriteFiles, .ReadProcesses]
+
+constant usage = """
+  usage: autoctl <command>
+    windows                          list application windows
+    outputs                          list monitors
+    mode [app|overview|control|desktop]
+                                     show or change what the compositor shows
+    wallpaper <output> <picture|none>
+                                     set the only wallpaper of a monitor, or clear it
+    wallpaper add|remove <output> <picture>
+                                     add or remove a wallpaper; several take turns
+    wallpaper list | next | interval <seconds>
+                                     show them, change now, or set the seconds between changes
+                                     (JPEG, WebP and other pictures are converted to PNG; needs imagemagick)
+    lock                             lock the computer
+    notify <title> [text]            show a toast notification
+    focus <id>                       focus a window
+    close <id>                       ask a window to close
+    maximize <id> [on|off]           maximize or restore a window
+    move <id> <x> <y>                move a window
+    resize <id> <width> <height>     resize a window's content
+    primary <output>                 make a monitor the primary one
+    modes <output>                   list the resolutions and refresh rates a monitor offers (* is the current one)
+    resolution <output> <WxH[@Hz]>   change a monitor's resolution now and keep it for the next start, e.g. 1920x1080@60
+    scale <output> <factor>          change a monitor's scale, e.g. 1.5
+    position <output> <x> <y>        move a monitor in the layout
+    arrange <output> <left-of|right-of|above|below> <other>
+                                     place a monitor next to another one
+    volume [get|0-100|up [n]|down [n]|mute|unmute|toggle]
+                                     read or change the speaker volume
+    wifi [list|connect <ssid> [password]]
+                                     list Wi-Fi networks or connect to one
+    power <poweroff|reboot|suspend>  power off, restart or suspend the machine
+    status                           show the network, volume and battery state
+    screenshot <file.png> [output]   save a screenshot of a monitor
+    key <name> [tap|press|release]   inject a key
+    type <text>                      type text on the keyboard
+    motion <x> <y>                   move the pointer
+    button [left|right|middle] [click|press|release]
+                                     press a pointer button
+    scroll <dx> <dy>                 turn the mouse wheel by notches
+  """
+
+/// Runs one autoctl command, for example `autoctl windows` or `autoctl wallpaper list`.
+/// command: the command, see the usage text
+/// arguments: the arguments of the command
+function Main(command: String = "", ...arguments: List<String>) -> ExitCode
+  try
+    return Run(command, arguments)
+  catch failure
+    Console.WriteError("autoctl: {failure.Message}")
+    return .Failure
+
+function Fail() -> ExitCode
+  Console.WriteError(usage)
+  return .UsageError
+
+function WholeNumber(text: String) -> Integer
+  constant value = text.ToInteger(null)
+  if value == null
+    throw "{text} is not a whole number."
+  return value
+
+function Run(command: String, arguments: List<String>) -> ExitCode
+  constant count = arguments.Length
+  if command == "windows"
+    for window in Auto.Windows()
+      constant flags = [
+        if window.IsMaximized then "maximized" else null,
+        if window.IsFullscreen then "fullscreen" else null,
+        if window.IsFocused then "focused" else null]
+        .Where(flag => flag != null)
+        .Join(",")
+      Print("{window.Id}\t{window.Role}\t{window.Output}\t{window.Width}x{window.Height}+{window.X}+{window.Y}\t{window.AppId}\t{window.Title}\t{flags}")
+    return .Success
+  if command == "outputs"
+    for monitor in Auto.Monitors()
+      Print("{monitor.Name}\t{monitor.Width}x{monitor.Height}+{monitor.X}+{monitor.Y}\t{if monitor.IsPrimary then "primary" else ""}\t{monitor.Wallpaper}")
+    return .Success
+  if command == "mode"
+    if count == 0
+      Print(Auto.GetMode())
+    else
+      Auto.SetMode(arguments[0].ToLowerCase())
+    return .Success
+  if command == "wallpaper"
+    return Wallpaper(arguments)
+  if command == "lock" && count == 0
+    Auto.Lock()
+    return .Success
+  if command == "notify" && (count == 1 || count == 2)
+    Auto.Notify(arguments[0], if count == 2 then arguments[1] else null)
+    return .Success
+  if command == "focus" && count == 1
+    Auto.Focus(WholeNumber(arguments[0]))
+    return .Success
+  if command == "close" && count == 1
+    Auto.Close(WholeNumber(arguments[0]))
+    return .Success
+  if command == "maximize" && (count == 1 || count == 2)
+    Auto.Maximize(
+      WholeNumber(arguments[0]),
+      count == 1 || arguments[1] == "on" || arguments[1] == "true")
+    return .Success
+  if command == "move" && count == 3
+    Auto.Move(WholeNumber(arguments[0]), WholeNumber(arguments[1]), WholeNumber(arguments[2]))
+    return .Success
+  if command == "resize" && count == 3
+    Auto.Resize(WholeNumber(arguments[0]), WholeNumber(arguments[1]), WholeNumber(arguments[2]))
+    return .Success
+  if command == "primary" && count == 1
+    Auto.SetPrimary(arguments[0])
+    return .Success
+  if command == "modes" && count == 1
+    return Modes(arguments[0])
+  if command == "resolution" && count == 2
+    Auto.SetMonitor(arguments[0], mode: arguments[1])
+    return .Success
+  if command == "scale" && count == 2
+    constant factor = arguments[1].ToFloat(null)
+    if factor == null
+      throw "{arguments[1]} is not a number."
+    Auto.SetMonitor(arguments[0], scale: factor)
+    return .Success
+  if command == "position" && count == 3
+    Auto.SetMonitor(arguments[0], x: WholeNumber(arguments[1]), y: WholeNumber(arguments[2]))
+    return .Success
+  if command == "arrange" && count == 3
+    return Arrange(arguments[0], arguments[1], arguments[2])
+  if command == "volume" && count <= 2
+    Print(Machine.Volume(
+      if count > 0 then arguments[0] else null,
+      if count > 1 then WholeNumber(arguments[1]) else 5))
+    return .Success
+  if command == "wifi" && (count == 0 || (count == 1 && arguments[0] == "list"))
+    for network in Machine.WifiNetworks()
+      Print("{if network.IsInUse then "*" else " "} {network.Ssid}\t{network.Signal}%\t{if network.IsSecured then "secured" else "open"}")
+    return .Success
+  if command == "wifi" && (count == 2 || count == 3) && arguments[0] == "connect"
+    constant connected = Machine.ConnectWifi(
+      arguments[1],
+      if count == 3 then arguments[2] else null)
+    Print(if connected then "connected" else "could not connect")
+    return if connected then .Success else .Failure
+  if command == "power" && count == 1
+    Machine.Power(arguments[0])
+    return .Success
+  if command == "status" && count == 0
+    return Status()
+  if command == "screenshot" && (count == 1 || count == 2)
+    constant path = Path.Absolute(arguments[0])
+    Auto.Screenshot(path, if count == 2 then arguments[1] else null)
+    Print(path)
+    return .Success
+  if command == "key" && (count == 1 || count == 2)
+    Auto.PressKey(arguments[0], if count == 2 then arguments[1] else "tap")
+    return .Success
+  if command == "type" && count >= 1
+    Auto.Type(arguments.Join(" "))
+    return .Success
+  if command == "motion" && count == 2
+    Auto.Motion(arguments[0].ToFloat(0.0), arguments[1].ToFloat(0.0))
+    return .Success
+  if command == "button" && count <= 2
+    Auto.PressButton(
+      if count > 0 then arguments[0] else "left",
+      if count > 1 then arguments[1] else "click")
+    return .Success
+  if command == "scroll" && count == 2
+    Auto.Scroll(arguments[0].ToFloat(0.0), arguments[1].ToFloat(0.0))
+    return .Success
+  return Fail()
+
+function Wallpaper(arguments: List<String>) -> ExitCode
+  constant count = arguments.Length
+  if count == 1 && arguments[0] == "next"
+    Auto.NextWallpaper()
+    return .Success
+  if count == 1 && arguments[0] == "list"
+    for monitor in Auto.Monitors()
+      Print("{monitor.Name}\tevery {monitor.WallpaperInterval}s\t{monitor.Wallpapers.Join(" ")}")
+    return .Success
+  if count == 2 && arguments[0] == "interval"
+    Auto.SetWallpaperInterval(WholeNumber(arguments[1]))
+    return .Success
+  if count == 3 && arguments[0] == "add"
+    Auto.AddWallpaper(arguments[1], Wallpapers.Prepare(arguments[2]))
+    return .Success
+  if count == 3 && arguments[0] == "remove"
+    constant monitor = Auto.FindMonitor(arguments[1])
+    constant name = Path.FileName(arguments[2])
+    constant listed = monitor.Wallpapers.Find(path => path == arguments[2]
+      || Path.FileName(path) == name)
+    Auto.RemoveWallpaper(arguments[1], listed ?? Path.Absolute(arguments[2]))
+    return .Success
+  if count == 2
+    Auto.SetWallpaper(
+      arguments[0],
+      if arguments[1] == "none" then null else Wallpapers.Prepare(arguments[1]))
+    return .Success
+  return Fail()
+
+function Modes(name: String) -> ExitCode
+  constant monitor = Auto.FindMonitor(name)
+  constant current = "{monitor.Width}x{monitor.Height}@"
+  for mode in monitor.Modes
+    constant refresh = mode[(mode.IndexOf("@") + 1)..].ToFloat(0.0)
+    constant isCurrent = mode.StartsWith(current)
+      && Math.Absolute(refresh - monitor.Refresh / 1000.0) < 0.5
+    Print("{mode}{if isCurrent then " *" else ""}")
+  if monitor.Modes.Length == 0
+    Print("{monitor.Width}x{monitor.Height} * (this monitor reports no list of modes)")
+  return .Success
+
+function Arrange(name: String, placement: String, other: String) -> ExitCode
+  constant moving = Auto.FindMonitor(name)
+  constant anchor = Auto.FindMonitor(other)
+  if placement == "left-of"
+    Auto.SetMonitor(name, x: anchor.X - moving.Width, y: anchor.Y)
+  else if placement == "right-of"
+    Auto.SetMonitor(name, x: anchor.X + anchor.Width, y: anchor.Y)
+  else if placement == "above"
+    Auto.SetMonitor(name, x: anchor.X, y: anchor.Y - moving.Height)
+  else if placement == "below"
+    Auto.SetMonitor(name, x: anchor.X, y: anchor.Y + anchor.Height)
+  else
+    throw "The placement must be left-of, right-of, above or below."
+  return .Success
+
+function Status() -> ExitCode
+  constant info = Machine.Status()
+  constant wifi = if info.NetworkName == "" then "" else " {info.NetworkName} {info.WifiSignal}%"
+  Print("network\t{info.Network}{wifi}")
+  constant volume = if info.VolumePercent == null then "none" else "{info.VolumePercent}%{if info.IsMuted then " muted" else ""}"
+  Print("volume\t{volume}")
+  constant battery = if info.BatteryPercent == null then "none" else "{info.BatteryPercent}%{if info.IsCharging then " charging" else ""}"
+  Print("battery\t{battery}")
+  return .Success

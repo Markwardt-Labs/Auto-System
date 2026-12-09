@@ -1,0 +1,320 @@
+namespace Markwardt.ControlScript.Tests;
+
+public sealed class ReloadIntegrationTests
+{
+    private readonly string counter = "state count = 0\n\nfunction Bump()\n  count += 1\n\nwindow MainWindow\n  Title: \"Counter\"\n\n  Column\n    Text \"Count: {count}\"\n\n    Button \"+\" => Bump()\n      Name: PlusButton\n";
+
+    private async Task Click(IInstance instance, string target)
+        => await instance.Ui!.Input(instance.UiRuntime!.Windows.Registry.Windows[0], new UiInputAction { Kind = UiInputKind.Click, Target = target });
+
+    [Fact]
+    public async Task AHotReloadKeepsStateAndRebuildsTheWindow()
+    {
+        await using RuntimeFixture fixture = new();
+        string file = fixture.Write("Counter.ctrl", counter);
+        IInstance instance = await fixture.Start(file);
+        await Click(instance, "PlusButton");
+        await Click(instance, "PlusButton");
+        File.WriteAllText(file, counter.Replace("Count: {count}", "Total: {count}", StringComparison.Ordinal).Replace("count += 1", "count += 10", StringComparison.Ordinal));
+        ReloadReport report = await instance.Reload();
+        Assert.True(report.Applied, report.RejectedReason);
+        Assert.Contains("count", report.StatesKept);
+        Assert.Empty(report.StatesReset);
+        Assert.Contains("MainWindow", report.WindowsRebuilt);
+        Assert.Equal(["Bump"], report.FunctionsChanged);
+        Assert.Contains("Total: 2", await instance.Ui!.Outline(instance.UiRuntime!.Windows.Registry.Windows[0]));
+        await Click(instance, "PlusButton");
+        Assert.Equal("12", (await instance.Evaluate("count")).Describe());
+        Assert.Equal(1, instance.WindowCount);
+        await instance.Stop();
+    }
+
+    [Fact]
+    public async Task ARejectedReloadKeepsTheRunningVersionAndReportsDiagnostics()
+    {
+        await using RuntimeFixture fixture = new();
+        string file = fixture.Write("Counter.ctrl", counter);
+        IInstance instance = await fixture.Start(file);
+        await Click(instance, "PlusButton");
+        File.WriteAllText(file, counter.Replace("Column", "Colum", StringComparison.Ordinal));
+        ReloadReport report = await instance.Reload();
+        Assert.False(report.Applied);
+        Assert.NotEmpty(report.Diagnostics);
+        Assert.NotNull(report.RejectedReason);
+        Assert.Contains("Count: 1", await instance.Ui!.Outline(instance.UiRuntime!.Windows.Registry.Windows[0]));
+        await Click(instance, "PlusButton");
+        Assert.Equal("2", (await instance.Evaluate("count")).Describe());
+        await instance.Stop();
+    }
+
+    [Fact]
+    public async Task ABrokenIndentationNeverReplacesAWorkingScript()
+    {
+        await using RuntimeFixture fixture = new();
+        string file = fixture.Write("Counter.ctrl", counter);
+        IInstance instance = await fixture.Start(file);
+        File.WriteAllText(file, counter + "   function Half(\n");
+        ReloadReport report = await instance.Reload();
+        Assert.False(report.Applied);
+        Assert.Equal(InstanceStatus.Running, instance.Status);
+        await instance.Stop();
+    }
+
+    [Fact]
+    public async Task AFormerlyRenameKeepsTheValueAndADroppedStateWarns()
+    {
+        await using RuntimeFixture fixture = new();
+        string file = fixture.Write("Rename.ctrl", "state items = 5\nstate gone = 7\nstate empty = 0\n\napplication\n  KeepAlive: true\n");
+        IInstance instance = await fixture.Start(file);
+        File.WriteAllText(file, "state entries = 0 formerly items\nstate fresh = 1\n\napplication\n  KeepAlive: true\n");
+        ReloadReport report = await instance.Reload();
+        Assert.True(report.Applied, report.RejectedReason);
+        Assert.Contains("entries", report.StatesKept);
+        Assert.Contains("fresh", report.StatesNew);
+        Assert.Contains("gone", report.StatesDropped);
+        Assert.Contains("empty", report.StatesDropped);
+        Assert.Single(report.Warnings);
+        Assert.Contains("gone", report.Warnings[0]);
+        Assert.Equal("5", (await instance.Evaluate("entries")).Describe());
+        await instance.Stop();
+    }
+
+    [Fact]
+    public async Task AChangedAnnotationConvertsOrResets()
+    {
+        await using RuntimeFixture fixture = new();
+        string file = fixture.Write("Types.ctrl", "state amount = \"12\"\nstate label = 3\n\napplication\n  KeepAlive: true\n");
+        IInstance instance = await fixture.Start(file);
+        File.WriteAllText(file, "state amount: Integer = 0\nstate label: Duration = 1Second\n\napplication\n  KeepAlive: true\n");
+        ReloadReport report = await instance.Reload();
+        Assert.True(report.Applied, report.RejectedReason);
+        Assert.Equal("12", (await instance.Evaluate("amount")).Describe());
+        Assert.Contains("amount", report.StatesKept);
+        await instance.Stop();
+    }
+
+    [Fact]
+    public async Task OnReloadRunsAfterTheSwapAndRunningTasksKeepTheirCode()
+    {
+        await using RuntimeFixture fixture = new();
+        string file = fixture.Write("Hooks.ctrl", "state reloads = 0\nstate label = \"old\"\n\non Reload\n  reloads += 1\n\nfunction Name() => \"old\"\n\napplication\n  KeepAlive: true\n");
+        IInstance instance = await fixture.Start(file);
+        File.WriteAllText(file, "state reloads = 0\nstate label = \"old\"\n\non Reload\n  reloads += 1\n\nfunction Name() => \"new\"\n\napplication\n  KeepAlive: true\n");
+        await instance.Reload();
+        Assert.Equal("1", (await instance.Evaluate("reloads")).Describe());
+        Assert.Equal("\"new\"", (await instance.Evaluate("Name()")).Describe());
+        await instance.Stop();
+    }
+
+    [Fact]
+    public async Task ReloadAddsTimersAtOnceAndStopsRemovedOnes()
+    {
+        await using RuntimeFixture fixture = new();
+        string file = fixture.Write("Timers.ctrl", "state fast = 0\nstate slow = 0\n\ntimer Slow every 1Hour => slow += 1\n\napplication\n  KeepAlive: true\n");
+        IInstance instance = await fixture.Start(file);
+        File.WriteAllText(file, "state fast = 0\nstate slow = 0\n\ntimer Fast every 50Milliseconds => fast += 1\n\napplication\n  KeepAlive: true\n");
+        ReloadReport report = await instance.Reload();
+        Assert.Contains("Timer Fast", report.EntitiesAdded);
+        Assert.Contains("Timer Slow", report.EntitiesRemoved);
+        await fixture.WaitFor(() => instance.Evaluate("fast").AsTask().Result.Describe() != "0");
+        await Assert.ThrowsAsync<ScriptException>(async () => await instance.Evaluate("Slow.IsRunning"));
+        await instance.Stop();
+    }
+
+    [Fact]
+    public async Task ARemovedWindowClosesAndANewOneOpens()
+    {
+        await using RuntimeFixture fixture = new();
+        string file = fixture.Write("Windows.ctrl", "window First\n  Title: \"First\"\n  Text \"one\"\n");
+        IInstance instance = await fixture.Start(file);
+        File.WriteAllText(file, "window Second\n  Title: \"Second\"\n  Text \"two\"\n");
+        ReloadReport report = await instance.Reload();
+        Assert.Contains("Window Second", report.EntitiesAdded);
+        Assert.Contains("Window First", report.EntitiesRemoved);
+        Assert.Equal(["Second"], instance.UiRuntime!.Windows.Registry.Windows.Select(window => window.Definition.Name));
+        await instance.Stop();
+    }
+
+    [Fact]
+    public async Task ANewVersionThatDeclaresMorePermissionsWaitsForApprovalAndKeepsOldPermissions()
+    {
+        await using RuntimeFixture fixture = new();
+        string first = "state x = 1\n\napplication\n  Permissions: [.ReadFiles]\n  KeepAlive: true\n";
+        string file = fixture.Write("Widen.ctrl", first);
+        IInstance instance = await fixture.Start(file);
+        File.WriteAllText(file, "state x = 2\n\napplication\n  Permissions: [.ReadFiles, .Shell]\n  KeepAlive: true\n");
+        fixture.Approval.Answer = false;
+        ReloadReport declined = await instance.Reload();
+        Assert.False(declined.Applied);
+        Assert.Contains("approval was declined", declined.RejectedReason);
+        Assert.Equal("1", (await instance.Evaluate("x")).Describe());
+        fixture.Approval.Answer = true;
+        ReloadReport approved = await instance.Reload();
+        Assert.True(approved.Applied);
+        Assert.True(fixture.Approval.Requests[^1].IsReload);
+        await instance.Stop();
+    }
+
+    [Fact]
+    public async Task ReloadingWithoutAPermissionsListAsksAgain()
+    {
+        await using RuntimeFixture fixture = new();
+        string file = fixture.Write("Omit.ctrl", "application\n  Permissions: [.ReadFiles]\n  KeepAlive: true\n");
+        IInstance instance = await fixture.Start(file);
+        File.WriteAllText(file, "application\n  KeepAlive: true\n");
+        fixture.Approval.Answer = false;
+        ReloadReport report = await instance.Reload();
+        Assert.False(report.Applied);
+        Assert.Contains("leaves Permissions out", report.RejectedReason);
+        await instance.Stop();
+    }
+
+    [Fact]
+    public async Task AHeadlessRuntimeRejectsAnUntrustedReload()
+    {
+        await using RuntimeFixture fixture = new(headlessRuntime: true, runtimeName: "agent");
+        fixture.TrustDirectory(fixture.Work, "Network", "ReadFiles");
+        string file = fixture.Write("Headless.ctrl", "state x = 1\n\napplication\n  KeepAlive: true\n");
+        IInstance instance = await fixture.Start(file);
+        File.WriteAllText(file, "state x = 2\n\napplication\n  Permissions: [.Shell]\n  KeepAlive: true\n");
+        ReloadReport report = await instance.Reload();
+        Assert.False(report.Applied);
+        Assert.True(report.WaitingForApproval);
+        Assert.Empty(fixture.Approval.Requests);
+        await instance.Stop();
+    }
+
+    [Fact]
+    public async Task EditingTheFileReloadsTheInstanceAfterTheDebounce()
+    {
+        await using RuntimeFixture fixture = new();
+        fixture.Options = fixture.Options with { WatchFiles = true };
+        string file = fixture.Write("Watch.ctrl", "state x = 1\n\nfunction Name() => \"old\"\n\napplication\n  KeepAlive: true\n");
+        IInstance instance = await fixture.Start(file);
+        File.WriteAllText(file, "state x = 1\n\nfunction Name() => \"new\"\n\napplication\n  KeepAlive: true\n");
+        await fixture.WaitFor(() => instance.LastReload is { Applied: true }, 10);
+        Assert.Equal("\"new\"", (await instance.Evaluate("Name()")).Describe());
+        await instance.Stop();
+    }
+
+    [Fact]
+    public async Task EditingAnImportedFileReloadsToo()
+    {
+        await using RuntimeFixture fixture = new();
+        fixture.Options = fixture.Options with { WatchFiles = true };
+        fixture.Write("Lib.ctrl", "function Value() => 1\n");
+        string file = fixture.Write("Importer.ctrl", "import \"Lib.ctrl\"\n\nfunction Get() => Value()\n\napplication\n  KeepAlive: true\n");
+        IInstance instance = await fixture.Start(file);
+        Assert.Equal("1", (await instance.Evaluate("Get()")).Describe());
+        File.WriteAllText(Path.Combine(fixture.Work, "Lib.ctrl"), "function Value() => 2\n");
+        await fixture.WaitFor(() => instance.LastReload is { Applied: true }, 10);
+        Assert.Equal("2", (await instance.Evaluate("Get()")).Describe());
+        await instance.Stop();
+    }
+
+    [Fact]
+    public async Task ASingletonStartedAgainIsReloadedInsteadOfDuplicated()
+    {
+        await using RuntimeFixture fixture = new();
+        string file = fixture.Write("Single.ctrl", "state x = 1\n\nfunction Name() => \"old\"\n\napplication\n  Name: \"Single\"\n  Singleton: true\n\nwindow MainWindow\n  Title: \"S\"\n  Text \"{x}\"\n");
+        IInstance first = await fixture.Start(file);
+        await first.Evaluate("x = 9");
+        File.WriteAllText(file, "state x = 1\n\nfunction Name() => \"new\"\n\napplication\n  Name: \"Single\"\n  Singleton: true\n\nwindow MainWindow\n  Title: \"S\"\n  Text \"{x}\"\n");
+        IInstance second = await fixture.Start(file);
+        Assert.Same(first, second);
+        Assert.Single(fixture.Manager.Instances);
+        Assert.Equal("\"new\"", (await first.Evaluate("Name()")).Describe());
+        Assert.Equal("9", (await first.Evaluate("x")).Describe());
+        await first.Stop();
+    }
+
+    [Fact]
+    public async Task ASingletonThatEndedStartsFresh()
+    {
+        await using RuntimeFixture fixture = new();
+        string file = fixture.Write("Single.ctrl", "application\n  Singleton: true\n\nlet x = 1\n");
+        IInstance first = await fixture.Start(file);
+        await first.Wait();
+        IInstance second = await fixture.Start(file);
+        Assert.NotSame(first, second);
+    }
+
+    [Fact]
+    public async Task RestartKeepsTheIdentifierAndStartsAFreshRun()
+    {
+        await using RuntimeFixture fixture = new();
+        string file = fixture.Write("Restart.ctrl", "state x = 1\n\napplication\n  KeepAlive: true\n");
+        IInstance instance = await fixture.Start(file);
+        await instance.Evaluate("x = 5");
+        string id = instance.Id;
+        await instance.Restart();
+        Assert.Equal(id, instance.Id);
+        Assert.Equal(InstanceStatus.Running, instance.Status);
+        Assert.Equal("1", (await instance.Evaluate("x")).Describe());
+        await instance.Stop();
+        Assert.Equal(InstanceStatus.Stopped, (await instance.Wait()).Status);
+    }
+
+    [Fact]
+    public async Task WindowLevelStatesSurviveAReload()
+    {
+        await using RuntimeFixture fixture = new();
+        string before = "window MainWindow\n  Title: \"W\"\n  state clicks = 0\n\n  Column\n    Text \"Clicks: {clicks}\"\n\n    Button \"+\" => clicks += 1\n      Name: PlusButton\n";
+        string file = fixture.Write("WindowState.ctrl", before);
+        IInstance instance = await fixture.Start(file);
+        await Click(instance, "PlusButton");
+        await Click(instance, "PlusButton");
+        File.WriteAllText(file, before.Replace("Clicks:", "Pressed:", StringComparison.Ordinal));
+        ReloadReport report = await instance.Reload();
+        Assert.True(report.Applied, report.RejectedReason);
+        Assert.Contains("MainWindow.clicks", report.StatesKept);
+        Assert.Contains("Pressed: 2", await instance.Ui!.Outline(instance.UiRuntime!.Windows.Registry.Windows[0]));
+        await Click(instance, "PlusButton");
+        Assert.Contains("Pressed: 3", await instance.Ui!.Outline(instance.UiRuntime!.Windows.Registry.Windows[0]));
+        await instance.Stop();
+    }
+
+    [Fact]
+    public async Task ReloadingAnUnchangedFileIsAnAppliedNoOp()
+    {
+        await using RuntimeFixture fixture = new();
+        string file = fixture.Write("Same.ctrl", counter);
+        IInstance instance = await fixture.Start(file);
+        await Click(instance, "PlusButton");
+        ReloadReport report = await instance.Reload();
+        Assert.True(report.Applied);
+        Assert.Empty(report.FunctionsChanged);
+        Assert.Empty(report.EntitiesAdded);
+        Assert.Empty(report.EntitiesRemoved);
+        Assert.Equal("1", (await instance.Evaluate("count")).Describe());
+        await instance.Stop();
+    }
+
+    [Fact]
+    public async Task TheReportIsKeptOnTheInstance()
+    {
+        await using RuntimeFixture fixture = new();
+        string file = fixture.Write("Report.ctrl", counter);
+        IInstance instance = await fixture.Start(file);
+        Assert.Null(instance.LastReload);
+        ReloadReport report = await instance.Reload();
+        Assert.Same(report, instance.LastReload);
+        await instance.Stop();
+    }
+
+    [Fact]
+    public async Task ARunningTimerKeepsRunningAcrossAReload()
+    {
+        await using RuntimeFixture fixture = new();
+        string text = "state ticks = 0\n\ntimer Tick every 50Milliseconds => ticks += 1\n\napplication\n  KeepAlive: true\n";
+        string file = fixture.Write("KeepTimer.ctrl", text);
+        IInstance instance = await fixture.Start(file);
+        await fixture.WaitFor(() => instance.Evaluate("ticks").AsTask().Result.Describe() != "0");
+        File.WriteAllText(file, text + "\nfunction Extra() => 1\n");
+        await instance.Reload();
+        string before = (await instance.Evaluate("ticks")).Describe();
+        await fixture.WaitFor(() => instance.Evaluate("ticks").AsTask().Result.Describe() != before);
+        Assert.Equal("true", (await instance.Evaluate("Tick.IsRunning")).Describe());
+        await instance.Stop();
+    }
+}

@@ -1,0 +1,162 @@
+namespace Markwardt.ControlScript;
+
+/// <summary>
+/// The arguments of one call to a built-in, matched to its parameters, with typed accessors that throw <c>TypeError</c> naming the parameter.
+/// </summary>
+/// <param name="function">The called function.</param>
+/// <param name="receiver">The receiver of a method call, or <see langword="null" />.</param>
+/// <param name="values">One value per parameter, defaults applied.</param>
+/// <param name="provided">Whether each parameter was given by the caller.</param>
+/// <param name="extraNamed">The named arguments no parameter took, for functions that accept any.</param>
+internal sealed class BoundArguments(BuiltinFunction function, ScriptValue? receiver, ScriptValue[] values, bool[] provided, IReadOnlyList<KeyValuePair<string, ScriptValue>> extraNamed)
+{
+    /// <summary>
+    /// Gets the called function.
+    /// </summary>
+    public BuiltinFunction Function { get; } = function;
+
+    /// <summary>
+    /// Gets the receiver of a method call.
+    /// </summary>
+    public ScriptValue Receiver { get; } = receiver ?? NullValue.Instance;
+
+    /// <summary>
+    /// Gets the named arguments no parameter took.
+    /// </summary>
+    public IReadOnlyList<KeyValuePair<string, ScriptValue>> ExtraNamed { get; } = extraNamed;
+
+    /// <summary>
+    /// Gets the value of a parameter.
+    /// </summary>
+    /// <param name="index">The parameter index.</param>
+    public ScriptValue this[int index] => values[index];
+
+    private string Describe<TValue>()
+        where TValue : ScriptValue
+    {
+        string name = typeof(TValue).Name;
+        return name.EndsWith("Value", StringComparison.Ordinal) ? name[..^5] : name;
+    }
+
+    /// <summary>
+    /// Tells whether the caller gave a parameter.
+    /// </summary>
+    /// <param name="index">The parameter index.</param>
+    /// <returns>Whether it was given.</returns>
+    public bool IsProvided(int index)
+        => provided[index];
+
+    /// <summary>
+    /// Tells whether a parameter is null.
+    /// </summary>
+    /// <param name="index">The parameter index.</param>
+    /// <returns>Whether the value is null.</returns>
+    public bool IsNull(int index)
+        => values[index] is NullValue;
+
+    /// <summary>
+    /// Gets the receiver as a given type.
+    /// </summary>
+    /// <typeparam name="TValue">The expected type.</typeparam>
+    /// <returns>The receiver.</returns>
+    public TValue Self<TValue>()
+        where TValue : ScriptValue
+        => Receiver as TValue ?? throw ScriptException.TypeError($"{Function.QualifiedName} needs a {Describe<TValue>()} receiver but got {Receiver.TypeName}");
+
+    /// <summary>
+    /// Gets a parameter as a given type.
+    /// </summary>
+    /// <typeparam name="TValue">The expected type.</typeparam>
+    /// <param name="index">The parameter index.</param>
+    /// <returns>The value.</returns>
+    public TValue As<TValue>(int index)
+        where TValue : ScriptValue
+        => values[index] as TValue ?? throw Mismatch(index, Describe<TValue>());
+
+    /// <summary>
+    /// Gets a parameter as text.
+    /// </summary>
+    /// <param name="index">The parameter index.</param>
+    /// <returns>The text.</returns>
+    public string Text(int index)
+        => As<StringValue>(index).Text;
+
+    /// <summary>
+    /// Gets a parameter as text, or <see langword="null" /> when it is null.
+    /// </summary>
+    /// <param name="index">The parameter index.</param>
+    /// <returns>The text or null.</returns>
+    public string? OptionalText(int index)
+        => IsNull(index) ? null : Text(index);
+
+    /// <summary>
+    /// Gets a parameter as an integer.
+    /// </summary>
+    /// <param name="index">The parameter index.</param>
+    /// <returns>The integer.</returns>
+    public long Integer(int index)
+        => As<IntegerValue>(index).Value;
+
+    /// <summary>
+    /// Gets a parameter as an integer, or <see langword="null" /> when it is null.
+    /// </summary>
+    /// <param name="index">The parameter index.</param>
+    /// <returns>The integer or null.</returns>
+    public long? OptionalInteger(int index)
+        => IsNull(index) ? null : Integer(index);
+
+    /// <summary>
+    /// Gets a parameter as a number (an integer converts).
+    /// </summary>
+    /// <param name="index">The parameter index.</param>
+    /// <returns>The number.</returns>
+    public double Number(int index)
+        => values[index] switch
+        {
+            IntegerValue integer => integer.Value,
+            FloatValue number => number.Value,
+            _ => throw Mismatch(index, "Number"),
+        };
+
+    /// <summary>
+    /// Gets a parameter as a boolean.
+    /// </summary>
+    /// <param name="index">The parameter index.</param>
+    /// <returns>The boolean.</returns>
+    public bool Boolean(int index)
+        => As<BooleanValue>(index).Value;
+
+    /// <summary>
+    /// Gets a parameter as a callable.
+    /// </summary>
+    /// <param name="index">The parameter index.</param>
+    /// <returns>The callable.</returns>
+    public IScriptCallable Callable(int index)
+        => As<FunctionValue>(index).Callable;
+
+    /// <summary>
+    /// Gets a parameter as a callable, or <see langword="null" /> when it is null.
+    /// </summary>
+    /// <param name="index">The parameter index.</param>
+    /// <returns>The callable or null.</returns>
+    public IScriptCallable? OptionalCallable(int index)
+        => IsNull(index) ? null : Callable(index);
+
+    /// <summary>
+    /// Gets a parameter as an enumeration member of a built-in enumeration.
+    /// </summary>
+    /// <param name="index">The parameter index.</param>
+    /// <param name="type">The enumeration.</param>
+    /// <returns>The member.</returns>
+    public EnumerationMember Member(int index, EnumerationType type)
+        => values[index] is EnumerationMember member && ReferenceEquals(member.Type, type) ? member : throw Mismatch(index, type.Name);
+
+    /// <summary>
+    /// Creates the <c>TypeError</c> for a wrongly typed parameter.
+    /// </summary>
+    /// <param name="index">The parameter index.</param>
+    /// <param name="expected">The expected type name.</param>
+    /// <returns>The exception.</returns>
+    public ScriptException Mismatch(int index, string expected)
+        => ScriptException.TypeError($"{Function.QualifiedName}: '{Function.Parameters[index].Name}' must be {expected} but is {values[index].TypeName}");
+}

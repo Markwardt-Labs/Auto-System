@@ -1,0 +1,12 @@
+#!/bin/sh
+# A menu entry that boots with the log shown (reach the menu by pressing Esc while the machine starts).
+kernel=$(ls /boot/vmlinuz-* 2>/dev/null | sort -V | tail -n 1)
+[ -n "$kernel" ] || exit 0
+version=${kernel#/boot/vmlinuz-}
+cat <<CFG
+menuentry 'Auto System (show the boot log)' --id auto-system-verbose {
+	search --no-floppy --fs-uuid --set=root ${GRUB_DEVICE_UUID}
+	linux /boot/vmlinuz-${version} root=UUID=${GRUB_DEVICE_UUID} ro ${GRUB_CMDLINE_LINUX} loglevel=7 systemd.show_status=1 console=tty0
+	initrd /boot/initrd.img-${version}
+}
+CFG

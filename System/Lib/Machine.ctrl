@@ -1,0 +1,174 @@
+/// The machine beyond the compositor: running programs as the apps user, volume, network, battery and power.
+
+record SystemStatus
+  Network: String
+  NetworkName: String
+  WifiSignal: Integer
+  VolumePercent: Integer?
+  IsMuted: Boolean
+  BatteryPercent: Integer?
+  IsCharging: Boolean
+
+record WifiNetwork
+  Ssid: String
+  Signal: Integer
+  IsSecured: Boolean
+  IsInUse: Boolean
+
+/// The user that graphical applications run as, or null when they run as the current user.
+function AppsUser() -> String?
+  constant named = Environment.Get("AUTOSYS_APPS_USER")
+  if named != null && named != ""
+    return named
+  constant probe = Process.Run(["id", "-u", "apps"])
+  if probe.Success
+    return "apps"
+  return null
+
+/// The environment that makes a program talk to the compositor and the sound server of the apps user.
+function AppEnvironment() -> List<String>
+  constant pairs = [
+    "GTK_THEME=Adwaita:dark",
+    "ADW_DEBUG_COLOR_SCHEME=prefer-dark",
+    "QT_STYLE_OVERRIDE=Fusion"]
+  constant wayland = Environment.Get("WAYLAND_DISPLAY")
+  if wayland != null && wayland != ""
+    pairs.Add("WAYLAND_DISPLAY={wayland}")
+  constant x11 = Environment.Get("DISPLAY")
+  if x11 != null && x11 != ""
+    pairs.Add("DISPLAY={x11}")
+  constant runtime = AppsRuntime()
+  if runtime != null
+    pairs.Add("XDG_RUNTIME_DIR={runtime}")
+  return pairs
+
+function AppsRuntime() -> String?
+  constant named = Environment.Get("AUTOSYS_APPS_RUNTIME")
+  if named != null && named != ""
+    return named
+  constant user = AppsUser()
+  if user == null
+    return null
+  constant identifier = Process.Output(["id", "-u", user])
+  return "/run/user/{identifier}"
+
+/// The command that starts a program as the apps user with the application environment.
+function AppCommand(program: String, arguments: List<String> = []) -> List<String>
+  constant user = AppsUser()
+  if user == null
+    return [program, ...arguments]
+  return ["sudo", "-n", "-u", user, "env", ...AppEnvironment(), program, ...arguments]
+
+/// Runs a program as the apps user to completion.
+function RunApp(program: String, arguments: List<String> = []) -> ProcessResult
+  return Process.Run([...AppCommand(program, arguments)])
+
+/// Starts a graphical application and returns without waiting.
+function StartApp(program: String, arguments: List<String> = []) -> Process
+  return Process.Start([...AppCommand(program, arguments)])
+
+/// Reads or changes the speaker volume and describes the result. The action is get, up, down, mute, unmute, toggle or a number from 0 to 100.
+function Volume(action: String? = null, amount: Integer = 5) -> String
+  constant sink = "@DEFAULT_AUDIO_SINK@"
+  if action != null && action != "get"
+    constant changed = RunApp("wpctl", VolumeChange(action, amount, sink))
+    if !changed.Success
+      throw if changed.ErrorOutput.Trim() == "" then "No sound output was found." else changed.ErrorOutput.Trim()
+  constant status = ReadVolume()
+  if status == null
+    return "No sound output was found."
+  if status.Get("muted", false)
+    return "Muted ({status.Get("percent", 0)}%)"
+  return "{status.Get("percent", 0)}%"
+
+function VolumeChange(action: String, amount: Integer, sink: String) -> List<String>
+  if action == "mute"
+    return ["set-mute", sink, "1"]
+  if action == "unmute"
+    return ["set-mute", sink, "0"]
+  if action == "toggle"
+    return ["set-mute", sink, "toggle"]
+  if action == "up"
+    return ["set-volume", "-l", "1.0", sink, "{amount}%+"]
+  if action == "down"
+    return ["set-volume", sink, "{amount}%-"]
+  constant percent = action.ToInteger(null)
+  if percent == null
+    throw "The volume action must be get, a number from 0 to 100, up, down, mute, unmute or toggle."
+  return ["set-volume", "-l", "1.0", sink, "{Math.Clamp(percent, 0, 100)}%"]
+
+function ReadVolume() -> Map?
+  constant result = RunApp("wpctl", ["get-volume", "@DEFAULT_AUDIO_SINK@"])
+  if !result.Success
+    return null
+  constant found = RegularExpression.Find(r"Volume:\s*([0-9.]+)", result.Output)
+  if found == null
+    return null
+  constant ratio = found.Groups[1].ToFloat(0.0)
+  return Map(percent: Math.Round(ratio * 100), muted: result.Output.Contains("[MUTED]"))
+
+function NetworkFields(line: String) -> List<String>
+  return RegularExpression.Split(r"(?<!\\):", line).Select(field => field.Replace("\\:", ":"))
+
+/// Lists the visible Wi-Fi networks, the strongest first.
+function WifiNetworks() -> List<WifiNetwork>
+  constant result = Process.Run(
+    [
+      "nmcli",
+      "-t",
+      "-f",
+      "IN-USE,SSID,SIGNAL,SECURITY",
+      "device",
+      "wifi",
+      "list",
+      "--rescan",
+      "auto"])
+  if !result.Success
+    return []
+  constant networks = []
+  for line in result.Output.Lines()
+    constant fields = NetworkFields(line)
+    if fields.Length >= 4 && fields[1].Trim() != ""
+      networks.Add(WifiNetwork(
+        Ssid: fields[1],
+        Signal: fields[2].ToInteger(0),
+        IsSecured: fields[3] != "" && fields[3] != "--",
+        IsInUse: fields[0] == "*"))
+  constant seen = []
+  constant strongest = []
+  for network in networks.Sorted(network => 0 - network.Signal)
+    if !seen.Contains(network.Ssid)
+      seen.Add(network.Ssid)
+      strongest.Add(network)
+  return strongest
+
+/// Connects to a Wi-Fi network and tells whether it worked.
+function ConnectWifi(ssid: String, password: String? = null) -> Boolean
+  constant command = ["nmcli", "device", "wifi", "connect", ssid]
+  if password != null && password != ""
+    command.Add("password")
+    command.Add(password)
+  return Process.Run(command).Success
+
+/// Powers off, restarts or suspends the machine.
+function Power(action: String)
+  if action != "poweroff" && action != "reboot" && action != "suspend"
+    throw "The power action must be poweroff, reboot or suspend."
+  Process.Run(["sudo", "-n", "systemctl", action])
+
+/// Reads the network, volume and battery state.
+function Status() -> SystemStatus
+  constant general = Process.Run(["nmcli", "-t", "-f", "STATE,CONNECTIVITY", "general"])
+  constant fields = NetworkFields(general.Output.Trim())
+  constant online = general.Success && fields.Length >= 2 && fields[0] == "connected"
+  constant wifi = WifiNetworks().Find(network => network.IsInUse)
+  constant volume = ReadVolume()
+  constant battery = System.Battery()
+  return SystemStatus(
+    Network: if online then "online" else "offline",
+    NetworkName: wifi?.Ssid ?? "",
+    WifiSignal: wifi?.Signal ?? 0,
+    VolumePercent: volume?.Get("percent", 0),
+    IsMuted: volume?.Get("muted", false) ?? false,
+    BatteryPercent: if battery == null then null else Math.Round(battery.Level * 100),
+    IsCharging: battery?.IsCharging ?? false)

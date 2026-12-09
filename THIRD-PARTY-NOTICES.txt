@@ -1,0 +1,171 @@
+THIRD-PARTY NOTICES
+
+Auto System is MIT licensed (see LICENSE). It redistributes the components below. The license text of each
+license type follows the list; the copyright line of each component is given with it.
+
+== .NET packages used by the core library and the ctrl runtime ==
+
+Microsoft.Extensions.DependencyInjection.Abstractions 10.0.0
+  License: MIT
+  Copyright: © Microsoft Corporation. All rights reserved.
+  Project: https://dot.net/
+
+Microsoft.Extensions.Logging.Abstractions 10.0.0
+  License: MIT
+  Copyright: © Microsoft Corporation. All rights reserved.
+  Project: https://dot.net/
+
+SkiaSharp 3.119.4
+  License: MIT
+  Copyright: © Microsoft Corporation. All rights reserved.
+  Project: https://go.microsoft.com/fwlink/?linkid=868515
+
+SkiaSharp.NativeAssets.Linux 3.119.4
+  License: MIT
+  Copyright: © Microsoft Corporation. All rights reserved.
+  Project: https://go.microsoft.com/fwlink/?linkid=868515
+
+SkiaSharp.NativeAssets.macOS 3.119.4
+  License: MIT
+  Copyright: © Microsoft Corporation. All rights reserved.
+  Project: https://go.microsoft.com/fwlink/?linkid=868515
+
+SkiaSharp.NativeAssets.Win32 3.119.4
+  License: MIT
+  Copyright: © Microsoft Corporation. All rights reserved.
+  Project: https://go.microsoft.com/fwlink/?linkid=868515
+
+== .NET packages and native libraries used by the Control Script runtime (ctrl) ==
+
+SkiaSharp.NativeAssets.Linux bundles Skia (BSD-3-Clause, Copyright (c) Google Inc. and the Skia Authors); SkiaSharp itself is listed above.
+
+YamlDotNet 16.3.0
+  License: MIT
+  Copyright: Copyright (c) Antoine Aubry and contributors
+  Project: https://github.com/aaubry/YamlDotNet
+
+Tomlyn 0.19.0
+  License: BSD-2-Clause
+  Copyright: Copyright (c) Alexandre Mutel. All rights reserved.
+  Project: https://github.com/xoofx/Tomlyn
+
+Terminal.Emulation 0.4.5 and Terminal.Pty 0.4.5
+  License: MIT
+  Copyright: Copyright (c) Andrzej Ból
+  Project: https://github.com/b-y-t-e/Terminal.Avalonia
+
+SDL3-CS 3.4.20 and SDL3-CS.Linux 3.4.20
+  License: zlib
+  Copyright: Copyright (C) 2024-2026 Eduard Gushchin
+  Project: https://github.com/edwardgushchin/SDL3-CS
+
+SDL 3 native library (bundled in SDL3-CS.Linux)
+  License: zlib
+  Copyright: Copyright (C) 1997-2026 Sam Lantinga
+  Project: https://libsdl.org
+
+Microsoft.Data.Sqlite 10.0.15 and Microsoft.Data.Sqlite.Core 10.0.15
+  License: MIT
+  Copyright: Copyright (c) .NET Foundation and Contributors
+  Project: https://github.com/dotnet/efcore
+
+SQLitePCLRaw.bundle_e_sqlite3, SQLitePCLRaw.core, SQLitePCLRaw.provider.e_sqlite3 2.1.13 and SQLitePCLRaw.lib.e_sqlite3 2.1.14
+  License: Apache-2.0 (the full text is at https://www.apache.org/licenses/LICENSE-2.0)
+  Copyright: Copyright 2014-2024 SourceGear, LLC
+  Project: https://github.com/ericsink/SQLitePCL.raw
+
+SQLite (bundled in SQLitePCLRaw.lib.e_sqlite3)
+  License: public domain
+  Project: https://www.sqlite.org/copyright.html
+
+== Other components ==
+
+Markwardt.LiveAi (the Live AI library, used as a NuGet package)
+  License: MIT
+  Copyright: Copyright (c) Chris Markwardt
+  Project: https://github.com/Markwardt-Labs/Live-Ai
+
+.NET runtime (self-contained ctrl)
+  License: MIT
+  Copyright: Copyright (c) .NET Foundation and Contributors
+  Project: https://github.com/dotnet/runtime
+
+wlroots 0.18 (linked into auto-system-compositor)
+  License: MIT
+  Copyright: Copyright (c) 2017, 2018 Drew DeVault; Copyright (c) 2014 Jari Vetoniemi
+  Project: https://gitlab.freedesktop.org/wlroots/wlroots
+
+libwayland, wayland-protocols, libxkbcommon, pixman, libdrm, json-c, libinput (linked into auto-system-compositor)
+  License: MIT (each under its own copyright holders; the copyright files ship in /usr/share/doc/<package>/copyright of the image)
+
+cairo and Pango (linked dynamically into auto-system-compositor for the window title bars)
+  License: LGPL-2.1-or-later (cairo: LGPL-2.1 or MPL-1.1; Pango: LGPL-2.0-or-later); the license texts ship in
+  /usr/share/doc/libcairo2/copyright and /usr/share/doc/libpango-1.0-0/copyright of the image.
+
+Plymouth (boot splash, from Debian `main`, with a theme and logo of this project)
+  License: GPL-2.0-or-later; the license text ships in /usr/share/doc/plymouth/copyright of the image.
+
+The disk image also contains Debian packages from the `main` archive section only. Their copyright and license files are in
+/usr/share/doc/<package>/ and their source is available from https://snapshot.debian.org/ and https://deb.debian.org/debian
+(deb-src) for the exact versions recorded in the image's package manifest.
+
+== MIT License ==
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation
+files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy,
+modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the
+Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES
+OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS
+BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF
+OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+== BSD 2-Clause License ==
+
+Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following
+conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
+2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer
+   in the documentation and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING,
+BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT
+SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE
+OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+== BSD 3-Clause License ==
+
+Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following
+conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
+2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer
+   in the documentation and/or other materials provided with the distribution.
+3. Neither the name of the copyright holder nor the names of its contributors may be used to endorse or promote products
+   derived from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING,
+BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT
+SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE
+OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+== zlib License ==
+
+This software is provided 'as-is', without any express or implied warranty. In no event will the authors be held liable for any
+damages arising from the use of this software.
+
+Permission is granted to anyone to use this software for any purpose, including commercial applications, and to alter it and
+redistribute it freely, subject to the following restrictions:
+
+1. The origin of this software must not be misrepresented; you must not claim that you wrote the original software. If you use
+   this software in a product, an acknowledgment in the product documentation would be appreciated but is not required.
+2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.
+3. This notice may not be removed or altered from any source distribution.

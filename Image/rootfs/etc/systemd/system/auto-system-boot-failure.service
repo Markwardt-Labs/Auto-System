@@ -1,0 +1,7 @@
+[Unit]
+Description=Show the log console because the display did not start
+After=auto-system-console.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/auto-system/boot-failure-console

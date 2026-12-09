@@ -1,0 +1,15 @@
+#!/usr/bin/env ctrl
+
+application
+  Name: "Hello"
+  Permissions: [.Shell]
+
+/// Prints a greeting and the current git branch, then ends.
+function Main()
+  Print("Hello from ctrl, arguments: {arguments}")
+
+  constant result = Process.Run(`git branch --show-current`)
+  if result.Success
+    Print("Branch: {result.Output.Trim()}")
+  else
+    Log.Warning("Not a git repository: {result.ErrorOutput.Trim()}")

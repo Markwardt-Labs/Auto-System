@@ -1,0 +1,80 @@
+/// A raised panel with a border, the card of the pages.
+component Card(padding = 24)
+  Column
+    Padding: padding
+    Background: Theme.Surface
+    BorderWidth: 1
+    BorderColor: Theme.Border
+    CornerRadius: 10
+    Gap: 16
+    slot
+
+/// A message box: a note, or an error when danger is true.
+component Banner(text: String, danger: Boolean = false)
+  Row
+    Padding: 12
+    Background: if danger then Theme.Danger.WithAlpha(0.2) else Theme.SurfaceAlternate
+    BorderWidth: if danger then 1 else 0
+    BorderColor: Theme.Danger
+    CornerRadius: 8
+    Align: .Center
+    Text text
+      Grow: 1
+      Color: if danger then Theme.Danger else Theme.Text
+
+/// A section that shows its content only while opened with its header.
+component Disclosure(header: String, expanded: Boolean = false)
+  state open = expanded
+
+  Column
+    Gap: 8
+    Button "{if open then "v" else ">"}  {header}" => open = !open
+      Variant: .Default
+    if open
+      slot
+
+/// A dark console box with the newest lines of a log, the current task above them.
+component LogBox(lines: List<String>, task: String = "", height = 200)
+  Column
+    Padding: 12
+    Gap: 8
+    Background: Theme.Background
+    BorderWidth: 1
+    BorderColor: Theme.Border
+    CornerRadius: 6
+    if task != ""
+      Text task
+        FontWeight: .SemiBold
+        TextAlign: .Center
+    ScrollView
+      Height: height
+      Text(lines.Join("\n"))
+        Font: Theme.MonospaceFont
+        FontSize: 12
+        Selectable: true
+
+/// A page title with a quieter line under it.
+component Title(title: String, subtitle: String = "")
+  Column
+    Gap: 6
+    Align: .Center
+    Text title
+      FontSize: 22
+      FontWeight: .SemiBold
+      TextAlign: .Center
+    if subtitle != ""
+      Text subtitle
+        FontSize: 14
+        Color: Theme.TextMuted
+        TextAlign: .Center
+
+/// A bar and the percentage under it.
+component PercentBar(percent: Integer)
+  Column
+    Gap: 6
+    Align: .Center
+    Progress(percent / 100)
+      Height: 8
+      Width: 100%
+    Text "{percent}%"
+      Color: Theme.TextMuted

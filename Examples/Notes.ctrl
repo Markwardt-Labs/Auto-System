@@ -1,0 +1,69 @@
+application
+  Name: "Notes"
+  Description: "A plain text editor"
+  Permissions: [.ReadFiles, .WriteFiles]
+
+state filePath: String? = null
+state content = ""
+state modified = false
+state lastDirectory: String? = null persisted
+
+derive documentName = if filePath != null then Path.FileName(filePath) else "Untitled"
+derive windowTitle = if modified then "{documentName} *" else documentName
+
+function OpenDocument()
+  constant chosen = UserInterface.Dialog.Open(title: "Open file", startDirectory: lastDirectory)
+  if chosen == null then return
+  filePath = chosen[0]
+  lastDirectory = Path.Directory(filePath)
+  content = FileSystem.ReadText(filePath)
+  modified = false
+
+function SaveDocument()
+  if filePath == null
+    constant chosen = UserInterface.Dialog.Save(
+      title: "Save as",
+      fileName: "Notes.txt",
+      startDirectory: lastDirectory)
+    if chosen == null then return
+    filePath = chosen
+    lastDirectory = Path.Directory(chosen)
+  FileSystem.WriteText(filePath, content)
+  modified = false
+
+window MainWindow
+  Title: windowTitle
+  Width: 640
+  Height: 480
+
+  MenuBar
+    Menu "File"
+      MenuItem "Open"
+        shortcut .O with .Control => OpenDocument()
+      MenuItem "Save"
+        Enabled: modified || filePath == null
+        shortcut .S with .Control => SaveDocument()
+      Separator
+      MenuItem "Quit" => MainWindow.Close()
+
+  Column
+    Grow: 1
+    Padding: 8
+
+    TextArea => modified = true
+      Name: Editor
+      Grow: 1
+      Value <=> content
+      Font: Theme.MonospaceFont
+
+  on Close(event)
+    if modified
+      constant discard = UserInterface.Dialog.Confirm(
+        "Discard your changes?",
+        title: "Unsaved changes")
+      if !discard then event.Cancel()
+
+test TypingMarksTheDocumentModified
+  Automation.TypeText(MainWindow.Editor, "hello")
+  Assert(modified)
+  AssertEqual("hello", content)

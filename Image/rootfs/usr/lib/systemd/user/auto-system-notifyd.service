@@ -1,0 +1,11 @@
+[Unit]
+Description=Desktop notifications of Auto System (toasts drawn by the compositor)
+
+[Service]
+Type=dbus
+BusName=org.freedesktop.Notifications
+ExecStart=/usr/bin/auto-system-notifyd
+Restart=on-failure
+
+[Install]
+WantedBy=default.target

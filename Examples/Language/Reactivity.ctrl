@@ -1,0 +1,119 @@
+// Reactivity tour: state, derive chains, effects with cleanup, Untrack, persisted and
+// persisted formerly, secret state, and what bindings may do compared with handlers.
+
+application
+  Name: "Order Total"
+  Description: "A small order form built from state, derive and effect"
+
+state price = 10 persisted
+state quantity = 1 persisted
+// Renamed from vatRate: a value saved under the old name is still read.
+state taxRate = 0.2 persisted formerly vatRate
+// Secret state is masked in logs and Dump and can never be persisted.
+state apiKey: String = "" secret
+state budget = 100
+state warning = ""
+state effectRuns = 0
+
+// A chain: each derive reads the one before it and is recomputed lazily when next read.
+derive subtotal = price * quantity
+derive tax = subtotal * taxRate
+derive total = subtotal + tax
+derive summary = "{quantity} x {price} = {Format.Number(total, decimals: 2)}"
+
+// An effect runs at startup and again whenever a state it reads changes.
+effect
+  constant current = total
+  // Untrack runs the function without recording its reads. Without it the counter would be a
+  // dependency of its own effect, a cycle that throws CycleError.
+  Untrack(CountRun)
+  // The check suspends, so it is a separate task that the next run of the effect cancels.
+  constant check = Task.Start(CheckBudget, current)
+  OnCleanup(() => check.Cancel())
+
+function CountRun()
+  effectRuns += 1
+
+function CheckBudget(amount: Float)
+  Time.Sleep(500Milliseconds)
+  warning = if amount > budget then "Over budget by {Format.Number(amount - budget, decimals: 2)}" else ""
+
+// Handlers may assign state, call suspending functions and start tasks. Bindings may not:
+// "Text(Reset())" or a derive that assigns state throws ValueError.
+function Reset()
+  price = 10
+  quantity = 1
+  taxRate = 0.2
+
+window MainWindow
+  Title: "Order Total"
+  Width: 360
+
+  Column
+    Padding: 16
+    Gap: 8
+
+    Text "{summary}"
+      FontSize: 20
+
+    Text "Tax {Format.Number(tax, decimals: 2)}"
+      Color: Theme.TextMuted
+
+    // Bindings are pure reads of state and derived values.
+    Text "{warning}"
+      Color: Theme.Danger
+      Visible: warning != ""
+
+    Slider
+      Name: PriceSlider
+      Minimum: 1
+      Maximum: 100
+      Value <=> price
+
+    Slider
+      Name: QuantitySlider
+      Minimum: 1
+      Maximum: 20
+      Value <=> quantity
+
+    Input "API key"
+      Name: KeyInput
+      Secret: true
+      Value <=> apiKey
+
+    Button "Reset" => Reset()
+      Variant: .Flat
+
+test DerivedValuesFollowTheirStates
+  price = 20
+  quantity = 3
+  AssertEqual(60, subtotal)
+  AssertEqual(72.0, total)
+
+test WritesInOneTaskSliceRerunTheEffectOnce
+  constant before = effectRuns
+  price = 30
+  quantity = 2
+  taxRate = 0.1
+  Automation.WaitUntil(() => effectRuns > before)
+  AssertEqual(before + 1, effectRuns)
+  AssertEqual(66.0, total)
+
+test ANewerRunCancelsTheOlderBudgetCheck
+  budget = 50
+  quantity = 10
+  Automation.AdvanceTime(100Milliseconds)
+  quantity = 1
+  Automation.AdvanceTime(1Second)
+  AssertEqual("", warning)
+
+test PersistedStatesLoadAndFormerNamesAreRead
+  Automation.Restart(stored: Map(price: 40, vatRate: 0.25))
+  AssertEqual(40, price)
+  AssertEqual(0.25, taxRate)
+
+test SecretStateIsMaskedAndNeverPersisted
+  apiKey = "hunter2"
+  Assert(!Dump(apiKey).Contains("hunter2"), "Dump must mask a secret")
+  Automation.Restart(stored: Map(apiKey: "hunter2"))
+  AssertEqual("", apiKey)

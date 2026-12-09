@@ -1,0 +1,146 @@
+import "../Lib/Kit.ctrl" as Kit
+import "../Lib/Agents.ctrl"
+import AgentSetupPage from "../Lib/AgentSetup.ctrl"
+
+/// The titles of the progress strip of the first run.
+function FirstRunTitles() -> List<String>
+  ["Network", "Password", "Provider", "Install", "Sign in", "Agent", "Set up"]
+
+/// Which dot of the progress strip is current, counting from 0, for a step of the first run and a step of the agent flow.
+function StripIndex(step: FirstRunStep, agentStep: SetupStep) -> Integer
+  match step
+    FirstRunStep.Network => 0
+    FirstRunStep.Password => 1
+    FirstRunStep.Agent =>
+      match agentStep
+        SetupStep.ChooseProvider => 2
+        SetupStep.Install => 3
+        SetupStep.SignIn => 4
+        _ => 5
+    FirstRunStep.Setup => 6
+    FirstRunStep.Done => 7
+
+/// The first-run wizard: the network, an optional password, the first agent (the pages of AgentSetupPage) and the agent's setup of the computer, under a progress strip. The network is chosen in whatever the caller puts into the Network slot, and isOnline says whether the machine is online, which enables Continue. onDone is called when the wizard has finished.
+component FirstRunPage(isOnline: Boolean = true, onDone: Function()? = null)
+  state flow: Map = FirstRun.State()
+  state agentFlow = FirstRun.AgentFlow()
+  state agentStep = SetupStep.ChooseProvider
+  state password = ""
+  state repeat = ""
+  state doneRaised = false
+
+  derive step = FirstRunStep.Parse(flow.step)
+  derive index = StripIndex(step, agentStep)
+  derive mismatch = if repeat != "" && password != repeat then "The two passwords are not the same." else ""
+  derive canRetry = step == FirstRunStep.Setup && !flow.busy && flow.error != null
+
+  function Apply(snapshot: Map)
+    flow = snapshot
+    if FirstRunStep.Parse(snapshot.step) == FirstRunStep.Done && !doneRaised
+      doneRaised = true
+      onDone?.()
+    else if FirstRunStep.Parse(snapshot.step) == FirstRunStep.Setup
+      && !snapshot.busy
+      && snapshot.error == null
+      && snapshot.progress == null
+      Task.Start(FirstRun.RunSetup)
+
+  function Watch()
+    FirstRun.Start()
+    Apply(FirstRun.State())
+    for snapshot in FirstRun.Events()
+      Apply(snapshot)
+
+  function WatchAgent()
+    for snapshot in Setup.Events(agentFlow)
+      agentStep = SetupStep.Parse(snapshot.step)
+
+  function SetPassword()
+    if password != "" && password == repeat then FirstRun.SetPassword(password)
+
+  effect
+    constant tasks = [Task.Start(Watch), Task.Start(WatchAgent)]
+    OnCleanup(() => tasks.ForEach(task => task.Cancel()))
+
+  Column
+    Row
+      Justify: .Center
+      Gap: 26
+      PaddingVertical: 26
+      for entry in FirstRunTitles().Select((title, number) => Map(title, number)) key entry.number
+        Row
+          Gap: 8
+          Align: .Center
+          Column
+            Width: 24
+            Height: 24
+            CornerRadius: 12
+            Align: .Center
+            Justify: .Center
+            Background: if entry.number < index then Theme.Success else if entry.number == index then Theme.Accent else Theme.SurfaceAlternate
+            BorderWidth: 1
+            BorderColor: if entry.number < index then Theme.Success else if entry.number == index then Theme.Accent else Theme.Border
+            Text(if entry.number < index then "+" else "{entry.number + 1}")
+              FontSize: 12
+              FontWeight: .SemiBold
+              Color: if entry.number < index then Theme.Background else if entry.number == index then Theme.AccentText else Theme.TextMuted
+          Text(entry.title)
+            FontWeight: if entry.number == index then FontWeight.SemiBold else FontWeight.Normal
+            Color: if entry.number == index then Theme.Text else Theme.TextMuted
+
+    ScrollView
+      Grow: 1
+      Column
+        Padding: 32
+        Align: .Center
+        Column
+          MaximumWidth: 700
+          Width: 100%
+          Kit.Card(36)
+            match step
+              FirstRunStep.Network =>
+                Column
+                  Gap: 14
+                  Kit.Title("Choose a network")
+                  slot Network
+                  Button "Continue" => FirstRun.ConfirmNetwork()
+                    Variant: .Primary
+                    Enabled: isOnline
+              FirstRunStep.Password =>
+                Column
+                  Gap: 16
+                  Kit.Title("Protect this computer", "Optional. Asked at start and after Super+L.")
+                  Input "Password"
+                    Name: PasswordInput
+                    Secret: true
+                    Value <=> password
+                  Input "Type it again"
+                    Name: RepeatInput
+                    Secret: true
+                    Value <=> repeat
+                    on Submit(value) => SetPassword()
+                  Text(mismatch)
+                    Color: Theme.Danger
+                    TextAlign: .Center
+                  Row
+                    Gap: 8
+                    Button "Set password" => SetPassword()
+                      Variant: .Primary
+                      Grow: 1
+                      Enabled: password != "" && password == repeat
+                    Button "Skip" => FirstRun.SkipPassword()
+                      Grow: 1
+              FirstRunStep.Agent => AgentSetupPage(agentFlow)
+              FirstRunStep.Setup =>
+                Column
+                  Gap: 16
+                  Kit.Title("Setting up your computer")
+                  Kit.PercentBar(flow.percent)
+                  Kit.Disclosure("Details")
+                    Kit.LogBox(flow.log, flow.currentTask)
+                  if canRetry
+                    Button "Try again" => FirstRun.RunSetup()
+                      Variant: .Primary
+              FirstRunStep.Done => Column
+            if flow.error != null
+              Kit.Banner(flow.error, true)

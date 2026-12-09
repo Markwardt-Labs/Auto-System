@@ -1,0 +1,273 @@
+/// What a line of a conversation is.
+enumeration ChatKind
+  User
+  Assistant
+  Tool
+  Working
+  Error
+
+/// One line of a conversation. A Working line folds the tool calls of a run into its Steps.
+record ChatEntry
+  Number: Integer key
+  Kind: ChatKind
+  Text: String = ""
+  Detail: String = ""
+  ToolId: String = ""
+  Streaming: Boolean = false
+  Active: Boolean = false
+  Expanded: Boolean = false
+  Steps: List<ChatEntry> = []
+
+/// A stored conversation with an agent.
+record SessionInfo
+  Id: String key
+  Name: String
+  Completed: Boolean = false
+  Working: Boolean = false
+  Created: Integer = 0
+  Editing: Boolean = false
+
+/// An agent of the machine.
+record AgentInfo
+  Id: String key
+  Name: String
+  ProviderId: String
+  ModelId: String? = null
+  Settings: Map = Map()
+  IsDefault: Boolean = false
+
+/// A service an agent can run on.
+record ProviderInfo
+  Id: String key
+  DisplayName: String
+  Vendor: String
+  TermsUrl: String
+  Badge: String
+  Detail: String
+  ApiKeyHint: String
+  RequiresSignIn: Boolean
+  DefaultModel: String? = null
+
+/// A question the agent asked.
+record QuestionInfo
+  Id: Integer key
+  Text: String
+
+/// A setting of a model: a choice, a toggle or a number.
+record ModelSetting
+  Id: String key
+  Name: String
+  Description: String? = null
+  Kind: String
+  Choices: List<String> = []
+  Minimum: Float? = null
+  Maximum: Float? = null
+  Default: String = ""
+
+/// A model of a provider.
+record ModelInfo
+  Id: String key
+  Name: String
+  Description: String? = null
+  IsDefault: Boolean = false
+  Settings: List<ModelSetting> = []
+
+/// The pages of the flow that creates or edits an agent.
+enumeration SetupStep
+  ChooseProvider
+  Install
+  SignIn
+  ChooseModel
+  Done
+
+/// The pages of the first run.
+enumeration FirstRunStep
+  Network
+  Password
+  Agent
+  Setup
+  Done
+
+/// How far one piece of the install checklist got.
+enumeration PreparationState
+  Pending
+  Working
+  Done
+  Failed
+
+state entryCounter = 0
+
+/// Creates a line of a conversation.
+function NewEntry(kind: ChatKind, text = "", streaming = false) -> ChatEntry
+  entryCounter += 1
+  ChatEntry(Number: entryCounter, Kind: kind, Text: text, Streaming: streaming)
+
+/// Converts a map the Agents library returned, matching keys to fields.
+function ToAgent(map: Map) -> AgentInfo
+  AgentInfo.FromMap(map)
+
+/// The agents of the machine.
+function ListAgents() -> List<AgentInfo>
+  Agents.List().Select(ToAgent)
+
+/// The providers an agent can run on.
+function ListProviders() -> List<ProviderInfo>
+  Providers.List().Select(map => ProviderInfo.FromMap(map))
+
+/// The models of a provider.
+function ListModels(providerId: String) -> List<ModelInfo>
+  Providers.Models(providerId).Select(map => ModelInfo.FromMap(map))
+
+/// The questions the agent waits for an answer to.
+function ListQuestions() -> List<QuestionInfo>
+  Questions.Pending().Select(map => QuestionInfo.FromMap(map))
+
+/// The first characters of a text, or all of it when it is shorter.
+function Prefix(text: String, count: Integer) -> String
+  text[0..Math.Minimum(count, text.Length)]
+
+/// A name for a session that has none, from the time it was created.
+function DefaultSessionName(created: Integer, identifier: String) -> String
+  if created > 0 then "Session {Time.Format(created, pattern: "MMM d HH:mm")}" else "Session {Prefix(identifier, 8)}"
+
+/// The name a session starts with: the beginning of the first message.
+function SessionNameFor(prompt: String?) -> String
+  if prompt == null
+    "Session {Time.Format(Time.UnixMilliseconds(), pattern: "MMM d HH:mm")}"
+  else
+    constant line = prompt.Replace("\n", " ")
+    if line.Length > 36 then Prefix(line, 36) + "..." else line
+
+/// The sessions, newest first, with the names the user gave them.
+function ListSessions() -> List<SessionInfo>
+  Sessions.List().Select(map => SessionInfo(
+    Id: map.id,
+    Name: map.name
+      ?? DefaultSessionName(
+        if map.created == null then 0 else Time.Parse(map.created, useUtc: true),
+        map.id),
+    Completed: map.completed,
+    Working: map.working,
+    Created: if map.created == null then 0 else Time.Parse(map.created, useUtc: true)))
+
+/// What a session's agent is called, or an empty text.
+function AgentNameOf(session: String) -> String
+  constant agent = Sessions.Agent(session)
+  if agent == null then "" else agent.name
+
+/// The line of a conversation a tool call belongs to: the run of calls that ends the conversation, or a new one.
+function WorkingGroup(items: List<ChatEntry>) -> ChatEntry
+  constant last = items.Last()
+  if last != null && last.Kind == ChatKind.Working
+    last
+  else
+    constant group = NewEntry(ChatKind.Working)
+    items.Add(group)
+    group
+
+/// Ends the streaming line at the end of the conversation.
+function FinishStreaming(items: List<ChatEntry>)
+  constant last = items.Last()
+  if last != null && last.Kind == ChatKind.Assistant && last.Streaming
+    last.Streaming = false
+
+/// Marks the last run of tool calls as running while the agent works.
+function UpdateActive(items: List<ChatEntry>, working: Boolean)
+  constant last = items.Last()
+  for item in items
+    if item.Kind == ChatKind.Working
+      item.Active = working && item == last
+
+/// Shortens the output of a tool for display.
+function Shorten(text: String, limit = 4000) -> String
+  if text.Length > limit then Prefix(text, limit) + "..." else text
+
+/// Applies an event of a session to its conversation, as the Sessions library reports it: deltas grow one line that the final message replaces, neighbouring tool calls fold into one Working line, and a failure is a line of its own.
+function ApplyEvent(items: List<ChatEntry>, event: Map, working: Boolean)
+  match event.kind
+    "delta" =>
+      constant last = items.Last()
+      if last != null && last.Kind == ChatKind.Assistant && last.Streaming
+        last.Text = last.Text + event.text
+      else
+        items.Add(NewEntry(ChatKind.Assistant, event.text, true))
+    "message" =>
+      constant streaming = items
+        .Where(item => item.Kind == ChatKind.Assistant && item.Streaming)
+        .Last()
+      if streaming != null
+        streaming.Text = event.text
+        streaming.Streaming = false
+      else
+        items.Add(NewEntry(ChatKind.Assistant, event.text))
+    "input" => items.Add(NewEntry(ChatKind.User, event.text))
+    "toolCall" =>
+      FinishStreaming(items)
+      constant group = WorkingGroup(items)
+      constant step = NewEntry(ChatKind.Tool, event.text)
+      step.ToolId = event.id
+      group.Steps.Add(step)
+    "toolResult" =>
+      constant steps = items
+        .Where(item => item.Kind == ChatKind.Working)
+        .SelectMany(item => item.Steps)
+      constant tool = steps.Where(step => step.ToolId == event.id).Last()
+      if tool != null then tool.Detail = Shorten(event.output)
+    "failure" =>
+      FinishStreaming(items)
+      items.Add(NewEntry(ChatKind.Error, event.text))
+    _ => null
+  UpdateActive(items, working)
+
+/// Builds a conversation from the stored history of a session, oldest event first.
+function LoadTranscript(events: List) -> List<ChatEntry>
+  constant items: List<ChatEntry> = []
+  for event in events
+    ApplyEvent(items, event, false)
+  items
+
+/// The line above a folded run of tool calls.
+function WorkTitle(entry: ChatEntry) -> String
+  if entry.Active then "Agent is working..." else if entry.Steps.Length == 1 then "Agent worked (1 step)" else "Agent worked ({entry.Steps.Length} steps)"
+
+/// What choosing another agent means for a session: Same when it can carry on, Wipe when the provider differs.
+enumeration AgentSwitch
+  Same
+  Wipe
+
+/// How a session reacts to being given another agent.
+function SwitchKind(current: AgentInfo?, chosen: AgentInfo) -> AgentSwitch
+  if current != null && current.ProviderId != chosen.ProviderId then AgentSwitch.Wipe else AgentSwitch.Same
+
+/// A name for a new agent that no other agent has.
+function UniqueAgentName(baseName: String, others: List<String>) -> String
+  let candidate = baseName
+  let number = 2
+  while others.Any(other => other.ToLowerCase() == candidate.ToLowerCase())
+    candidate = "{baseName} {number}"
+    number += 1
+  candidate
+
+/// What is wrong with the name an agent is given, or null.
+function AgentNameProblem(name: String, others: List<String>) -> String?
+  constant trimmed = name.Trim()
+  if trimmed == ""
+    "Give the agent a name."
+  else if others.Any(other => other.ToLowerCase() == trimmed.ToLowerCase())
+    "Another agent already has that name."
+  else
+    null
+
+/// The name of the model of an agent, as the Configuration page lists it.
+function ModelNameOf(agent: AgentInfo, providers: List<ProviderInfo>) -> String
+  constant provider = providers.Find(candidate => candidate.Id == agent.ProviderId)
+  agent.ModelId ?? (if provider == null then null else provider.DefaultModel) ?? "Default model"
+
+/// The name of the provider of an agent.
+function ProviderNameOf(agent: AgentInfo, providers: List<ProviderInfo>) -> String
+  constant provider = providers.Find(candidate => candidate.Id == agent.ProviderId)
+  if provider == null then agent.ProviderId else provider.DisplayName
+
+/// The settings of an agent as one line.
+function SettingsLine(agent: AgentInfo) -> String
+  if agent.Settings.Length == 0 then "Defaults" else agent.Settings.Entries().Select(entry => "{entry[0]}: {entry[1]}").Join(", ")

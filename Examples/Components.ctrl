@@ -1,0 +1,71 @@
+enumeration Page
+  Overview
+  Details
+  Settings
+
+theme Ocean extends Dark
+  Accent: #06b6d4
+  AccentText: #04222a
+  CornerRadius: 10
+
+style Pill
+  PaddingHorizontal: 12
+  PaddingVertical: 6
+  CornerRadius: 999
+  Background: Theme.SurfaceAlternate
+
+  Hover
+    Background: Theme.Border
+
+  Selected
+    Background: Theme.Accent
+    Color: Theme.AccentText
+
+component Card(title: String)
+  Column
+    Padding: 12
+    Gap: 8
+    Background: Theme.Surface
+    CornerRadius: Theme.CornerRadius
+
+    Text title
+      FontSize: 18
+      FontWeight: .Bold
+
+    slot
+
+state current = Page.Overview
+state useOcean = true
+
+effect => UserInterface.SetTheme(if useOcean then Ocean else Dark)
+
+window MainWindow
+  Title: "Components"
+  Width: 420
+  Height: 360
+
+  Column
+    Grow: 1
+    Padding: 16
+    Gap: 12
+
+    Row
+      Gap: 8
+
+      for choice in Page.Members()
+        Button(ToString(choice)) => current = choice
+          Style: Pill
+          Selected: current == choice
+
+    match current
+      Page.Overview =>
+        Card("Overview")
+          Text "Welcome to the component example."
+      Page.Details =>
+        Card("Details")
+          Text "A card wraps whatever it is given in its slot."
+          Text "Style and theme come from this file."
+      Page.Settings =>
+        Card("Settings")
+          Switch "Ocean theme"
+            Checked <=> useOcean

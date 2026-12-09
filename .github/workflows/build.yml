@@ -1,0 +1,44 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# Avoids redundant runs piling up on the same ref, and cancels superseded PR runs since those are safe to
+# throw away mid-run.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: "10.0.x"
+          cache: true
+          cache-dependency-path: "**/packages.lock.json"
+
+      # RestoreLockedMode fails fast if packages.lock.json (also what the setup-dotnet cache key above is
+      # keyed on) doesn't match what the project references, instead of silently re-resolving and drifting.
+      - name: Build
+        run: dotnet build -p:RestoreLockedMode=true
+
+      # Only checks - never fixes or commits. The verification steps in AGENTS.md apply formatting fixes
+      # and the coverage badge locally, to be committed and pushed.
+      - name: Verify formatting
+        run: dotnet format --verify-no-changes
+
+      - name: Test
+        run: |
+          dotnet test Tests/Tests.csproj --configuration Debug
+          dotnet test Ctrl.Tests/Ctrl.Tests.csproj --configuration Debug

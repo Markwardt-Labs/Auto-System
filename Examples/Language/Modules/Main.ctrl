@@ -1,0 +1,61 @@
+#!/usr/bin/env ctrl
+// Modules: imports in every form (merged, namespaced, by name with an alias) and what `private` hides.
+// Geometry.ctrl and Shared/Strings.ctrl are the modules, and only this file has a Main.
+
+import "Geometry.ctrl"                                          // merged: Rectangle, Unit, Area, Scale, ...
+import "Shared/Strings" as Strings                              // namespaced, the extension is optional
+import Slugify, Truncate as Shorten from "Shared/Strings.ctrl"  // chosen names, one of them renamed
+
+constant plotsText = """
+  Vegetable patch 4.5x3
+  Herb spiral 2x2.5
+  Tall bean trellis 1x6
+  Not a plot
+  """
+
+/// The raised bed that plots are tested against.
+constant bed = Rectangle("Bed", 5.0, 7.0)
+
+/// Prints a report of garden plots.
+/// title: the heading of the report
+/// maximum: the longest plot name shown before it is shortened
+/// unit: the unit the plot sizes are written in
+function Main(
+  title: String = "garden plots report",
+  maximum: Integer = 14,
+  unit: Unit = .Feet) -> ExitCode
+  constant plots = []
+  constant skipped = []
+  for line in plotsText.Lines()
+    try
+      plots.Add(ParseRectangle(line))
+    catch failure
+      skipped.Add(failure.Data.text)
+
+  Print(Strings.Banner(Strings.Title(title), 50))
+  for plot in plots
+    constant label = Strings.Truncate(plot.Name, maximum: maximum, suffix: "~")
+    constant area = Format.Number(Area(plot) * ToMeters(1.0, unit) ** 2, 1)
+    Print("{Strings.Ordinal(plots.IndexOf(plot) + 1)} {label.PadEnd(maximum)} {area.PadStart(6)} square meters, {ShapeOf(plot)}")
+  Print("{Strings.Pluralize(plots.Length, "plot")} read, {skipped.Length} skipped: {skipped.Join(", ")}")
+
+  constant biggest = Largest(plots)
+  constant landscape = plots.Where(plot => ShapeOf(plot) == .Landscape)
+  Print("{landscape.Length} landscape, the biggest is {biggest.Name} ({Strings.Initials(biggest.Name)})")
+  Print("Total area: {Format.Number(TotalArea(plots), 1)}, fits in a 5x7 bed: {plots.Where(plot => Fits(plot, bed)).Length}")
+
+  match ShapeOf(biggest)
+    PlotShape.Portrait => Print("The biggest plot is tall and narrow")
+    PlotShape.Landscape => Print("The biggest plot is wide")
+
+  constant doubled = Scale(biggest, 2.0, "Double {biggest.Name}")
+  Print(Describe(doubled))
+  Print(Slugify(doubled.Name), Strings.Slugify("  Herb Spiral!  "), Shorten(doubled.Name, 12))
+  for line in Strings.Wrap(
+    "Water the vegetable patch early, mulch the herb spiral, and tie up the beans",
+    width: 30)
+    Print("  {line}")
+
+  // Tidy (Geometry.ctrl) and ellipsis and Capitalize (Strings.ctrl) are private,
+  // so writing Tidy(1.234) here would be an unknown name, reported with the nearest real one.
+  return .Success

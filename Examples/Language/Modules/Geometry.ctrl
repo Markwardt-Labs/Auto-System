@@ -1,0 +1,62 @@
+// A module of rectangle helpers for garden plots. Everything except the `private` items can be imported by other files.
+// It has no Main, so it only declares things, and it runs once per instance no matter how often it is imported.
+
+/// Length units, with the number of meters in one of them as the member value.
+enumeration Unit
+  Meters = 1.0
+  Feet = 0.3048
+  Yards = 0.9144
+
+enumeration PlotShape
+  Portrait
+  Landscape
+
+record Rectangle
+  Name: String key
+  Width: Float
+  Height: Float
+
+/// Area in square units.
+function Area(rectangle: Rectangle) -> Float => rectangle.Width * rectangle.Height
+
+function Perimeter(rectangle: Rectangle) -> Float => 2 * (rectangle.Width + rectangle.Height)
+
+function ShapeOf(rectangle: Rectangle) -> PlotShape
+  if rectangle.Height >= rectangle.Width then .Portrait else .Landscape
+
+/// A scaled copy. Both sides grow by the factor, and the copy can be renamed.
+function Scale(rectangle: Rectangle, factor: Float = 2.0, name: String? = null) -> Rectangle
+  rectangle.With(
+    Name: name ?? "{rectangle.Name} x{factor}",
+    Width: rectangle.Width * factor,
+    Height: rectangle.Height * factor)
+
+/// Whether the inner rectangle fits in the outer one, turned sideways if that helps.
+function Fits(inner: Rectangle, outer: Rectangle) -> Boolean
+  (inner.Width <= outer.Width && inner.Height <= outer.Height)
+    || (inner.Width <= outer.Height && inner.Height <= outer.Width)
+
+function Largest(rectangles: List<Rectangle>) -> Rectangle?
+  rectangles.MaximumBy(rectangle => Area(rectangle))
+
+function TotalArea(rectangles: List<Rectangle>) -> Float
+  rectangles.Sum(rectangle => Area(rectangle))
+
+/// Converts a length to meters. The unit is an enumeration, so its member carries the factor.
+function ToMeters(length: Float, unit: Unit = .Meters) -> Float => length * unit.Value
+
+/// Reads a plot written as `Herb spiral 2x2.5`, or throws a ValueError.
+function ParseRectangle(text: String) -> Rectangle
+  constant found = RegularExpression.Find(
+    r"^(?<name>.+) (?<width>[\d.]+)x(?<height>[\d.]+)$",
+    text.Trim())
+  if found == null
+    throw Error(ErrorKind.ValueError, "Not a plot: {text}", Map(text))
+  constant groups = found.NamedGroups
+  Rectangle(Name: groups.name, Width: groups.width.ToFloat(0.0), Height: groups.height.ToFloat(0.0))
+
+function Describe(rectangle: Rectangle) -> String
+  "{rectangle.Name}: {Tidy(rectangle.Width)} by {Tidy(rectangle.Height)}, perimeter {Tidy(Perimeter(rectangle))}"
+
+/// Not importable: other modules cannot see or call it.
+private function Tidy(value: Float) -> Float => Math.Round(value, 2)

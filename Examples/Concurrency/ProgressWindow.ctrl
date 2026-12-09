@@ -1,0 +1,95 @@
+// A window that runs a long job in a started task, with progress across suspension points,
+// a Cancel button using the task handle, and @Exclusive, @Queued and @Debounced where they fit.
+
+application
+  Name: "Progress Window"
+  Description: "Runs a long job with progress and cancellation"
+  Permissions: [.WriteFiles]
+
+constant stepCount = 20
+
+state progress = 0.0
+state status = "Idle"
+state running = false
+state job: Task? = null
+state query = ""
+state matches: List<String> = []
+state catalog: List<String> = ["Alpha report", "Beta report", "Gamma summary", "Delta summary"]
+
+/// Starts the job and waits for it, so the status can report how it ended.
+/// A second click while the first job runs is ignored.
+@Exclusive
+function StartJob()
+  running = true
+  progress = 0.0
+  status = "Working"
+  job = Task.Start(RunSteps, stepCount)
+  try
+    // Wait inside a handler suspends only this handler. The window stays responsive.
+    job.Wait()
+    status = "Done"
+  catch failure
+    status = if failure.Kind == ErrorKind.CancelledError then "Cancelled" else "Failed: {failure.Message}"
+  finally
+    running = false
+    job = null
+
+function RunSteps(total: Integer)
+  for step in 1..=total
+    // Each Time.Sleep lets the window redraw and other handlers run before the next step.
+    Time.Sleep(200Milliseconds)
+    progress = step / total
+    RecordStep("Step {step} of {total}")
+  RecordStep("Finished")
+
+/// Stops the running job. Its finally blocks run at the next suspension point.
+function CancelJob()
+  if job != null
+    job.Cancel()
+    RecordStep("Cancel requested")
+
+/// Lines reach the file one at a time and in order, even when callers overlap.
+@Queued
+function RecordStep(line: String)
+  constant file = Path.Combine(Storage.DataDirectory(), "Progress.log")
+  FileSystem.AppendText(file, "{Time.Format(Time.UnixMilliseconds())} {line}\n")
+
+/// Runs once the user has stopped typing for 300 milliseconds. Earlier calls are dropped.
+@Debounced(300Milliseconds)
+function Search(text: String)
+  constant needle = text.Trim().ToLowerCase()
+  matches = if needle == "" then [] else catalog.Where(_.ToLowerCase().Contains(needle))
+
+window MainWindow
+  Title: "Progress Window"
+  Width: 420
+  Height: 360
+
+  Column
+    Padding: 16
+    Gap: 12
+
+    Text "{status}"
+      FontSize: 18
+
+    Progress progress
+
+    Row
+      Gap: 8
+
+      Button "Start" => StartJob()
+        Variant: .Primary
+        Enabled: !running
+
+      Button "Cancel" => CancelJob()
+        Variant: .Danger
+        Enabled: running
+
+    Divider
+
+    Input "Search reports"
+      Value <=> query
+      on Change(value) => Search(value)
+
+    for report in matches
+      Text report

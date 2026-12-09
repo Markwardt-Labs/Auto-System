@@ -1,0 +1,197 @@
+#!/usr/bin/env ctrl
+// Data: records, enumerations, collections, data formats, text helpers, time, durations and math around a small contact list.
+// Everything works on text and values, so the script needs no permissions.
+
+enumeration Tier
+  Free = 0
+  Pro = 10
+  Team = 25
+
+record Contact
+  Identifier: Integer key
+  Name: String
+  Email: String
+  Tier: Tier = .Free
+  Handle: String? = null formerly Alias    // renamed from Alias, old data still converts
+  Token: String = Uuid.New()               // evaluated again for every new record
+
+function Main()
+  Records()
+  Collections()
+  Formats()
+  TextTour()
+  Numbers()
+
+function Records()
+  constant ada = Contact(Identifier: 1, Name: "Ada Lovelace", Email: "ada@example.com")
+  constant upgraded = ada.With(Tier: .Pro, Handle: "ada")
+  constant source = r"""
+    {"identifier": 2, "name": "Grace Hopper", "email": "grace@example.com", "tier": "Team", "alias": "grace"}
+    """
+  constant grace = Contact.FromJson(source)
+  constant again = Contact.FromMap(Json.Parse(source))
+  Print(grace.Handle, grace.Tier, again.Name == grace.Name, ada.Handle, ada.Token != grace.Token)
+  Print(Dump(upgraded))
+  Print(
+    Contact.Fields(),
+    grace.ToMap(keyStyle: .SnakeCase).Keys(),
+    upgraded.ToMap(keyStyle: .LowerCamelCase).Keys())
+  Print(Json.Serialize(ada.With(Token: "fixed"), keyStyle: .KebabCase))
+
+  Print(
+    Tier.Members(),
+    Tier.Pro.Value,
+    Tier.Pro.Name,
+    Tier.Parse("Team"),
+    Tier.Parse("Gold", Tier.Free))
+  Print(Tier.Free < Tier.Team, Tier.Members().Select(_.Value).Sum())
+
+function Collections()
+  constant scores = Map(ada: 91, grace: 78, linus: 64)
+  scores.Set("alan", 85)
+  scores["edsger"] = 99
+  Print(
+    scores.Keys(),
+    scores.Values(),
+    scores.ContainsKey("ada"),
+    scores.Get("nobody", 0),
+    scores.Length)
+  Print(
+    scores.Where((key, value) => value >= 85),
+    scores.SelectValues(_ >= 85),
+    scores.PickKeys(["ada", "alan"]))
+  Print(
+    scores.OmitKeys(["linus"]).Length,
+    scores.Merge(Map(bonus: 5)).Length,
+    scores.Clone().Entries().First())
+
+  constant names = ["Grace", "Ada", "Linus", "Alan"]
+  Print(names.Sorted(_.Length), names.GroupBy(_.Length), names.Chunk(2), [[1, 2], [3]].Flatten())
+  Print(
+    names.Aggregate((total, name) => total + name.Length, 0),
+    names.MaximumBy(_.Length),
+    names.FindIndex(_ == "Ada"))
+  Print(
+    names.All(_.Length > 2),
+    names.Any(_.StartsWith("L")),
+    names.TakeLast(1),
+    names.Skip(3),
+    names.Zip([1, 2]))
+
+  constant seen = Set([1, 2, 2, 3])
+  constant other = [3, 4].ToSet()
+  seen.Add(5)
+  Print(
+    seen.Length,
+    seen.Contains(2),
+    seen.Union(other).ToList(),
+    seen.Intersect(other).ToList(),
+    seen.Subtract(other).ToList())
+
+  constant bytes = "héllo".ToBytes()
+  Print(bytes.Length, bytes[1], bytes.Slice(3).ToText(), bytes.ToBase64(), bytes.ToText())
+
+function Formats()
+  constant rows = Csv.Parse("name,tier\nAda,Pro\nGrace,Team\n")
+  Print(rows, Csv.Serialize(rows), Csv.Parse("a;b\n1;2", delimiter: ";", hasHeader: false))
+  constant config = Map(name: "demo", ports: [80, 443], limits: Map(retries: 3, timeout: 2.5))
+  constant copies = [
+    Json.Parse(Json.Serialize(config)),
+    Yaml.Parse(Yaml.Serialize(config)),
+    Toml.Parse(Toml.Serialize(config))]
+  Print(copies.All(_ == config))
+  Print(Json.Serialize(config, indentation: 2))
+  Print(Yaml.Serialize(config))
+  Print(Toml.Serialize(config))
+  Print(
+    Yaml.Parse("name: demo\nports:\n  - 80\n  - 443"),
+    Toml.Parse("title = \"demo\"\n[limits]\nretries = 3"))
+
+  Print(
+    Format.Bytes(1_572_864),
+    Format.Duration(125Seconds),
+    Format.Clock(3723Seconds),
+    Format.Number(1234567.891, 2))
+  Print(
+    Format.Percent(0.425, 1),
+    Format.Currency(1234.5, "USD"),
+    Format.Relative(Time.UnixMilliseconds() - 180_000))
+
+  constant moment = Time.FromParts(2026, 1, 31, 14, 30)
+  constant parts = Time.Parts(moment)
+  constant next = Time.AddMonths(moment, 1)          // 31 January plus a month clamps to the end of February
+  Print(
+    parts.Year,
+    parts.Month,
+    parts.Weekday,
+    Time.Format(moment, format: .Date),
+    Time.Format(next, pattern: "yyyy-MM-dd HH:mm"))
+  Print(Time.Format(parts, format: .FileName), Time.Format(
+    Time.Parse("2026-02-28"),
+    format: .Rfc1123))
+  Print(
+    Time.Difference(moment, Time.Add(moment, 36Hours)),
+    Time.Format(Time.StartOfMonth(moment), format: .DateTime))
+
+function TextTour()
+  constant entry = "ERROR 2026-03-01 disk=92% host=db-1"
+  constant found = RegularExpression.Find(r"(?<Level>[A-Z]+) (?<Day>[\d-]+)", entry)
+  Print(
+    RegularExpression.Test(r"^\w+ \d{4}-\d{2}-\d{2}", entry),
+    found.Text,
+    found.Index,
+    found.Groups,
+    found.NamedGroups)
+  Print(
+    RegularExpression.FindAll(r"\d+", entry).Select(_.Text),
+    RegularExpression.Split(r"\s+", entry).Length)
+  Print(
+    RegularExpression.Replace(r"(\w+)=(\S+)", entry, r"$2:$1"),
+    RegularExpression.Replace(r"(?<Level>[A-Z]+)", entry, r"[${Level}]"))
+
+  Print(
+    Hash.Compute("abc"),
+    Hash.Compute("abc", algorithm: .Md5),
+    Base64.Encode("héllo"),
+    Base64.Decode("aMOpbGxv").ToText())
+  constant link = Url.Parse("https://example.com:8443/search?q=a+b&page=2#top")
+  Print(
+    link.Host,
+    link.Port,
+    link.Path,
+    link.Query,
+    link.Fragment,
+    Url.Build(link),
+    Url.Encode("a b&c"),
+    Url.Decode("a%20b"))
+  Print(Uuid.New().Length)
+
+function Numbers()
+  Print(
+    2 * 150Milliseconds,
+    1Second / 4,
+    90Seconds + 2Minutes,
+    3Minutes / 30Seconds,
+    2Hours - 15Minutes)
+  Print((1Minute + 30Seconds).ToSeconds(), 250Milliseconds < 1Second, 50%, Format.Percent(0.25))
+  Print(
+    Math.Absolute(-3),
+    Math.Sign(-3),
+    Math.FloorDivide(-7, 2),
+    Math.Clamp(15, 0, 10),
+    Math.Minimum(2, 8),
+    Math.Maximum(2, 8))
+  Print(
+    Math.Floor(2.7),
+    Math.Ceiling(2.1),
+    Math.Truncate(-2.7),
+    Math.Round(Math.Pi, 4),
+    Math.SquareRoot(2),
+    Math.Power(2, 10))
+  Print(
+    Math.Logarithm(8, 2),
+    Math.Interpolate(0, 10, 0.25),
+    Math.Sine(0),
+    Math.IsNotANumber(Math.NotANumber))
+  Math.Seed(7)
+  Print(Math.RandomInteger(1, 7), Math.Random() < 1)

@@ -1,0 +1,78 @@
+application
+  Name: "System Monitor"
+  Description: "Processor, memory, battery and the biggest processes"
+  Singleton: true
+
+state processorLoad = 0.0
+state memoryStatus: MemoryInformation? = null
+state batteryStatus: BatteryInformation? = null
+state biggest: List<ProcessInformation> = []
+
+derive memoryRatio = if memoryStatus != null then memoryStatus.Used / Math.Maximum(memoryStatus.Total, 1) else 0.0
+derive memoryDetail = if memoryStatus != null then "{Format.Bytes(memoryStatus.Used)} of {Format.Bytes(memoryStatus.Total)}" else ""
+
+@Exclusive
+function Sample()
+  processorLoad = System.ProcessorUsage()
+  memoryStatus = System.Memory()
+  batteryStatus = System.Battery()
+  biggest = System.Processes().Sorted(-_.MemoryBytes).Take(8)
+
+on Start => Sample()
+
+timer Sampler every 2Seconds => Sample()
+
+component Meter(label: String, ratio: Float, detail: String)
+  Column
+    Gap: 4
+
+    Row
+      Text label
+        Grow: 1
+        FontWeight: .Bold
+
+      Text detail
+        Color: Theme.TextMuted
+
+    Progress ratio
+      Color: if ratio >= 0.9 then Theme.Danger else Theme.Accent
+
+window MainWindow
+  Title: "System Monitor"
+  Width: 520
+  Height: 480
+
+  Column
+    Grow: 1
+    Padding: 12
+    Gap: 12
+
+    Meter("Processor", processorLoad, Format.Percent(processorLoad))
+
+    if memoryStatus != null
+      Meter("Memory", memoryRatio, memoryDetail)
+
+    if batteryStatus != null
+      Meter("Battery", batteryStatus.Level, Format.Percent(batteryStatus.Level))
+
+    TableView
+      Name: ProcessTable
+      Grow: 1
+      Items: biggest
+
+      TableColumn "Process"
+        Value: item => item.Name
+
+      TableColumn "Memory"
+        Value: item => Format.Bytes(item.MemoryBytes)
+        SortKey: item => item.MemoryBytes
+        TextAlign: .Right
+
+      TableColumn "Started"
+        Value: item => Format.Relative(item.StartedAt)
+
+tray MonitorIcon
+  Icon: "utilities-system-monitor"
+  Tooltip: "Processor {Format.Percent(processorLoad)}"
+
+  MenuItem "Quit" => Exit()

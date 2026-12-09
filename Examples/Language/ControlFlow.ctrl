@@ -1,0 +1,157 @@
+#!/usr/bin/env ctrl
+// ControlFlow: if chains, every loop form, every match pattern kind, and try, catch, finally, throw and rethrow.
+// The subject is a tiny job board: classify values, walk jobs, validate them and report failures.
+
+enumeration JobState
+  Queued
+  Running
+  Done
+  Failed
+
+/// Kinds of errors that this script throws itself.
+enumeration JobProblem
+  EmptyName
+  TooManyRetries
+
+record Job
+  Name: String key
+  State: JobState = .Queued
+  Priority: Integer = 0
+
+/// One arm per pattern kind. Arms are tried in order, and the last arm catches everything else.
+function Classify(value, limit = 100) -> String
+  match value
+    null => "nothing"
+    0 => "zero"
+    -1 => "minus one"
+    ..0 => "negative"                    // open start
+    1..=9 => "a digit"                   // inclusive range
+    10..99 => "two digits"               // end exclusive
+    == limit => "exactly the limit"      // equality against an existing value
+    100.. => "above the limit"           // open end
+    "yes" | "y" => "agreement"           // alternatives
+    [] => "an empty list"
+    [only] => "one item: {only}"
+    [first, ...rest] => "list of {rest.Length + 1} starting with {first}"
+    Map(kind: "error", message) => "error map: {message}"
+    Job(State: JobState.Failed, Name: name) => "failed job {name}"
+    Job(Priority: 5.., Name: name) => "urgent job {name}"
+    JobState.Done | JobState.Failed => "finished state"
+    JobState.Running => "running state"
+    text if text is String && text.Length > 20 => "long text"
+    is String => "short text"
+    is Float | Boolean => "float or boolean"
+    _ =>
+      constant kind = TypeOf(value)
+      "something else ({kind})"
+
+function Grade(score: Integer) -> String
+  if score >= 90 then "A" else if score >= 80 then "B" else if score >= 60 then "C" else "F"
+
+function Walk(jobs: List<Job>)
+  for job in jobs
+    Print("{job.Name}: {job.State}")
+  for index in 0..jobs.Length
+    Print("{index + 1}/{jobs.Length}")
+  for letter in "go"
+    Print(letter)
+  for [name, setting] in Map(retries: 3, verbose: true)
+    Print("{name} = {setting}")
+
+  let examined = 0
+  for job in jobs
+    examined += 1
+    if job.State == .Done then continue
+    if job.State == .Failed
+      Print("first failure after {examined} jobs: {job.Name}")
+      break
+
+  let delay = 1
+  while delay < 20
+    delay *= 2
+  Print("delay settled at {delay}")
+
+/// Throws an error with a custom kind, or a plain string.
+function Validate(job: Job, attempts: Integer)
+  if job.Name == "" then throw "a job needs a name"
+  if attempts > 3
+    throw Error(
+      JobProblem.TooManyRetries,
+      "{job.Name} was retried {attempts} times",
+      Map(attempts, job: job.Name))
+
+/// try is the last statement, so its value (or the catch value) is the result.
+function Attempt(job: Job, attempts: Integer) -> String
+  try
+    Validate(job, attempts)
+    "{job.Name} is fine"
+  catch failure
+    match failure.Kind
+      JobProblem.TooManyRetries =>
+        "giving up on {failure.Data.job}: {failure.Message} ({failure.Data.attempts})"
+      ErrorKind.UserError => "plain text thrown: {failure.Data}"
+      _ => throw failure
+  finally
+    Print("checked {job.Name}")
+
+function Combine(first, second)
+  return first + second
+
+function Rank(job: Job) -> Integer
+  let base =
+    match job.State
+      JobState.Failed => 30
+      JobState.Running => 20
+      JobState.Queued => 10
+      _ => 0
+  base + job.Priority
+
+function Main()
+  constant jobs = [
+    Job("build", .Done),
+    Job("test", .Running),
+    Job(Name: "deploy", State: .Failed, Priority: 5)]
+  for sample in [
+    null,
+    0,
+    -1,
+    -7,
+    4,
+    42,
+    100,
+    250,
+    "y",
+    [],
+    [1],
+    [1, 2, 3],
+    Map(kind: "error", message: "boom")]
+    Print(Classify(sample))
+  Print(
+    Classify(50, limit: 50),
+    Classify(jobs[2]),
+    Classify(Job("lint", Priority: 9)),
+    Classify(JobState.Done))
+  Print(Classify("a very long sentence about jobs"), Classify("hi"), Classify(2.5), Classify(jobs))
+
+  if jobs.Length > 2
+    Print("busy board")
+  else if jobs.Length > 0
+    Print("quiet board")
+  else
+    Print("empty board")
+  Print(Grade(95), Grade(82), Grade(10), jobs.Select(Rank))
+  Walk(jobs)
+
+  Print(Attempt(jobs[0], 1))
+  Print(Attempt(jobs[2], 7))
+  Print(Attempt(Job(Name: ""), 1))
+  try
+    Print(Combine(1, "one"))
+  catch failure
+    Print(failure.Kind == ErrorKind.TypeError, failure.Message)
+  try
+    constant outcome = Attempt(jobs[1], 0)
+    Print(outcome)
+    throw Error(JobProblem.EmptyName, "rethrown on purpose")
+  catch failure
+    Print("caught {failure.Kind}")

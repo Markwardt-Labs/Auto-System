@@ -1,0 +1,54 @@
+// Writes to the machine data store: a shared click counter, a shared greeting and a notes collection.
+// Run SharedStoreReader.ctrl beside it and watch the changes arrive live.
+
+application
+  Name: "Shared Store Writer"
+  Description: "Writes shared state and a notes collection to the machine data store"
+  Permissions: [.ReadStore, .WriteStore]
+  StorePaths: ["demo/"]
+
+record Note
+  Text: String
+  Author: String = "writer"
+
+state clicks = 0 shared "demo/clicks"
+state greeting = "Hello from the writer" shared "demo/greeting"
+state draft = ""
+
+constant notes = DataStore.Collection("demo/notes")
+
+/// Adds one to the shared counter. Update is atomic, so two scripts clicking at once lose nothing.
+function CountClick() => DataStore.Update("demo/clicks", count => count + 1, default: 0)
+
+function AddNote()
+  constant text = draft.Trim()
+  if text == "" then return
+  notes.Add(Note(Text: text))
+  draft = ""
+
+window MainWindow
+  Title: "Shared Store Writer"
+  Width: 380
+  Height: 300
+
+  Column
+    Padding: 16
+    Gap: 10
+
+    Text "Clicks (shared with every script): {clicks}"
+      FontSize: 18
+
+    Button "Count a click" => CountClick()
+      Variant: .Primary
+
+    Input "Greeting"
+      Value <=> greeting
+
+    Row
+      Gap: 8
+
+      Input "Write a note" => AddNote()
+        Value <=> draft
+        Grow: 1
+
+      Button "Add" => AddNote()

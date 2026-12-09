@@ -1,0 +1,94 @@
+application
+  Name: "Todos"
+
+record TodoItem
+  Identifier: Integer key
+  Description: String
+  Done: Boolean = false
+
+state todos: List<TodoItem> = [] persisted
+state nextIdentifier = 1 persisted
+state draft = ""
+derive remaining = todos.Where(!_.Done).Length
+
+function Add()
+  constant description = draft.Trim()
+  if description == "" then return
+  todos.Add(TodoItem(Identifier: nextIdentifier, Description: description))
+  nextIdentifier += 1
+  draft = ""
+
+function ClearDone()
+  todos = todos.Where(!_.Done)
+
+component TodoRow(todo: TodoItem)
+  Row
+    Gap: 8
+    Align: .Center
+
+    CheckBox
+      Checked <=> todo.Done
+
+    Text todo.Description
+      Grow: 1
+      TextDecoration: if todo.Done then .Strikethrough else .None
+      Color: if todo.Done then Theme.TextMuted else Theme.Text
+
+window MainWindow
+  Title: "Todos ({remaining} left)"
+  Width: 360
+  Height: 480
+
+  Column
+    Grow: 1
+    Padding: 12
+    Gap: 8
+
+    Row
+      Gap: 8
+
+      Input "What needs doing?" => Add()
+        Name: DraftInput
+        Value <=> draft
+        Grow: 1
+
+      Button "Add" => Add()
+        Variant: .Primary
+
+    ScrollView
+      Grow: 1
+
+      Column
+        Gap: 4
+
+        for todo in todos
+          TodoRow todo
+
+    Row
+      Align: .Center
+      Justify: .SpaceBetween
+
+      Text "{remaining} left"
+        Color: Theme.TextMuted
+
+      Button "Clear done" => ClearDone()
+        Variant: .Flat
+        Enabled: remaining < todos.Length
+
+test AddingATodoClearsTheDraft
+  draft = "Buy milk"
+  Add()
+  AssertEqual(1, todos.Length)
+  AssertEqual("", draft)
+
+test TypingAndPressingEnterAddsATodo
+  Automation.TypeText(MainWindow.DraftInput, "Buy milk")
+  Automation.PressKey(Key.Enter)
+  AssertEqual("Buy milk", todos.First().Description)
+
+test ClearingRemovesOnlyFinishedTodos
+  todos.Add(TodoItem(Identifier: 1, Description: "A", Done: true))
+  todos.Add(TodoItem(Identifier: 2, Description: "B"))
+  Automation.Click(MainWindow.ClearDoneButton)
+  AssertEqual(1, todos.Length)
+  AssertEqual("B", todos.First().Description)

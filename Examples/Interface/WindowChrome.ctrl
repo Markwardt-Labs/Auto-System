@@ -1,0 +1,86 @@
+// Styles a window and its controls: an undecorated, transparent window with a title bar, type styles,
+// a named style, part blocks that restyle the inside of controls, and a theme that restyles every button.
+
+theme Midnight extends Dark
+  Accent: #38bdf8
+  Brand: #a78bfa
+
+  style for Button
+    CornerRadius: 999
+    PaddingHorizontal: 18
+
+style for Slider
+  Track
+    Height: 4
+    Background: Theme.Border
+  Fill
+    Background: Theme.Brand
+  Thumb
+    Width: 18
+    Height: 18
+    CornerRadius: 9
+    Background: Theme.Brand
+    Hover
+      Background: Theme.Accent
+
+style Danger for Button
+  Background: Theme.Danger
+  Color: #ffffff
+
+state volume = 40
+state notifications = true
+state useMidnight = true
+
+effect => UserInterface.SetTheme(if useMidnight then Midnight else Dark)
+
+window MainWindow
+  Title: "Window chrome"
+  Width: 420
+  Height: 340
+  Decorated: false
+  Transparent: true
+  CornerRadius: 14
+  Shadow: Shadow(X: 0, Y: 10, Blur: 28, Spread: 0, Color: #00000080)
+  Background: Theme.Surface
+  BorderWidth: 1
+  BorderColor: Theme.Border
+
+  Column
+    TitleBar
+      Buttons: [.Minimize, .Close]
+      Title
+        FontWeight: .Bold
+      Button
+        Hover
+          Background: Theme.Danger
+
+    Column
+      Padding: 20
+      Gap: 14
+
+      Text "Volume {Math.Round(volume)}"
+
+      Slider
+        Minimum: 0
+        Maximum: 100
+        Value <=> volume
+
+      Switch "Notifications"
+        Checked <=> notifications
+        Track
+          Background: if notifications then Theme.Brand else Theme.Border
+        Thumb
+          Background: #ffffff
+
+      Switch "Midnight theme"
+        Checked <=> useMidnight
+
+      Row
+        WindowDrag: true
+        Gap: 10
+
+        Button "Save" => volume = 40
+          Variant: .Primary
+
+        Button "Reset to zero" => volume = 0
+          Style: Danger

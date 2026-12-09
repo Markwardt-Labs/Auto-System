@@ -1,0 +1,35 @@
+state now = Time.Now()
+state ticking = true
+
+function Pad(value) => ToString(value).PadStart(2, "0")
+
+derive clockText = "{Pad(now.Hour)}:{Pad(now.Minute)}:{Pad(now.Second)}"
+
+timer Tick every 1Second => now = Time.Now()
+
+function ToggleTicking()
+  if ticking
+    Tick.Stop()
+  else
+    Tick.Start()
+  ticking = !ticking
+
+window MainWindow
+  Title: "Clock"
+  Width: 320
+  Height: 180
+
+  Column
+    Grow: 1
+    Align: .Center
+    Justify: .Center
+    Gap: 12
+
+    Text clockText
+      FontSize: 48
+      Font: Theme.MonospaceFont
+
+    Button(if ticking then "Pause" else "Resume") => ToggleTicking()
+      Name: ToggleButton
+
+  shortcut .Space => ToggleTicking()

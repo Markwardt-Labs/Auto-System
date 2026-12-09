@@ -1,0 +1,299 @@
+namespace Markwardt.ControlScript;
+
+/// <summary>
+/// The methods and properties of <c>List</c>. Callbacks receive <c>(item, index)</c> and may suspend.
+/// </summary>
+/// <param name="operations">The value operations.</param>
+internal sealed class ListLibrary(IValueOperations operations) : IBuiltinLibrary
+{
+    private readonly string type = "List";
+
+    private int Count(BoundArguments arguments)
+    {
+        long count = arguments.Integer(0);
+        return count < 0 ? throw ScriptException.ValueError("The count cannot be negative") : (int)Math.Min(count, int.MaxValue);
+    }
+
+    private ValueTask<ScriptValue> Call(IScriptCallable callable, ScriptValue item, int index, CancellationToken cancellation = default)
+        => callable.Invoke(CallArguments.Callback(item, new IntegerValue(index)), cancellation);
+
+    private List<(ScriptValue Item, int Index)> Snapshot(BoundArguments arguments)
+        => [.. arguments.Self<ListValue>().Items.Select((item, index) => (item, index))];
+
+    /// <inheritdoc />
+    public void Register(IBuiltinRegistry registry)
+    {
+        registry.Property(type, "Length", "The number of items.", value => new IntegerValue(((ListValue)value).Count));
+        registry.Method(type, "Add(...items)", "Appends items.", arguments =>
+        {
+            arguments.Self<ListValue>().AddRange(arguments.As<ListValue>(0).Items);
+            return NullValue.Instance;
+        });
+        registry.Method(type, "RemoveLast()", "Removes and returns the last item, or null when empty.", arguments =>
+        {
+            ListValue list = arguments.Self<ListValue>();
+            return list.Count == 0 ? NullValue.Instance : list.RemoveAt(list.Count - 1);
+        });
+        registry.Method(type, "Insert(index, item)", "Inserts at an index.", arguments =>
+        {
+            ListValue list = arguments.Self<ListValue>();
+            long index = arguments.Integer(0);
+            if (index < 0 || index > list.Count)
+            {
+                throw ScriptException.IndexError($"Index {index} is out of range for a List of length {list.Count}");
+            }
+
+            list.Insert((int)index, arguments[1]);
+            return NullValue.Instance;
+        });
+        registry.Method(type, "RemoveAt(index)", "Removes and returns the item at an index.", arguments =>
+        {
+            ListValue list = arguments.Self<ListValue>();
+            long index = arguments.Integer(0);
+            long position = index < 0 ? index + list.Count : index;
+            return position >= 0 && position < list.Count ? list.RemoveAt((int)position) : throw ScriptException.IndexError($"Index {index} is out of range for a List of length {list.Count}");
+        });
+        registry.Method(type, "Remove(item)", "Removes the first equal item and returns whether it found one.", arguments =>
+        {
+            ListValue list = arguments.Self<ListValue>();
+            int index = list.Items.FindIndex(candidate => candidate.ValueEquals(arguments[0]));
+            if (index >= 0)
+            {
+                list.RemoveAt(index);
+            }
+
+            return index >= 0;
+        });
+        registry.Method(type, "Clear()", "Empties the list.", arguments =>
+        {
+            arguments.Self<ListValue>().Clear();
+            return NullValue.Instance;
+        });
+        registry.Method(type, "AddRange(other)", "Appends the items of another list.", arguments =>
+        {
+            arguments.Self<ListValue>().AddRange(operations.Iterate(arguments[0]).ToList());
+            return NullValue.Instance;
+        });
+        registry.MethodTask(type, "Sort(keySelector = null)", "Sorts in place, stably.", async (arguments, cancellation) =>
+        {
+            ListValue list = arguments.Self<ListValue>();
+            list.Replace(await Sort(list, arguments.OptionalCallable(0), cancellation));
+            return NullValue.Instance;
+        });
+        registry.Method(type, "Reverse()", "Reverses in place.", arguments =>
+        {
+            ListValue list = arguments.Self<ListValue>();
+            list.Replace(list.Items.AsEnumerable().Reverse().ToList());
+            return NullValue.Instance;
+        });
+        registry.MethodTask(type, "Sorted(keySelector = null)", "A new sorted list; stable, so items with equal keys keep their order.", async (arguments, cancellation) => ListValue.Of(await Sort(arguments.Self<ListValue>(), arguments.OptionalCallable(0), cancellation)));
+        registry.Method(type, "Reversed()", "A new reversed list.", arguments => ListValue.Of(arguments.Self<ListValue>().Items.AsEnumerable().Reverse()));
+        registry.Method(type, "IndexOf(item)", "The index of the first equal item, or -1.", arguments => arguments.Self<ListValue>().Items.FindIndex(candidate => candidate.ValueEquals(arguments[0])));
+        registry.Method(type, "Contains(item)", "Whether an equal item is present.", arguments => arguments.Self<ListValue>().Items.Exists(candidate => candidate.ValueEquals(arguments[0])));
+        registry.Method(type, "Slice(start, end = null)", "A new list; the same as indexing with a range.", arguments => operations.Index(arguments.Receiver, new RangeValue(arguments.Integer(0), arguments.OptionalInteger(1), false)));
+        registry.MethodTask(type, "Select(transform)", "Transforms every item.", async (arguments, cancellation) =>
+        {
+            List<ScriptValue> result = [];
+            foreach ((ScriptValue item, int index) in Snapshot(arguments))
+            {
+                result.Add(await Call(arguments.Callable(0), item, index, cancellation));
+            }
+
+            return ListValue.Of(result);
+        });
+        registry.MethodTask(type, "Where(predicate)", "Keeps the items the predicate accepts.", async (arguments, cancellation) =>
+        {
+            List<ScriptValue> result = [];
+            foreach ((ScriptValue item, int index) in Snapshot(arguments))
+            {
+                if (operations.IsTrue(await Call(arguments.Callable(0), item, index, cancellation)))
+                {
+                    result.Add(item);
+                }
+            }
+
+            return ListValue.Of(result);
+        });
+        registry.MethodTask(type, "SelectMany(transform)", "Transforms every item to a list and concatenates the lists.", async (arguments, cancellation) =>
+        {
+            List<ScriptValue> result = [];
+            foreach ((ScriptValue item, int index) in Snapshot(arguments))
+            {
+                ScriptValue mapped = await Call(arguments.Callable(0), item, index, cancellation);
+                result.AddRange(mapped is ListValue list ? list.Items : throw ScriptException.TypeError($"SelectMany needs the function to return a List but it returned {mapped.TypeName}"));
+            }
+
+            return ListValue.Of(result);
+        });
+        registry.MethodTask(type, "Aggregate(combine, initial)", "Folds with combine(accumulated, item).", async (arguments, cancellation) =>
+        {
+            ScriptValue accumulated = arguments[1];
+            foreach ((ScriptValue item, int _) in Snapshot(arguments))
+            {
+                accumulated = await arguments.Callable(0).Invoke(CallArguments.Callback(accumulated, item), cancellation);
+            }
+
+            return accumulated;
+        });
+        registry.MethodTask(type, "Find(predicate)", "The first matching item, or null.", async (arguments, cancellation) =>
+        {
+            int index = await FindIndex(arguments, cancellation);
+            return index < 0 ? NullValue.Instance : arguments.Self<ListValue>()[index];
+        });
+        registry.MethodTask(type, "FindIndex(predicate)", "The index of the first matching item, or -1.", async (arguments, cancellation) => new IntegerValue(await FindIndex(arguments, cancellation)));
+        registry.MethodTask(type, "Any(predicate)", "Whether any item matches.", async (arguments, cancellation) => await FindIndex(arguments, cancellation) >= 0);
+        registry.MethodTask(type, "All(predicate)", "Whether every item matches.", async (arguments, cancellation) =>
+        {
+            foreach ((ScriptValue item, int index) in Snapshot(arguments))
+            {
+                if (!operations.IsTrue(await Call(arguments.Callable(0), item, index, cancellation)))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        });
+        registry.MethodTask(type, "ForEach(action)", "Calls action(item, index) for effect.", async (arguments, cancellation) =>
+        {
+            foreach ((ScriptValue item, int index) in Snapshot(arguments))
+            {
+                await Call(arguments.Callable(0), item, index, cancellation);
+            }
+
+            return NullValue.Instance;
+        });
+        registry.Method(type, "Join(separator = \"\")", "Joins the items converted with ToString.", arguments => string.Join(arguments.Text(0), arguments.Self<ListValue>().Items.Select(item => item.ToText())));
+        registry.Method(type, "First()", "The first item, or null when empty.", arguments => arguments.Self<ListValue>().Items.FirstOrDefault() ?? NullValue.Instance);
+        registry.Method(type, "Last()", "The last item, or null when empty.", arguments => arguments.Self<ListValue>().Items.LastOrDefault() ?? NullValue.Instance);
+        registry.MethodTask(type, "MaximumBy(keySelector)", "The item with the largest key, or null when empty; the first wins a tie.", (arguments, cancellation) => Extreme(arguments, 1, cancellation));
+        registry.MethodTask(type, "MinimumBy(keySelector)", "The item with the smallest key, or null when empty; the first wins a tie.", (arguments, cancellation) => Extreme(arguments, -1, cancellation));
+        registry.MethodTask(type, "Sum(selector = null)", "The sum of numbers or durations (of the selector's results); 0 when empty.", Sum);
+        registry.Method(type, "Minimum()", "The smallest item, or null when empty.", arguments => Pick(arguments.Self<ListValue>().Items, -1));
+        registry.Method(type, "Maximum()", "The largest item, or null when empty.", arguments => Pick(arguments.Self<ListValue>().Items, 1));
+        registry.Method(type, "Distinct()", "Removes duplicates, keeping first occurrences.", arguments => ListValue.Of(SetValue.Of(arguments.Self<ListValue>().Items).Items));
+        registry.Method(type, "ToSet()", "A Set of the distinct items.", arguments => SetValue.Of(arguments.Self<ListValue>().Items));
+        registry.MethodTask(type, "GroupBy(keySelector)", "Map from ToString(keySelector(item)) to a list of items.", async (arguments, cancellation) =>
+        {
+            MapValue groups = new();
+            foreach ((ScriptValue item, int index) in Snapshot(arguments))
+            {
+                string key = (await Call(arguments.Callable(0), item, index, cancellation)).ToText();
+                if (!groups.Entries.TryGetValue(key, out ScriptValue? group))
+                {
+                    group = new ListValue();
+                    groups.Entries[key] = group;
+                }
+
+                ((ListValue)group).Items.Add(item);
+            }
+
+            return groups;
+        });
+        registry.Method(type, "Zip(other)", "List of [first, second] pairs, as long as the shorter list.", arguments => ListValue.Of(arguments.Self<ListValue>().Items.Zip(arguments.As<ListValue>(0).Items, (first, second) => (ScriptValue)ListValue.Of([first, second]))));
+        registry.Method(type, "Take(count)", "The first count items.", arguments => ListValue.Of(arguments.Self<ListValue>().Items.Take(Count(arguments))));
+        registry.Method(type, "Skip(count)", "All but the first count items.", arguments => ListValue.Of(arguments.Self<ListValue>().Items.Skip(Count(arguments))));
+        registry.Method(type, "TakeLast(count)", "The last count items.", arguments => ListValue.Of(arguments.Self<ListValue>().Items.TakeLast(Count(arguments))));
+        registry.Method(type, "SkipLast(count)", "All but the last count items.", arguments => ListValue.Of(arguments.Self<ListValue>().Items.SkipLast(Count(arguments))));
+        registry.Method(type, "Chunk(size)", "Splits into lists of at most size items.", arguments =>
+        {
+            int size = Count(arguments);
+            return size == 0 ? throw ScriptException.ValueError("A chunk size must be at least 1") : ListValue.Of(arguments.Self<ListValue>().Items.Chunk(size).Select(chunk => (ScriptValue)ListValue.Of(chunk)));
+        });
+        registry.Method(type, "Flatten()", "Expands the items that are lists by one level.", arguments => ListValue.Of(arguments.Self<ListValue>().Items.SelectMany(item => item is ListValue inner ? inner.Items : [item])));
+        registry.Method(type, "Clone(deep = false)", "A copy; deep also copies nested lists, maps, sets and records.", arguments => Cloner.Clone(arguments.Receiver, arguments.Boolean(0)));
+    }
+
+    private async ValueTask<List<ScriptValue>> Sort(ListValue list, IScriptCallable? keySelector, CancellationToken cancellation = default)
+    {
+        List<ScriptValue> items = [.. list.Items];
+        List<(ScriptValue Item, ScriptValue Key)> keyed = [];
+        for (int index = 0; index < items.Count; index++)
+        {
+            keyed.Add((items[index], keySelector is null ? items[index] : await Call(keySelector, items[index], index, cancellation)));
+        }
+
+        try
+        {
+            return [.. keyed.OrderBy(pair => pair.Key, Comparer<ScriptValue>.Create(operations.CompareForSort)).Select(pair => pair.Item)];
+        }
+        catch (InvalidOperationException exception) when (exception.InnerException is ScriptException inner)
+        {
+            throw inner;
+        }
+    }
+
+    private async ValueTask<int> FindIndex(BoundArguments arguments, CancellationToken cancellation = default)
+    {
+        foreach ((ScriptValue item, int index) in Snapshot(arguments))
+        {
+            if (operations.IsTrue(await Call(arguments.Callable(0), item, index, cancellation)))
+            {
+                return index;
+            }
+        }
+
+        return -1;
+    }
+
+    private async ValueTask<ScriptValue> Extreme(BoundArguments arguments, int direction, CancellationToken cancellation = default)
+    {
+        ScriptValue? best = null;
+        ScriptValue? bestKey = null;
+        foreach ((ScriptValue item, int index) in Snapshot(arguments))
+        {
+            ScriptValue key = await Call(arguments.Callable(0), item, index, cancellation);
+            if (best is null || Math.Sign(operations.CompareForSort(key, bestKey!)) == direction)
+            {
+                best = item;
+                bestKey = key;
+            }
+        }
+
+        return best ?? NullValue.Instance;
+    }
+
+    private async ValueTask<ScriptValue> Sum(BoundArguments arguments, CancellationToken cancellation = default)
+    {
+        List<ScriptValue> values = [];
+        foreach ((ScriptValue item, int index) in Snapshot(arguments))
+        {
+            values.Add(arguments.IsNull(0) ? item : await Call(arguments.Callable(0), item, index, cancellation));
+        }
+
+        if (values.Count == 0)
+        {
+            return new IntegerValue(0);
+        }
+
+        ScriptValue total = values[0];
+        foreach (ScriptValue value in values)
+        {
+            if (value is not (IntegerValue or FloatValue or DurationValue or PercentValue))
+            {
+                throw ScriptException.TypeError($"Sum needs numbers or durations but found {value.TypeName}");
+            }
+        }
+
+        foreach (ScriptValue value in values.Skip(1))
+        {
+            total = operations.Add(total, value);
+        }
+
+        return total;
+    }
+
+    private ScriptValue Pick(List<ScriptValue> items, int direction)
+    {
+        ScriptValue? best = null;
+        foreach (ScriptValue item in items)
+        {
+            if (best is null || Math.Sign(operations.CompareForSort(item, best)) == direction)
+            {
+                best = item;
+            }
+        }
+
+        return best ?? NullValue.Instance;
+    }
+}

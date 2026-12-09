@@ -1,0 +1,51 @@
+// Reads what SharedStoreWriter.ctrl puts in the machine data store, and reacts to changes from other scripts.
+// The shared states follow the store by themselves, and a service watches every change under demo/.
+
+application
+  Name: "Shared Store Reader"
+  Description: "Shows shared state and the notes collection written by another script"
+  Permissions: [.ReadStore]
+  StorePaths: ["demo/"]
+
+state clicks = 0 shared "demo/clicks"
+state greeting = "" shared "demo/greeting"
+state notes: List = []
+state lastChange = "No change seen yet"
+
+constant noteCollection = DataStore.Collection("demo/notes")
+
+on Start => notes = noteCollection.All()
+
+service WatchStore
+  for change in DataStore.Watch("demo/")
+    lastChange = "{change.Kind} {change.Key} by {change.Writer}"
+    notes = noteCollection.All()
+
+window MainWindow
+  Title: "Shared Store Reader"
+  Width: 380
+  Height: 340
+
+  Column
+    Padding: 16
+    Gap: 10
+
+    Text "Clicks: {clicks}"
+      FontSize: 18
+
+    Text greeting
+      Color: Theme.TextMuted
+
+    Text "{notes.Length} notes"
+
+    ListView
+      Grow: 1
+      Items: notes
+      ItemHeight: 28
+
+      item(entry, index)
+        Text(entry[1].Text)
+
+    Text lastChange
+      Color: Theme.TextMuted
+      FontSize: 12

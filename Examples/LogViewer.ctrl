@@ -1,0 +1,58 @@
+application
+  Name: "Log Viewer"
+  Description: "Follows a log file. Pass the file path as the first argument."
+  Permissions: [.Shell]
+
+/// Follows a log file in a window.
+/// target: the file to follow
+function Main(target: String = "/var/log/syslog")
+  followed = target
+
+state followed = ""
+state logLines: List<String> = []
+state query = ""
+state paused = false
+derive visibleLines = logLines.Where(query == "" || _.Contains(query))
+
+service Tail restart 2Seconds
+  constant following = Process.Start(["tail", "-n", "100", "-F", followed])
+  for line in following.Lines
+    if !paused
+      logLines.Add(line)
+      if logLines.Length > 1000 then logLines.RemoveAt(0)
+
+window MainWindow
+  Title: "Log: {followed}"
+  Width: 800
+  Height: 500
+
+  Column
+    Grow: 1
+    Padding: 8
+    Gap: 8
+
+    Row
+      Gap: 8
+      Align: .Center
+
+      Input "Filter"
+        Value <=> query
+        Grow: 1
+
+      CheckBox "Pause"
+        Name: PauseBox
+        Checked <=> paused
+
+      Button "Clear" => logLines.Clear()
+        Variant: .Flat
+
+    ListView
+      Name: LogList
+      Grow: 1
+      Items: visibleLines
+      ItemHeight: 18
+
+      item(line, index)
+        Text line
+          Font: Theme.MonospaceFont
+          FontSize: 12

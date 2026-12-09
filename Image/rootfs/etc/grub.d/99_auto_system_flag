@@ -1,0 +1,7 @@
+#!/bin/sh
+# A file named auto-system-verbose in the top folder of any partition makes the verbose entry the default.
+cat <<'CFG'
+if search --no-floppy --file --set=autosys_flag /auto-system-verbose; then
+  set default='auto-system-verbose'
+fi
+CFG
