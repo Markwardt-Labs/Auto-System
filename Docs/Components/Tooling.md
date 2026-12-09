@@ -45,6 +45,8 @@ All query tools resolve names through the analyzer's symbol table, never by text
 
 `edit` applies structural operations (replace, insert before or after, delete, set a property) to a copy. The copy is parsed, analyzed and formatted, and the edit is accepted only if it introduces no errors; text edits are validated and applied atomically against the original.
 
+Every command that rewrites files goes through one committer, which keeps each file's mode and follows links, so formatting a command script leaves it executable and linked.
+
 ## Renderers
 
 Results are rendered in three formats: human (source lines with carets), compact (one exact line per item, cheap to read and the default when piped) and JSON with camelCase fields. Text that originates in a script or its data is delimited in the human format and marked untrusted in JSON, because an agent reading the output must not obey instructions that a script embedded in a message or comment.

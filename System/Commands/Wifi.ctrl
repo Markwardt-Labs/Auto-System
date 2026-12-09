@@ -1,0 +1,30 @@
+#!/usr/bin/env -S ctrl --runtime auto-tools --daemon --allow Compositor
+
+import "../Lib/Command" as Command
+import "../Lib/Machine" as Machine
+
+application
+  Name: "auto-wifi"
+  Description: "Lists Wi-Fi networks and connects to one"
+  Permissions: [.Shell, .Environment]
+
+/// Lists the Wi-Fi networks, or connects to one.
+///
+/// auto-wifi [list]
+/// auto-wifi connect <ssid> [password]
+function Main(...arguments: List<String>) -> ExitCode
+  return Command.Guard("auto-wifi", () => Run(arguments))
+
+function Run(arguments: List<String>) -> ExitCode
+  constant count = arguments.Length
+  if count == 0 || (count == 1 && arguments[0] == "list")
+    for network in Machine.WifiNetworks()
+      Print("{if network.IsInUse then "*" else " "} {network.Ssid}\t{network.Signal}%\t{if network.IsSecured then "secured" else "open"}")
+    return .Success
+  if (count == 2 || count == 3) && arguments[0] == "connect"
+    constant connected = Machine.ConnectWifi(
+      arguments[1],
+      if count == 3 then arguments[2] else null)
+    Print(if connected then "connected" else "could not connect")
+    return if connected then .Success else .Failure
+  return Command.Misused("auto-wifi")

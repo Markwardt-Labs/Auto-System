@@ -26,7 +26,7 @@ dotnet run Scripts/Image.cs -- --test                # builds the disk image and
 | File | Covers |
 | --- | --- |
 | [Docs/Api.md](Docs/Api.md) | The compositor's control protocol and the core library's shape |
-| [Docs/Usage.md](Docs/Usage.md) | Using the system, `autoctl` and the first-run flow |
+| [Docs/Usage.md](Docs/Usage.md) | Using the system, the `auto-*` commands and the first-run flow |
 | [Docs/Guide.md](Docs/Guide.md), [Docs/Language.md](Docs/Language.md), [Docs/Library.md](Docs/Library.md) | The Control Script language and library the whole shell is written in |
 | [Docs/Architecture.md](Docs/Architecture.md) | High-level design decisions |
 | [Docs/Project.md](Docs/Project.md) | Repository tooling: scripts, tests, the image build |

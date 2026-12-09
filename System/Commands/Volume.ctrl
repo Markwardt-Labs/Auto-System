@@ -1,0 +1,17 @@
+#!/usr/bin/env -S ctrl --runtime auto-tools --daemon --allow Compositor
+
+import "../Lib/Command" as Command
+import "../Lib/Machine" as Machine
+
+application
+  Name: "auto-volume"
+  Description: "Reads or changes the speaker volume"
+  Permissions: [.Shell, .Environment]
+
+/// Reads or changes the speaker volume and prints it.
+///
+/// auto-volume [get|0-100|up|down|mute|unmute|toggle] [amount]
+/// action: get, 0 to 100, up, down, mute, unmute or toggle
+/// amount: how far up or down goes
+function Main(action: String = "get", amount: Integer = 5) -> ExitCode
+  return Command.Guard("auto-volume", () => Print(Machine.Volume(action, amount)))

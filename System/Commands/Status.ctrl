@@ -1,0 +1,24 @@
+#!/usr/bin/env -S ctrl --runtime auto-tools --daemon --allow Compositor
+
+import "../Lib/Command" as Command
+import "../Lib/Machine" as Machine
+
+application
+  Name: "auto-status"
+  Description: "Shows the network, volume and battery state"
+  Permissions: [.Shell, .Environment]
+
+/// Shows the network, volume and battery state.
+function Main(...arguments: List<String>) -> ExitCode
+  if arguments.Length > 0
+    return Command.Misused("auto-status")
+  return Command.Guard("auto-status", () => Show())
+
+function Show()
+  constant info = Machine.Status()
+  constant wifi = if info.NetworkName == "" then "" else " {info.NetworkName} {info.WifiSignal}%"
+  Print("network\t{info.Network}{wifi}")
+  constant volume = if info.VolumePercent == null then "none" else "{info.VolumePercent}%{if info.IsMuted then " muted" else ""}"
+  Print("volume\t{volume}")
+  constant battery = if info.BatteryPercent == null then "none" else "{info.BatteryPercent}%{if info.IsCharging then " charging" else ""}"
+  Print("battery\t{battery}")

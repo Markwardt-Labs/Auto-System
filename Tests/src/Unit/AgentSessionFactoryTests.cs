@@ -319,7 +319,7 @@ public sealed class AgentSessionFactoryTests : IDisposable
     public void TheManualTellsTheAgentAboutTheTools()
     {
         Assert.Contains("launch_app", MachineManual.Text, StringComparison.Ordinal);
-        Assert.Contains("autoctl", MachineManual.Text, StringComparison.Ordinal);
+        Assert.Contains("auto-windows", MachineManual.Text, StringComparison.Ordinal);
         Assert.Contains("systemd-run", MachineManual.Text, StringComparison.Ordinal);
     }
 

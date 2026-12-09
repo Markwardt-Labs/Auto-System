@@ -1,0 +1,22 @@
+#!/usr/bin/env -S ctrl --runtime auto-tools --daemon --allow Compositor
+
+import "../Lib/Auto" as Auto
+import "../Lib/Command" as Command
+
+application
+  Name: "auto-mode"
+  Description: "Shows or changes what the compositor shows"
+  Permissions: [.Compositor]
+
+/// Shows what the compositor shows, or changes it.
+///
+/// auto-mode [app|overview|control|desktop]
+/// mode: app, overview, control or desktop; leave it out to show the current one
+function Main(mode: String? = null) -> ExitCode
+  return Command.Guard("auto-mode", () => Run(mode))
+
+function Run(mode: String?)
+  if mode == null
+    Print(Auto.GetMode())
+  else
+    Auto.SetMode(mode.ToLowerCase())

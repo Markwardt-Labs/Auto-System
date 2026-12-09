@@ -26,7 +26,7 @@ Before an agent exists the shell installs and signs in the agent's command line 
 
 ## The agent is quiet and closes one-off sessions
 
-The standing instructions tell the agent not to send status updates and to answer only when the request is done or something extremely important needs the user, and to call `complete_session` as soon as a one-off action (a setting, opening an application or a folder) is done, so such sessions leave the active list by themselves. Folders are opened with the file manager (Thunar, installed by a setup script) through `launch_app`. The display, sound, Wi-Fi and power are driven with `autoctl` (`resolution`, `scale`, `arrange`, `volume`, `wifi`, `power`, `status`): the compositor changes a monitor's mode at once and saves it to `outputs.conf` in the data folder, which it reads after `compositor.conf`, so the change survives a restart.
+The standing instructions tell the agent not to send status updates and to answer only when the request is done or something extremely important needs the user, and to call `complete_session` as soon as a one-off action (a setting, opening an application or a folder) is done, so such sessions leave the active list by themselves. Folders are opened with the file manager (Thunar, installed by a setup script) through `launch_app`. The display, sound, Wi-Fi and power are driven with the `auto-*` commands (`auto-monitors`, `auto-volume`, `auto-wifi`, `auto-power`, `auto-status`): the compositor changes a monitor's mode at once and saves it to `outputs.conf` in the data folder, which it reads after `compositor.conf`, so the change survives a restart.
 
 ## The agent keeps a context folder
 

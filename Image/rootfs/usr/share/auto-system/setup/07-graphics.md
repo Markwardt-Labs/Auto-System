@@ -12,6 +12,6 @@ Protect the machine first: before you install or remove a graphics driver, chang
 - Intel: add `intel-media-va-driver` and the Mesa Vulkan driver.
 - Virtual machines need nothing extra.
 - Hybrid graphics: if there are two GPUs, choose the one that drives the displays and list it first in `WLR_DRM_DEVICES` in the environment file /etc/auto-system/compositor.env (create it; the compositor service reads it).
-- Verify with `vulkaninfo --summary` and `glxinfo -B` run as the apps user under launch_app. Only when a driver or setting changed, make sure the compositor still starts: restart it with `systemd-run --no-block systemctl restart auto-system.service`, then confirm with `autoctl windows` and a screenshot (`autoctl screenshot /tmp/check.png`). If the display no longer works, undo the change.
+- Verify with `vulkaninfo --summary` and `glxinfo -B` run as the apps user under launch_app. Only when a driver or setting changed, make sure the compositor still starts: restart it with `systemd-run --no-block systemctl restart auto-system.service`, then confirm with `auto-windows` and a screenshot (`auto-screenshot /tmp/check.png`). If the display no longer works, undo the change.
 
 Report in one or two sentences what you found and installed. Set rebootRequired to true if a kernel module or the kernel command line changed.

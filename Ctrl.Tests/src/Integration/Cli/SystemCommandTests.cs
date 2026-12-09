@@ -1,0 +1,232 @@
+#pragma warning disable CA1416 // Unix file modes exist on Linux, the only platform the tests run on
+
+namespace Markwardt.ControlScript.Tests;
+
+/// <summary>
+/// Runs the commands of System/Commands the way the image installs them: through an auto-* link and the first line of the script, with a fake compositor and fake system tools.
+/// </summary>
+[Trait("Category", "Slow")]
+public sealed class SystemCommandTests : IAsyncLifetime
+{
+    private readonly string firstLine = "#!/usr/bin/env -S ctrl --runtime auto-tools --daemon --allow Compositor";
+    private readonly TemporaryFolder folder = new();
+    private FakeCompositorSocket compositor = null!;
+    private string[] commands = [];
+
+    private string Bin => folder.Combine("bin");
+
+    private string Calls => folder.Combine("calls.log");
+
+    public Task InitializeAsync()
+    {
+        string source = Path.Combine(new ToolingExamples().Root, "System");
+        string system = folder.Combine("System");
+        foreach (string file in Directory.GetFiles(source, "*.ctrl", SearchOption.AllDirectories))
+        {
+            string target = Path.Combine(system, Path.GetRelativePath(source, file));
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            File.Copy(file, target);
+            File.SetUnixFileMode(target, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+
+        foreach (string path in new[] { Bin, folder.Combine("run"), folder.Combine("config", "ctrl"), folder.Combine("work") })
+        {
+            Directory.CreateDirectory(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+
+        File.WriteAllText(folder.Combine("config", "ctrl", "config.json"), JsonSerializer.Serialize(new { trustedDirs = new[] { new { path = system, system = true, maximumPermissions = new[] { "Shell", "ReadFiles", "WriteFiles", "Environment", "ReadProcesses", "Compositor" } } } }));
+        commands = [.. Directory.GetFiles(Path.Combine(system, "Commands"), "*.ctrl").Order(StringComparer.Ordinal)];
+        foreach (string command in commands)
+        {
+            File.CreateSymbolicLink(Path.Combine(Bin, Name(command)), command);
+        }
+
+        File.CreateSymbolicLink(Path.Combine(Bin, "ctrl"), CliBinaryTests.FindBinary());
+
+        // Only these are on the PATH, so no test can reach the real tools of the machine.
+        Tool("sudo", "echo \"sudo $*\" >> \"$CALLS\"");
+        Tool("id", "exit 1");
+        Tool("wpctl", "echo \"wpctl $*\" >> \"$CALLS\"\necho \"Volume: 0.40\"");
+        Tool("nmcli", "echo \"nmcli $*\" >> \"$CALLS\"\ncase \"$*\" in\n  *general*) echo connected:full ;;\n  *list*) echo '*:Home:80:WPA2'; echo ':Cafe:40:' ;;\nesac");
+        compositor = new FakeCompositorSocket(folder.Combine("auto-system.sock"));
+        compositor.Handler = Reply;
+        return Task.CompletedTask;
+    }
+
+    public async Task DisposeAsync()
+    {
+        await Run("ctrl", "--runtime", "auto-tools", "shutdown");
+        await compositor.DisposeAsync();
+        folder.Dispose();
+    }
+
+    private string Name(string command)
+        => "auto-" + Path.GetFileNameWithoutExtension(command).ToLowerInvariant();
+
+    private void Tool(string name, string body)
+    {
+        string path = Path.Combine(Bin, name);
+        File.WriteAllText(path, $"#!/bin/sh\nCALLS='{Calls}'\n{body}\n");
+        File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+    }
+
+    private JsonObject Reply(JsonObject request)
+        => request["cmd"]!.GetValue<string>() switch
+        {
+            "list_windows" => new JsonObject { ["ok"] = true, ["windows"] = new JsonArray(new JsonObject { ["id"] = 3, ["role"] = "normal", ["output"] = "A", ["width"] = 800, ["height"] = 600, ["x"] = 1, ["y"] = 2, ["app_id"] = "app", ["title"] = "Title", ["focused"] = true }) },
+            "list_outputs" => new JsonObject { ["ok"] = true, ["outputs"] = new JsonArray(Monitor("A", 0), Monitor("B", 1920)) },
+            "get_mode" => new JsonObject { ["ok"] = true, ["mode"] = "overview" },
+            _ => new JsonObject { ["ok"] = true },
+        };
+
+    private JsonObject Monitor(string name, int x)
+        => new() { ["name"] = name, ["x"] = x, ["y"] = 0, ["width"] = 1920, ["height"] = 1080, ["scale"] = 1.0, ["primary"] = x == 0, ["refresh"] = 60000, ["modes"] = new JsonArray("1920x1080@60", "1280x720@60"), ["wallpaper"] = string.Empty, ["wallpapers"] = new JsonArray("/pictures/sea.png"), ["wallpaper_interval"] = 600 };
+
+    private async Task<CliResult> Run(string command, params string[] arguments)
+    {
+        ProcessStartInfo info = new(Path.Combine(Bin, command)) { RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = folder.Combine("work") };
+        foreach (string argument in arguments)
+        {
+            info.ArgumentList.Add(argument);
+        }
+
+        info.Environment.Clear();
+        info.Environment["PATH"] = Bin;
+        info.Environment["HOME"] = folder.Combine("home");
+        info.Environment["XDG_CONFIG_HOME"] = folder.Combine("config");
+        info.Environment["XDG_DATA_HOME"] = folder.Combine("data");
+        info.Environment["XDG_STATE_HOME"] = folder.Combine("state");
+        info.Environment["XDG_CACHE_HOME"] = folder.Combine("cache");
+        info.Environment["XDG_RUNTIME_DIR"] = folder.Combine("run");
+        info.Environment["AUTOSYS_IPC_SOCKET"] = folder.Combine("auto-system.sock");
+        using Process process = Process.Start(info)!;
+        Task<string> output = process.StandardOutput.ReadToEndAsync();
+        Task<string> error = process.StandardError.ReadToEndAsync();
+        using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(60));
+        await process.WaitForExitAsync(timeout.Token);
+        return new CliResult(process.ExitCode, (await output).Replace("\r\n", "\n", StringComparison.Ordinal), await error);
+    }
+
+    private async Task<string> Succeed(string command, params string[] arguments)
+    {
+        CliResult result = await Run(command, arguments);
+        Assert.True(result.Exit == 0, $"{command} {string.Join(' ', arguments)}: exit {result.Exit}\n{result.Error}{result.Output}");
+        return result.Output;
+    }
+
+    private JsonObject Sent()
+        => compositor.Received[^1];
+
+    private string Called()
+        => File.Exists(Calls) ? File.ReadAllText(Calls) : string.Empty;
+
+    [Fact]
+    public async Task EveryCommandHasTheSameFirstLineAndExplainsItself()
+    {
+        Assert.Equal(12, commands.Length);
+        foreach (string command in commands)
+        {
+            Assert.Equal(firstLine, File.ReadLines(command).First());
+            string help = await Succeed(Name(command), "--help");
+            Assert.Contains($"Usage: {Name(command)}", help);
+        }
+    }
+
+    [Fact]
+    public async Task ACommandWithoutArgumentsRefusesThemRatherThanActing()
+    {
+        Assert.Equal(64, (await Run("auto-lock", "now")).Exit);
+        Assert.Equal(64, (await Run("auto-status", "now")).Exit);
+        Assert.DoesNotContain("lock", compositor.Commands);
+    }
+
+    [Fact]
+    public async Task Windows()
+    {
+        Assert.Equal("3\tnormal\tA\t800x600+1+2\tapp\tTitle\tfocused\n", await Succeed("auto-windows"));
+        await Succeed("auto-windows", "move", "3", "-5", "7");
+        Assert.Equal("move", Sent()["cmd"]!.GetValue<string>());
+        Assert.Equal(-5, Sent()["x"]!.GetValue<int>());
+        await Succeed("auto-windows", "maximize", "3", "off");
+        Assert.False(Sent()["value"]!.GetValue<bool>());
+
+        CliResult number = await Run("auto-windows", "focus", "abc");
+        Assert.Equal(1, number.Exit);
+        Assert.Equal("auto-windows: abc is not a whole number.\n", number.Error);
+        Assert.Equal(64, (await Run("auto-windows", "focus")).Exit);
+    }
+
+    [Fact]
+    public async Task Monitors()
+    {
+        Assert.StartsWith("A\t1920x1080+0+0\tprimary\t\nB\t", await Succeed("auto-monitors"));
+        Assert.Equal("1920x1080@60 *\n1280x720@60\n", await Succeed("auto-monitors", "modes", "A"));
+        await Succeed("auto-monitors", "resolution", "A", "1280x720@60");
+        Assert.Equal("set_output", Sent()["cmd"]!.GetValue<string>());
+        Assert.Equal("1280x720@60", Sent()["mode"]!.GetValue<string>());
+        await Succeed("auto-monitors", "arrange", "B", "left-of", "A");
+        Assert.Equal(-1920, Sent()["x"]!.GetValue<int>());
+        Assert.Equal("auto-monitors: There is no monitor C.\n", (await Run("auto-monitors", "modes", "C")).Error);
+    }
+
+    [Fact]
+    public async Task Wallpaper()
+    {
+        Assert.Equal("A\tevery 600s\t/pictures/sea.png\nB\tevery 600s\t/pictures/sea.png\n", await Succeed("auto-wallpaper"));
+        File.WriteAllBytes(folder.Combine("work", "hill.png"), [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+        await Succeed("auto-wallpaper", "add", "A", "hill.png");
+        Assert.Equal("add_wallpaper", Sent()["cmd"]!.GetValue<string>());
+        Assert.Equal(folder.Combine("work", "hill.png"), Sent()["path"]!.GetValue<string>());
+        File.WriteAllText(folder.Combine("work", "photo.jpg"), "not a picture");
+        Assert.Contains("ImageMagick could not convert it", (await Run("auto-wallpaper", "add", "A", "photo.jpg")).Error);
+        await Succeed("auto-wallpaper", "remove", "A", "sea.png");
+        Assert.Equal("/pictures/sea.png", Sent()["path"]!.GetValue<string>());
+        await Succeed("auto-wallpaper", "interval", "30");
+        Assert.Equal(30, Sent()["seconds"]!.GetValue<int>());
+        await Succeed("auto-wallpaper", "A", "none");
+        Assert.Equal("set_wallpaper", Sent()["cmd"]!.GetValue<string>());
+        Assert.Null(Sent()["path"]);
+    }
+
+    [Fact]
+    public async Task ModeLockNotifyScreenshotAndInput()
+    {
+        Assert.Equal("overview\n", await Succeed("auto-mode"));
+        await Succeed("auto-mode", "Control");
+        Assert.Equal("control", Sent()["mode"]!.GetValue<string>());
+        await Succeed("auto-lock");
+        Assert.Equal("lock", Sent()["cmd"]!.GetValue<string>());
+        await Succeed("auto-notify", "Done", "all of it");
+        Assert.Equal("all of it", Sent()["body"]!.GetValue<string>());
+        Assert.Equal(folder.Combine("work", "look.png") + "\n", await Succeed("auto-screenshot", "look.png", "B"));
+        Assert.Equal("B", Sent()["output"]!.GetValue<string>());
+        await Succeed("auto-input", "type", "hello", "there");
+        Assert.Equal("hello there", Sent()["text"]!.GetValue<string>());
+        await Succeed("auto-input", "scroll", "0", "-3");
+        Assert.Equal(-3, Sent()["dy"]!.GetValue<double>());
+        await Succeed("auto-input", "key", "Return");
+        Assert.Equal("tap", Sent()["state"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task VolumeAndStatusReadTheLevelTheSoundToolReports()
+    {
+        Assert.Equal("40%\n", await Succeed("auto-volume"));
+        Assert.Equal("40%\n", await Succeed("auto-volume", "70"));
+        Assert.Contains("wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 70%", Called());
+        await Succeed("auto-volume", "down", "10");
+        Assert.Contains("wpctl set-volume @DEFAULT_AUDIO_SINK@ 10%-", Called());
+        Assert.StartsWith("network\tonline Home 80%\nvolume\t40%\nbattery\t", await Succeed("auto-status"));
+    }
+
+    [Fact]
+    public async Task WifiAndPowerUseTheSystemTools()
+    {
+        Assert.Equal("* Home\t80%\tsecured\n  Cafe\t40%\topen\n", await Succeed("auto-wifi"));
+        Assert.Equal("connected\n", await Succeed("auto-wifi", "connect", "Cafe", "secret"));
+        Assert.Contains("nmcli device wifi connect Cafe password secret", Called());
+        await Succeed("auto-power", "reboot");
+        Assert.Contains("sudo -n systemctl reboot", Called());
+        Assert.Equal("auto-power: The power action must be poweroff, reboot or suspend.\n", (await Run("auto-power", "sleep")).Error);
+    }
+}

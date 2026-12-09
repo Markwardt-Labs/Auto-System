@@ -25,5 +25,5 @@ xwayland = true
 # x11_allow_user = apps
 thumb_interval_ms = 500
 overview_thumb_interval_ms = 150
-# Wallpaper of a monitor (a PNG file, scaled to cover it); autoctl wallpaper changes it at run time.
+# Wallpaper of a monitor (a PNG file, scaled to cover it); auto-wallpaper changes it at run time.
 # output.DP-1.wallpaper = /usr/share/backgrounds/example.png

@@ -1,3 +1,5 @@
+#pragma warning disable CA1416 // Unix file modes exist on Linux, the only platform the tooling runs on
+
 namespace Markwardt.ControlScript;
 
 /// <summary>
@@ -6,7 +8,7 @@ namespace Markwardt.ControlScript;
 internal interface IFileCommitter
 {
     /// <summary>
-    /// Writes new texts over existing files.
+    /// Writes new texts over existing files. A file keeps its mode, so an executable script stays one, and a link stays a link to the rewritten file.
     /// </summary>
     /// <param name="files">The new text of each file, by absolute path.</param>
     /// <param name="cancellation">Cancels the writing.</param>
@@ -25,12 +27,14 @@ internal sealed class FileCommitter : IFileCommitter
         Dictionary<string, byte[]> originals = [];
         try
         {
-            foreach ((string path, string text) in files)
+            foreach ((string named, string text) in files)
             {
+                string path = File.ResolveLinkTarget(named, true)?.FullName ?? named;
                 originals[path] = await File.ReadAllBytesAsync(path, cancellation);
                 string temporary = $"{path}.{Guid.NewGuid():N}.tmp";
                 await File.WriteAllTextAsync(temporary, text, new UTF8Encoding(false), cancellation);
                 staged[path] = temporary;
+                File.SetUnixFileMode(temporary, File.GetUnixFileMode(path));
             }
         }
         catch

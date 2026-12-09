@@ -104,7 +104,7 @@ function ReadVolume() -> Map?
   constant found = RegularExpression.Find(r"Volume:\s*([0-9.]+)", result.Output)
   if found == null
     return null
-  constant ratio = found.Groups[1].ToFloat(0.0)
+  constant ratio = found.Groups[0].ToFloat(0.0)
   return Map(percent: Math.Round(ratio * 100), muted: result.Output.Contains("[MUTED]"))
 
 function NetworkFields(line: String) -> List<String>

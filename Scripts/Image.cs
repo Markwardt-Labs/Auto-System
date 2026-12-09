@@ -1,5 +1,5 @@
 // Builds the bootable Auto System disk image (.build/image/auto-system.raw and .vdi) from Debian trixie `main`
-// only: mmdebstrap root file system, the compositor, the ctrl runtime with the System scripts (the shell and autoctl) and the files under Image/rootfs, then a
+// only: mmdebstrap root file system, the compositor, the ctrl runtime with the System scripts (the shell and the auto-* commands) and the files under Image/rootfs, then a
 // GPT disk with an EFI system partition and GRUB. With --test it boots a copy of the image headlessly in VirtualBox (a
 // throwaway VM that is deleted afterwards), waits for the shell's first-run screen, and drives it with keys,
 // saving screenshots to .build/image/test/. Needs passwordless sudo, mmdebstrap, rsync, sgdisk, losetup and
@@ -199,6 +199,14 @@ void InstallOverlay()
     Run("sudo", "-n", "cp", "-a", Path.Combine(repo, "System") + "/.", systemTarget);
     Run("sudo", "-n", "chown", "-R", "root:root", systemTarget);
     Run("sudo", "-n", "chmod", "-R", "go-w", systemTarget);
+    // Each script of System/Commands is the command auto-<name>; the links of an earlier build are removed first.
+    Run("sudo", "-n", "find", Path.Combine(rootfs, "usr", "bin"), "-maxdepth", "1", "(", "-name", "autoctl", "-o", "-lname", "/usr/share/auto-system/System/Commands/*", ")", "-delete");
+    foreach (string script in Directory.GetFiles(Path.Combine(repo, "System", "Commands"), "*.ctrl"))
+    {
+        string installed = $"/usr/share/auto-system/System/Commands/{Path.GetFileName(script)}";
+        Run("sudo", "-n", "chmod", "755", rootfs + installed);
+        Run("sudo", "-n", "ln", "-s", installed, Path.Combine(rootfs, "usr", "bin", "auto-" + Path.GetFileNameWithoutExtension(script).ToLowerInvariant()));
+    }
     Run("sudo", "-n", "install", "-D", "-m", "644", Path.Combine(repo, "THIRD-PARTY-NOTICES.txt"), Path.Combine(rootfs, "usr", "share", "doc", "auto-system", "THIRD-PARTY-NOTICES.txt"));
     Run("sudo", "-n", "install", "-D", "-m", "644", Path.Combine(repo, "LICENSE"), Path.Combine(rootfs, "usr", "share", "doc", "auto-system", "LICENSE"));
     Run("sudo", "-n", "chmod", "755", Path.Combine(rootfs, "usr", "libexec", "auto-system", "start-compositor"));

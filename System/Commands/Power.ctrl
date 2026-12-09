@@ -1,0 +1,16 @@
+#!/usr/bin/env -S ctrl --runtime auto-tools --daemon --allow Compositor
+
+import "../Lib/Command" as Command
+import "../Lib/Machine" as Machine
+
+application
+  Name: "auto-power"
+  Description: "Powers off, restarts or suspends the machine"
+  Permissions: [.Shell, .Environment]
+
+/// Powers off, restarts or suspends the machine.
+///
+/// auto-power <poweroff|reboot|suspend>
+/// action: poweroff, reboot or suspend
+function Main(action: String) -> ExitCode
+  return Command.Guard("auto-power", () => Machine.Power(action))

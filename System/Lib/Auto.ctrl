@@ -1,4 +1,4 @@
-/// Typed wrappers over the commands of the Auto System compositor, shared by the shell and by `autoctl`.
+/// Typed wrappers over the commands of the Auto System compositor, shared by the shell and by the `auto-*` commands.
 
 record WindowInfo
   Id: Integer

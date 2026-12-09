@@ -5,8 +5,9 @@ function Prepare(picture: String) -> String
   constant full = Path.Absolute(picture)
   if !FileSystem.IsFile(full)
     throw "{full} does not exist."
-  constant kind = Process.Run(["file", "--mime-type", "-b", full])
-  if kind.Success && kind.Output.Trim() == "image/png"
+  constant bytes = FileSystem.ReadBytes(full)
+  // The base64 of the eight bytes every PNG file starts with.
+  if bytes.Length >= 8 && bytes.Slice(0, 8).ToBase64() == "iVBORw0KGgo="
     return full
   constant folder = Path.Combine(Storage.DataDirectory(), "wallpapers")
   FileSystem.CreateDirectory(folder)

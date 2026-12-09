@@ -1,0 +1,50 @@
+#!/usr/bin/env -S ctrl --runtime auto-tools --daemon --allow Compositor
+
+import "../Lib/Auto" as Auto
+import "../Lib/Command" as Command
+import "../Lib/Wallpapers" as Wallpapers
+
+application
+  Name: "auto-wallpaper"
+  Description: "Sets the wallpapers of the monitors"
+  Permissions: [.Compositor, .Shell, .Environment, .ReadFiles, .WriteFiles]
+
+/// Sets the wallpapers. Several wallpapers of a monitor take turns. JPEG, WebP and other pictures are converted to PNG, which needs imagemagick.
+///
+/// auto-wallpaper <output> <picture|none>        set the only wallpaper, or clear it
+/// auto-wallpaper add <output> <picture>
+/// auto-wallpaper remove <output> <picture>
+/// auto-wallpaper [list]
+/// auto-wallpaper next                           change now
+/// auto-wallpaper interval <seconds>             time between changes
+function Main(...arguments: List<String>) -> ExitCode
+  return Command.Guard("auto-wallpaper", () => Run(arguments))
+
+function Run(arguments: List<String>) -> ExitCode
+  constant count = arguments.Length
+  if count == 0 || (count == 1 && arguments[0] == "list")
+    for monitor in Auto.Monitors()
+      Print("{monitor.Name}\tevery {monitor.WallpaperInterval}s\t{monitor.Wallpapers.Join(" ")}")
+    return .Success
+  if count == 1 && arguments[0] == "next"
+    Auto.NextWallpaper()
+    return .Success
+  if count == 2 && arguments[0] == "interval"
+    Auto.SetWallpaperInterval(Command.WholeNumber(arguments[1]))
+    return .Success
+  if count == 3 && arguments[0] == "add"
+    Auto.AddWallpaper(arguments[1], Wallpapers.Prepare(arguments[2]))
+    return .Success
+  if count == 3 && arguments[0] == "remove"
+    constant monitor = Auto.FindMonitor(arguments[1])
+    constant name = Path.FileName(arguments[2])
+    constant listed = monitor.Wallpapers.Find(path => path == arguments[2]
+      || Path.FileName(path) == name)
+    Auto.RemoveWallpaper(arguments[1], listed ?? Path.Absolute(arguments[2]))
+    return .Success
+  if count == 2
+    Auto.SetWallpaper(
+      arguments[0],
+      if arguments[1] == "none" then null else Wallpapers.Prepare(arguments[1]))
+    return .Success
+  return Command.Misused("auto-wallpaper")

@@ -1,6 +1,6 @@
 # API
 
-The surfaces other code uses are the compositor's control socket, the core library that wraps it, and the `autoctl` command line tool (`System/Autoctl.ctrl`, over the `Compositor` namespace of Control Script). This document covers the shape and flow of each, not member-level detail.
+The surfaces other code uses are the compositor's control socket, the core library that wraps it, and the `auto-*` command line tools (the scripts in `System/Commands/`, over the `Compositor` namespace of Control Script). This document covers the shape and flow of each, not member-level detail.
 
 ## The control socket
 

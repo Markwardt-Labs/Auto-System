@@ -5,7 +5,7 @@ namespace Markwardt.ControlScript.Tests;
 [Trait("Category", "Slow")]
 public sealed class CliBinaryTests : IDisposable
 {
-    private static string FindBinary()
+    internal static string FindBinary()
     {
         string root = new ToolingExamples().Root;
         string[] candidates = [.. Directory.GetFiles(Path.Combine(root, "Ctrl", "bin"), "ctrl", SearchOption.AllDirectories).Where(path => File.Exists(Path.Combine(Path.GetDirectoryName(path)!, "libhostpolicy.so"))).OrderByDescending(File.GetLastWriteTimeUtc)];

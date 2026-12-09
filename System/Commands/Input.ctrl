@@ -1,0 +1,42 @@
+#!/usr/bin/env -S ctrl --runtime auto-tools --daemon --allow Compositor
+
+import "../Lib/Auto" as Auto
+import "../Lib/Command" as Command
+
+application
+  Name: "auto-input"
+  Description: "Injects keyboard and pointer input"
+  Permissions: [.Compositor]
+
+/// Injects input as if it came from the keyboard or the pointer.
+///
+/// auto-input key <name> [tap|press|release]
+/// auto-input type <text>
+/// auto-input motion <x> <y>                     move the pointer
+/// auto-input button [left|right|middle] [click|press|release]
+/// auto-input scroll <dx> <dy>                   turn the mouse wheel by notches
+function Main(...arguments: List<String>) -> ExitCode
+  return Command.Guard("auto-input", () => Run(arguments))
+
+function Run(arguments: List<String>) -> ExitCode
+  constant action = if arguments.Length == 0 then "" else arguments[0]
+  constant rest = arguments.Skip(1)
+  constant count = rest.Length
+  if action == "key" && (count == 1 || count == 2)
+    Auto.PressKey(rest[0], if count == 2 then rest[1] else "tap")
+    return .Success
+  if action == "type" && count >= 1
+    Auto.Type(rest.Join(" "))
+    return .Success
+  if action == "motion" && count == 2
+    Auto.Motion(rest[0].ToFloat(0.0), rest[1].ToFloat(0.0))
+    return .Success
+  if action == "button" && count <= 2
+    Auto.PressButton(
+      if count > 0 then rest[0] else "left",
+      if count > 1 then rest[1] else "click")
+    return .Success
+  if action == "scroll" && count == 2
+    Auto.Scroll(rest[0].ToFloat(0.0), rest[1].ToFloat(0.0))
+    return .Success
+  return Command.Misused("auto-input")

@@ -1,0 +1,15 @@
+#!/usr/bin/env -S ctrl --runtime auto-tools --daemon --allow Compositor
+
+import "../Lib/Auto" as Auto
+import "../Lib/Command" as Command
+
+application
+  Name: "auto-lock"
+  Description: "Locks the computer"
+  Permissions: [.Compositor]
+
+/// Locks the computer.
+function Main(...arguments: List<String>) -> ExitCode
+  if arguments.Length > 0
+    return Command.Misused("auto-lock")
+  return Command.Guard("auto-lock", () => Auto.Lock())

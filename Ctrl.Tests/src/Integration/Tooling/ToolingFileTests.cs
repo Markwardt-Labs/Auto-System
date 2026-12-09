@@ -1,3 +1,5 @@
+#pragma warning disable CA1416 // Unix file modes exist on Linux, the only platform the tests run on
+
 namespace Markwardt.ControlScript.Tests;
 
 [Trait("Category", "Slow")]
@@ -37,6 +39,26 @@ public sealed class ToolingFileTests
         Assert.DoesNotContain("Area(", (await File.ReadAllTextAsync(Path.Combine(modules, "Main.ctrl"))).Replace("SurfaceArea(", string.Empty, StringComparison.Ordinal).Replace("TotalArea(", string.Empty, StringComparison.Ordinal));
         AnalysisResult after = await tools.Analyzer.Analyze(Path.Combine(modules, "Main.ctrl"));
         Assert.DoesNotContain(after.Diagnostics, diagnostic => diagnostic.Code is "E0201" or "E0206");
+    }
+
+    [Fact]
+    public async Task A_rewritten_executable_script_stays_executable_and_its_link_stays_a_link()
+    {
+        using HostFixture host = new();
+        using TemporaryFolder folder = new();
+        string script = Path.Combine(folder.Path, "Tool.ctrl");
+        string link = Path.Combine(folder.Path, "tool");
+        await File.WriteAllTextAsync(script, "Print(1)\n");
+        UnixFileMode mode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.GroupRead | UnixFileMode.OtherExecute;
+        File.SetUnixFileMode(script, mode);
+        File.CreateSymbolicLink(link, script);
+        IToolingServices tools = new IToolingServices.Factory().Create(host.Registry, new FileModuleSource(), new ScriptCatalog());
+
+        await tools.Committer.Commit(new Dictionary<string, string> { [link] = "Print(2)\n" });
+
+        Assert.Equal("Print(2)\n", await File.ReadAllTextAsync(script));
+        Assert.Equal(mode, File.GetUnixFileMode(script));
+        Assert.Equal(script, new FileInfo(link).LinkTarget);
     }
 
     [Fact]

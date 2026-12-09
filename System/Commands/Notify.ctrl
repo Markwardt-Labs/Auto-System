@@ -1,0 +1,17 @@
+#!/usr/bin/env -S ctrl --runtime auto-tools --daemon --allow Compositor
+
+import "../Lib/Auto" as Auto
+import "../Lib/Command" as Command
+
+application
+  Name: "auto-notify"
+  Description: "Shows a toast notification"
+  Permissions: [.Compositor]
+
+/// Shows a toast notification over everything.
+///
+/// auto-notify <title> [text]
+/// title: the first line
+/// text: more text under it
+function Main(title: String, text: String? = null) -> ExitCode
+  return Command.Guard("auto-notify", () => Auto.Notify(title, text))

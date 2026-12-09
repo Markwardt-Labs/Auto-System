@@ -1,0 +1,57 @@
+#!/usr/bin/env -S ctrl --runtime auto-tools --daemon --allow Compositor
+
+import "../Lib/Auto" as Auto
+import "../Lib/Command" as Command
+
+application
+  Name: "auto-windows"
+  Description: "Lists and arranges the windows of the desktop"
+  Permissions: [.Compositor]
+
+/// Lists the windows (id, role, monitor, geometry, application, title, flags), or does something with one.
+///
+/// auto-windows [list]
+/// auto-windows focus <id>
+/// auto-windows close <id>                      ask a window to close
+/// auto-windows maximize <id> [on|off]          maximize or restore
+/// auto-windows move <id> <x> <y>
+/// auto-windows resize <id> <width> <height>    resize its content
+function Main(...arguments: List<String>) -> ExitCode
+  return Command.Guard("auto-windows", () => Run(arguments))
+
+function Run(arguments: List<String>) -> ExitCode
+  constant action = if arguments.Length == 0 then "list" else arguments[0]
+  constant rest = arguments.Skip(1)
+  constant count = rest.Length
+  if action == "list" && count == 0
+    for window in Auto.Windows()
+      constant flags = [
+        if window.IsMaximized then "maximized" else null,
+        if window.IsFullscreen then "fullscreen" else null,
+        if window.IsFocused then "focused" else null]
+        .Where(flag => flag != null)
+        .Join(",")
+      Print("{window.Id}\t{window.Role}\t{window.Output}\t{window.Width}x{window.Height}+{window.X}+{window.Y}\t{window.AppId}\t{window.Title}\t{flags}")
+    return .Success
+  if action == "focus" && count == 1
+    Auto.Focus(Command.WholeNumber(rest[0]))
+    return .Success
+  if action == "close" && count == 1
+    Auto.Close(Command.WholeNumber(rest[0]))
+    return .Success
+  if action == "maximize" && (count == 1 || count == 2)
+    Auto.Maximize(Command.WholeNumber(rest[0]), count == 1 || rest[1] == "on" || rest[1] == "true")
+    return .Success
+  if action == "move" && count == 3
+    Auto.Move(
+      Command.WholeNumber(rest[0]),
+      Command.WholeNumber(rest[1]),
+      Command.WholeNumber(rest[2]))
+    return .Success
+  if action == "resize" && count == 3
+    Auto.Resize(
+      Command.WholeNumber(rest[0]),
+      Command.WholeNumber(rest[1]),
+      Command.WholeNumber(rest[2]))
+    return .Success
+  return Command.Misused("auto-windows")

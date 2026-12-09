@@ -352,7 +352,7 @@ internal sealed partial class InstanceRun : IInstanceRun, IReloadTarget
         BuildRegistry();
         IModuleSource source = new FileModuleSource();
         Loader = new ProgramLoader(source, new ISourceParser.Factory().Create(), Registry, Operations, new ImportResolver(source, paths), paths);
-        LoadOptions = new ProgramLoadOptions { Reactive = Graph, Arguments = request.Arguments, LibraryDirectory = services.LibraryDirectory, StateStore = states, Policies = new FunctionPolicies(Scheduler, services.Clock), ProgramName = Path.GetFileNameWithoutExtension(File) };
+        LoadOptions = new ProgramLoadOptions { Reactive = Graph, Arguments = request.Arguments, LibraryDirectory = services.LibraryDirectory, StateStore = states, Policies = new FunctionPolicies(Scheduler, services.Clock), ProgramName = Path.GetFileNameWithoutExtension(path) };
         try
         {
             Program = await Loader.Load(File, LoadOptions, cancellation);

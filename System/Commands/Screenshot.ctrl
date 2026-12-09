@@ -1,0 +1,22 @@
+#!/usr/bin/env -S ctrl --runtime auto-tools --daemon --allow Compositor
+
+import "../Lib/Auto" as Auto
+import "../Lib/Command" as Command
+
+application
+  Name: "auto-screenshot"
+  Description: "Saves a screenshot of a monitor"
+  Permissions: [.Compositor]
+
+/// Saves a screenshot of a monitor as a PNG and prints its path.
+///
+/// auto-screenshot <file.png> [output]
+/// file: where to save it
+/// output: the monitor, the primary one when left out
+function Main(file: String, output: String? = null) -> ExitCode
+  return Command.Guard("auto-screenshot", () => Take(file, output))
+
+function Take(file: String, output: String?)
+  constant path = Path.Absolute(file)
+  Auto.Screenshot(path, output)
+  Print(path)
