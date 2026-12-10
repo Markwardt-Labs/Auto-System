@@ -118,6 +118,14 @@ public sealed class CodexProvider(IProcessRunner runner) : IAgentProvider
         => new PtyAgentLogin(ResolveCommand() ?? "codex", ["login"]);
 
     /// <inheritdoc />
+    public IAgentLogin BeginConsoleLogin()
+        => new PtyAgentLogin(ResolveCommand() ?? "codex", ["login", "--device-auth"]);
+
+    /// <inheritdoc />
     public IPromptProvider CreateProvider()
         => new PromptProvider(new CodexEngine(ResolveCommand() ?? "codex"));
+
+    /// <inheritdoc />
+    public IPromptProvider CreateIsolatedProvider(string dataFolder)
+        => new PromptProvider(new CodexEngine(ResolveCommand() ?? "codex"), dataFolder);
 }

@@ -3,7 +3,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 ![Coverage](.github/badges/badge_linecoverage.svg)
 
-Auto System is a Linux distribution that boots straight into one graphical shell and is run by an AI agent. There is no desktop, no launcher and no panel: a custom compositor (C, on wlroots) shows the focused application, an overview of every window on every monitor (the Super key), or the control screen, a Control Script application (the `.ctrl` scripts under `System/`, run by the `ctrl` runtime) with an Agent tab (chat with the agent that administers the machine), a Terminal tab (a root terminal) and a Configuration tab (the agents of the machine and what each one runs on). On first boot the shell lets the user pick a provider for the first agent (Claude, Codex, or models that run on the computer itself), installs it, signs in with the user's subscription or API key (a local model needs no account), and names the agent and picks its model, which the provider offers, and the agent then sets the computer up from a list of instructions: graphics drivers for the hardware it finds, Steam, a browser and more.
+Auto System is a Linux distribution that boots straight into one graphical shell and is run by an AI agent. There is no desktop, no launcher and no panel: a custom compositor (C, on wlroots) shows the focused application, an overview of every window on every monitor (the Super key), or the control screen, a Control Script application (the `.ctrl` scripts under `System/`, run by the `ctrl` runtime) with an Agent tab (chat with the agent that administers the machine), a Terminal tab (a root terminal) and a Configuration tab (the agents of the machine and what each one runs on). When the shell is broken, Super+Escape or Ctrl+Alt+F3 opens a rescue program that gets an agent to repair it. On first boot the shell lets the user pick a provider for the first agent (Claude, Codex, or models that run on the computer itself), installs it, signs in with the user's subscription or API key (a local model needs no account), and names the agent and picks its model, which the provider offers, and the agent then sets the computer up from a list of instructions: graphics drivers for the hardware it finds, Steam, a browser and more.
 
 The base image is Debian 13 `main` only and contains nothing proprietary, so it can be redistributed; the agent installs proprietary software on the user's own machine at runtime. See [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt) for what is built on. Built on .NET 10, [SDL3](https://libsdl.org/) and [SkiaSharp](https://github.com/mono/SkiaSharp) through the Control Script runtime, [wlroots](https://gitlab.freedesktop.org/wlroots/wlroots) and the [Live AI](https://github.com/Markwardt-Labs/Live-Ai) library, which drives the agent.
 
@@ -15,7 +15,7 @@ Building needs a Linux machine with the .NET 10 SDK, passwordless `sudo`, `mmdeb
 
 ```sh
 dotnet run Scripts/Compositor.cs                     # creates the build root and builds the compositor
-dotnet test Tests/Tests.csproj                       # core and compositor tests
+dotnet test Tests/Tests.csproj                       # core, rescue app and compositor tests
 dotnet test Ctrl.Tests/Ctrl.Tests.csproj             # the Control Script language, runtime and system scripts
 dotnet run Scripts/Check.cs                          # fast loop: format, build, tests not tagged Slow or Display
 dotnet run Scripts/Image.cs -- --test                # builds the disk image and boots it in VirtualBox

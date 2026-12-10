@@ -1,10 +1,10 @@
 // Builds the bootable Auto System disk image (.build/image/auto-system.raw and .vdi) from Debian trixie `main`
-// only: mmdebstrap root file system, the compositor, the ctrl runtime with the System scripts (the shell and the auto-* commands) and the files under Image/rootfs, then a
+// only: mmdebstrap root file system, the compositor, the ctrl runtime with the System scripts (the shell and the auto-* commands), the rescue app and the files under Image/rootfs, then a
 // GPT disk with an EFI system partition and GRUB. With --test it boots a copy of the image headlessly in VirtualBox (a
 // throwaway VM that is deleted afterwards), waits for the shell's first-run screen, and drives it with keys,
 // saving screenshots to .build/image/test/. Needs passwordless sudo, mmdebstrap, rsync, sgdisk, losetup and
 // VirtualBox; build the compositor first with Scripts/Compositor.cs. Options: --test, --rebuild-rootfs,
-// --size 10G, --debug (journal to the serial console), --keep-vm, --skip-artifacts (do not republish ctrl), --only-test (boot the existing image without rebuilding), --fresh (forget all progress), --budget SECONDS.
+// --out DIR (build somewhere other than .build/image), --size 10G, --debug (journal to the serial console), --keep-vm, --skip-artifacts (do not republish ctrl), --only-test (boot the existing image without rebuilding), --fresh (forget all progress), --budget SECONDS.
 // The build is resumable: each step records itself in .build/image/state/, and the script stops with exit code 75
 // after the time budget (default 240 seconds) so a long build can be driven in short runs; run it again to continue.
 // File-based app (dotnet run) - run from the repo root, e.g. `dotnet run Scripts/Image.cs -- --test`.
@@ -15,7 +15,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 
 string repo = Directory.GetCurrentDirectory();
-string outDir = Path.Combine(repo, ".build", "image");
+string outDir = args.Contains("--out") ? Path.GetFullPath(args[Array.IndexOf(args, "--out") + 1]) : Path.Combine(repo, ".build", "image");
 string rootfs = Path.Combine(outDir, "rootfs");
 string raw = Path.Combine(outDir, "auto-system.raw");
 string vdi = Path.Combine(outDir, "auto-system.vdi");
@@ -47,6 +47,7 @@ string[] baseSet = ["ca-certificates", "systemd", "systemd-sysv", "udev", "dbus"
     ("wayland", ["libwayland-cursor0", "libwayland-egl1", "libglib2.0-0t64"]),
     ("system", ["dbus-user-session", "libpam-systemd", "network-manager", "wpasupplicant", "curl", "unzip", "tmux", "nano", "pciutils", "usbutils"]),
     ("splash", ["plymouth", "kbd"]),
+    ("rescue", ["foot"]),
     ("graphics", ["xwayland", "libwlroots-0.18", "libseat1", "libinput10", "libxkbcommon0", "xkb-data", "libgbm1", "libegl1", "libgles2", "libgl1-mesa-dri", "libvulkan1", "mesa-vulkan-drivers", "libdrm2"]),
     ("libraries", ["libcairo2", "libpango-1.0-0", "libpangocairo-1.0-0", "libjson-c5", "libpixman-1-0", "libwayland-server0", "libwayland-client0", "fonts-dejavu-core", "adwaita-icon-theme", "libfontconfig1", "libfreetype6", "libicu76", "libssl3t64", "libstdc++6", "zlib1g"]),
 ];
@@ -152,6 +153,7 @@ void BuildArtifacts()
     }
 
     Run("dotnet", "publish", "Ctrl/Ctrl.csproj", "-c", "Release", "-r", "linux-x64", "-o", ".build/ctrl-publish");
+    Run("dotnet", "publish", "Rescue/Rescue.csproj", "-c", "Release", "-r", "linux-x64", "-o", ".build/rescue-publish");
 }
 
 void BuildBase()
@@ -193,6 +195,7 @@ void InstallOverlay()
     Run("sudo", "-n", "install", "-D", "-m", "755", Path.Combine(repo, ".build", "cbuild", "auto-system-compositor"), Path.Combine(rootfs, "usr", "bin", "auto-system-compositor"));
     Run("sudo", "-n", "install", "-D", "-m", "755", Path.Combine(repo, ".build", "cbuild", "auto-system-notifyd"), Path.Combine(rootfs, "usr", "bin", "auto-system-notifyd"));
     Run("sudo", "-n", "install", "-D", "-m", "755", Path.Combine(repo, ".build", "ctrl-publish", "ctrl"), Path.Combine(rootfs, "usr", "bin", "ctrl"));
+    Run("sudo", "-n", "install", "-D", "-m", "755", Path.Combine(repo, ".build", "rescue-publish", "auto-rescue"), Path.Combine(rootfs, "usr", "bin", "auto-rescue"));
     string systemTarget = Path.Combine(rootfs, "usr", "share", "auto-system", "System");
     Run("sudo", "-n", "rm", "-rf", systemTarget);
     Run("sudo", "-n", "mkdir", "-p", systemTarget);
@@ -207,12 +210,19 @@ void InstallOverlay()
         Run("sudo", "-n", "chmod", "755", rootfs + installed);
         Run("sudo", "-n", "ln", "-s", installed, Path.Combine(rootfs, "usr", "bin", "auto-" + Path.GetFileNameWithoutExtension(script).ToLowerInvariant()));
     }
+
+    // The scripts as shipped stay with root, for the rescue app to compare with and to restore.
+    string factory = Path.Combine(rootfs, "usr", "share", "auto-system", "factory");
+    Run("sudo", "-n", "rm", "-rf", factory);
+    Run("sudo", "-n", "cp", "-a", systemTarget, factory);
     Run("sudo", "-n", "install", "-D", "-m", "644", Path.Combine(repo, "THIRD-PARTY-NOTICES.txt"), Path.Combine(rootfs, "usr", "share", "doc", "auto-system", "THIRD-PARTY-NOTICES.txt"));
     Run("sudo", "-n", "install", "-D", "-m", "644", Path.Combine(repo, "LICENSE"), Path.Combine(rootfs, "usr", "share", "doc", "auto-system", "LICENSE"));
     Run("sudo", "-n", "chmod", "755", Path.Combine(rootfs, "usr", "libexec", "auto-system", "start-compositor"));
     Run("sudo", "-n", "chmod", "-R", "a+x", Path.Combine(rootfs, "usr", "libexec", "auto-system"), Path.Combine(rootfs, "etc", "grub.d"), Path.Combine(rootfs, "usr", "local", "sbin"));
     Run("sudo", "-n", "chmod", "440", Path.Combine(rootfs, "etc", "sudoers.d", "auto-system"));
     Run("sudo", "-n", "chroot", rootfs, "sh", "-c", "id agent >/dev/null 2>&1 || useradd --create-home --shell /bin/bash --groups video,render,audio,input agent; passwd -l agent >/dev/null; id apps >/dev/null 2>&1 || useradd --create-home --shell /bin/bash --groups video,render,audio,input apps; passwd -l apps >/dev/null; passwd -l root >/dev/null; mkdir -p /var/lib/systemd/linger && touch /var/lib/systemd/linger/apps");
+    // The live scripts belong to the account of the shell and its agent, who may change them at any time.
+    Run("sudo", "-n", "chroot", rootfs, "chown", "-R", "agent:agent", "/usr/share/auto-system/System");
     string ctrlConfiguration = Path.Combine(rootfs, "home", "agent", ".config", "ctrl");
     Run("sudo", "-n", "mkdir", "-p", ctrlConfiguration);
     WriteAsRoot(Path.Combine(ctrlConfiguration, "config.json"), "{\"trustedDirs\":[{\"path\":\"/usr/share/auto-system/System\",\"system\":true,\"maximumPermissions\":[\"Shell\",\"ReadFiles\",\"WriteFiles\",\"RunScripts\",\"ClipboardRead\",\"ClipboardWrite\",\"Environment\",\"Network\",\"Dbus\",\"ReadWindows\",\"ControlWindows\",\"ControlInput\",\"CaptureScreen\",\"GlobalHotkeys\",\"ReadProcesses\",\"Power\",\"Compositor\",\"Agents\"]}]}\n");
@@ -221,7 +231,7 @@ void InstallOverlay()
     WriteAsRoot(Path.Combine(rootfs, "etc", "hosts"), "127.0.0.1 localhost\n127.0.1.1 auto-system\n::1 localhost ip6-localhost ip6-loopback\n");
     WriteAsRoot(Path.Combine(rootfs, "etc", "default", "locale"), "LANG=C.UTF-8\n");
     WriteAsRoot(Path.Combine(rootfs, "usr", "lib", "os-release"), "PRETTY_NAME=\"Auto System\"\nNAME=\"Auto System\"\nID=auto-system\nID_LIKE=debian\nVERSION_ID=\"0.1\"\nHOME_URL=\"https://github.com/Markwardt-Labs/Auto-System\"\n");
-    foreach (string service in new[] { "auto-system.service", "auto-system-setup-dirs.service", "auto-system-graphics-guard.service", "auto-system-console.service", "NetworkManager.service" })
+    foreach (string service in new[] { "auto-system.service", "auto-system-setup-dirs.service", "auto-system-graphics-guard.service", "auto-system-console.service", "auto-system-script-history.service", "auto-system-rescue.service", "NetworkManager.service" })
     {
         Run("sudo", "-n", "systemctl", $"--root={rootfs}", "enable", service);
     }
@@ -359,6 +369,23 @@ async Task<int> BootTest()
             Quiet("VBoxManage", "controlvm", name, "keyboardputscancode", "e0", "5b", "e0", "db");
             await Task.Delay(3000);
             Quiet("VBoxManage", "controlvm", name, "screenshotpng", Path.Combine(testDir, "control.png"));
+
+            // Super+Escape: the rescue window, whose terminal has a background of its own.
+            Quiet("VBoxManage", "controlvm", name, "keyboardputscancode", "e0", "5b", "01", "81", "e0", "db");
+            await Task.Delay(12000);
+            Quiet("VBoxManage", "controlvm", name, "screenshotpng", Path.Combine(testDir, "rescue.png"));
+            Check("Super+Escape opens the rescue window", Png.Load(Path.Combine(testDir, "rescue.png")).Count("101418") > 100000);
+
+            // Ctrl+Alt+F3: the text console, which needs neither the compositor nor the shell.
+            Quiet("VBoxManage", "controlvm", name, "keyboardputscancode", "1d", "38", "3d", "bd", "b8", "9d");
+            await Task.Delay(5000);
+            Quiet("VBoxManage", "controlvm", name, "screenshotpng", Path.Combine(testDir, "console.png"));
+            Quiet("VBoxManage", "controlvm", name, "keyboardputscancode", "1c", "9c");
+            await Task.Delay(12000);
+            Quiet("VBoxManage", "controlvm", name, "screenshotpng", Path.Combine(testDir, "console-open.png"));
+            Png waiting = Png.Load(Path.Combine(testDir, "console.png"));
+            Png rescue = Png.Load(Path.Combine(testDir, "console-open.png"));
+            Check("Ctrl+Alt+F3 shows the rescue app, which opens on Enter", waiting.Count("000000") > 200000 && rescue.Count("AAAAAA") > waiting.Count("AAAAAA") + 200);
         }
     }
     finally

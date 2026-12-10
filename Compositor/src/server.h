@@ -82,6 +82,7 @@ struct output_conf {
 
 struct config {
 	char shell[1024];
+	char rescue[1024];
 	char primary[64];
 	char xkb_layout[64];
 	char xkb_variant[64];
@@ -351,6 +352,10 @@ struct server {
 	pid_t shell_pid;
 	int shell_backoff_ms;
 	struct wl_event_source *shell_timer;
+	int shell_quick_exits;
+	bool rescue_offered;
+	pid_t rescue_pid;
+	pid_t vt_pid;
 	struct wl_event_source *sigchld;
 	struct wl_event_source *sigterm;
 	struct wl_event_source *sigint;
@@ -513,6 +518,11 @@ void xwl_kill_client(struct server *s, uint32_t window);
 
 /* main.c */
 void server_spawn_shell(struct server *s);
+pid_t server_spawn(struct server *s, const char *command);
+
+/* rescue.c */
+bool view_is_rescue(struct view *v);
+void rescue_open(struct server *s);
 void server_quit(struct server *s);
 uint32_t now_msec(void);
 bool path_is_dir(const char *path);

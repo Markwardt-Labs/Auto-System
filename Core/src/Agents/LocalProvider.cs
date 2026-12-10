@@ -133,8 +133,16 @@ public sealed class LocalProvider(IProcessRunner runner, IOllama ollama, LocalMo
         => throw new NotSupportedException("A local model needs no sign-in.");
 
     /// <inheritdoc />
+    public IAgentLogin BeginConsoleLogin()
+        => BeginLogin();
+
+    /// <inheritdoc />
     public IPromptProvider CreateProvider()
         => new PromptProvider(new OpenCodeEngine(ResolveCommand() ?? "opencode"));
+
+    /// <inheritdoc />
+    public IPromptProvider CreateIsolatedProvider(string dataFolder)
+        => new PromptProvider(new OpenCodeEngine(ResolveCommand() ?? "opencode"), dataFolder);
 
     private string ToolsScript(int contextLimit)
         => $$"""

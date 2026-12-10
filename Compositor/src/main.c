@@ -70,15 +70,12 @@ static int shell_respawn(void *data) {
 	return 0;
 }
 
-void server_spawn_shell(struct server *s) {
-	if (!s->cfg.shell[0]) {
-		return;
-	}
-	clock_gettime(CLOCK_MONOTONIC, &shell_started);
+/* Runs a command of the configuration as a client of this compositor. */
+pid_t server_spawn(struct server *s, const char *command) {
 	pid_t pid = fork();
 	if (pid < 0) {
-		wlr_log_errno(WLR_ERROR, "fork failed for shell");
-		return;
+		wlr_log_errno(WLR_ERROR, "fork failed for %s", command);
+		return 0;
 	}
 	if (pid == 0) {
 		sigset_t set;
@@ -91,16 +88,33 @@ void server_spawn_shell(struct server *s) {
 		if (s->xwayland && s->xwayland->display_name) {
 			setenv("DISPLAY", s->xwayland->display_name, true);
 		}
-		execl("/bin/sh", "/bin/sh", "-c", s->cfg.shell, (char *)NULL);
+		execl("/bin/sh", "/bin/sh", "-c", command, (char *)NULL);
 		_exit(127);
 	}
-	s->shell_pid = pid;
-	wlr_log(WLR_INFO, "started shell pid %d", pid);
+	return pid;
+}
+
+void server_spawn_shell(struct server *s) {
+	if (!s->cfg.shell[0]) {
+		return;
+	}
+	clock_gettime(CLOCK_MONOTONIC, &shell_started);
+	s->shell_pid = server_spawn(s, s->cfg.shell);
+	if (s->shell_pid > 0) {
+		wlr_log(WLR_INFO, "started shell pid %d", s->shell_pid);
+	}
 }
 
 static int handle_sigchld(int signo, void *data) {
 	struct server *s = data;
 	int status;
+	if (s->rescue_pid > 0 && waitpid(s->rescue_pid, &status, WNOHANG) == s->rescue_pid) {
+		wlr_log(WLR_INFO, "rescue pid %d exited", s->rescue_pid);
+		s->rescue_pid = 0;
+	}
+	if (s->vt_pid > 0 && waitpid(s->vt_pid, &status, WNOHANG) == s->vt_pid) {
+		s->vt_pid = 0;
+	}
 	if (s->shell_pid > 0 && waitpid(s->shell_pid, &status, WNOHANG) == s->shell_pid) {
 		struct timespec now;
 		clock_gettime(CLOCK_MONOTONIC, &now);
@@ -109,11 +123,21 @@ static int handle_sigchld(int signo, void *data) {
 		s->shell_pid = 0;
 		if (ran_ms > 10000) {
 			s->shell_backoff_ms = 500;
-		} else if (s->shell_backoff_ms < 8000) {
-			s->shell_backoff_ms *= 2;
+			s->shell_quick_exits = 0;
+			s->rescue_offered = false;
+		} else {
+			s->shell_quick_exits++;
+			if (s->shell_backoff_ms < 8000) {
+				s->shell_backoff_ms *= 2;
+			}
 		}
 		if (!s->quitting) {
 			wl_event_source_timer_update(s->shell_timer, s->shell_backoff_ms);
+			/* A shell that cannot stay up leaves nothing to ask for help, so the rescue window comes by itself. */
+			if (s->shell_quick_exits >= 3 && !s->rescue_offered && !s->locked) {
+				s->rescue_offered = true;
+				rescue_open(s);
+			}
 		}
 	}
 	return 0;

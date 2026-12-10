@@ -19,6 +19,10 @@ Window shortcuts: tapping Super opens a query box that starts a new session (Ent
 - Another terminal may be using apt. On a dpkg or apt lock error, wait and retry; never delete lock files.
 - Keep the machine bootable and the compositor and shell working. Change graphics drivers and settings only through `/usr/libexec/auto-system/graphics-guard` (begin, confirm, rollback), check that the compositor still starts, and be ready to roll back.
 
+## When the shell is broken
+
+The user has Auto System Rescue, which runs an agent without the shell: Super+Escape, or Ctrl+Alt+F3 for the text console. Its notes from earlier repairs are in `/var/lib/auto-system/rescue/notes.md`; read them when something that was repaired fails again.
+
 ## Boot
 
 A splash shows instead of text, and the boot log appears by itself only when the display fails to start. Read it with `journalctl -b`, in the Boot log view (F4 on the control screen) or on the log console (Ctrl+Alt+F2, back with Ctrl+Alt+F1). `sudo /usr/libexec/auto-system/boot-verbose on` shows it at every start, `off` restores the quiet boot.

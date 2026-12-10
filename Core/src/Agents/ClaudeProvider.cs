@@ -1,7 +1,9 @@
 namespace Markwardt.AutoSystem;
 
 /// <summary>Claude Code from Anthropic.</summary>
-public sealed class ClaudeProvider(IProcessRunner runner) : IAgentProvider
+/// <param name="runner">Runs the tool's commands.</param>
+/// <param name="isolatedCommand">The program that runs Claude Code without the user's settings and instruction files; the plain tool when it does not exist.</param>
+public sealed class ClaudeProvider(IProcessRunner runner, string isolatedCommand = "/usr/libexec/auto-system/rescue-claude") : IAgentProvider
 {
     internal static AgentAuthStatus ParseStatus(string json)
     {
@@ -106,6 +108,14 @@ public sealed class ClaudeProvider(IProcessRunner runner) : IAgentProvider
         => new PtyAgentLogin(ResolveCommand() ?? "claude", ["auth", "login", "--claudeai"]);
 
     /// <inheritdoc />
+    public IAgentLogin BeginConsoleLogin()
+        => BeginLogin();
+
+    /// <inheritdoc />
     public IPromptProvider CreateProvider()
         => new PromptProvider(new ClaudeEngine(ResolveCommand() ?? "claude"));
+
+    /// <inheritdoc />
+    public IPromptProvider CreateIsolatedProvider(string dataFolder)
+        => new PromptProvider(new ClaudeEngine(File.Exists(isolatedCommand) ? isolatedCommand : ResolveCommand() ?? "claude"), dataFolder);
 }

@@ -599,7 +599,7 @@ static void xdg_map(struct wl_listener *listener, void *data) {
 	if (v->role == ROLE_NORMAL) {
 		view_default_placement(v);
 		view_register_mapped(v);
-		if (s->cfg.focus_new_windows) {
+		if (s->cfg.focus_new_windows || view_is_rescue(v)) {
 			mode_focus_view(s, v);
 		} else {
 			view_focus(v);

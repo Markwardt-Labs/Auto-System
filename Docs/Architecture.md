@@ -8,6 +8,10 @@ The machine has a single user interface, the shell, and an agent behind it. The 
 
 Super and Escape are handled inside the compositor, not the shell, so a hung or crashed shell never traps the user in a fullscreen application. The shell is told about every transition and draws; it asks for changes (focus a window, set a mode) over the control socket. The compositor starts the shell as a child and restarts it with a back-off, and applications keep running when the shell restarts.
 
+## Repair does not depend on what can be changed
+
+The shell is scripts, and the user and the agent may change any of them at any time; there is no protected subset, which would have to be both small and sufficient. What keeps that safe is outside the scripts: the compositor's own shortcuts, `auto-rescue` (a C# program in the image that drives an agent with no `ctrl` or shell), a saved history of every script and a root-owned copy of the shipped ones.
+
 ## Windows and monitors
 
 Windows float, can be maximized, moved and resized, and open maximized by default. Windows without their own decorations get a small server-side title bar. Shell windows are recognised by application id or title (`auto-system.control`, `auto-system.overview.<output>`) and only when they belong to the compositor's own user, so an application cannot pose as the shell. Overview windows are fullscreen overlays, one per output; the control window is forced to the primary output.
@@ -68,7 +72,7 @@ The kernel command line is `quiet splash loglevel=3 systemd.show_status=auto`, G
 
 Failure is detected by events. The start script counts compositor starts that ended abnormally before the compositor wrote `compositor-ready` (it does that when the first frame is presented); the count lives in the runtime directory, so every boot starts at zero, and a start that reached its first frame resets it. After three such starts in a row the next start draws in software (and a guarded change is undone), after five the log console is brought to the front. A crash after the first frame is only recorded, so the shell can mention it once; it never changes the renderer or shows a console, because a clock would be needed to tell a crash loop from an occasional crash. Nothing times out, so a slow disk or first boot cannot cause a false alarm.
 
-The log console is a service on tty2 that follows the warnings and errors of the boot (the passwords of the system's accounts are locked, so there are no logins on the text consoles). Ways to see the log on purpose: F4 on the control screen (the Boot log view, with switches for every message and for the previous boot), Ctrl+Alt+F2, `journalctl -b`, pressing Esc while the machine starts and choosing the verbose entry, an empty file named `auto-system-verbose` in the top folder of any partition (the verbose entry becomes the default), and `boot-verbose on` for every boot. The journal is stored on disk, so the log of a boot that failed can be read afterwards.
+The rescue app is on tty3, and the log console is a service on tty2 that follows the warnings and errors of the boot (the passwords of the system's accounts are locked, so there are no logins on the text consoles). Ways to see the log on purpose: F4 on the control screen (the Boot log view, with switches for every message and for the previous boot), Ctrl+Alt+F2, `journalctl -b`, pressing Esc while the machine starts and choosing the verbose entry, an empty file named `auto-system-verbose` in the top folder of any partition (the verbose entry becomes the default), and `boot-verbose on` for every boot. The journal is stored on disk, so the log of a boot that failed can be read afterwards.
 
 ## Passwords
 

@@ -20,6 +20,9 @@ component TourPage(onClose: Function())
       "Windows",
       "Alt+Tab switches windows, Super and the arrow keys snap them, Alt+F4 closes one at once, Super+D shows only the wallpapers and Super+L locks the computer."),
     TourSlide(
+      "If something breaks",
+      "Super+Escape opens a rescue program where an agent repairs the system, even when this screen does not work. Ctrl+Alt+F3 does the same in text."),
+    TourSlide(
       "Make it yours",
       "Tell the agent your rules and preferences and it remembers them. Press F2 for a root terminal and F3 to add or change agents. Everything is dark by default. Whatever you want changed, just ask.")]
 

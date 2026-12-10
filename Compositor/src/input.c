@@ -457,6 +457,15 @@ static bool is_super(xkb_keysym_t sym) {
 	return sym == XKB_KEY_Super_L || sym == XKB_KEY_Super_R;
 }
 
+/* Without polkit, logind lets only root switch terminals, so sudo does it when the session may not. */
+static void switch_vt(struct server *s, unsigned vt) {
+	if (!wlr_session_change_vt(s->session, vt)) {
+		char command[64];
+		snprintf(command, sizeof(command), "exec sudo -n chvt %u", vt);
+		s->vt_pid = server_spawn(s, command);
+	}
+}
+
 static void keyboard_handle_key(struct wl_listener *listener, void *data) {
 	struct keyboard *kb = wl_container_of(listener, kb, key);
 	struct server *s = kb->server;
@@ -495,6 +504,11 @@ static void keyboard_handle_key(struct wl_listener *listener, void *data) {
 		} else if (!pressed && s->switcher.active && s->switcher.by_super && is_super(sym)) {
 			switcher_commit(s);
 			s->super_down = false;
+			handled = true;
+		} else if (pressed && s->super_down && sym == XKB_KEY_Escape) {
+			s->super_dirty = true;
+			s->esc_swallowed = true;
+			rescue_open(s);
 			handled = true;
 		} else if (pressed && sym == XKB_KEY_Escape && (s->switcher.active || s->query_open)) {
 			if (s->switcher.active) {
@@ -562,7 +576,7 @@ static void keyboard_handle_key(struct wl_listener *listener, void *data) {
 			s->esc_swallowed = false;
 			handled = true;
 		} else if (pressed && sym >= XKB_KEY_XF86Switch_VT_1 && sym <= XKB_KEY_XF86Switch_VT_12 && s->session) {
-			wlr_session_change_vt(s->session, sym - XKB_KEY_XF86Switch_VT_1 + 1);
+			switch_vt(s, sym - XKB_KEY_XF86Switch_VT_1 + 1);
 			handled = true;
 		}
 	}

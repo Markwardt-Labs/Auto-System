@@ -42,6 +42,9 @@ void config_defaults(struct config *c) {
 	memset(c, 0, sizeof(*c));
 	wl_list_init(&c->outputs);
 	strcpy(c->xkb_layout, "us");
+	/* No configuration file of the terminal is read, so that a broken one cannot keep the window from opening. */
+	strcpy(c->rescue, "exec foot --config=/dev/null --app-id=auto-system.rescue --title='Auto System Rescue' "
+			"--term=xterm-256color --font=monospace:size=12 --override=colors.background=101418 /usr/bin/auto-rescue");
 	parse_color("#1e1e1e", c->background);
 	c->title_height = 28;
 	c->border = 4;
@@ -136,6 +139,8 @@ bool config_load(struct config *c, const char *path) {
 		trim(value);
 		if (!strcmp(key, "shell")) {
 			snprintf(c->shell, sizeof(c->shell), "%s", value);
+		} else if (!strcmp(key, "rescue")) {
+			snprintf(c->rescue, sizeof(c->rescue), "%s", value);
 		} else if (!strcmp(key, "primary")) {
 			snprintf(c->primary, sizeof(c->primary), "%s", value);
 		} else if (!strcmp(key, "xkb_layout")) {

@@ -1,0 +1,293 @@
+namespace Markwardt.AutoSystem.Rescue;
+
+/// <summary>The rescue app as the user sees it: what looks wrong, which agent to ask, and the conversation.</summary>
+internal interface IRescueApp
+{
+    /// <summary>Runs until the user quits.</summary>
+    /// <param name="cancellation">Closes the app.</param>
+    Task Run(CancellationToken cancellation = default);
+}
+
+/// <inheritdoc />
+internal sealed class RescueApp(
+    IRescueConsole console,
+    IAgentStore agents,
+    IAgentProviders providers,
+    IBriefingBuilder briefings,
+    IAgentWizard wizard,
+    INetworkMenu networkMenu,
+    INetworkManager network,
+    IRescueChat chat,
+    IScriptHistory history,
+    IScriptReset reset,
+    IRepairNotes notes,
+    bool inWindow) : IRescueApp
+{
+    private AgentEntry? agent;
+    private IRescueConversation? conversation;
+    private RescueBriefing? briefing;
+    private string? news;
+    private bool quit;
+
+    /// <inheritdoc />
+    public async Task Run(CancellationToken cancellation = default)
+    {
+        quit = false;
+        agent = null;
+        news = null;
+        await console.Unlock(cancellation);
+        console.Clear();
+        console.WriteLine("Auto System Rescue");
+        console.WriteLine("Looking at the computer...");
+        try
+        {
+            briefing = await briefings.Build(inWindow, cancellation);
+            console.WriteLine();
+            foreach (string finding in briefing.Findings)
+            {
+                console.WriteLine("! " + finding.ForScreen);
+            }
+
+            if (briefing.Findings.Count == 0)
+            {
+                console.WriteLine("Nothing looks wrong at first sight.");
+            }
+
+            await Safely(() => FirstChoice(cancellation), cancellation);
+            while (!quit)
+            {
+                console.WriteLine();
+                string? line = await console.ReadLine(agent is null ? "(no agent) > " : $"{agent.Name} > ", false, cancellation);
+                if (line is not null && line.Trim().Length > 0)
+                {
+                    await Safely(() => Handle(line.Trim(), cancellation), cancellation);
+                }
+            }
+        }
+        finally
+        {
+            await Close();
+        }
+    }
+
+    // The app is what is left when other things are broken, so no failure of one action may end it.
+    private async Task Safely(Func<Task> action, CancellationToken cancellation = default)
+    {
+        try
+        {
+            await action();
+        }
+        catch (Exception exception) when (!cancellation.IsCancellationRequested)
+        {
+            console.WriteLine("That did not work: " + exception.Message.OneLine(400));
+        }
+    }
+
+    private async Task Close()
+    {
+        if (conversation is not null)
+        {
+            await conversation.DisposeAsync();
+            conversation = null;
+        }
+    }
+
+    private async Task FirstChoice(CancellationToken cancellation = default)
+    {
+        if ((await agents.List(cancellation)).Count > 0)
+        {
+            await ChooseAgent(cancellation);
+            return;
+        }
+
+        console.WriteLine();
+        console.WriteLine("No agent is set up yet.");
+        if (!await network.IsOnline(cancellation))
+        {
+            await networkMenu.Show(cancellation);
+        }
+
+        await Use(await wizard.Add(cancellation), cancellation);
+    }
+
+    private async Task ChooseAgent(CancellationToken cancellation = default)
+    {
+        while (!quit)
+        {
+            IReadOnlyList<AgentEntry> list = await agents.List(cancellation);
+            AgentEntry? standard = await agents.GetDefault(cancellation);
+            console.WriteLine();
+            for (int i = 0; i < list.Count; i++)
+            {
+                console.WriteLine($" {(list[i].Id == standard?.Id ? ">" : " ")}{i + 1}. {list[i].Name.OneLine(40)} ({providers.Find(list[i].ProviderId)?.DisplayName ?? "unavailable"})");
+            }
+
+            console.WriteLine("  a. Add an agent");
+            string? choice = (await console.ReadLine("Agent (Enter = the one marked >): ", false, cancellation))?.Trim();
+            if (choice is null)
+            {
+                return;
+            }
+
+            if (choice.StartsWith('/'))
+            {
+                await Safely(() => Handle(choice, cancellation), cancellation);
+                if (choice == "/agents")
+                {
+                    return;
+                }
+            }
+            else if (choice == "a")
+            {
+                if (await Use(await wizard.Add(cancellation), cancellation))
+                {
+                    return;
+                }
+            }
+            else if (choice.Length == 0)
+            {
+                if (await Use(standard, cancellation))
+                {
+                    return;
+                }
+            }
+            else if (int.TryParse(choice, out int number) && number >= 1 && number <= list.Count)
+            {
+                if (await Use(list[number - 1], cancellation))
+                {
+                    return;
+                }
+            }
+        }
+    }
+
+    private async Task<bool> Use(AgentEntry? entry, CancellationToken cancellation = default)
+    {
+        if (entry is null)
+        {
+            return false;
+        }
+
+        IAgentProvider? provider = providers.Find(entry.ProviderId);
+        if (provider is null || !await wizard.Ready(provider, cancellation))
+        {
+            return false;
+        }
+
+        await Close();
+        agent = entry;
+        console.WriteLine();
+        console.WriteLine($"New conversation with {entry.Name.OneLine(40)}. Say what is wrong. /help lists the commands.");
+        return true;
+    }
+
+    private async Task Handle(string line, CancellationToken cancellation = default)
+    {
+        switch (line)
+        {
+            case "/quit" or "/exit":
+                quit = true;
+                break;
+            case "/help":
+                console.WriteLine("/agents   choose or add an agent; starts a new conversation");
+                console.WriteLine("/network  get the computer online");
+                console.WriteLine("/reset    restore the shell scripts the system shipped with");
+                console.WriteLine("/quit     close this program");
+                break;
+            case "/agents":
+                await ChooseAgent(cancellation);
+                break;
+            case "/network":
+                await networkMenu.Show(cancellation);
+                break;
+            case "/reset":
+                await Reset(cancellation);
+                break;
+            default:
+                if (line.StartsWith('/'))
+                {
+                    console.WriteLine("There is no such command. /help lists them.");
+                }
+                else
+                {
+                    await Say(line, cancellation);
+                }
+
+                break;
+        }
+    }
+
+    private async Task Say(string line, CancellationToken cancellation = default)
+    {
+        if (agent is null)
+        {
+            console.WriteLine("Choose an agent first with /agents.");
+            return;
+        }
+
+        List<string> told = [];
+        if (conversation is null or { Broken: true })
+        {
+            await Close();
+            conversation = await chat.Open(agent, cancellation);
+            if (briefing is not null)
+            {
+                told.Add(briefing.Text);
+            }
+        }
+
+        if (news is not null)
+        {
+            told.Add(news);
+            news = null;
+        }
+
+        await conversation.Say(line, told, cancellation);
+    }
+
+    private async Task<bool> Confirm(string question, CancellationToken cancellation = default)
+        => (await console.ReadLine(question + " [y/N] ", false, cancellation))?.Trim().StartsWith('y') == true;
+
+    private async Task Reset(CancellationToken cancellation = default)
+    {
+        string[] changed = [.. reset.Differences().Where(difference => difference.Change != ScriptChange.Added).Select(difference => $"{difference.Script} ({difference.Change.ToString().ToLowerInvariant()})")];
+        foreach (string script in changed)
+        {
+            console.WriteLine("  " + script.OneLine(100));
+        }
+
+        if (!await Confirm(changed.Length == 0
+            ? "The shipped scripts are unchanged. Repair the ownership of the scripts folder anyway?"
+            : "Restore these shipped scripts? Your own scripts stay as they are, and the present versions are kept in the history.", cancellation))
+        {
+            return;
+        }
+
+        try
+        {
+            await history.Record(cancellation);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            console.WriteLine("The present versions could not be saved: " + exception.Message.OneLine(200));
+            if (!await Confirm("Restore anyway and lose them?", cancellation))
+            {
+                return;
+            }
+        }
+
+        IReadOnlyList<string> restored = await reset.Reset(cancellation);
+        string summary = restored.Count == 0 ? "no script needed restoring" : "restored " + string.Join(", ", restored);
+        console.WriteLine(restored.Count == 0 ? "Done." : $"Restored {restored.Count} script{(restored.Count == 1 ? "" : "s")}. The shell loads them by itself.");
+        news = $"Note: the user just ran /reset ({summary}).";
+        try
+        {
+            await notes.Add($"The user reset the shipped scripts: {summary}. Earlier versions are in the history.", cancellation);
+            await history.Record(cancellation);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            console.WriteLine("The reset could not be written down: " + exception.Message.OneLine(200));
+        }
+    }
+}

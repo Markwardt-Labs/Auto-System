@@ -85,7 +85,7 @@ Markwardt.LiveAi (the Live AI library, used as a NuGet package)
   Copyright: Copyright (c) Chris Markwardt
   Project: https://github.com/Markwardt-Labs/Live-Ai
 
-.NET runtime (self-contained ctrl)
+.NET runtime (self-contained ctrl and auto-rescue)
   License: MIT
   Copyright: Copyright (c) .NET Foundation and Contributors
   Project: https://github.com/dotnet/runtime
@@ -101,6 +101,10 @@ libwayland, wayland-protocols, libxkbcommon, pixman, libdrm, json-c, libinput (l
 cairo and Pango (linked dynamically into auto-system-compositor for the window title bars)
   License: LGPL-2.1-or-later (cairo: LGPL-2.1 or MPL-1.1; Pango: LGPL-2.0-or-later); the license texts ship in
   /usr/share/doc/libcairo2/copyright and /usr/share/doc/libpango-1.0-0/copyright of the image.
+
+foot (the terminal the rescue app opens in on the desktop, from Debian `main`)
+  License: MIT; the copyright file ships in /usr/share/doc/foot/copyright of the image.
+  Project: https://codeberg.org/dnkl/foot
 
 Plymouth (boot splash, from Debian `main`, with a theme and logo of this project)
   License: GPL-2.0-or-later; the license text ships in /usr/share/doc/plymouth/copyright of the image.

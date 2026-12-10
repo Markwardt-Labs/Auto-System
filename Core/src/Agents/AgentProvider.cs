@@ -72,6 +72,13 @@ public interface IAgentProvider
     /// <summary>Starts a subscription sign-in.</summary>
     IAgentLogin BeginLogin();
 
+    /// <summary>Starts a subscription sign-in that does not need a browser on this computer.</summary>
+    IAgentLogin BeginConsoleLogin();
+
     /// <summary>Creates the Live-Ai provider that drives the tool.</summary>
     IPromptProvider CreateProvider();
+
+    /// <summary>Creates a provider whose sessions are kept in a folder of their own, away from every other session, and which ignores the user's settings and instruction files where the tool allows it.</summary>
+    /// <param name="dataFolder">The folder for the sessions.</param>
+    IPromptProvider CreateIsolatedProvider(string dataFolder);
 }

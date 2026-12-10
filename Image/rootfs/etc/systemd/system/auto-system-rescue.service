@@ -1,0 +1,30 @@
+[Unit]
+Description=Auto System Rescue on tty3
+After=systemd-user-sessions.service plymouth-quit.service
+Conflicts=getty@tty3.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=agent
+Environment=AUTOSYS_DATA=/var/lib/auto-system
+Environment=XDG_DATA_HOME=/var/lib/auto-system
+Environment=TERM=linux
+Environment=LANG=C.UTF-8
+Environment=PATH=/home/agent/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+WorkingDirectory=/home/agent
+StateDirectory=auto-system
+StateDirectoryMode=0700
+ExecStart=/usr/bin/auto-rescue --console
+StandardInput=tty
+StandardOutput=tty
+StandardError=journal
+TTYPath=/dev/tty3
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

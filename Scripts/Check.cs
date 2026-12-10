@@ -34,7 +34,7 @@ async Task<bool> Format()
 {
     string stamp = "Ctrl/obj/check.stamp";
     DateTime since = File.Exists(stamp) ? File.GetLastWriteTimeUtc(stamp) : DateTime.MinValue;
-    string[] changed = [.. new[] { "Ctrl/src", "Ctrl.Tests/src", "Core/src", "Shell/src", "Autoctl/src", "Tests/src" }.Where(Directory.Exists).SelectMany(folder => Directory.EnumerateFiles(folder, "*.cs", SearchOption.AllDirectories)).Where(file => File.GetLastWriteTimeUtc(file) > since)];
+    string[] changed = [.. new[] { "Ctrl/src", "Ctrl.Tests/src", "Core/src", "Rescue/src", "Tests/src" }.Where(Directory.Exists).SelectMany(folder => Directory.EnumerateFiles(folder, "*.cs", SearchOption.AllDirectories)).Where(file => File.GetLastWriteTimeUtc(file) > since)];
     if (changed.Length > 0 && !await Run("dotnet", ["format", "whitespace", "--include", .. changed]))
     {
         return false;
