@@ -244,6 +244,8 @@ public sealed class FirstRun(
                 }
             })))
             {
+                // Setting the computer up is large work.
+                await sessions.Escalate(session, cancellation);
                 state = await stateStore.Load(cancellation);
                 if (state.CompletedSteps.Count == 0)
                 {

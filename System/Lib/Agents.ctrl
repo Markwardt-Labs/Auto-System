@@ -268,6 +268,11 @@ function ProviderNameOf(agent: AgentInfo, providers: List<ProviderInfo>) -> Stri
   constant provider = providers.Find(candidate => candidate.Id == agent.ProviderId)
   if provider == null then agent.ProviderId else provider.DisplayName
 
+/// Whether a setting is chosen for each request and not by the user: the effort, low for quick requests and high for large ones.
+function IsAutomatic(setting: ModelSetting) -> Boolean
+  setting.Id == "effort" && setting.Choices.Contains("low") && setting.Choices.Contains("high")
+
 /// The settings of an agent as one line.
 function SettingsLine(agent: AgentInfo) -> String
-  if agent.Settings.Length == 0 then "Defaults" else agent.Settings.Entries().Select(entry => "{entry[0]}: {entry[1]}").Join(", ")
+  constant shown = agent.Settings.Entries().Where(entry => entry[0] != "effort")
+  if shown.Length == 0 then "Defaults" else shown.Select(entry => "{entry[0]}: {entry[1]}").Join(", ")

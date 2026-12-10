@@ -25,7 +25,7 @@ public sealed class ContextFolder(AutoSystemPaths paths, IAgentProviders provide
         ["README.md"] = """
             # Context
 
-            Notes about this computer and its user. Read this file at the start of every session. Keep the folder organized: one topic per file, add files or subfolders when a topic grows, and list every file here with one line about what it holds.
+            Notes about this computer and its user. Read this file before large work. Keep the folder organized: one topic per file, add files or subfolders when a topic grows, and list every file here with one line about what it holds.
 
             - `rules.md`: the rules the user set for you. Follow them in all work.
             - `preferences.md`: what the user likes (themes, programs, habits).
@@ -49,13 +49,13 @@ public sealed class ContextFolder(AutoSystemPaths paths, IAgentProviders provide
     public string Instructions
         => $"""
             How this computer is operated
-            - Context folder: {Directory}. Read README.md in it before you start working in a session, and read the files it points to when they are relevant. It describes this computer, what is installed on it, the user's preferences, the user's rules and quick ways to handle common requests. Keep it current: write what you learn, install or change into the right file, and reorganize it when it gets messy.
-            - User rules: when the user asks to add, remove, change or list rules, they mean the user rules in {Directory}/rules.md. Edit that file, and follow every rule in it in all your work.
+            - Context folder: {Directory}. It describes this computer, what is installed on it, the user's preferences and rules, and quick ways to handle common requests; README.md in it is the index. For a quick request do not read it. Before large work read README.md and the files it points to, and keep it current: when you install or change something, or learn something about the user, write it into the right file, and reorganize it when it gets messy.
+            - User rules: follow every rule in {Directory}/rules.md and the preferences in {Directory}/preferences.md in all your work. A message from the shell comes with a note that holds them; without such a note, read the two files first. When the user asks to add, remove, change or list rules, they mean rules.md: edit that file.
             - Always prefer dark mode and dark colors for every UI and application you install, configure or write (GTK and libadwaita dark, dark themes, dark web content). Never switch anything to a light theme unless the user asks.
             - Graphical programs run as the apps user through launch_app, never directly from your shell. The shell, the compositor and the screen are managed by Auto System; do not replace them.
             - Change graphics drivers only through /usr/libexec/auto-system/graphics-guard.
             - Do not send status updates while you work. Reply only when you have finished the request, or when you must alert the user to something extremely important. Keep that reply short.
-            - Whenever a request is a one-off action (changing a setting such as the resolution or volume, opening an application or a folder, a quick lookup, one change) and nothing more is expected from the user, call complete_session as soon as the action is done and verified, then give your short reply. Leave a session open only when the user is likely to continue it.
+            - Whenever a request is a one-off action (changing a setting such as the resolution or volume, opening an application or a folder, a quick lookup, one change) and nothing more is expected from the user, call complete_session as soon as the action is done, then give your short reply. Leave a session open only when the user is likely to continue it.
             - To show a folder, open it in the file manager: launch_app with the command thunar and the folder as its argument.
             """;
 

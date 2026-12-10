@@ -20,6 +20,7 @@ public sealed class AgentSessionFactoryTests : IDisposable
         AutoSystemPaths paths = new() { DataDirectory = folder.File("data"), SetupDirectory = folder.File("setup"), CompositorSocket = folder.File("sock") };
         store = new AgentStore(paths);
         sessionAgents = new SessionAgents(paths);
+        states = new SessionStates(paths, TimeProvider.System);
     }
 
     private readonly TempFolder folder = new();
@@ -30,19 +31,19 @@ public sealed class AgentSessionFactoryTests : IDisposable
     private readonly FakePromptProvider codexTool = new();
     private readonly Mock<IAgentCredentials> credentials = new();
     private readonly QuestionQueue questions = new();
-    private readonly Mock<ISessionStates> states = new();
+    private readonly SessionStates states;
     private readonly Mock<IContextFolder> context = new();
     private readonly AgentStore store;
     private readonly SessionAgents sessionAgents;
 
     private static PromptModel Model(string id)
-        => new() { Id = id, Name = id, Settings = [PromptModelSetting.Choose("effort", "Effort", ["low", "medium", "high"], "medium")] };
+        => new() { Id = id, Name = id, Settings = [PromptModelSetting.Choose("effort", "Effort", ["low", "medium", "high"], "medium"), PromptModelSetting.Choose("depth", "Depth", ["low", "medium", "high"], "medium")] };
 
     private static AgentEntry Entry(string id, string provider, string? model = null, params (string Key, string Value)[] settings)
         => new() { Id = id, Name = id, ProviderId = provider, ModelId = model, Settings = settings.ToDictionary(s => s.Key, s => s.Value) };
 
     private AgentSessionFactory Create()
-        => new(new AgentProviders([claude.Object, codex.Object]), store, credentials.Object, sessionAgents, questions, new AppTools(Mock.Of<IAppLauncher>()), states.Object, context.Object);
+        => new(new AgentProviders([claude.Object, codex.Object]), store, credentials.Object, sessionAgents, questions, new AppTools(Mock.Of<IAppLauncher>()), states, context.Object);
 
     public void Dispose()
         => folder.Dispose();
@@ -60,7 +61,7 @@ public sealed class AgentSessionFactoryTests : IDisposable
         Assert.Equal($"{MachineManual.Text}\n\nContext folder: /ctx.", configuration.Instructions);
         Assert.NotNull(configuration.Workspace);
         Assert.NotNull(configuration.Asker);
-        Assert.Equal(["launch_app", "list_apps", "close_app", "complete_session"], configuration.Tools.Select(t => t.Name));
+        Assert.Equal(["launch_app", "list_apps", "close_app", "complete_session", "large_task"], configuration.Tools.Select(t => t.Name));
     }
 
     [Fact]
@@ -70,7 +71,7 @@ public sealed class AgentSessionFactoryTests : IDisposable
         IPromptSession session = await Create().Create();
         PromptTool tool = session.Configuration.Tools.Single(t => t.Name == "complete_session");
         await tool.Handler(JsonDocument.Parse("""{"reason":"opened the app"}""").RootElement, CancellationToken.None);
-        states.Verify(s => s.Complete(session.Id, It.IsAny<CancellationToken>()), Times.Once);
+        Assert.Contains(session.Id, (await states.Completed()).Keys);
     }
 
     [Fact]
@@ -175,31 +176,31 @@ public sealed class AgentSessionFactoryTests : IDisposable
     [Fact]
     public async Task TheValuesOfTheAgentsSettingsAreAppliedAndInvalidOnesAreIgnored()
     {
-        await store.Save(Entry("main", "claude", "sonnet", ("effort", "high"), ("unknown", "x")));
-        await store.Save(Entry("bad", "claude", "sonnet", ("effort", "extreme")));
+        await store.Save(Entry("main", "claude", "sonnet", ("depth", "high"), ("unknown", "x")));
+        await store.Save(Entry("bad", "claude", "sonnet", ("depth", "extreme")));
         AgentSessionFactory factory = Create();
 
         IPromptSession high = await factory.Create(await store.Get("main"));
         IPromptSession fallback = await factory.Create(await store.Get("bad"));
 
-        Assert.Equal("high", high.Configuration.ModelSettings["effort"]);
+        Assert.Equal("high", high.Configuration.ModelSettings["depth"]);
         Assert.DoesNotContain("unknown", high.Configuration.ModelSettings.Keys);
-        Assert.Equal("medium", fallback.Configuration.ModelSettings["effort"]);
+        Assert.Equal("medium", fallback.Configuration.ModelSettings["depth"]);
     }
 
     [Fact]
     public async Task TheProvidersPreferredValueIsUsedWhereTheAgentNamesNone()
     {
-        claudePreferred["effort"] = "high";
+        claudePreferred["depth"] = "high";
         await store.Save(Entry("plain", "claude", "sonnet"));
-        await store.Save(Entry("chosen", "claude", "sonnet", ("effort", "low")));
+        await store.Save(Entry("chosen", "claude", "sonnet", ("depth", "low")));
         await store.Save(Entry("refused", "claude", "sonnet"));
         AgentSessionFactory factory = Create();
 
-        Assert.Equal("high", (await factory.Create(await store.Get("plain"))).Configuration.ModelSettings["effort"]);
-        Assert.Equal("low", (await factory.Create(await store.Get("chosen"))).Configuration.ModelSettings["effort"]);
-        claudePreferred["effort"] = "extreme";
-        Assert.Equal("medium", (await factory.Create(await store.Get("refused"))).Configuration.ModelSettings["effort"]);
+        Assert.Equal("high", (await factory.Create(await store.Get("plain"))).Configuration.ModelSettings["depth"]);
+        Assert.Equal("low", (await factory.Create(await store.Get("chosen"))).Configuration.ModelSettings["depth"]);
+        claudePreferred["depth"] = "extreme";
+        Assert.Equal("medium", (await factory.Create(await store.Get("refused"))).Configuration.ModelSettings["depth"]);
     }
 
     [Fact]
@@ -216,16 +217,16 @@ public sealed class AgentSessionFactoryTests : IDisposable
     [Fact]
     public async Task AReopenedSessionRunsWithItsAgentAsItIsConfiguredNow()
     {
-        await store.Save(Entry("main", "claude", "sonnet", ("effort", "low")));
+        await store.Save(Entry("main", "claude", "sonnet", ("depth", "low")));
         AgentSessionFactory factory = Create();
         IPromptSession created = await factory.Create();
-        await store.Save(Entry("main", "claude", "opus", ("effort", "high")));
+        await store.Save(Entry("main", "claude", "opus", ("depth", "high")));
 
         IPromptSession loaded = await factory.Load(created.Id);
 
         Assert.Equal("opus", loaded.Configuration.Model?.Id);
-        Assert.Equal("high", loaded.Configuration.ModelSettings["effort"]);
-        Assert.Equal(["launch_app", "list_apps", "close_app", "complete_session"], loaded.Configuration.Tools.Select(t => t.Name));
+        Assert.Equal("high", loaded.Configuration.ModelSettings["depth"]);
+        Assert.Equal(["launch_app", "list_apps", "close_app", "complete_session", "large_task"], loaded.Configuration.Tools.Select(t => t.Name));
     }
 
     [Fact]
@@ -262,15 +263,15 @@ public sealed class AgentSessionFactoryTests : IDisposable
     [Fact]
     public async Task AnOpenSessionCanSwitchToAnotherAgentOfItsProviderForTheRestOfTheChat()
     {
-        await store.Save(Entry("fast", "claude", "sonnet", ("effort", "low")));
-        await store.Save(Entry("deep", "claude", "opus", ("effort", "high")));
+        await store.Save(Entry("fast", "claude", "sonnet", ("depth", "low")));
+        await store.Save(Entry("deep", "claude", "opus", ("depth", "high")));
         AgentSessionFactory factory = Create();
         IPromptSession session = await factory.Create(await store.Get("fast"));
 
         await factory.Switch(session, (await store.Get("deep"))!);
 
         Assert.Equal("opus", session.Configuration.Model?.Id);
-        Assert.Equal("high", session.Configuration.ModelSettings["effort"]);
+        Assert.Equal("high", session.Configuration.ModelSettings["depth"]);
         Assert.Equal("deep", (await factory.GetAgent(session.Id))?.Id);
     }
 
@@ -320,7 +321,137 @@ public sealed class AgentSessionFactoryTests : IDisposable
     {
         Assert.Contains("launch_app", MachineManual.Text, StringComparison.Ordinal);
         Assert.Contains("auto-windows", MachineManual.Text, StringComparison.Ordinal);
-        Assert.Contains("systemd-run", MachineManual.Text, StringComparison.Ordinal);
+        Assert.Contains("large_task", MachineManual.Text, StringComparison.Ordinal);
+        Assert.Contains("/usr/share/auto-system/guides", MachineManual.Text, StringComparison.Ordinal);
+    }
+
+    private async Task<string> Call(IPromptSession session, string tool)
+        => await session.Configuration.Tools.Single(t => t.Name == tool).Handler(JsonDocument.Parse("{}").RootElement, CancellationToken.None);
+
+    [Fact]
+    public async Task ARequestRunsAtLowEffortWhateverTheAgentsSettingsSay()
+    {
+        await store.Save(Entry("main", "claude", "sonnet", ("effort", "high")));
+
+        IPromptSession session = await Create().Create();
+
+        Assert.Equal("low", session.Configuration.ModelSettings["effort"]);
+    }
+
+    [Fact]
+    public async Task ALargeTaskContinuesOnceAtHighEffortAndStaysThereWhenReopened()
+    {
+        await store.Save(Entry("main", "claude"));
+        AgentSessionFactory factory = Create();
+        IPromptSession session = await factory.Create();
+        Assert.False(factory.TakeContinuation(session));
+
+        Assert.Contains("Stop here", await Call(session, "large_task"), StringComparison.Ordinal);
+        Assert.Equal("low", session.Configuration.ModelSettings["effort"]);
+
+        Assert.True(factory.TakeContinuation(session));
+        Assert.Equal("high", session.Configuration.ModelSettings["effort"]);
+        Assert.False(factory.TakeContinuation(session));
+        Assert.Contains("Go on", await Call(session, "large_task"), StringComparison.Ordinal);
+        Assert.False(factory.TakeContinuation(session));
+        Assert.Equal("high", (await factory.Load(session.Id)).Configuration.ModelSettings["effort"]);
+    }
+
+    [Fact]
+    public async Task ASessionIsNotCompletedWhileItsLargeTaskWaitsToContinue()
+    {
+        await store.Save(Entry("main", "claude"));
+        AgentSessionFactory factory = Create();
+        IPromptSession session = await factory.Create();
+        await Call(session, "large_task");
+
+        Assert.Contains("false", await Call(session, "complete_session"), StringComparison.Ordinal);
+
+        Assert.DoesNotContain(session.Id, (await states.Completed()).Keys);
+    }
+
+    [Fact]
+    public async Task AModelWithoutEffortLevelsDoesTheLargeTaskInTheSameTurn()
+    {
+        claudeTool.Models = [new() { Id = "sonnet", Name = "sonnet" }];
+        await store.Save(Entry("main", "claude"));
+        AgentSessionFactory factory = Create();
+        IPromptSession session = await factory.Create();
+
+        Assert.Contains("Go on", await Call(session, "large_task"), StringComparison.Ordinal);
+
+        Assert.False(factory.TakeContinuation(session));
+        Assert.Empty(session.Configuration.ModelSettings);
+    }
+
+    [Fact]
+    public async Task AnEscalatedSessionRunsAtHighEffort()
+    {
+        await store.Save(Entry("main", "claude"));
+        AgentSessionFactory factory = Create();
+        IPromptSession session = await factory.Create();
+
+        await factory.Escalate(session);
+
+        Assert.Equal("high", session.Configuration.ModelSettings["effort"]);
+        Assert.True(await states.IsEscalated(session.Id));
+    }
+
+    [Fact]
+    public async Task APreparedSessionIsNotListedAndIsHandedToTheNextRequest()
+    {
+        await store.Save(Entry("main", "claude"));
+        AgentSessionFactory factory = Create();
+
+        await factory.Prepare();
+        await factory.Prepare();
+        string? waiting = await states.Spare();
+
+        Assert.NotNull(waiting);
+        Assert.Empty(await factory.List());
+        Assert.Equal(waiting, (await factory.Create()).Id);
+        Assert.Null(await states.Spare());
+        Assert.NotEqual(waiting, (await factory.Create()).Id);
+    }
+
+    [Fact]
+    public async Task APreparedSessionIsReplacedWhenTheDefaultAgentChanges()
+    {
+        await store.Save(Entry("main", "claude", "sonnet"));
+        await store.Save(Entry("other", "claude", "opus"));
+        AgentSessionFactory factory = Create();
+        await factory.Prepare();
+        string? first = await states.Spare();
+
+        await store.SetDefault("other");
+        IPromptSession requested = await factory.Create();
+        await factory.Prepare();
+
+        Assert.NotEqual(first, requested.Id);
+        Assert.Equal("opus", requested.Configuration.Model?.Id);
+        Assert.NotEqual(first, await states.Spare());
+        Assert.Null(await sessionAgents.Get(first!));
+    }
+
+    [Fact]
+    public async Task ThePreparedSessionAnEarlierRunLeftIsRemoved()
+    {
+        await store.Save(Entry("main", "claude"));
+        await Create().Prepare();
+        string? left = await states.Spare();
+
+        await Create().Prepare();
+
+        Assert.NotEqual(left, await states.Spare());
+        Assert.Null(await sessionAgents.Get(left!));
+    }
+
+    [Fact]
+    public async Task NothingIsPreparedBeforeThereIsAnAgent()
+    {
+        await Create().Prepare();
+
+        Assert.Null(await states.Spare());
     }
 
     [Fact]

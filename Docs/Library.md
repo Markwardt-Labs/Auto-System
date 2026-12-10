@@ -329,7 +329,7 @@ Facts and control of the machine. Functions that read the system *suspend*.
 | `System.Open(target)` | Opens a file or URL with the default application (`xdg-open`). Needs `Shell`. |
 | `Environment.Get(name, default = null)` | Environment variable. Needs `Environment`. |
 | `Environment.Set(name, value)` | Sets a variable for processes this instance starts later. It never changes the runtime's own environment. Needs `Environment`. |
-| `Environment.GetAll()` | Map of the instance's environment. Needs `Environment`. The runtime itself starts with a reduced environment (`HOME`, `PATH`, `LANG`, `XDG_*`, `DISPLAY`, `WAYLAND_DISPLAY`, `DBUS_SESSION_BUS_ADDRESS`) and not the first client's, and names containing `TOKEN`, `SECRET`, `KEY` or `PASSWORD` are left out of `GetAll` and returned only by an explicit `Get`. |
+| `Environment.GetAll()` | Map of the instance's environment. Needs `Environment`. The runtime itself starts with a reduced environment (`HOME`, `PATH`, `LANG`, `XDG_*`, `AUTOSYS_*`, `DISPLAY`, `WAYLAND_DISPLAY`, `DBUS_SESSION_BUS_ADDRESS`) and not the first client's, and names containing `TOKEN`, `SECRET`, `KEY` or `PASSWORD` are left out of `GetAll` and returned only by an explicit `Get`. |
 
 ## Process
 
@@ -488,7 +488,8 @@ Sessions stay open in the runtime until closed, so a script can look at another 
 | `Sessions.Create(agent = null)` | *Suspends.* Starts a session with the agent of that identifier or the default agent, keeps it open and returns its identifier. |
 | `Sessions.Open(session)` | *Suspends.* Opens a stored session unless open and returns the `Map` of its agent or null. |
 | `Sessions.History(session, limit = 80)` | *Suspends.* The newest events of an open session, oldest first, as event maps of the kinds `input`, `message`, `toolCall`, `toolResult` and `failure`. |
-| `Sessions.Send(session, text)` | *Suspends.* Sends a message, opening the session first and moving it out of the completed ones. |
+| `Sessions.Prepare()` | *Suspends.* Starts a session for the default agent ahead of the next request, and again whenever an agent finishes, so a request does not wait for the agent's process. `Create` hands it out; it is not listed until then. |
+| `Sessions.Send(session, text, note = null)` | *Suspends.* Sends a message, opening the session first and moving it out of the completed ones. The agent is told the note with the message, outside the conversation shown. |
 | `Sessions.Interrupt(session)` | *Suspends.* Interrupts the agent. |
 | `Sessions.Close(session)` | *Suspends.* Stops keeping the session open; it stays stored. |
 | `Sessions.Delete(session)` | *Suspends.* Deletes the session with its name and completion mark. |
@@ -498,7 +499,7 @@ Sessions stay open in the runtime until closed, so a script can look at another 
 | `Sessions.Agent(session)` | *Suspends.* The `Map` of the agent a session runs with (the default agent when unknown) or null. |
 | `Sessions.SwitchAgent(session, agent)` | *Suspends.* Runs an open session with another agent of the same provider; another provider throws `ProcessError`. |
 | `Sessions.IsWorking(session)` | Whether the agent of an open session is working. |
-| `Sessions.Events(session = null)` | A `Stream` of the live events of one or every open session: `session`, `kind` (`delta`, `message`, `input`, `toolCall`, `toolResult`, `failure`, `state`, `interrupted`) and the fields the kind uses (`text`, `id`, `name`, `input`, `output`, `isError`, `working`). |
+| `Sessions.Events(session = null)` | A `Stream` of the live events of one or every open session: `session`, `kind` (`delta`, `message`, `input`, `toolCall`, `toolResult`, `failure`, `state`, `interrupted`, or `escalated` when a large request goes on at high effort) and the fields the kind uses (`text`, `id`, `name`, `input`, `output`, `isError`, `working`). |
 | `Sessions.Changes()` | A `Stream` of `Map`s with `session`, one whenever a session was completed or reopened. |
 
 ### Agents, providers and questions

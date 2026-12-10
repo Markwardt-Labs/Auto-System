@@ -13,7 +13,7 @@ internal interface IEnvironmentFilter
     bool IsSecret(string name);
 
     /// <summary>
-    /// Reduces a full environment to what a runtime or child process inherits: <c>HOME</c>, <c>PATH</c>, <c>LANG</c>, <c>XDG_*</c>, <c>DISPLAY</c>, <c>WAYLAND_DISPLAY</c> and <c>DBUS_SESSION_BUS_ADDRESS</c>, without secret-looking names.
+    /// Reduces a full environment to what a runtime or child process inherits: <c>HOME</c>, <c>PATH</c>, <c>LANG</c>, <c>XDG_*</c>, <c>AUTOSYS_*</c>, <c>DISPLAY</c>, <c>WAYLAND_DISPLAY</c> and <c>DBUS_SESSION_BUS_ADDRESS</c>, without secret-looking names.
     /// </summary>
     /// <param name="source">The full environment.</param>
     /// <returns>The reduced environment.</returns>
@@ -34,6 +34,6 @@ internal sealed class EnvironmentFilter : IEnvironmentFilter
 
     /// <inheritdoc />
     public IReadOnlyDictionary<string, string> Reduce(IReadOnlyDictionary<string, string> source)
-        => source.Where(pair => (inheritedNames.Contains(pair.Key, StringComparer.Ordinal) || pair.Key.StartsWith("XDG_", StringComparison.Ordinal)) && !IsSecret(pair.Key))
+        => source.Where(pair => (inheritedNames.Contains(pair.Key, StringComparer.Ordinal) || pair.Key.StartsWith("XDG_", StringComparison.Ordinal) || pair.Key.StartsWith("AUTOSYS_", StringComparison.Ordinal)) && !IsSecret(pair.Key))
             .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
 }

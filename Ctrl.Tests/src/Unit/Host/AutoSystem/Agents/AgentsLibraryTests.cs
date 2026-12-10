@@ -143,6 +143,71 @@ public sealed class AgentsLibraryTests : IDisposable
     }
 
     [Fact]
+    public async Task ANoteIsToldWithAMessage()
+    {
+        LiveAi.PromptOptions? told = null;
+        agents.Session.Setup(item => item.Send(It.IsAny<object>(), It.IsAny<LiveAi.PromptOptions?>(), It.IsAny<CancellationToken>()))
+            .Callback<object, LiveAi.PromptOptions?, CancellationToken>((_, options, _) => told = options)
+            .Returns(Task.CompletedTask);
+
+        await agents.Run("Sessions.Send(\"s1\", \"hello\", \"the screen\")");
+        Assert.Equal(["the screen"], told!.Notes);
+
+        await agents.Run("Sessions.Send(\"s1\", \"hello\")");
+        Assert.Null(told);
+    }
+
+    [Fact]
+    public async Task PreparingASessionAsksTheCoreForOne()
+    {
+        await agents.Run("Sessions.Prepare()");
+
+        agents.Factory.Verify(item => item.Prepare(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task ALargeTaskGoesOnInAnotherTurnWhileTheSessionStaysWorking()
+    {
+        TaskCompletionSource<object> continued = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        agents.Session.Setup(item => item.Send(It.IsAny<object>(), It.IsAny<LiveAi.PromptOptions?>(), It.IsAny<CancellationToken>()))
+            .Callback<object, LiveAi.PromptOptions?, CancellationToken>((input, _, _) => continued.TrySetResult(input))
+            .Returns(Task.CompletedTask);
+        agents.Factory.SetupSequence(item => item.TakeContinuation(agents.Session.Object)).Returns(true).Returns(false);
+        await agents.Run("Sessions.Open(\"s1\")");
+        agents.Output.Publish(new LiveAi.PromptStateEvent { State = LiveAi.PromptSessionState.Working });
+
+        agents.Output.Publish(new LiveAi.PromptStateEvent { State = LiveAi.PromptSessionState.Waiting });
+
+        Assert.Equal(AutoSystem.IAgentSessionFactory.ContinuationPrompt, await continued.Task.WaitAsync(TimeSpan.FromSeconds(10)));
+        Assert.True(((BooleanValue)await agents.Run("return Sessions.IsWorking(\"s1\")")).Value);
+        agents.Output.Publish(new LiveAi.PromptStateEvent { State = LiveAi.PromptSessionState.Waiting });
+        Assert.False(((BooleanValue)await agents.Run("return Sessions.IsWorking(\"s1\")")).Value);
+    }
+
+    [Fact]
+    public async Task InterruptingDropsWhatWouldHaveContinued()
+    {
+        await agents.Run("Sessions.Open(\"s1\")\nSessions.Interrupt(\"s1\")");
+
+        agents.Factory.Verify(item => item.TakeContinuation(agents.Session.Object), Times.Once);
+        agents.Session.Verify(item => item.Interrupt(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task TheHistoryLeavesOutNotesAndContinuations()
+    {
+        LiveAi.PromptHistoryEntry[] newestFirst =
+        [
+            new() { Event = new LiveAi.PromptInputEvent { Text = AutoSystem.IAgentSessionFactory.ContinuationPrompt } },
+            new() { Event = new LiveAi.PromptInputEvent { Text = "open notes" } },
+            new() { Event = new LiveAi.PromptInputEvent { Text = "<system-reminder>\nthe screen\n</system-reminder>" } },
+        ];
+        agents.Session.Setup(item => item.GetHistory(It.IsAny<CancellationToken>())).Returns(newestFirst.ToAsyncEnumerable());
+
+        Assert.Equal("open notes", ((StringValue)await agents.Run("return Sessions.History(\"s1\").Select(item => item.text).Join(\"|\")")).Text);
+    }
+
+    [Fact]
     public async Task SessionEventsCarryTheKindOfWhatHappened()
     {
         Task<ScriptValue> running = agents.Run("constant events = Sessions.Events(\"s1\")\nreturn events.Next()");

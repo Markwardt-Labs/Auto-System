@@ -43,4 +43,23 @@ public sealed class SessionStatesTests
         public override DateTimeOffset GetUtcNow()
             => Now;
     }
+
+    [Fact]
+    public async Task EscalatedSessionsAndThePreparedOneAreRemembered()
+    {
+        using TempFolder folder = new();
+        SessionStates states = new(Paths(folder), TimeProvider.System);
+
+        await states.Escalate("a");
+        await states.SetSpare("b");
+        SessionStates again = new(Paths(folder), TimeProvider.System);
+
+        Assert.True(await again.IsEscalated("a"));
+        Assert.False(await again.IsEscalated("b"));
+        Assert.Equal("b", await again.Spare());
+        await again.Forget("a");
+        await again.SetSpare(null);
+        Assert.False(await again.IsEscalated("a"));
+        Assert.Null(await again.Spare());
+    }
 }

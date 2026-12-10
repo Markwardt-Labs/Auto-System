@@ -3,9 +3,25 @@ namespace Markwardt.AutoSystem;
 /// <summary>Creates and reopens agent sessions with the machine's standard configuration.</summary>
 public interface IAgentSessionFactory
 {
+    /// <summary>Gets the message that continues a request whose session just moved to high effort.</summary>
+    static string ContinuationPrompt => "Continue with the request.";
+
     /// <summary>Lists the stored sessions of every provider an agent runs on, newest first.</summary>
     /// <param name="cancellation">Cancels the call.</param>
     Task<IReadOnlyList<PromptSessionInfo>> List(CancellationToken cancellation = default);
+
+    /// <summary>Starts a session for the default agent ahead of the next request, so that the request does not wait for the agent's process to start. <see cref="Create" /> hands it out. Does nothing when one waits already or there is no agent.</summary>
+    /// <param name="cancellation">Cancels the call.</param>
+    Task Prepare(CancellationToken cancellation = default);
+
+    /// <summary>Makes a session run at high effort from now on, also after it is reopened.</summary>
+    /// <param name="session">The session.</param>
+    /// <param name="cancellation">Cancels the call.</param>
+    Task Escalate(IPromptSession session, CancellationToken cancellation = default);
+
+    /// <summary>Takes the continuation a session asked for with <c>large_task</c>: sets it to high effort and returns true, once, after which the caller sends <see cref="ContinuationPrompt" />.</summary>
+    /// <param name="session">The session, whose turn has ended.</param>
+    bool TakeContinuation(IPromptSession session);
 
     /// <summary>Creates a new session.</summary>
     /// <param name="agent">The agent that runs it, or null for the default agent.</param>
@@ -50,7 +66,10 @@ public sealed class AgentSessionFactory(
     ISessionStates states,
     IContextFolder context) : IAgentSessionFactory
 {
-    private readonly Dictionary<string, IPromptProvider> tools = [];
+    private readonly ConcurrentDictionary<string, Lazy<IPromptProvider>> tools = new();
+    private readonly ConcurrentDictionary<string, bool> continuations = new();
+    private readonly SemaphoreSlim spareGate = new(1, 1);
+    private (IPromptSession Session, AgentEntry Agent, string? ApiKey)? spare;
 
     /// <inheritdoc />
     public async Task<IReadOnlyList<PromptSessionInfo>> List(CancellationToken cancellation = default)
@@ -64,6 +83,11 @@ public sealed class AgentSessionFactory(
             }
         }
 
+        if (await states.Spare(cancellation) is string waiting)
+        {
+            found.Remove(waiting);
+        }
+
         return [.. found.Values.OrderByDescending(info => info.Created ?? DateTimeOffset.MinValue)];
     }
 
@@ -71,15 +95,75 @@ public sealed class AgentSessionFactory(
     public async Task<IPromptSession> Create(AgentEntry? agent = null, CancellationToken cancellation = default)
     {
         AgentEntry entry = agent ?? await agents.GetDefault(cancellation) ?? throw new InvalidOperationException("No agent has been set up yet.");
-        IAgentProvider provider = Provider(entry);
-        string? apiKey = await credentials.GetApiKey(provider.Id, cancellation);
-        PromptModel model = await ChooseModel(provider, entry, apiKey, cancellation);
-        await context.Prepare(cancellation);
-        IPromptSession session = await Tool(provider).Create(new PromptSessionOptions { ApiKey = apiKey, Model = model }, cancellation);
-        ApplySettings(provider, session, model, entry);
-        Configure(session);
-        await sessionAgents.Set(session.Id, entry.Id, cancellation);
-        return session;
+        return await TakeSpare(entry, cancellation) ?? await Start(entry, cancellation);
+    }
+
+    /// <inheritdoc />
+    public async Task Prepare(CancellationToken cancellation = default)
+    {
+        await spareGate.WaitAsync(cancellation);
+        try
+        {
+            AgentEntry? entry = await agents.GetDefault(cancellation);
+            if (spare is { } waiting && entry is not null && await IsFor(waiting, entry, cancellation))
+            {
+                return;
+            }
+
+            // Also removes the spare a previous run of the program left behind.
+            if (await states.Spare(cancellation) is string stale)
+            {
+                if (spare is { } old)
+                {
+                    await old.Session.DisposeAsync();
+                    spare = null;
+                }
+
+                await Delete(stale, cancellation);
+                await states.SetSpare(null, cancellation);
+            }
+
+            if (entry is null)
+            {
+                return;
+            }
+
+            IPromptSession session = await Start(entry, cancellation);
+            await states.SetSpare(session.Id, cancellation);
+            try
+            {
+                // Reading the context starts the agent's process without asking the model anything.
+                await session.GetContext(cancellation);
+            }
+            catch (Exception exception) when (exception is PromptSessionException or NotSupportedException)
+            {
+            }
+
+            spare = (session, entry, await credentials.GetApiKey(entry.ProviderId, cancellation));
+        }
+        finally
+        {
+            spareGate.Release();
+        }
+    }
+
+    /// <inheritdoc />
+    public async Task Escalate(IPromptSession session, CancellationToken cancellation = default)
+    {
+        await states.Escalate(session.Id, cancellation);
+        SetEffort(session, true);
+    }
+
+    /// <inheritdoc />
+    public bool TakeContinuation(IPromptSession session)
+    {
+        if (!continuations.TryRemove(session.Id, out _))
+        {
+            return false;
+        }
+
+        SetEffort(session, true);
+        return true;
     }
 
     /// <inheritdoc />
@@ -114,7 +198,7 @@ public sealed class AgentSessionFactory(
                 string? apiKey = await credentials.GetApiKey(provider.Id, cancellation);
                 PromptModel model = await ChooseModel(provider, entry, apiKey, cancellation);
                 IPromptSession session = await Tool(provider).Load(id, new PromptSessionOptions { ApiKey = apiKey, Model = model }, cancellation);
-                ApplySettings(provider, session, model, entry);
+                ApplySettings(provider, session, model, entry, await states.IsEscalated(id, cancellation));
                 Configure(session);
                 if (remembered?.Id != entry.Id)
                 {
@@ -148,7 +232,7 @@ public sealed class AgentSessionFactory(
         string? apiKey = await credentials.GetApiKey(provider.Id, cancellation);
         PromptModel model = await ChooseModel(provider, agent, apiKey, cancellation);
         session.Configuration.Model = model;
-        ApplySettings(provider, session, model, agent);
+        ApplySettings(provider, session, model, agent, await states.IsEscalated(session.Id, cancellation));
         await sessionAgents.Set(session.Id, agent.Id, cancellation);
     }
 
@@ -186,15 +270,87 @@ public sealed class AgentSessionFactory(
 
         configuration.Tools.Add(PromptTool.Create<CompleteSessionInput, CompleteSessionOutput>(
             "complete_session",
-            "Marks this session completed, which moves it to the user's list of completed sessions and closes it. Call it as soon as a one-off action (changing a setting such as the resolution, opening an application or a folder, a quick lookup, one change) is done and verified and nothing more is expected from the user, then give your short final reply. Do not call it while the user is conversing with you or you await an answer.",
+            "Marks this session completed, which moves it to the user's list of completed sessions and closes it. Call it as soon as a one-off action (changing a setting such as the resolution, opening an application or a folder, a quick lookup, one change) is done and nothing more is expected from the user, then give your short final reply. Do not call it while the user is conversing with you or you await an answer.",
             async (_, cancellation) =>
             {
+                if (continuations.ContainsKey(session.Id))
+                {
+                    return new CompleteSessionOutput(false);
+                }
+
                 await states.Complete(session.Id, cancellation);
                 return new CompleteSessionOutput(true);
             }));
+        configuration.Tools.Add(PromptTool.Create<LargeTaskInput, LargeTaskOutput>(
+            "large_task",
+            "Gives you more time to think for work that is large or complex. Call it first, before doing anything else, when the request means writing or changing scripts, code or configuration files, installing or removing software, finding the cause of a fault, or anything that needs a plan or more than a few steps. Do not call it for quick, simple requests: opening an application or a folder, changing the volume, wallpaper, a monitor or the network, closing or arranging windows, or answering a question.",
+            async (_, cancellation) => await StartLargeTask(session, cancellation)));
     }
 
-    private void ApplySettings(IAgentProvider provider, IPromptSession session, PromptModel model, AgentEntry entry)
+    private async Task<IPromptSession> Start(AgentEntry entry, CancellationToken cancellation = default)
+    {
+        IAgentProvider provider = Provider(entry);
+        string? apiKey = await credentials.GetApiKey(provider.Id, cancellation);
+        PromptModel model = await ChooseModel(provider, entry, apiKey, cancellation);
+        await context.Prepare(cancellation);
+        IPromptSession session = await Tool(provider).Create(new PromptSessionOptions { ApiKey = apiKey, Model = model }, cancellation);
+        ApplySettings(provider, session, model, entry, false);
+        Configure(session);
+        await sessionAgents.Set(session.Id, entry.Id, cancellation);
+        return session;
+    }
+
+    private async Task<IPromptSession?> TakeSpare(AgentEntry entry, CancellationToken cancellation = default)
+    {
+        await spareGate.WaitAsync(cancellation);
+        try
+        {
+            if (spare is not { } waiting || !await IsFor(waiting, entry, cancellation))
+            {
+                return null;
+            }
+
+            spare = null;
+            await states.SetSpare(null, cancellation);
+            return waiting.Session;
+        }
+        finally
+        {
+            spareGate.Release();
+        }
+    }
+
+    private async Task<bool> IsFor((IPromptSession Session, AgentEntry Agent, string? ApiKey) waiting, AgentEntry entry, CancellationToken cancellation = default)
+        => waiting.Agent.Id == entry.Id
+            && waiting.Agent.ProviderId == entry.ProviderId
+            && waiting.Agent.ModelId == entry.ModelId
+            && waiting.Agent.Settings.OrderBy(setting => setting.Key, StringComparer.Ordinal).SequenceEqual(entry.Settings.OrderBy(setting => setting.Key, StringComparer.Ordinal))
+            && waiting.ApiKey == await credentials.GetApiKey(entry.ProviderId, cancellation);
+
+    private async Task<LargeTaskOutput> StartLargeTask(IPromptSession session, CancellationToken cancellation = default)
+    {
+        if (!HasEffortTiers(session.Configuration.Model) || await states.IsEscalated(session.Id, cancellation))
+        {
+            return new LargeTaskOutput("Go on with the work.");
+        }
+
+        await states.Escalate(session.Id, cancellation);
+        continuations[session.Id] = true;
+        return new LargeTaskOutput("Stop here: reply with one short sentence that says what you are going to do, and do not call complete_session. You are told to continue right after, with more time to think.");
+    }
+
+    private bool HasEffortTiers(PromptModel? model)
+        => model?.Settings?.Any(setting => setting.Id == "effort" && setting.Accepts("low") && setting.Accepts("high")) == true;
+
+    private void SetEffort(IPromptSession session, bool high)
+    {
+        if (HasEffortTiers(session.Configuration.Model))
+        {
+            session.Configuration.ModelSettings["effort"] = high ? "high" : "low";
+        }
+    }
+
+    private void ApplySettings(IAgentProvider provider, IPromptSession session, PromptModel model, AgentEntry entry, bool escalated)
     {
         foreach (PromptModelSetting setting in model.Settings ?? [])
         {
@@ -207,17 +363,13 @@ public sealed class AgentSessionFactory(
                 session.Configuration.ModelSettings[setting.Id] = preferred;
             }
         }
+
+        // The effort follows the size of the work, whatever the agent's settings say.
+        SetEffort(session, escalated);
     }
 
     private IPromptProvider Tool(IAgentProvider provider)
-    {
-        if (!tools.TryGetValue(provider.Id, out IPromptProvider? tool))
-        {
-            tools[provider.Id] = tool = provider.CreateProvider();
-        }
-
-        return tool;
-    }
+        => tools.GetOrAdd(provider.Id, _ => new Lazy<IPromptProvider>(provider.CreateProvider)).Value;
 
     private IAgentProvider Provider(AgentEntry entry)
         => providers.Find(entry.ProviderId) ?? throw new InvalidOperationException($"The provider of {entry.Name} is not available.");

@@ -14,6 +14,12 @@ internal interface IAgentSessionHub
     Task<string> Create(AutoSystem.AgentEntry? agent, CancellationToken cancellation = default);
 
     /// <summary>
+    /// Starts a session ahead of the next request, so that the request does not wait for the agent's process to start. From then on a new one is started whenever an agent finishes. A failure is ignored, since the request then starts its own session.
+    /// </summary>
+    /// <param name="cancellation">Cancels the call.</param>
+    Task Prepare(CancellationToken cancellation = default);
+
+    /// <summary>
     /// Opens a stored session unless it is open already.
     /// </summary>
     /// <param name="id">The session identifier.</param>
@@ -25,8 +31,9 @@ internal interface IAgentSessionHub
     /// </summary>
     /// <param name="id">The session identifier.</param>
     /// <param name="text">The message.</param>
+    /// <param name="note">What the agent is told with the message that is not part of it, or <see langword="null" />.</param>
     /// <param name="cancellation">Cancels the call.</param>
-    Task Send(string id, string text, CancellationToken cancellation = default);
+    Task Send(string id, string text, string? note = null, CancellationToken cancellation = default);
 
     /// <summary>
     /// Interrupts the agent of an open session.
@@ -90,6 +97,7 @@ internal sealed class AgentSessionHub(AutoSystem.IAgentSessionFactory factory, A
     private readonly Dictionary<string, LiveAi.IPromptSession> open = [];
     private readonly Dictionary<string, IDisposable> relays = [];
     private readonly HashSet<string> working = [];
+    private bool preparing;
     private readonly List<(string? Session, IEventFeed<AgentEvent> Feed)> subscribers = [];
 
     private LiveAi.IPromptSession Require(string id)
@@ -110,14 +118,30 @@ internal sealed class AgentSessionHub(AutoSystem.IAgentSessionFactory factory, A
                 working.Add(session.Id);
             }
 
-            relays[session.Id] = session.Output.Subscribe(new Relay(promptEvent => Publish(session.Id, promptEvent)));
+            relays[session.Id] = session.Output.Subscribe(new Relay(promptEvent => Publish(session, promptEvent)));
         }
     }
 
-    private void Publish(string id, LiveAi.PromptEvent promptEvent)
+    private void Publish(LiveAi.IPromptSession session, LiveAi.PromptEvent promptEvent)
     {
+        string id = session.Id;
+        if (promptEvent is LiveAi.PromptInterruptedEvent or LiveAi.PromptFailureEvent)
+        {
+            // A request that was stopped or failed does not go on by itself.
+            factory.TakeContinuation(session);
+        }
+
         if (promptEvent is LiveAi.PromptStateEvent state)
         {
+            if (state.State == LiveAi.PromptSessionState.Waiting && factory.TakeContinuation(session))
+            {
+                // The agent is not done: the session stays working while the rest of the request runs at high effort.
+                Emit(new() { Session = id, Kind = "escalated" });
+                _ = Task.Run(() => Continue(session));
+                return;
+            }
+
+            bool prepare;
             lock (gate)
             {
                 if (state.State == LiveAi.PromptSessionState.Waiting)
@@ -128,24 +152,62 @@ internal sealed class AgentSessionHub(AutoSystem.IAgentSessionFactory factory, A
                 {
                     working.Add(id);
                 }
+
+                prepare = preparing && state.State == LiveAi.PromptSessionState.Waiting;
+            }
+
+            if (prepare)
+            {
+                _ = Task.Run(() => PrepareQuietly());
             }
         }
 
-        AgentEvent? mapped = Map(id, promptEvent);
-        if (mapped is null)
+        if (Map(id, promptEvent) is AgentEvent mapped)
         {
-            return;
+            Emit(mapped);
         }
+    }
 
+    private void Emit(AgentEvent mapped)
+    {
         List<IEventFeed<AgentEvent>> targets;
         lock (gate)
         {
-            targets = [.. subscribers.Where(subscriber => subscriber.Session is null || subscriber.Session == id).Select(subscriber => subscriber.Feed)];
+            targets = [.. subscribers.Where(subscriber => subscriber.Session is null || subscriber.Session == mapped.Session).Select(subscriber => subscriber.Feed)];
         }
 
         foreach (IEventFeed<AgentEvent> feed in targets)
         {
             feed.Push(mapped);
+        }
+    }
+
+    private async Task Continue(LiveAi.IPromptSession session, CancellationToken cancellation = default)
+    {
+        try
+        {
+            await session.Send(AutoSystem.IAgentSessionFactory.ContinuationPrompt, cancellation: cancellation);
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or LiveAi.PromptSessionException)
+        {
+            lock (gate)
+            {
+                working.Remove(session.Id);
+            }
+
+            Emit(new() { Session = session.Id, Kind = "failure", Text = exception.Message });
+            Emit(new() { Session = session.Id, Kind = "state", Working = false });
+        }
+    }
+
+    private async Task PrepareQuietly(CancellationToken cancellation = default)
+    {
+        try
+        {
+            await factory.Prepare(cancellation);
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or IOException or LiveAi.PromptSessionException)
+        {
         }
     }
 
@@ -162,6 +224,10 @@ internal sealed class AgentSessionHub(AutoSystem.IAgentSessionFactory factory, A
             LiveAi.PromptInterruptedEvent => new() { Session = id, Kind = "interrupted" },
             _ => null,
         };
+
+    // The notes that go with a message are stored as input of their own, and so is what continues a large request.
+    private bool IsHidden(AgentEvent entry)
+        => entry.Kind == "input" && (entry.Text == AutoSystem.IAgentSessionFactory.ContinuationPrompt || entry.Text?.StartsWith("<system-reminder>", StringComparison.Ordinal) == true);
 
     private async Task<string> Wrap(Func<Task<LiveAi.IPromptSession>> start)
     {
@@ -182,6 +248,17 @@ internal sealed class AgentSessionHub(AutoSystem.IAgentSessionFactory factory, A
         => await Wrap(() => factory.Create(agent, cancellation));
 
     /// <inheritdoc />
+    public async Task Prepare(CancellationToken cancellation = default)
+    {
+        lock (gate)
+        {
+            preparing = true;
+        }
+
+        await PrepareQuietly(cancellation);
+    }
+
+    /// <inheritdoc />
     public async Task Open(string id, CancellationToken cancellation = default)
     {
         bool isOpen;
@@ -197,7 +274,7 @@ internal sealed class AgentSessionHub(AutoSystem.IAgentSessionFactory factory, A
     }
 
     /// <inheritdoc />
-    public async Task Send(string id, string text, CancellationToken cancellation = default)
+    public async Task Send(string id, string text, string? note = null, CancellationToken cancellation = default)
     {
         await Open(id, cancellation);
         if ((await states.Completed(cancellation)).ContainsKey(id))
@@ -207,7 +284,8 @@ internal sealed class AgentSessionHub(AutoSystem.IAgentSessionFactory factory, A
 
         try
         {
-            await Require(id).Send(text, cancellation: cancellation);
+            LiveAi.PromptOptions? options = string.IsNullOrWhiteSpace(note) ? null : new() { Notes = [note] };
+            await Require(id).Send(text, options, cancellation);
         }
         catch (LiveAi.PromptSessionException exception)
         {
@@ -217,7 +295,11 @@ internal sealed class AgentSessionHub(AutoSystem.IAgentSessionFactory factory, A
 
     /// <inheritdoc />
     public async Task Interrupt(string id, CancellationToken cancellation = default)
-        => await Require(id).Interrupt(cancellation);
+    {
+        LiveAi.IPromptSession session = Require(id);
+        factory.TakeContinuation(session);
+        await session.Interrupt(cancellation);
+    }
 
     /// <inheritdoc />
     public async Task Close(string id)
@@ -252,7 +334,7 @@ internal sealed class AgentSessionHub(AutoSystem.IAgentSessionFactory factory, A
     {
         await Open(id, cancellation);
         List<LiveAi.PromptHistoryEntry> entries = await Require(id).GetHistory(cancellation).Take(limit).ToListAsync(cancellation);
-        return [.. Enumerable.Reverse(entries).Select(entry => Map(id, entry.Event)).OfType<AgentEvent>().Where(entry => entry.Kind is "input" or "message" or "toolCall" or "toolResult" or "failure")];
+        return [.. Enumerable.Reverse(entries).Select(entry => Map(id, entry.Event)).OfType<AgentEvent>().Where(entry => entry.Kind is "input" or "message" or "toolCall" or "toolResult" or "failure" && !IsHidden(entry))];
     }
 
     /// <inheritdoc />

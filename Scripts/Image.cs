@@ -184,7 +184,7 @@ void BuildBase()
 void InstallOverlay()
 {
     Log("Installing the Auto System files.");
-    foreach (string owned in new[] { "setup", "firefox-signin" })
+    foreach (string owned in new[] { "setup", "guides", "firefox-signin" })
     {
         Run("sudo", "-n", "rm", "-rf", Path.Combine(rootfs, "usr", "share", "auto-system", owned));
     }

@@ -1,5 +1,7 @@
 import "../Lib/Agents.ctrl"
 import "../Lib/MarkdownView.ctrl"
+import "../Lib/Auto" as Auto
+import "../Lib/Computer" as Computer
 
 /// One session in the list on the left: a dot while the agent works, the name (a box while it is renamed) and the buttons to complete, rename and delete it, or to reopen and delete a completed one.
 component SessionRow(
@@ -176,6 +178,7 @@ component AgentChatPage(
     if selectedId == null
       constant first = sessions.Find(session => !session.Completed)
       if first != null then Select(first.Id)
+    Sessions.Prepare()
 
   function DeleteExpired()
     for id in Sessions.Expired(2Days)
@@ -200,6 +203,9 @@ component AgentChatPage(
 
   function Apply(event: Map)
     if event.kind == "input" then return
+    if event.kind == "escalated"
+      Auto.Notify("Working on it", SessionOf(event.session)?.Name ?? "")
+      return
     constant entries = transcripts.Get(event.session)
     constant session = SessionOf(event.session)
     if event.kind == "state"
@@ -244,7 +250,7 @@ component AgentChatPage(
       if select then Select(id)
       if prompt != null
         transcripts[id].Add(NewEntry(ChatKind.User, prompt))
-        Sessions.Send(id, prompt)
+        Sessions.Send(id, prompt, Computer.CurrentState())
       id
     catch failure
       notice = failure.Message
@@ -265,7 +271,7 @@ component AgentChatPage(
     constant session = SessionOf(id)
     if session != null && session.Completed then session.Completed = false
     try
-      Sessions.Send(id, text)
+      Sessions.Send(id, text, Computer.CurrentState())
     catch failure
       Fail(id, failure.Message)
 

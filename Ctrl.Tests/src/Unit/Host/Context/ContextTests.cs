@@ -33,8 +33,9 @@ public sealed class ContextTests
             ["EDITOR"] = "vim",
             ["SSH_AUTH_SOCK"] = "/s",
             ["USER"] = "u",
+            ["AUTOSYS_DATA"] = "/var",
         };
-        Assert.Equal(["DBUS_SESSION_BUS_ADDRESS", "DISPLAY", "HOME", "LANG", "PATH", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR"], filter.Reduce(source).Keys.Order(StringComparer.Ordinal));
+        Assert.Equal(["AUTOSYS_DATA", "DBUS_SESSION_BUS_ADDRESS", "DISPLAY", "HOME", "LANG", "PATH", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR"], filter.Reduce(source).Keys.Order(StringComparer.Ordinal));
     }
 
     [Fact]

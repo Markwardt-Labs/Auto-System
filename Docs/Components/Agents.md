@@ -12,7 +12,7 @@ Functions are thin and return plain `Map`s with camelCase keys. Typed records, t
 
 ## Sessions
 
-A session hub keeps opened sessions alive in the runtime, independent of any script, which is what lets the user look at one conversation while another agent keeps working. Each session's output is observed once and fanned out to every `Sessions.Events` stream, with the LiveAi event types mapped to a small set of kinds. Sending to a session that was completed reopens it. Failures of a session or its tool become `ProcessError`, unknown identifiers `NotFoundError`, so scripts handle them with `try`.
+A session hub keeps opened sessions alive in the runtime, independent of any script, which is what lets the user look at one conversation while another agent keeps working. Each session's output is observed once and fanned out to every `Sessions.Events` stream, with the LiveAi event types mapped to a small set of kinds. Sending to a session that was completed reopens it. A message can carry a note the agent is told but the transcript never shows. When a turn ends after the agent asked for more thinking (`large_task`), the hub keeps the session working, emits `escalated` and sends the continuation itself, which the history hides too. Once a script has called `Sessions.Prepare`, the hub prepares another spare session after every turn. Failures of a session or its tool become `ProcessError`, unknown identifiers `NotFoundError`, so scripts handle them with `try`.
 
 ## Change streams
 

@@ -69,12 +69,18 @@ internal sealed class SessionsLibrary(IAgentRuntime runtime) : IBuiltinLibrary
             runtime.Require("Reading an agent session");
             return await runtime.Guard(async () => runtime.Values.Script(new JsonArray([.. (await runtime.Sessions.History(arguments.Text(0), (int)arguments.Integer(1), cancellation)).Select(item => (JsonNode?)runtime.Values.Event(item))])));
         }, true, "Agents");
-        registry.FunctionTask(owner, "Send(session, text)", "Sends a message to the agent, opening the session first and moving it out of the completed ones.", async (arguments, cancellation) =>
+        registry.FunctionTask(owner, "Prepare()", "Starts a session for the default agent ahead of the next request and again whenever an agent finishes, so that a request does not wait for the agent's process to start. Create hands it out; it is not listed until then.", async (_, cancellation) =>
+        {
+            runtime.Require("Preparing an agent session");
+            await runtime.Sessions.Prepare(cancellation);
+            return NullValue.Instance;
+        }, true, "Agents");
+        registry.FunctionTask(owner, "Send(session, text, note = null)", "Sends a message to the agent, opening the session first and moving it out of the completed ones. The note is told to the agent with the message without being part of the conversation shown.", async (arguments, cancellation) =>
         {
             runtime.Require("Sending a message to the agent");
             return await runtime.Guard(async () =>
             {
-                await runtime.Sessions.Send(arguments.Text(0), arguments.Text(1), cancellation);
+                await runtime.Sessions.Send(arguments.Text(0), arguments.Text(1), arguments.OptionalText(2), cancellation);
                 return NullValue.Instance;
             });
         }, true, "Agents");
@@ -146,7 +152,7 @@ internal sealed class SessionsLibrary(IAgentRuntime runtime) : IBuiltinLibrary
             runtime.Require("Reading an agent session");
             return BooleanValue.Of(runtime.Sessions.IsWorking(arguments.Text(0)));
         }, "Agents");
-        registry.Function(owner, "Events(session = null)", "A Stream of the live events of one open session, or of every open session, as Maps with session and kind (delta, message, input, toolCall, toolResult, failure, state or interrupted) and the fields text, id, name, input, output, isError and working that the kind uses.", arguments =>
+        registry.Function(owner, "Events(session = null)", "A Stream of the live events of one open session, or of every open session, as Maps with session and kind (delta, message, input, toolCall, toolResult, failure, state, interrupted or escalated, which says that a large request goes on at high effort) and the fields text, id, name, input, output, isError and working that the kind uses.", arguments =>
         {
             IInstanceContext context = runtime.Require("Following agent sessions");
             return runtime.Follow(context, runtime.Sessions.Subscribe(arguments.OptionalText(0)), item => ValueTask.FromResult(runtime.Values.Script(runtime.Values.Event(item))));

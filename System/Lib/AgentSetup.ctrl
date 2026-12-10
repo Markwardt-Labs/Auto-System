@@ -302,7 +302,8 @@ component AgentSetupPage(flow: String, onFinished: Function()? = null)
                 FontSize: 12
                 Color: Theme.TextMuted
           if selectedModel != null
-            for modelSetting in selectedModel.Settings key modelSetting.Id
+            for modelSetting in selectedModel.Settings.Where(
+              setting => !IsAutomatic(setting)) key modelSetting.Id
               SettingEditor(
                 modelSetting,
                 settingValues.Get(modelSetting.Id) ?? modelSetting.Default,

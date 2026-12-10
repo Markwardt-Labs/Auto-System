@@ -1,0 +1,72 @@
+/// What the computer looks like right now. The agent is told with each message, so that a quick request needs no looking around.
+
+import "Auto" as Auto
+
+/// One menu entry as "Name (command): what it is", or null for an entry that is not a program the user starts.
+function Application(lines: List<String>) -> String?
+  let name = ""
+  let command = ""
+  let kind = ""
+  for line in lines
+    if line.StartsWith("[") && line != "[Desktop Entry]"
+      break
+    if line == "NoDisplay=true" || line == "Hidden=true" || line == "Terminal=true"
+      return null
+    if name == "" && line.StartsWith("Name=")
+      name = line[5..]
+    else if command == "" && line.StartsWith("Exec=")
+      command = line[5..].Split().Where(word => !word.StartsWith("%")).Join(" ")
+    else if kind == "" && (line.StartsWith("GenericName=") || line.StartsWith("Comment="))
+      kind = line[line.IndexOf("=") + 1..]
+  if name == "" || command == ""
+    return null
+  if kind == "" then "{name} ({command})" else "{name} ({command}): {kind}"
+
+/// The programs of a folder of menu entries.
+function Applications(folder: String) -> List<String>
+  constant found: List<String> = []
+  if !FileSystem.IsDirectory(folder)
+    return found
+  for entry in FileSystem.ListDirectory(folder)
+    if entry.Name.EndsWith(".desktop")
+      constant described = Application(FileSystem.ReadLines(entry.Path))
+      if described != null
+        found.Add(described)
+  found
+
+/// A file of the agent's notes, or an empty text.
+function Note(name: String) -> String
+  constant data = Environment.Get("AUTOSYS_DATA", "/var/lib/auto-system")
+  constant path = Path.Combine(data, "context", name)
+  if FileSystem.IsFile(path) then FileSystem.ReadText(path).Trim() else ""
+
+function Section(title: String, lines: List<String>) -> String
+  if lines.Length == 0 then "{title}: none" else "{title}:\n- {lines.Join("\n- ")}"
+
+/// The installed programs, the monitors, the open windows and the user's rules and preferences. A part that cannot be read is left out.
+function CurrentState() -> String
+  constant parts = [
+    "This describes the computer right now. The shell added it; the user did not write it."]
+  try
+    parts.Add(Section("Installed applications", Applications("/usr/share/applications")))
+  catch failure
+    Log.Warning("The agent is not told the applications: {failure.Message}")
+  try
+    parts.Add(Section(
+      "Monitors",
+      Auto.Monitors().Select(
+        monitor => "{monitor.Name} {monitor.Width}x{monitor.Height} at {monitor.X},{monitor.Y}, scale {monitor.Scale}{if monitor.IsPrimary then ", primary" else ""}")))
+    parts.Add(Section(
+      "Open windows",
+      Auto.Applications().Select(
+        window => "id {window.Id}: {window.AppId} \"{window.Title}\" on {window.Output}, {window.Width}x{window.Height} at {window.X},{window.Y}{if window.IsFocused then ", focused" else ""}")))
+  catch failure
+    Log.Warning("The agent is not told the screen: {failure.Message}")
+  try
+    for name in ["rules.md", "preferences.md"]
+      constant text = Note(name)
+      if text != ""
+        parts.Add(text)
+  catch failure
+    Log.Warning("The agent is not told the user's rules: {failure.Message}")
+  parts.Join("\n\n")

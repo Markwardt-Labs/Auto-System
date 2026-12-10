@@ -196,6 +196,7 @@ public sealed class FirstRunTests : IDisposable
         Assert.Equal(FirstRunStep.Done, flow.Step);
         Assert.True(session.IsDisposed);
         names.Verify(n => n.Set(session.Id, "Computer setup", It.IsAny<CancellationToken>()), Times.Once);
+        sessions.Verify(f => f.Escalate(session, It.IsAny<CancellationToken>()), Times.Once);
         states.Verify(s => s.Complete(session.Id, It.IsAny<CancellationToken>()), Times.Once);
     }
 

@@ -8,7 +8,7 @@ A library is a singleton shared by all instances of a runtime, so it cannot hold
 
 An instance context bundles the name, working directory, permission gate, a private copy of the environment, the child process scope, the resource scope and the console. Stopping a context terminates its child processes and disposes everything it tracked (open databases, state stores, temporary folders) in that order, ignoring errors from already closed resources.
 
-The environment is filtered once when the context is created: only a short list of names (`HOME`, `PATH`, `LANG`, display and session bus variables, `XDG_*`) is inherited, and any name containing `TOKEN`, `SECRET`, `KEY` or `PASSWORD` is never inherited nor listed. Scripts change their own copy only, and children receive it.
+The environment is filtered once when the context is created: only a short list of names (`HOME`, `PATH`, `LANG`, display and session bus variables, `XDG_*`, the shell's `AUTOSYS_*`) is inherited, and any name containing `TOKEN`, `SECRET`, `KEY` or `PASSWORD` is never inherited nor listed. Scripts change their own copy only, and children receive it.
 
 ## Permission gate
 

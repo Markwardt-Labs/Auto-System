@@ -99,6 +99,7 @@ public sealed class SystemCommandTests : IAsyncLifetime
         info.Environment["XDG_CACHE_HOME"] = folder.Combine("cache");
         info.Environment["XDG_RUNTIME_DIR"] = folder.Combine("run");
         info.Environment["AUTOSYS_IPC_SOCKET"] = folder.Combine("auto-system.sock");
+        info.Environment["AUTOSYS_DATA"] = folder.Combine("data");
         using Process process = Process.Start(info)!;
         Task<string> output = process.StandardOutput.ReadToEndAsync();
         Task<string> error = process.StandardError.ReadToEndAsync();
@@ -167,6 +168,23 @@ public sealed class SystemCommandTests : IAsyncLifetime
         await Succeed("auto-monitors", "arrange", "B", "left-of", "A");
         Assert.Equal(-1920, Sent()["x"]!.GetValue<int>());
         Assert.Equal("auto-monitors: There is no monitor C.\n", (await Run("auto-monitors", "modes", "C")).Error);
+    }
+
+    [Fact]
+    public async Task TheAgentIsToldWhatTheComputerLooksLike()
+    {
+        Directory.CreateDirectory(folder.Combine("data", "context"));
+        File.WriteAllText(folder.Combine("data", "context", "rules.md"), "# User rules\n\n- Call me Sam.\n");
+        string script = folder.Combine("System", "State.ctrl");
+        File.WriteAllText(script, "import \"Lib/Computer\" as Computer\n\napplication\n  Name: \"state\"\n  Permissions: [Permission.Compositor, Permission.ReadFiles, Permission.Environment]\n\nfunction Main()\n  Print(Computer.CurrentState())\n");
+        File.SetUnixFileMode(script, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+
+        string state = await Succeed("ctrl", "--runtime", "auto-tools", "--daemon", "--allow", "Compositor", script);
+
+        Assert.Contains("Installed applications", state, StringComparison.Ordinal);
+        Assert.Contains("Monitors:\n- A 1920x1080 at 0,0, scale 1", state, StringComparison.Ordinal);
+        Assert.Contains("Open windows:\n- id 3: app \"Title\" on A, 800x600 at 1,2, focused", state, StringComparison.Ordinal);
+        Assert.Contains("- Call me Sam.", state, StringComparison.Ordinal);
     }
 
     [Fact]
