@@ -4,7 +4,7 @@ namespace Markwardt.ControlScript;
 /// An ordered, mutable list with reference semantics and structural equality.
 /// </summary>
 /// <param name="items">The backing items, owned by the list.</param>
-internal sealed class ListValue(List<ScriptValue> items) : MutableValue
+internal sealed class ListValue(ValueList items) : MutableValue
 {
     /// <summary>
     /// Creates a list holding the given items.
@@ -25,7 +25,7 @@ internal sealed class ListValue(List<ScriptValue> items) : MutableValue
     /// <summary>
     /// Gets the backing items; mutate through the list methods so <see cref="MutableValue.Changed"/> is raised.
     /// </summary>
-    public List<ScriptValue> Items { get; } = items;
+    public ValueList Items { get; } = items;
 
     /// <summary>
     /// Gets the number of items.
@@ -47,6 +47,35 @@ internal sealed class ListValue(List<ScriptValue> items) : MutableValue
             Items[index] = value;
             NotifyChanged();
         }
+    }
+
+    /// <summary>
+    /// Gets an item without boxing it.
+    /// </summary>
+    /// <param name="index">A zero-based index.</param>
+    /// <returns>The item.</returns>
+    public Slot GetSlot(int index)
+        => Items.GetSlot(index);
+
+    /// <summary>
+    /// Replaces an item held in a slot and raises <see cref="MutableValue.Changed"/>.
+    /// </summary>
+    /// <param name="index">A zero-based index.</param>
+    /// <param name="value">The item.</param>
+    public void SetSlot(int index, Slot value)
+    {
+        Items.SetSlot(index, value);
+        NotifyChanged();
+    }
+
+    /// <summary>
+    /// Appends an item held in a slot and raises <see cref="MutableValue.Changed"/>.
+    /// </summary>
+    /// <param name="value">The item.</param>
+    public void AddSlot(Slot value)
+    {
+        Items.AddSlot(value);
+        NotifyChanged();
     }
 
     /// <summary>
@@ -108,7 +137,7 @@ internal sealed class ListValue(List<ScriptValue> items) : MutableValue
     /// <param name="replacement">The new items.</param>
     public void Replace(IEnumerable<ScriptValue> replacement)
     {
-        List<ScriptValue> copy = [.. replacement];
+        ValueList copy = [.. replacement];
         Items.Clear();
         Items.AddRange(copy);
         NotifyChanged();
@@ -130,7 +159,7 @@ internal sealed class ListValue(List<ScriptValue> items) : MutableValue
         ScriptException.EnsureStack();
         for (int index = 0; index < Count; index++)
         {
-            if (!Items[index].ValueEquals(list.Items[index]))
+            if (!Items.GetSlot(index).ValueEquals(list.Items.GetSlot(index)))
             {
                 return false;
             }

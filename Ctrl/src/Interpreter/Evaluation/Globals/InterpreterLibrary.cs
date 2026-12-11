@@ -29,7 +29,7 @@ internal sealed class InterpreterLibrary : IBuiltinLibrary
     private ScriptValue CreateGradient(BoundArguments arguments)
     {
         double angle = arguments.Number(0);
-        List<ScriptValue> given = arguments.As<ListValue>(1).Items;
+        ValueList given = arguments.As<ListValue>(1).Items;
         if (given.Count == 0)
         {
             throw ScriptException.ValueError("LinearGradient needs at least one color stop");

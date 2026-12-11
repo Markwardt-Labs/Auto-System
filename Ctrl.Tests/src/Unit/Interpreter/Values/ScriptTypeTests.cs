@@ -74,6 +74,29 @@ public sealed class ScriptTypeTests
     }
 
     [Fact]
+    public void SlotsAreCoercedWithoutBoxingWhereThatIsPossible()
+    {
+        Assert.True(Named("Integer").TryCoerce(Slot.FromInteger(3), out Slot integer) && integer.IsInteger);
+        Assert.True(Named("Number").TryCoerce(Slot.FromInteger(3), out Slot widened) && widened.IsNumber && widened.Number == 3);
+        Assert.True(Named("Number").TryCoerce(Slot.FromNumber(0.5), out Slot number) && number.IsNumber);
+        Assert.True(Named("Condition").TryCoerce(Slot.FromCondition(true), out Slot condition) && condition.IsCondition);
+        Assert.True(Named("Any").TryCoerce(Slot.Null, out _));
+        Assert.True(ScriptType.NullableOf(Named("Number")).TryCoerce(Slot.FromInteger(2), out Slot nullable) && nullable.IsNumber);
+        Assert.False(Named("Integer").TryCoerce(Slot.FromNumber(2), out _));
+        Assert.False(Named("Text").TryCoerce(Slot.FromInteger(2), out _));
+        Assert.False(ScriptType.NullableOf(Named("Integer")).TryCoerce(Slot.Null, out _));
+    }
+
+    [Fact]
+    public void CoercingASlotFallsBackToTheValueRules()
+    {
+        Assert.True(ScriptType.NullableOf(Named("Integer")).Coerce(Slot.Null).IsNull);
+        Assert.Equal("a", ((TextValue)Named("Text").Coerce(Slot.FromReference(new TextValue("a"))).Value!).Text);
+        V.Throws("TypeError", () => Named("Integer").Coerce(Slot.FromNumber(2)));
+        V.Throws("TypeError", () => Named("Text").Coerce(Slot.FromInteger(2)));
+    }
+
+    [Fact]
     public void ExternalConversionParsesTextAndNumbers()
     {
         V.Eq(V.I(3), Named("Integer").FromExternal(V.S("3")));

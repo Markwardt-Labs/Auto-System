@@ -8,7 +8,7 @@ public sealed class RangeCounterTests
         List<long> seen = [];
         while (counter.MoveNext())
         {
-            seen.Add(counter.Current);
+            seen.Add(counter.Current.Integer);
         }
 
         return seen;

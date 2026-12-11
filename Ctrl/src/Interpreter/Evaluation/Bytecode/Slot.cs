@@ -143,6 +143,31 @@ internal readonly struct Slot
     }
 
     /// <summary>
+    /// Compares with another slot using the language's <c>==</c>, without boxing when both hold an integer, a number or a condition.
+    /// </summary>
+    /// <param name="other">The other slot, which holds a value.</param>
+    /// <returns>Whether the values are equal.</returns>
+    public bool ValueEquals(Slot other)
+    {
+        if (IsInteger && other.IsInteger)
+        {
+            return bits == other.bits;
+        }
+
+        if (IsNumber && other.IsNumber)
+        {
+            return Number == other.Number;
+        }
+
+        if (IsCondition && other.IsCondition)
+        {
+            return bits == other.bits;
+        }
+
+        return Value!.ValueEquals(other.Value!);
+    }
+
+    /// <summary>
     /// Gets the value held by reference, or <see langword="null" /> when the slot is empty or holds an integer, a number or a condition.
     /// </summary>
     public ScriptValue? Reference => reference as ScriptValue;

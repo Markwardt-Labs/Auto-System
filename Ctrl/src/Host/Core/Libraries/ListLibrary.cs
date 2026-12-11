@@ -89,7 +89,7 @@ internal sealed class ListLibrary(IValueOperations operations) : IBuiltinLibrary
         registry.MethodTask(type, "Sorted(keySelector = null)", "A new sorted list; stable, so items with equal keys keep their order.", async (arguments, cancellation) => ListValue.Of(await Sort(arguments.Self<ListValue>(), arguments.OptionalCallable(0), cancellation)));
         registry.Method(type, "Reversed()", "A new reversed list.", arguments => ListValue.Of(arguments.Self<ListValue>().Items.AsEnumerable().Reverse()));
         registry.Method(type, "IndexOf(item)", "The index of the first equal item, or -1.", arguments => arguments.Self<ListValue>().Items.FindIndex(candidate => candidate.ValueEquals(arguments[0])));
-        registry.Method(type, "Contains(item)", "Whether an equal item is present.", arguments => arguments.Self<ListValue>().Items.Exists(candidate => candidate.ValueEquals(arguments[0])));
+        registry.Method(type, "Contains(item)", "Whether an equal item is present.", arguments => arguments.Self<ListValue>().Items.Contains(arguments[0]));
         registry.Method(type, "Slice(start, end = null)", "A new list; the same as indexing with a range.", arguments => operations.Index(arguments.Receiver, new RangeValue(arguments.Integer(0), arguments.OptionalInteger(1), false)));
         registry.MethodTask(type, "Select(transform)", "Transforms every item.", async (arguments, cancellation) =>
         {
@@ -283,7 +283,7 @@ internal sealed class ListLibrary(IValueOperations operations) : IBuiltinLibrary
         return total;
     }
 
-    private ScriptValue Pick(List<ScriptValue> items, int direction)
+    private ScriptValue Pick(IReadOnlyList<ScriptValue> items, int direction)
     {
         ScriptValue? best = null;
         foreach (ScriptValue item in items)

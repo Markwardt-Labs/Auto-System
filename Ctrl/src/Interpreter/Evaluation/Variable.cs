@@ -8,7 +8,7 @@ namespace Markwardt.ControlScript;
 /// <param name="type">The annotation checked on every assignment, or <see langword="null" />.</param>
 internal sealed class Variable(string name, VariableKind kind, ScriptType? type = null)
 {
-    private ScriptValue? value;
+    private Slot slot;
 
     /// <summary>
     /// Gets the declared name.
@@ -53,7 +53,7 @@ internal sealed class Variable(string name, VariableKind kind, ScriptType? type 
     /// <summary>
     /// Gets whether the variable has a value (a hoisted top-level name has none until its declaration runs).
     /// </summary>
-    public bool IsInitialized => Target?.IsInitialized ?? (State is not null || Derived is not null || value is not null);
+    public bool IsInitialized => Target?.IsInitialized ?? (State is not null || Derived is not null || !slot.IsEmpty);
 
     /// <summary>
     /// Reads the current value.
@@ -61,23 +61,31 @@ internal sealed class Variable(string name, VariableKind kind, ScriptType? type 
     /// <returns>The value.</returns>
     /// <exception cref="ScriptException">A <c>ReferenceError</c> when the declaration has not run yet.</exception>
     public ScriptValue Read()
+        => ReadSlot().Value!;
+
+    /// <summary>
+    /// Reads the current value without boxing an integer, a number or a condition.
+    /// </summary>
+    /// <returns>The value.</returns>
+    /// <exception cref="ScriptException">A <c>ReferenceError</c> when the declaration has not run yet.</exception>
+    public Slot ReadSlot()
     {
         if (Target is not null)
         {
-            return Target.Read();
+            return Target.ReadSlot();
         }
 
         if (State is not null)
         {
-            return State.Value;
+            return Slot.From(State.Value);
         }
 
         if (Derived is not null)
         {
-            return Derived.Value;
+            return Slot.From(Derived.Value);
         }
 
-        return value ?? throw ScriptException.ReferenceError($"'{Name}' is read before its declaration has run");
+        return slot.IsEmpty ? throw ScriptException.ReferenceError($"'{Name}' is read before its declaration has run") : slot;
     }
 
     /// <summary>
@@ -85,7 +93,14 @@ internal sealed class Variable(string name, VariableKind kind, ScriptType? type 
     /// </summary>
     /// <param name="initial">The value, already checked against the annotation.</param>
     public void Initialize(ScriptValue initial)
-        => value = initial;
+        => slot = Slot.From(initial);
+
+    /// <summary>
+    /// Gives a hoisted or new variable its first value, held without boxing.
+    /// </summary>
+    /// <param name="initial">The value, already checked against the annotation.</param>
+    public void Initialize(Slot initial)
+        => slot = initial;
 
     /// <summary>
     /// Attaches the reactive cell of a state.
@@ -107,6 +122,14 @@ internal sealed class Variable(string name, VariableKind kind, ScriptType? type 
     /// <param name="newValue">The value.</param>
     /// <exception cref="ScriptException">A <c>ReferenceError</c> for a constant, derived or imported name, a <c>TypeError</c> for a value that violates the annotation.</exception>
     public void Assign(ScriptValue newValue)
+        => Assign(Slot.From(newValue));
+
+    /// <summary>
+    /// Assigns a new value held in a slot, checking mutability and the annotation.
+    /// </summary>
+    /// <param name="newValue">The value.</param>
+    /// <exception cref="ScriptException">A <c>ReferenceError</c> for a constant, derived or imported name, a <c>TypeError</c> for a value that violates the annotation.</exception>
+    public void Assign(Slot newValue)
     {
         switch (Kind)
         {
@@ -125,13 +148,13 @@ internal sealed class Variable(string name, VariableKind kind, ScriptType? type 
             throw ScriptException.ReferenceError($"'{Name}' is assigned before its declaration has run");
         }
 
-        ScriptValue checkedValue = Type is null ? newValue : Type.Coerce(newValue);
+        Slot checkedValue = Type is null ? newValue : Type.Coerce(newValue);
         if (State is not null)
         {
-            State.Assign(checkedValue);
+            State.Assign(checkedValue.Value!);
             return;
         }
 
-        value = checkedValue;
+        slot = checkedValue;
     }
 }

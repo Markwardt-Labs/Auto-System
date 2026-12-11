@@ -366,9 +366,6 @@ internal sealed partial class Evaluator
         machine.Registers[machine.Target] = Slot.From(item);
     }
 
-    private ScriptValue Load(NameSite site, IScriptScope scope)
-        => Locate(site, scope).Read();
-
     private Variable Locate(NameSite site, IScriptScope scope)
         => scope.Find(site.Name) ?? throw (site.IsImplicit
             ? ScriptException.ReferenceError("'_' is only valid as an argument of a call")
@@ -554,23 +551,7 @@ internal sealed partial class Evaluator
             : Slot.FromReference(new TextValue(value.IsInteger ? value.Integer.ToString(CultureInfo.InvariantCulture) : value.IsNumber ? NumberValue.Format(value.Number) : value.IsCondition ? (value.Condition ? "true" : "false") : value.Value!.ToText()));
 
     private Slot Coerce(ScriptType type, Slot value, CoercionKind kind, string name, string function)
-    {
-        switch (type.Kind)
-        {
-            case ScriptTypeKind.Any:
-                return value;
-            case ScriptTypeKind.Integer when value.IsInteger:
-            case ScriptTypeKind.Number when value.IsNumber:
-            case ScriptTypeKind.Condition when value.IsCondition:
-                return value;
-            case ScriptTypeKind.Number when value.IsInteger:
-                return Slot.FromNumber(value.Integer);
-            case ScriptTypeKind.Nullable when value.IsPrimitive:
-                return Coerce(type.Element!, value, kind, name, function);
-        }
-
-        return Slot.From(CoerceLazily(type, value.IsEmpty ? NullValue.Instance : value.Value!, kind, name, function));
-    }
+        => type.TryCoerce(value, out Slot result) ? result : Slot.From(CoerceLazily(type, value.IsEmpty ? NullValue.Instance : value.Value!, kind, name, function));
 
     // The text of a failure is made only when there is one, because a call checks its parameters and result every time.
     private ScriptValue CoerceLazily(ScriptType type, ScriptValue value, CoercionKind kind, string name, string function)
@@ -619,22 +600,22 @@ internal sealed partial class Evaluator
                         r[instruction.A] = r[instruction.B];
                         break;
                     case OpCode.LoadCell:
-                        r[instruction.A] = Slot.From(machine.Cells[activation.Cells + instruction.B]!.Read());
+                        r[instruction.A] = machine.Cells[activation.Cells + instruction.B]!.ReadSlot();
                         break;
                     case OpCode.StoreCell:
-                        machine.Cells[activation.Cells + instruction.B]!.Assign(r[instruction.A].Value!);
+                        machine.Cells[activation.Cells + instruction.B]!.Assign(r[instruction.A]);
                         break;
                     case OpCode.DeclareCell:
                         {
                             CompiledLocal local = (CompiledLocal)instruction.Operand!;
                             Variable variable = new(local.Name, local.Kind, local.Type is null ? null : ResolveType(local.Type, activation.Scope));
-                            variable.Initialize(r[instruction.A].Value!);
+                            variable.Initialize(r[instruction.A]);
                             machine.Cells[activation.Cells + instruction.B] = activation.Scope.Add(variable);
                             break;
                         }
 
                     case OpCode.LoadName:
-                        r[instruction.A] = Slot.From(Load((NameSite)instruction.Operand!, activation.Function.Scope));
+                        r[instruction.A] = Locate((NameSite)instruction.Operand!, activation.Function.Scope).ReadSlot();
                         break;
                     case OpCode.FindName:
                         machine.Cells[activation.Cells + instruction.B] = Locate((NameSite)instruction.Operand!, activation.Function.Scope);
@@ -767,17 +748,42 @@ internal sealed partial class Evaluator
                         r[instruction.A] = Slot.FromReference(new ListValue());
                         break;
                     case OpCode.ListAdd:
-                        ((ListValue)r[instruction.A].Reference!).Items.Add(r[instruction.B].Value!);
+                        ((ListValue)r[instruction.A].Reference!).Items.AddSlot(r[instruction.B]);
                         break;
                     case OpCode.Range:
+                        if (instruction.B >= 0 && instruction.C >= 0 && r[instruction.B].IsInteger && r[instruction.C].IsInteger)
+                        {
+                            r[instruction.A] = Slot.FromReference(new RangeValue(r[instruction.B].Integer, r[instruction.C].Integer, (bool)instruction.Operand!));
+                            break;
+                        }
+
                         r[instruction.A] = Slot.FromReference(operations.MakeRange(instruction.B < 0 ? NullValue.Instance : r[instruction.B].Value!, instruction.C < 0 ? NullValue.Instance : r[instruction.C].Value!, (bool)instruction.Operand!));
                         break;
                     case OpCode.IsType:
                         r[instruction.A] = Slot.FromCondition(operations.IsType(r[instruction.B].Value!, ResolveType((TypeSyntax)instruction.Operand!, activation.Scope)));
                         break;
                     case OpCode.GetMember:
-                        r[instruction.A] = Slot.From(operations.GetMember(r[instruction.B].Value!, (string)instruction.Operand!));
-                        break;
+                        {
+                            string member = (string)instruction.Operand!;
+                            if (member is "Length")
+                            {
+                                if (r[instruction.B].Reference is ListValue counted)
+                                {
+                                    r[instruction.A] = Slot.FromInteger(counted.Count);
+                                    break;
+                                }
+
+                                if (r[instruction.B].Reference is TextValue measured)
+                                {
+                                    r[instruction.A] = Slot.FromInteger(measured.Length);
+                                    break;
+                                }
+                            }
+
+                            r[instruction.A] = Slot.From(operations.GetMember(r[instruction.B].Value!, member));
+                            break;
+                        }
+
                     case OpCode.SetMember:
                         operations.SetMember(r[instruction.B].Value!, (string)instruction.Operand!, r[instruction.C].Value!);
                         break;
@@ -788,7 +794,7 @@ internal sealed partial class Evaluator
                             position = position < 0 ? position + indexed.Count : position;
                             if ((ulong)position < (ulong)indexed.Count)
                             {
-                                r[instruction.A] = Slot.From(indexed[(int)position]);
+                                r[instruction.A] = indexed.GetSlot((int)position);
                                 break;
                             }
                         }
@@ -802,7 +808,7 @@ internal sealed partial class Evaluator
                             position = position < 0 ? position + assigned.Count : position;
                             if ((ulong)position < (ulong)assigned.Count)
                             {
-                                assigned[(int)position] = r[instruction.C].Value!;
+                                assigned.SetSlot((int)position, r[instruction.C]);
                                 break;
                             }
                         }
@@ -882,6 +888,14 @@ internal sealed partial class Evaluator
                                 break;
                             }
 
+                            if (site.Count == 1 && site.Names is null && site.Name is "Add" && r[instruction.B].Reference is ListValue appended)
+                            {
+                                ThrowIfCancelled(machine);
+                                appended.AddSlot(r[instruction.C]);
+                                r[instruction.A] = Slot.Null;
+                                break;
+                            }
+
                             ScriptValue receiver = r[instruction.B].Value!;
                             CallArguments arguments = Arguments(site, machine.Registers, activation.Registers + instruction.C);
                             ThrowIfCancelled(machine);
@@ -934,6 +948,7 @@ internal sealed partial class Evaluator
                         machine.Iterators[activation.Iterators + instruction.A] = r[instruction.B].Reference switch
                         {
                             IScriptStream stream => stream,
+                            ListValue list => new ListCursor(list),
                             RangeValue { IsClosed: true, Step: not 0 } range => new RangeCounter(range),
                             _ => operations.Iterate(r[instruction.B].Value!).GetEnumerator(),
                         };
@@ -941,7 +956,7 @@ internal sealed partial class Evaluator
                     case OpCode.Next:
                         {
                             object? iterator = machine.Iterators[activation.Iterators + instruction.A];
-                            if (iterator is RangeCounter counter)
+                            if (iterator is SlotCursor counter)
                             {
                                 if (!counter.MoveNext())
                                 {
@@ -950,7 +965,7 @@ internal sealed partial class Evaluator
                                 }
 
                                 ThrowIfCancelled(machine);
-                                r[instruction.B] = Slot.FromInteger(counter.Current);
+                                r[instruction.B] = counter.Current;
                                 break;
                             }
 

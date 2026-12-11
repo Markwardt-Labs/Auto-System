@@ -213,6 +213,42 @@ internal sealed class ScriptType
         => Convert(value, false);
 
     /// <summary>
+    /// Checks and converts a value held in a slot, the way <see cref="Coerce(ScriptValue)"/> does, without boxing it when it is an integer, a number or a condition that passes.
+    /// </summary>
+    /// <param name="value">The value.</param>
+    /// <returns>The value to store.</returns>
+    /// <exception cref="ScriptException">A <c>TypeError</c> when the value does not match.</exception>
+    public Slot Coerce(Slot value)
+        => TryCoerce(value, out Slot result) ? result : Slot.From(Coerce(value.IsEmpty ? NullValue.Instance : value.Value!));
+
+    /// <summary>
+    /// Passes or converts a value held in a slot when that needs no boxing: anything for <c>Any</c>, an integer, number or condition for its own type, and an integer for <c>Number</c>.
+    /// </summary>
+    /// <param name="value">The value.</param>
+    /// <param name="result">The value to store, when this returns <see langword="true" />.</param>
+    /// <returns>Whether the value was settled; when not, it has to be boxed and given to <see cref="Coerce(ScriptValue)"/>.</returns>
+    public bool TryCoerce(Slot value, out Slot result)
+    {
+        result = value;
+        switch (Kind)
+        {
+            case ScriptTypeKind.Any:
+                return true;
+            case ScriptTypeKind.Integer when value.IsInteger:
+            case ScriptTypeKind.Number when value.IsNumber:
+            case ScriptTypeKind.Condition when value.IsCondition:
+                return true;
+            case ScriptTypeKind.Number when value.IsInteger:
+                result = Slot.FromNumber(value.Integer);
+                return true;
+            case ScriptTypeKind.Nullable when value.IsPrimitive:
+                return Element!.TryCoerce(value, out result);
+            default:
+                return false;
+        }
+    }
+
+    /// <summary>
     /// Converts external data (Json, Csv, storage, form data) to the type: text becomes numbers, booleans, durations, colors and enumeration members by name, numbers become durations in milliseconds, maps become records, and lists and maps convert recursively.
     /// </summary>
     /// <param name="value">The external value.</param>
