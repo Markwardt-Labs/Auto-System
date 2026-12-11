@@ -144,7 +144,7 @@ internal sealed class TokenScanner(SourceText source) : ITokenScanner
         SyntaxException error = Error(Diagnostic.UnmatchedBracket, $"unclosed '{opener.Text}'", opener.Span.Start.Offset, opener.Span.End.Offset);
         int index = tokens.FindIndex(token => token.Span.Start.Offset == opener.Span.Start.Offset);
         return index > 0 && !opener.HasSpaceBefore && tokens[index - 1].IsName("Function")
-            ? new(error.Diagnostic with { Hint = "close the parameter types of the function type, as in Function(Item) -> Boolean" })
+            ? new(error.Diagnostic with { Hint = "close the parameter types of the function type, as in Function(Item) -> Condition" })
             : error;
     }
 

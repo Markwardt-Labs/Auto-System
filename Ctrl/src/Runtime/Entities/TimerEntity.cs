@@ -55,7 +55,7 @@ internal sealed class TimerEntity : IEntityRuntime
         {
             "Start" => functions.Create("Start", Controller.Start),
             "Stop" => functions.Create("Stop", Controller.Stop),
-            "IsRunning" => BooleanValue.Of(Controller.IsRunning),
+            "IsRunning" => ConditionValue.Of(Controller.IsRunning),
             _ => throw ScriptException.ReferenceError($"The timer {Name} has no member '{name}'; it has Start, Stop and IsRunning"),
         };
 

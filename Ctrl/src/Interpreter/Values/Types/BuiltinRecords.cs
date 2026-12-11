@@ -25,13 +25,13 @@ internal static class BuiltinRecords
     /// </summary>
     public static readonly RecordType UrlParts = new("UrlParts",
     [
-        new RecordField { Name = "Scheme", Type = Nullable("String"), Default = () => NullValue.Instance },
-        new RecordField { Name = "Host", Type = Nullable("String"), Default = () => NullValue.Instance },
+        new RecordField { Name = "Scheme", Type = Nullable("Text"), Default = () => NullValue.Instance },
+        new RecordField { Name = "Host", Type = Nullable("Text"), Default = () => NullValue.Instance },
         new RecordField { Name = "Port", Type = Nullable("Integer"), Default = () => NullValue.Instance },
-        new RecordField { Name = "UserName", Type = Nullable("String"), Default = () => NullValue.Instance },
-        new RecordField { Name = "Path", Type = ScriptType.FromName("String")!, Default = () => StringValue.Empty },
+        new RecordField { Name = "UserName", Type = Nullable("Text"), Default = () => NullValue.Instance },
+        new RecordField { Name = "Path", Type = ScriptType.FromName("Text")!, Default = () => TextValue.Empty },
         new RecordField { Name = "Query", Type = ScriptType.FromName("Map")!, Default = () => new MapValue() },
-        new RecordField { Name = "Fragment", Type = Nullable("String"), Default = () => NullValue.Instance },
+        new RecordField { Name = "Fragment", Type = Nullable("Text"), Default = () => NullValue.Instance },
     ]);
 
     /// <summary>
@@ -39,9 +39,9 @@ internal static class BuiltinRecords
     /// </summary>
     public static readonly RecordType XmlElement = new("XmlElement",
     [
-        Field("Name", "String"),
+        Field("Name", "Text"),
         new RecordField { Name = "Attributes", Type = ScriptType.FromName("Map")!, Default = () => new MapValue() },
-        new RecordField { Name = "Text", Type = ScriptType.FromName("String")!, Default = () => StringValue.Empty },
+        new RecordField { Name = "Text", Type = ScriptType.FromName("Text")!, Default = () => TextValue.Empty },
         new RecordField { Name = "Children", Type = ScriptType.ListOf(ScriptType.ForRecord("XmlElement", () => XmlElement!)), Default = () => new ListValue() },
     ]);
 
@@ -50,7 +50,7 @@ internal static class BuiltinRecords
     /// </summary>
     public static readonly RecordType RegularExpressionMatch = new("RegularExpressionMatch",
     [
-        Field("Text", "String"),
+        Field("Text", "Text"),
         Field("Index", "Integer"),
         Field("Groups", "List"),
         Field("NamedGroups", "Map"),

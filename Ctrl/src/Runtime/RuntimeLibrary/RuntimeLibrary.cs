@@ -24,11 +24,11 @@ internal sealed class RuntimeLibrary(InstanceRun run) : IBuiltinLibrary, IDispos
         registry.Register(failureRecord);
         Property(registry, owner, "CurrentInstance", "The current Instance.", () => Handle(run.Instance));
         Property(registry, owner, "ParentInstance", "The instance that started this one, or null.", () => run.Instance.Parent is IInstance parent ? Handle(parent) : NullValue.Instance);
-        Property(registry, owner, "File", "Absolute, normalized path of the module being executed.", () => new StringValue(run.File));
-        Property(registry, owner, "Directory", "Absolute, normalized path of the directory of the module being executed.", () => new StringValue(Path.GetDirectoryName(run.File) ?? "/"));
-        Property(registry, owner, "Version", "Runtime version string.", () => new StringValue(typeof(RuntimeLibrary).Assembly.GetName().Version?.ToString(3) ?? "0.0.0"));
+        Property(registry, owner, "File", "Absolute, normalized path of the module being executed.", () => new TextValue(run.File));
+        Property(registry, owner, "Directory", "Absolute, normalized path of the directory of the module being executed.", () => new TextValue(Path.GetDirectoryName(run.File) ?? "/"));
+        Property(registry, owner, "Version", "Runtime version string.", () => new TextValue(typeof(RuntimeLibrary).Assembly.GetName().Version?.ToString(3) ?? "0.0.0"));
         Property(registry, owner, "ProcessId", "The id of the runtime process, which owns every window and child process of every script.", () => new IntegerValue(Environment.ProcessId));
-        Property(registry, owner, "IsTest", "True while a test entity runs.", () => BooleanValue.Of(run.Request.IsTest));
+        Property(registry, owner, "IsTest", "True while a test entity runs.", () => ConditionValue.Of(run.Request.IsTest));
         registry.Function(owner, "SetResult(value)", "Sets the instance's result without ending it or choosing an exit code. A JSON-compatible value.", arguments =>
         {
             run.Result = copier.Copy(arguments[0]);
@@ -145,7 +145,7 @@ internal sealed class RuntimeLibrary(InstanceRun run) : IBuiltinLibrary, IDispos
             throw ScriptException.ValueError("restartDelay is at least 1 second");
         }
 
-        IInstance child = await StartChild(Request(arguments.Text(0), Texts(arguments[1]), arguments.OptionalText(2), arguments.Boolean(3), (int)restarts, delay), cancellation);
+        IInstance child = await StartChild(Request(arguments.Text(0), Texts(arguments[1]), arguments.OptionalText(2), arguments.Condition(3), (int)restarts, delay), cancellation);
         return Handle(child);
     }
 
@@ -168,9 +168,9 @@ internal sealed class RuntimeLibrary(InstanceRun run) : IBuiltinLibrary, IDispos
     {
         string type = "Instance";
         registry.Property(type, "Status", "The InstanceStatus; reactive, so a binding that reads it updates when it changes.", value => ((InstanceHandle)value).Status);
-        InstanceProperty(registry, "Identifier", "The identifier of the instance.", instance => new StringValue(instance.Id));
-        InstanceProperty(registry, "Name", "The name of the instance.", instance => new StringValue(instance.Name));
-        InstanceProperty(registry, "File", "The absolute path of the entry file.", instance => new StringValue(instance.File));
+        InstanceProperty(registry, "Identifier", "The identifier of the instance.", instance => new TextValue(instance.Id));
+        InstanceProperty(registry, "Name", "The name of the instance.", instance => new TextValue(instance.Name));
+        InstanceProperty(registry, "File", "The absolute path of the entry file.", instance => new TextValue(instance.File));
         InstanceProperty(registry, "Result", "The result of the instance, or null.", instance => instance.Result ?? NullValue.Instance);
         InstanceProperty(registry, "ExitCode", "The exit code once the instance ended, or null.", instance => instance.ExitCode is int code ? new IntegerValue(code) : NullValue.Instance);
         InstanceProperty(registry, "Error", "The error that ended the instance, or null.", instance => (ScriptValue?)instance.Error ?? NullValue.Instance);
@@ -217,7 +217,7 @@ internal sealed class RuntimeLibrary(InstanceRun run) : IBuiltinLibrary, IDispos
         registry.Register(Method(type, "Reload()", "Reloads the file of the instance and returns whether the reload was applied.", false, async (arguments, cancellation) =>
         {
             ReloadReport report = await Target(arguments, "Instance.Reload", false).Reload(cancellation);
-            return MapValue.Of([new("Applied", BooleanValue.Of(report.Applied)), new("Reason", report.RejectedReason)]);
+            return MapValue.Of([new("Applied", ConditionValue.Of(report.Applied)), new("Reason", report.RejectedReason)]);
         }));
         registry.Register(Method(type, "Wait()", "Suspends until the instance ended, then returns its result.", true, async (arguments, cancellation) =>
         {
@@ -244,14 +244,14 @@ internal sealed class RuntimeLibrary(InstanceRun run) : IBuiltinLibrary, IDispos
         => new RecordValue(HostRecords.LogEntryRecord,
         [
             new IntegerValue(entry.Time.ToUnixTimeMilliseconds()),
-            new StringValue(entry.Instance),
+            new TextValue(entry.Instance),
             BuiltinEnumerations.LogLevel.Find(entry.Level) ?? BuiltinEnumerations.LogLevel.Member("Information"),
-            new StringValue(entry.Message),
+            new TextValue(entry.Message),
             entry.Kind,
             entry.File,
             entry.Line is int line ? new IntegerValue(line) : NullValue.Instance,
             entry.Column is int column ? new IntegerValue(column) : NullValue.Instance,
-            ListValue.Of(entry.StackTrace.Select(frame => new StringValue(frame))),
+            ListValue.Of(entry.StackTrace.Select(frame => new TextValue(frame))),
             entry.Data ?? NullValue.Instance,
         ]);
 

@@ -112,7 +112,7 @@ public sealed class InterfaceExamplesTests
 
         await harness.Click("WrapSwitch");
 
-        Assert.True(((BooleanValue)harness.State("wrap")).Value);
+        Assert.True(((ConditionValue)harness.State("wrap")).Value);
     }
 
     [Fact]

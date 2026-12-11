@@ -43,7 +43,7 @@ internal sealed partial class ModuleChecker
     }
 
     /// <summary>
-    /// Reports a match without a catch-all arm unless the arms provably cover a Boolean or every member of an enumeration.
+    /// Reports a match without a catch-all arm unless the arms provably cover a Condition or every member of an enumeration.
     /// </summary>
     /// <param name="span">The span of the match.</param>
     /// <param name="subject">The type of the subject.</param>

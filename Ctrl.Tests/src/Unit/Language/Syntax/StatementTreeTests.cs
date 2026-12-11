@@ -81,7 +81,7 @@ public sealed class StatementTreeTests
     public void MatchArmsHoldEveryPatternKind()
     {
         MatchStatementSyntax match = Assert.IsType<MatchStatementSyntax>(Assert.Single(fixture.ParseStatements(
-            "match value\n  0 => a()\n  -1 => a()\n  1..=9 => a()\n  ..9 => a()\n  \"A\" | \"B\" => a()\n  null => a()\n  [first, ...rest] => a()\n  Map(isDirectory: true, name) => a()\n  TodoItem(Done: true, Description: description) => a()\n  amount if amount < 0 => a()\n  is String | Integer => a()\n  == limit => a()\n  Page.Overview => a()\n  _ =>\n    a()\n    b()\n")));
+            "match value\n  0 => a()\n  -1 => a()\n  1..=9 => a()\n  ..9 => a()\n  \"A\" | \"B\" => a()\n  null => a()\n  [first, ...rest] => a()\n  Map(isDirectory: true, name) => a()\n  TodoItem(Done: true, Description: description) => a()\n  amount if amount < 0 => a()\n  is Text | Integer => a()\n  == limit => a()\n  Page.Overview => a()\n  _ =>\n    a()\n    b()\n")));
 
         PatternSyntax[] patterns = [.. match.Arms.Select(arm => arm.Pattern)];
         Assert.Equal(0, Assert.IsType<IntegerLiteralSyntax>(Assert.IsType<LiteralPatternSyntax>(patterns[0]).Value).Value);
@@ -136,7 +136,7 @@ public sealed class StatementTreeTests
     public void FunctionKeepsAnnotationsParametersAndDocumentation()
     {
         FunctionDeclarationSyntax function = Assert.IsType<FunctionDeclarationSyntax>(Assert.Single(fixture.ParseModule(
-            "/// Fetches a page.\n/// More detail.\n@Exclusive\n@Debounced(300Milliseconds)\nprivate function Fetch(\n  /// where\n  address: String,\n  timeout: Duration = 5Seconds,\n  ...rest: List<String>) -> Map\n  1\n")));
+            "/// Fetches a page.\n/// More detail.\n@Exclusive\n@Debounced(300Milliseconds)\nprivate function Fetch(\n  /// where\n  address: Text,\n  timeout: Duration = 5Seconds,\n  ...rest: List<Text>) -> Map\n  1\n")));
 
         Assert.True(function.IsPrivate);
         Assert.Equal("Fetch a page.".Replace("Fetch", "Fetches"), function.Documentation!.Split('\n')[0]);

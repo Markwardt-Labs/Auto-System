@@ -1,41 +1,41 @@
 namespace Markwardt.ControlScript;
 
 /// <summary>
-/// The methods and properties of <c>String</c>.
+/// The methods and properties of <c>Text</c>.
 /// </summary>
 /// <param name="operations">The value operations.</param>
-internal sealed class StringLibrary(IValueOperations operations) : IBuiltinLibrary
+internal sealed class TextLibrary(IValueOperations operations) : IBuiltinLibrary
 {
-    private readonly string type = "String";
+    private readonly string type = "Text";
 
     /// <inheritdoc />
     public void Register(IBuiltinRegistry registry)
     {
-        registry.Property(type, "Length", "The number of Unicode scalar values.", value => new IntegerValue(((StringValue)value).Length));
-        registry.Method(type, "ToUpperCase()", "Case conversion (invariant culture).", arguments => new StringValue(Text(arguments).ToUpperInvariant()));
-        registry.Method(type, "ToLowerCase()", "Case conversion (invariant culture).", arguments => new StringValue(Text(arguments).ToLowerInvariant()));
-        registry.Method(type, "Trim()", "Removes leading and trailing whitespace.", arguments => new StringValue(Text(arguments).Trim()));
-        registry.Method(type, "TrimStart()", "Removes leading whitespace.", arguments => new StringValue(Text(arguments).TrimStart()));
-        registry.Method(type, "TrimEnd()", "Removes trailing whitespace.", arguments => new StringValue(Text(arguments).TrimEnd()));
+        registry.Property(type, "Length", "The number of Unicode scalar values.", value => new IntegerValue(((TextValue)value).Length));
+        registry.Method(type, "ToUpperCase()", "Case conversion (invariant culture).", arguments => new TextValue(Text(arguments).ToUpperInvariant()));
+        registry.Method(type, "ToLowerCase()", "Case conversion (invariant culture).", arguments => new TextValue(Text(arguments).ToLowerInvariant()));
+        registry.Method(type, "Trim()", "Removes leading and trailing whitespace.", arguments => new TextValue(Text(arguments).Trim()));
+        registry.Method(type, "TrimStart()", "Removes leading whitespace.", arguments => new TextValue(Text(arguments).TrimStart()));
+        registry.Method(type, "TrimEnd()", "Removes trailing whitespace.", arguments => new TextValue(Text(arguments).TrimEnd()));
         registry.Method(type, "Split(separator = null, limit = null)", "Splits into a list; a null separator splits on runs of whitespace without empty parts.", Split);
-        registry.Method(type, "SplitArguments()", "Splits like a shell would, honoring quotes and backslashes.", arguments => ListValue.Of(SplitArguments(Text(arguments)).Select(item => (ScriptValue)new StringValue(item))));
+        registry.Method(type, "SplitArguments()", "Splits like a shell would, honoring quotes and backslashes.", arguments => ListValue.Of(SplitArguments(Text(arguments)).Select(item => (ScriptValue)new TextValue(item))));
         registry.Method(type, "Lines()", "Splits on line endings, dropping one trailing empty line.", Lines);
-        registry.Method(type, "Characters()", "List of one-scalar strings.", arguments => ListValue.Of(arguments.Self<StringValue>().Scalars().Select(item => (ScriptValue)new StringValue(item))));
+        registry.Method(type, "Characters()", "List of one-scalar texts.", arguments => ListValue.Of(arguments.Self<TextValue>().Scalars().Select(item => (ScriptValue)new TextValue(item))));
         registry.Method(type, "StartsWith(part)", "Tests the start.", arguments => Text(arguments).StartsWith(arguments.Text(0), StringComparison.Ordinal));
         registry.Method(type, "EndsWith(part)", "Tests the end.", arguments => Text(arguments).EndsWith(arguments.Text(0), StringComparison.Ordinal));
         registry.Method(type, "Contains(part)", "Tests for a part.", arguments => Text(arguments).Contains(arguments.Text(0), StringComparison.Ordinal));
         registry.Method(type, "IndexOf(part, start = 0)", "Index of the first occurrence at or after start, or -1.", IndexOf);
         registry.Method(type, "Replace(old, new, count = null)", "Replaces all occurrences, or the first count.", Replace);
-        registry.Method(type, "Repeat(count)", "Repeats the string.", Repeat);
+        registry.Method(type, "Repeat(count)", "Repeats the text.", Repeat);
         registry.Method(type, "PadStart(width, character = \" \")", "Pads at the start to the width in scalar values.", arguments => Pad(arguments, true));
         registry.Method(type, "PadEnd(width, character = \" \")", "Pads at the end to the width in scalar values.", arguments => Pad(arguments, false));
         registry.Method(type, "ToInteger(fallback?)", "Converts to an integer.", arguments => operations.ToInteger(arguments.Receiver, arguments.IsProvided(0) ? arguments[0] : null));
-        registry.Method(type, "ToFloat(fallback?)", "Converts to a float.", arguments => operations.ToFloat(arguments.Receiver, arguments.IsProvided(0) ? arguments[0] : null));
+        registry.Method(type, "ToNumber(fallback?)", "Converts to a number.", arguments => operations.ToNumber(arguments.Receiver, arguments.IsProvided(0) ? arguments[0] : null));
         registry.Method(type, "ToBytes()", "The UTF-8 encoding as Bytes.", arguments => new BytesValue(Encoding.UTF8.GetBytes(Text(arguments))));
     }
 
     private string Text(BoundArguments arguments)
-        => arguments.Self<StringValue>().Text;
+        => arguments.Self<TextValue>().Text;
 
     private ScriptValue Split(BoundArguments arguments)
     {
@@ -63,7 +63,7 @@ internal sealed class StringLibrary(IValueOperations operations) : IBuiltinLibra
             parts = text.Split(separator, count, StringSplitOptions.None);
         }
 
-        return ListValue.Of(parts.Select(part => (ScriptValue)new StringValue(part)));
+        return ListValue.Of(parts.Select(part => (ScriptValue)new TextValue(part)));
     }
 
     private ScriptValue Lines(BoundArguments arguments)
@@ -74,12 +74,12 @@ internal sealed class StringLibrary(IValueOperations operations) : IBuiltinLibra
             lines.RemoveAt(lines.Count - 1);
         }
 
-        return ListValue.Of(lines.Select(line => (ScriptValue)new StringValue(line)));
+        return ListValue.Of(lines.Select(line => (ScriptValue)new TextValue(line)));
     }
 
     private ScriptValue IndexOf(BoundArguments arguments)
     {
-        StringValue self = arguments.Self<StringValue>();
+        TextValue self = arguments.Self<TextValue>();
         long start = Math.Clamp(arguments.Integer(1), 0, self.Length);
         int found = self.Text.IndexOf(arguments.Text(0), self.ToOffset((int)start), StringComparison.Ordinal);
         return new IntegerValue(found < 0 ? -1 : self.ToScalarIndex(found));
@@ -98,7 +98,7 @@ internal sealed class StringLibrary(IValueOperations operations) : IBuiltinLibra
         long? count = arguments.OptionalInteger(2);
         if (count is null)
         {
-            return new StringValue(text.Replace(old, replacement, StringComparison.Ordinal));
+            return new TextValue(text.Replace(old, replacement, StringComparison.Ordinal));
         }
 
         StringBuilder builder = new();
@@ -115,7 +115,7 @@ internal sealed class StringLibrary(IValueOperations operations) : IBuiltinLibra
             position = found + old.Length;
         }
 
-        return new StringValue(builder.Append(text, position, text.Length - position).ToString());
+        return new TextValue(builder.Append(text, position, text.Length - position).ToString());
     }
 
     private ScriptValue Repeat(BoundArguments arguments)
@@ -127,14 +127,14 @@ internal sealed class StringLibrary(IValueOperations operations) : IBuiltinLibra
             throw ScriptException.ValueError($"Cannot repeat a string {count} times");
         }
 
-        return new StringValue(new StringBuilder(text.Length * (int)count).Insert(0, text, (int)count).ToString());
+        return new TextValue(new StringBuilder(text.Length * (int)count).Insert(0, text, (int)count).ToString());
     }
 
     private ScriptValue Pad(BoundArguments arguments, bool atStart)
     {
-        StringValue self = arguments.Self<StringValue>();
+        TextValue self = arguments.Self<TextValue>();
         long width = arguments.Integer(0);
-        StringValue character = arguments.As<StringValue>(1);
+        TextValue character = arguments.As<TextValue>(1);
         if (character.Length != 1)
         {
             throw ScriptException.ValueError("The padding must be one character");
@@ -152,7 +152,7 @@ internal sealed class StringLibrary(IValueOperations operations) : IBuiltinLibra
         }
 
         string padding = new StringBuilder().Insert(0, character.Text, (int)missing).ToString();
-        return new StringValue(atStart ? padding + self.Text : self.Text + padding);
+        return new TextValue(atStart ? padding + self.Text : self.Text + padding);
     }
 
     private List<string> SplitArguments(string text)

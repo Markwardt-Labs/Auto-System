@@ -82,15 +82,15 @@ internal sealed class JsonFormat : IJsonFormat
             case JsonValueKind.Array:
                 return ListValue.Of(element.EnumerateArray().Select(Convert));
             case JsonValueKind.String:
-                return new StringValue(element.GetString()!);
+                return new TextValue(element.GetString()!);
             case JsonValueKind.True:
-                return BooleanValue.True;
+                return ConditionValue.True;
             case JsonValueKind.False:
-                return BooleanValue.False;
+                return ConditionValue.False;
             case JsonValueKind.Number:
                 string raw = element.GetRawText();
                 bool isWhole = raw.AsSpan().IndexOfAny('.', 'e', 'E') < 0;
-                return isWhole && element.TryGetInt64(out long integer) ? new IntegerValue(integer) : new FloatValue(element.GetDouble());
+                return isWhole && element.TryGetInt64(out long integer) ? new IntegerValue(integer) : new NumberValue(element.GetDouble());
             default:
                 return NullValue.Instance;
         }
@@ -103,16 +103,16 @@ internal sealed class JsonFormat : IJsonFormat
             case NullValue:
                 writer.WriteNullValue();
                 break;
-            case BooleanValue boolean:
+            case ConditionValue boolean:
                 writer.WriteBooleanValue(boolean.Value);
                 break;
             case IntegerValue integer:
                 writer.WriteNumberValue(integer.Value);
                 break;
-            case FloatValue number:
-                writer.WriteRawValue(FloatValue.Format(number.Value));
+            case NumberValue number:
+                writer.WriteRawValue(NumberValue.Format(number.Value));
                 break;
-            case StringValue text:
+            case TextValue text:
                 writer.WriteStringValue(text.Text);
                 break;
             case ListValue list:

@@ -33,12 +33,12 @@ internal sealed class ApplicationClaims(IStoreAccess access, IStoreKeys keys) : 
         }
 
         string key = $"app/{application}/owner";
-        ScriptValue claim = MapValue.Of([new("File", new StringValue(file)), new("SharedStorage", BooleanValue.Of(sharedStorage))]);
+        ScriptValue claim = MapValue.Of([new("File", new TextValue(file)), new("SharedStorage", ConditionValue.Of(sharedStorage))]);
         await access.Update(key, current =>
         {
-            if (current is MapValue owner && owner.Get("File") is StringValue ownerFile && ownerFile.Text != file)
+            if (current is MapValue owner && owner.Get("File") is TextValue ownerFile && ownerFile.Text != file)
             {
-                bool bothShare = sharedStorage && owner.Get("SharedStorage") is BooleanValue { Value: true };
+                bool bothShare = sharedStorage && owner.Get("SharedStorage") is ConditionValue { Value: true };
                 if (!bothShare)
                 {
                     throw ScriptException.UserError($"The application name '{application}' is already used by '{ownerFile.Text}'; both files must declare SharedStorage: true to share it");

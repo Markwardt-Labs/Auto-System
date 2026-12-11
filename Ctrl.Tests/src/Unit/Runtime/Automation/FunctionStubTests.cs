@@ -17,11 +17,11 @@ public sealed class FunctionStubTests
     [Fact]
     public async Task InvokeForwardsTheArgumentsAndReturnsTheResult()
     {
-        FunctionStub stub = new(Replacement(new StringValue("answer")), Parameters("a", "b"));
+        FunctionStub stub = new(Replacement(new TextValue("answer")), Parameters("a", "b"));
 
         ScriptValue result = await stub.Invoke([new IntegerValue(1), new IntegerValue(2)]);
 
-        Assert.Equal("answer", ((StringValue)result).Text);
+        Assert.Equal("answer", ((TextValue)result).Text);
         Assert.Equal([1L, 2L], received[0].Positional.Select(value => ((IntegerValue)value).Value));
     }
 
@@ -126,13 +126,13 @@ public sealed class FunctionStubTests
     [Fact]
     public async Task ReplaceSwapsTheAnsweringFunctionButKeepsTheCalls()
     {
-        FunctionStub stub = new(Replacement(new StringValue("old")), Parameters("a"));
+        FunctionStub stub = new(Replacement(new TextValue("old")), Parameters("a"));
         await stub.Invoke([new IntegerValue(1)]);
-        stub.Replace(Replacement(new StringValue("new")));
+        stub.Replace(Replacement(new TextValue("new")));
 
         ScriptValue result = await stub.Invoke([new IntegerValue(2)]);
 
-        Assert.Equal("new", ((StringValue)result).Text);
+        Assert.Equal("new", ((TextValue)result).Text);
         Assert.Equal(2, stub.Calls.Count);
     }
 

@@ -165,14 +165,14 @@ public sealed class ErrorPlaceholderTests
                 Text "after"
             """);
 
-        await harness.Call("SetFirst", BooleanValue.True);
-        await harness.Call("SetSecond", BooleanValue.True);
+        await harness.Call("SetFirst", ConditionValue.True);
+        await harness.Call("SetSecond", ConditionValue.True);
         Assert.Equal("Error", harness.Node("Box").Children[0].Name);
 
-        await harness.Call("SetFirst", BooleanValue.False);
+        await harness.Call("SetFirst", ConditionValue.False);
         Assert.Equal("Error", harness.Node("Box").Children[0].Name);
 
-        await harness.Call("SetSecond", BooleanValue.False);
+        await harness.Call("SetSecond", ConditionValue.False);
         Assert.Equal("Both", harness.Node("Box").Children[0].Name);
         Assert.Equal("after", harness.Node("Box").Children[1].Text);
     }

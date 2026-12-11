@@ -79,7 +79,7 @@ internal sealed partial class ModuleChecker
             return library.EnumerationMembers(name) is not null ? StaticType.EnumerationOf(name) : StaticType.HandleOf(name);
         }
 
-        IReadOnlyList<string> near = TypeCandidates().Nearest(name);
+        IReadOnlyList<string> near = NearestOrRenamed(name, TypeCandidates());
         Error(codes.UnknownName, $"unknown type '{name}'", span, DidYouMean(near), Suggest(near, span, name));
         return StaticType.Unknown;
     }
@@ -174,14 +174,14 @@ internal sealed partial class ModuleChecker
         {
             StaticType type = name switch
             {
-                "arguments" => StaticType.ListOf(StaticType.String),
+                "arguments" => StaticType.ListOf(StaticType.Text),
                 "thisWindow" => StaticType.HandleOf("Window"),
                 _ => StaticType.Unknown,
             };
             return new() { Type = type, Path = name, IsOpaque = true };
         }
 
-        IReadOnlyList<string> near = NameCandidates().Nearest(name);
+        IReadOnlyList<string> near = NearestOrRenamed(name, NameCandidates());
         Error(codes.UnknownName, $"unknown name '{name}'", span, DidYouMean(near), Suggest(near, span, name));
         return ExprResult.Unknown;
     }

@@ -6,7 +6,7 @@ public sealed class EntityProxyTests
     public void ReadsAreForwardedToTheLiveEntityByName()
     {
         Mock<IEntityRuntime> entity = new();
-        entity.Setup(candidate => candidate.GetMember("IsRunning")).Returns(BooleanValue.True);
+        entity.Setup(candidate => candidate.GetMember("IsRunning")).Returns(ConditionValue.True);
         Mock<IEntityHost> host = new();
         host.Setup(candidate => candidate.Find("Tick")).Returns(entity.Object);
         Assert.Equal("true", new EntityProxy(host.Object, "Timer", "Tick").GetMember("IsRunning").Describe());

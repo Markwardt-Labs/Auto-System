@@ -402,7 +402,7 @@ internal sealed partial class ModuleChecker
         {
             CheckAssignable(expected, value.Type, assignment.Value, "the assigned value");
         }
-        else if (assignment.Operator == AssignmentOperator.AddAssign && expected.Kind == StaticTypeKind.String && value.Type.IsKnown && value.Type.Kind != StaticTypeKind.String)
+        else if (assignment.Operator == AssignmentOperator.AddAssign && expected.Kind == StaticTypeKind.Text && value.Type.IsKnown && value.Type.Kind != StaticTypeKind.Text)
         {
             CheckStringMix(assignment.Value, value.Type);
         }
@@ -442,12 +442,12 @@ internal sealed partial class ModuleChecker
 
     private void CheckCondition(ExpressionSyntax condition, StaticType type)
     {
-        if (!type.IsKnown || type.Kind == StaticTypeKind.Boolean || type.Kind == StaticTypeKind.Null)
+        if (!type.IsKnown || type.Kind == StaticTypeKind.Condition || type.Kind == StaticTypeKind.Null)
         {
             return;
         }
 
-        if (type.Kind == StaticTypeKind.Union && type.Arguments.All(member => member.Kind is StaticTypeKind.Boolean or StaticTypeKind.Null))
+        if (type.Kind == StaticTypeKind.Union && type.Arguments.All(member => member.Kind is StaticTypeKind.Condition or StaticTypeKind.Null))
         {
             return;
         }
@@ -456,7 +456,7 @@ internal sealed partial class ModuleChecker
         bool simple = condition is NameExpressionSyntax or MemberExpressionSyntax or IndexExpressionSyntax or CallExpressionSyntax;
         Error(
             codes.BadCondition,
-            $"a condition must be Boolean or null, but this is {type.Describe()}",
+            $"a condition must be a Condition or null, but this is {type.Describe()}",
             parsed.Extent(condition),
             simple ? $"test for presence with '{text} != null'" : "compare the value, for example with '!= null' or '== 0'",
             simple ? [Replace($"use '{text} != null'", parsed.Extent(condition), $"{text} != null")] : []);
@@ -497,7 +497,7 @@ internal sealed partial class ModuleChecker
         {
             StaticTypeKind.List => type.Element,
             StaticTypeKind.Range => StaticType.Integer,
-            StaticTypeKind.String => StaticType.String,
+            StaticTypeKind.Text => StaticType.Text,
             _ => StaticType.Unknown,
         };
 

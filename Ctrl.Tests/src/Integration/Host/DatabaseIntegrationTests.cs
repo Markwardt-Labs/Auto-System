@@ -113,7 +113,7 @@ public sealed class DatabaseIntegrationTests : IDisposable
     {
         ScriptValue database = await Memory();
         await Call(database, "Execute", V.S("INSERT INTO expense (Title, Amount, Paid) VALUES ('Lunch', 12.5, 1)"));
-        RecordType record = new("Expense", [new RecordField { Name = "Title", Type = ScriptType.FromName("String")! }, new RecordField { Name = "Amount", Type = ScriptType.FromName("Float")! }, new RecordField { Name = "Paid", Type = ScriptType.FromName("Boolean")! }]);
+        RecordType record = new("Expense", [new RecordField { Name = "Title", Type = ScriptType.FromName("Text")! }, new RecordField { Name = "Amount", Type = ScriptType.FromName("Number")! }, new RecordField { Name = "Paid", Type = ScriptType.FromName("Condition")! }]);
         ListValue rows = (ListValue)await fixture.Method(context, database, "Query", fixture.Named([V.S("SELECT Title, Amount, Paid FROM expense")], ("into", record)));
         RecordValue expense = Assert.IsType<RecordValue>(rows.Items[0]);
         V.Eq(V.S("Lunch"), expense.Get("Title"));

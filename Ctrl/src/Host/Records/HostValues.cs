@@ -22,6 +22,6 @@ internal static class HostValues
         /// </summary>
         /// <returns>The map.</returns>
         public MapValue ToMapValue()
-            => MapValue.Of(pairs.Select(pair => new KeyValuePair<string, ScriptValue>(pair.Key, new StringValue(pair.Value))));
+            => MapValue.Of(pairs.Select(pair => new KeyValuePair<string, ScriptValue>(pair.Key, new TextValue(pair.Value))));
     }
 }

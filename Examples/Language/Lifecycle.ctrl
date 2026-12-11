@@ -12,15 +12,15 @@ application
   SharedStorage: true
   MaximumMemory: 268_435_456
 
-state events: List<String> = []
+state events: List<Text> = []
 state ticks = 0
-state remoteStatus: String? = null
-state lastMessage: String? = null
+state remoteStatus: Text? = null
+state lastMessage: Text? = null
 state reloads = 0
 
 derive heartbeatLabel = if Heartbeat.IsRunning then "Pause heartbeat" else "Resume heartbeat"
 
-function Record(text: String)
+function Record(text: Text)
   events.Insert(0, "{Time.Format(Time.UnixMilliseconds(), format: TimeFormat.Time)}  {text}")
   if events.Length > 8 then events.RemoveLast()
 
@@ -46,7 +46,7 @@ on Stop
 
 // Receives whatever another script sends with Instance.Send.
 on Message(value)
-  lastMessage = ToString(value)
+  lastMessage = ToText(value)
   Record("Message: {lastMessage}")
   if value == "toggle" then ToggleHeartbeat()
   if value == "quit" then Exit(ExitCode.Success)

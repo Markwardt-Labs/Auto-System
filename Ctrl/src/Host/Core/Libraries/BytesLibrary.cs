@@ -17,7 +17,7 @@ internal sealed class BytesLibrary(IValueOperations operations) : IBuiltinLibrar
         {
             try
             {
-                return new StringValue(new UTF8Encoding(false, true).GetString(arguments.Self<BytesValue>().Data.Span));
+                return new TextValue(new UTF8Encoding(false, true).GetString(arguments.Self<BytesValue>().Data.Span));
             }
             catch (DecoderFallbackException)
             {

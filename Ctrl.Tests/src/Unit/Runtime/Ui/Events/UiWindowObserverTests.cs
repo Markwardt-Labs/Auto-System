@@ -242,10 +242,10 @@ public sealed class UiWindowObserverTests
 
         subject.Changed(node, "Value", "typed");
 
-        Assert.Equal("typed", ((StringValue)behavior.Values["Value"]).Text);
+        Assert.Equal("typed", ((TextValue)behavior.Values["Value"]).Text);
         Assert.NotNull(before);
         await before!(null!);
-        Assert.Equal("typed", ((StringValue)written!).Text);
+        Assert.Equal("typed", ((TextValue)written!).Text);
     }
 
     [Fact]
@@ -346,8 +346,8 @@ public sealed class UiWindowObserverTests
 
         subject.Scrolled(node, 3, 40);
 
-        Assert.Equal(40, ((FloatValue)behavior.Values["ScrollY"]).Value);
-        Assert.Equal(3, ((FloatValue)behavior.Values["ScrollX"]).Value);
+        Assert.Equal(40, ((NumberValue)behavior.Values["ScrollY"]).Value);
+        Assert.Equal(3, ((NumberValue)behavior.Values["ScrollX"]).Value);
         Raised(node, "Scroll", Times.Once());
     }
 

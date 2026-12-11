@@ -137,8 +137,8 @@ public sealed class StringLibraryTests
     {
         V.Eq(V.I(5), await fixture.Method(V.S("5"), "ToInteger"));
         V.Eq(V.I(-1), await fixture.Method(V.S("x"), "ToInteger", V.I(-1)));
-        V.Eq(V.F(1.5), await fixture.Method(V.S("1.5"), "ToFloat"));
-        V.Eq(V.Null, await fixture.Method(V.S("x"), "ToFloat", V.Null));
+        V.Eq(V.F(1.5), await fixture.Method(V.S("1.5"), "ToNumber"));
+        V.Eq(V.Null, await fixture.Method(V.S("x"), "ToNumber", V.Null));
         await V.ThrowsTask("ValueError", async () => await fixture.Method(V.S("x"), "ToInteger"));
     }
 

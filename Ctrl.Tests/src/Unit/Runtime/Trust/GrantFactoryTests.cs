@@ -14,12 +14,12 @@ public sealed class GrantFactoryTests
 
         if (paths is not null)
         {
-            values["Paths"] = ListValue.Of(paths.Split(',').Select(path => (ScriptValue)new StringValue(path)));
+            values["Paths"] = ListValue.Of(paths.Split(',').Select(path => (ScriptValue)new TextValue(path)));
         }
 
         if (store is not null)
         {
-            values["StorePaths"] = ListValue.Of(store.Split(',').Select(path => (ScriptValue)new StringValue(path)));
+            values["StorePaths"] = ListValue.Of(store.Split(',').Select(path => (ScriptValue)new TextValue(path)));
         }
 
         return new ApplicationDefinition { Name = "application", ModulePath = "/a.ctrl", Scope = new ScriptScope(), Span = default, Syntax = null!, Values = values };

@@ -233,9 +233,9 @@ internal sealed class ReloadHandoff : IReloadHandoff
         => value switch
         {
             NullValue => false,
-            BooleanValue boolean => boolean.Value,
+            ConditionValue boolean => boolean.Value,
             IntegerValue integer => integer.Value != 0,
-            StringValue text => text.Text.Length > 0,
+            TextValue text => text.Text.Length > 0,
             ListValue list => list.Count > 0,
             MapValue map => map.Entries.Count > 0,
             _ => true,

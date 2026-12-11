@@ -79,7 +79,7 @@ internal sealed class ServiceRunner : IServiceRunner
         this.clock = clock;
         this.options = options;
         this.body = body;
-        running = reactive.CreateState($"{options.Name}.IsRunning", BooleanValue.Of(false));
+        running = reactive.CreateState($"{options.Name}.IsRunning", ConditionValue.Of(false));
     }
 
     private readonly IInstanceScheduler scheduler;
@@ -95,7 +95,7 @@ internal sealed class ServiceRunner : IServiceRunner
     public string Name => options.Name;
 
     /// <inheritdoc />
-    public bool IsRunning => running.Value is BooleanValue { Value: true };
+    public bool IsRunning => running.Value is ConditionValue { Value: true };
 
     /// <inheritdoc />
     public int Restarts => Volatile.Read(ref restarts);
@@ -114,7 +114,7 @@ internal sealed class ServiceRunner : IServiceRunner
             return;
         }
 
-        running.Assign(BooleanValue.Of(true));
+        running.Assign(ConditionValue.Of(true));
         activity = scheduler.KeepAlive($"service {options.Name}");
         TaskHandle started = scheduler.Start(Run, $"service {options.Name}", detached: true);
         task = started;
@@ -171,7 +171,7 @@ internal sealed class ServiceRunner : IServiceRunner
         }
         finally
         {
-            running.Assign(BooleanValue.Of(false));
+            running.Assign(ConditionValue.Of(false));
             task = null;
             Interlocked.Exchange(ref activity, null)?.Dispose();
         }

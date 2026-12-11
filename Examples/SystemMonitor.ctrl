@@ -22,7 +22,7 @@ on Start => Sample()
 
 timer Sampler every 2Seconds => Sample()
 
-component Meter(label: String, ratio: Float, detail: String)
+component Meter(label: Text, ratio: Number, detail: Text)
   Column
     Gap: 4
 

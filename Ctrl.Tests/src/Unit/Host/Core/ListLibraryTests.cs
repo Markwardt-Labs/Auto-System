@@ -62,10 +62,10 @@ public sealed class ListLibraryTests
         ListValue people = V.L(V.M(("n", V.S("b")), ("age", V.I(30))), V.M(("n", V.S("a")), ("age", V.I(25))), V.M(("n", V.S("c")), ("age", V.I(30))), V.M(("n", V.S("d")), ("age", V.I(25))));
         FunctionValue byAge = V.Fn(items => ((MapValue)items[0]).Get("age"));
         ListValue sorted = (ListValue)await fixture.Method(people, "Sorted", byAge);
-        Assert.Equal(["a", "d", "b", "c"], sorted.Items.Select(item => ((StringValue)((MapValue)item).Get("n")).Text));
-        Assert.Equal(["b", "a", "c", "d"], people.Items.Select(item => ((StringValue)((MapValue)item).Get("n")).Text));
+        Assert.Equal(["a", "d", "b", "c"], sorted.Items.Select(item => ((TextValue)((MapValue)item).Get("n")).Text));
+        Assert.Equal(["b", "a", "c", "d"], people.Items.Select(item => ((TextValue)((MapValue)item).Get("n")).Text));
         await fixture.Method(people, "Sort", byAge);
-        Assert.Equal(["a", "d", "b", "c"], people.Items.Select(item => ((StringValue)((MapValue)item).Get("n")).Text));
+        Assert.Equal(["a", "d", "b", "c"], people.Items.Select(item => ((TextValue)((MapValue)item).Get("n")).Text));
     }
 
     [Fact]
@@ -116,7 +116,7 @@ public sealed class ListLibraryTests
     [Fact]
     public async Task CallbacksMayDeclareFewerParametersAndMayBeBuiltIns()
     {
-        FunctionValue toText = new(fixture.Registry.FindFunction(string.Empty, "ToString")!.ToCallable());
+        FunctionValue toText = new(fixture.Registry.FindFunction(string.Empty, "ToText")!.ToCallable());
         V.Eq(V.Strings("1", "2"), await fixture.Method(V.Ints(1, 2), "Select", toText));
     }
 

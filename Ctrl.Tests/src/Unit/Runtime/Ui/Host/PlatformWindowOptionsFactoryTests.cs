@@ -42,15 +42,15 @@ public sealed class PlatformWindowOptionsFactoryTests
     public void ValuesAreTakenFromTheWindowProperties()
     {
         values["Width"] = new IntegerValue(300);
-        values["Height"] = new FloatValue(200.7);
+        values["Height"] = new NumberValue(200.7);
         values["MinimumWidth"] = new IntegerValue(100);
         values["MinimumHeight"] = new IntegerValue(50);
         values["MaximumWidth"] = new IntegerValue(900);
         values["MaximumHeight"] = new IntegerValue(800);
-        values["Resizable"] = BooleanValue.False;
-        values["Transparent"] = BooleanValue.True;
-        values["AlwaysOnTop"] = BooleanValue.True;
-        values["FullScreen"] = BooleanValue.True;
+        values["Resizable"] = ConditionValue.False;
+        values["Transparent"] = ConditionValue.True;
+        values["AlwaysOnTop"] = ConditionValue.True;
+        values["FullScreen"] = ConditionValue.True;
 
         PlatformWindowOptions options = new PlatformWindowOptionsFactory().Create(window.Object, null);
 
@@ -82,7 +82,7 @@ public sealed class PlatformWindowOptionsFactoryTests
     public void PopupsAreAlwaysBorderless()
     {
         values["Kind"] = BuiltinEnumerations.Find("WindowKind")!.Member("Popup");
-        values["Decorated"] = BooleanValue.True;
+        values["Decorated"] = ConditionValue.True;
 
         Assert.False(new PlatformWindowOptionsFactory().Create(window.Object, null).Decorated);
     }
@@ -90,7 +90,7 @@ public sealed class PlatformWindowOptionsFactoryTests
     [Fact]
     public void DecoratedFalseGivesABorderlessWindow()
     {
-        values["Decorated"] = BooleanValue.False;
+        values["Decorated"] = ConditionValue.False;
 
         Assert.False(new PlatformWindowOptionsFactory().Create(window.Object, null).Decorated);
     }
@@ -106,7 +106,7 @@ public sealed class PlatformWindowOptionsFactoryTests
     [Fact]
     public void IconPathsResolveAgainstTheModuleDirectory()
     {
-        values["Icon"] = new StringValue("icons/app.png");
+        values["Icon"] = new TextValue("icons/app.png");
 
         Assert.Equal("/app/scripts/icons/app.png", new PlatformWindowOptionsFactory().Create(window.Object, null).IconPath);
     }
@@ -114,7 +114,7 @@ public sealed class PlatformWindowOptionsFactoryTests
     [Fact]
     public void AbsoluteIconPathsAreKept()
     {
-        values["Icon"] = new StringValue("/usr/share/icon.png");
+        values["Icon"] = new TextValue("/usr/share/icon.png");
 
         Assert.Equal("/usr/share/icon.png", new PlatformWindowOptionsFactory().Create(window.Object, null).IconPath);
     }
@@ -122,8 +122,8 @@ public sealed class PlatformWindowOptionsFactoryTests
     [Fact]
     public void AlwaysOnTopAndFullScreenAreIgnoredWhileAnApprovalIsPending()
     {
-        values["AlwaysOnTop"] = BooleanValue.True;
-        values["FullScreen"] = BooleanValue.True;
+        values["AlwaysOnTop"] = ConditionValue.True;
+        values["FullScreen"] = ConditionValue.True;
         PlatformWindowOptionsFactory factory = new(() => true);
 
         PlatformWindowOptions options = factory.Create(window.Object, null);
@@ -138,7 +138,7 @@ public sealed class PlatformWindowOptionsFactoryTests
     {
         bool pending = false;
         PlatformWindowOptionsFactory factory = new(() => pending);
-        values["AlwaysOnTop"] = BooleanValue.True;
+        values["AlwaysOnTop"] = ConditionValue.True;
 
         Assert.True(factory.Create(window.Object, null).AlwaysOnTop);
         pending = true;
@@ -152,8 +152,8 @@ public sealed class PlatformWindowOptionsFactoryTests
     [Fact]
     public void WrongTypedValuesFallBackToTheDefaults()
     {
-        values["Width"] = new StringValue("wide");
-        values["Resizable"] = new StringValue("yes");
+        values["Width"] = new TextValue("wide");
+        values["Resizable"] = new TextValue("yes");
 
         PlatformWindowOptions options = new PlatformWindowOptionsFactory().Create(window.Object, null);
 

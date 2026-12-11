@@ -6,8 +6,8 @@ import "../Lib/Computer" as Computer
 /// One session in the list on the left: a dot while the agent works, the name (a box while it is renamed) and the buttons to complete, rename and delete it, or to reopen and delete a completed one.
 component SessionRow(
   session: SessionInfo,
-  selected: Boolean,
-  onSelect: Function(String),
+  selected: Condition,
+  onSelect: Function(Text),
   onBeginRename: Function(SessionInfo),
   onCommitRename: Function(SessionInfo),
   onComplete: Function(SessionInfo),
@@ -93,7 +93,7 @@ component WorkGroup(entry: ChatEntry)
                     Selectable: true
 
 /// One line of a conversation: what the user typed, the agent's reply as Markdown, a folded run of tool calls, or an error.
-component ChatLine(entry: ChatEntry, onLink: Function(String)? = null)
+component ChatLine(entry: ChatEntry, onLink: Function(Text)? = null)
   match entry.Kind
     ChatKind.User =>
       Column
@@ -124,19 +124,19 @@ component ChatLine(entry: ChatEntry, onLink: Function(String)? = null)
 /// onLink: called with the address of a link in a reply.
 /// request: a Map with text and select; each new Map starts a session with that first message (select decides whether it is shown).
 component AgentChatPage(
-  onFinished: Function(String)? = null,
-  onLink: Function(String)? = null,
+  onFinished: Function(Text)? = null,
+  onLink: Function(Text)? = null,
   request: Map? = null)
   state sessions: List<SessionInfo> = []
-  state selectedId: String? = null
+  state selectedId: Text? = null
   state showCompleted = false
   state transcripts: Map = Map()
   state agents: List<AgentInfo> = []
   state sessionAgents: Map = Map()
-  state chosenAgentId: String? = null
-  state pendingAgentId: String? = null
+  state chosenAgentId: Text? = null
+  state pendingAgentId: Text? = null
   state draft = ""
-  state notice: String? = null
+  state notice: Text? = null
 
   derive shown = sessions.Where(session => session.Completed == showCompleted)
   derive current = if selectedId == null then [] else transcripts.Get(selectedId, [])
@@ -148,21 +148,21 @@ component AgentChatPage(
   derive pendingAgent = if pendingAgentId == null then null else agents.Find(agent => agent.Id == pendingAgentId)
   derive tail = if current.Length == 0 then 0 else current.Length * 1000000 + current.Last().Text.Length + current.Last().Steps.Length
 
-  function DefaultAgentId(list: List<AgentInfo>) -> String?
+  function DefaultAgentId(list: List<AgentInfo>) -> Text?
     constant fallback = list.Find(agent => agent.IsDefault) ?? list.First()
     if fallback == null then null else fallback.Id
 
-  function AgentsFor(selected: String?, list: List<AgentInfo>, known: Map) -> List<AgentInfo>
+  function AgentsFor(selected: Text?, list: List<AgentInfo>, known: Map) -> List<AgentInfo>
     if selected == null || known.Get(selected) == null
       list
     else
       constant own = list.Find(agent => agent.Id == known.Get(selected))
       if own == null then list else list.Where(agent => agent.ProviderId == own.ProviderId)
 
-  function SessionOf(id: String) -> SessionInfo?
+  function SessionOf(id: Text) -> SessionInfo?
     sessions.Find(session => session.Id == id)
 
-  function Fail(id: String, message: String)
+  function Fail(id: Text, message: Text)
     constant entries = transcripts.Get(id)
     if entries != null then entries.Add(NewEntry(ChatKind.Error, message))
 
@@ -184,12 +184,12 @@ component AgentChatPage(
     for id in Sessions.Expired(2Days)
       Discard(id)
 
-  function Select(id: String?)
+  function Select(id: Text?)
     selectedId = id
     pendingAgentId = null
     if id != null then OpenSession(id)
 
-  function OpenSession(id: String)
+  function OpenSession(id: Text)
     if transcripts.ContainsKey(id) then return
     try
       constant agent = Sessions.Open(id)
@@ -236,7 +236,7 @@ component AgentChatPage(
     for change in Agents.Changes()
       agents = ListAgents()
 
-  function Create(prompt: String?, select: Boolean, agentId: String?) -> String?
+  function Create(prompt: Text?, select: Condition, agentId: Text?) -> Text?
     try
       constant id = Sessions.Create(agentId)
       constant name = SessionNameFor(prompt)
@@ -297,7 +297,7 @@ component AgentChatPage(
   function CompleteSelected()
     if selectedSession != null && !selectedSession.Completed then Complete(selectedSession)
 
-  function Discard(id: String)
+  function Discard(id: Text)
     Sessions.Delete(id)
     sessions.RemoveAt(sessions.FindIndex(session => session.Id == id))
     transcripts.Remove(id)
@@ -311,7 +311,7 @@ component AgentChatPage(
       constant first = sessions.Find(candidate => !candidate.Completed)
       if first != null then Select(first.Id)
 
-  function ChooseAgent(agentId: String)
+  function ChooseAgent(agentId: Text)
     if selectedId == null
       chosenAgentId = agentId
       return
@@ -348,7 +348,7 @@ component AgentChatPage(
   function ConfirmSwitch()
     if pendingAgent != null then Replace(pendingAgent)
 
-  function StartRequest(text: String, select: Boolean)
+  function StartRequest(text: Text, select: Condition)
     Create(text, select, chosenAgentId)
 
   function Cleanup()

@@ -11,9 +11,9 @@ enumeration Section
   Other
 
 record Item
-  Name: String
+  Name: Text
   Quantity: Integer = 1
-  Urgent: Boolean = false
+  Urgent: Condition = false
   Section: Section = Section.Other
 
 constant syncAddress = "https://lists.example.org/api/sync"
@@ -26,7 +26,7 @@ state section = Section.Food
 state selectedIndex = 0
 state syncStatus = if Runtime.IsTest then "Test mode" else "Not synced yet"
 
-function AddItem(name: String, amount: Integer, group: Section)
+function AddItem(name: Text, amount: Integer, group: Section)
   if name.Trim() == ""
     throw Error(ErrorKind.ValueError, "An item needs a name")
   items.Add(Item(Name: name.Trim(), Quantity: amount, Urgent: urgent, Section: group))

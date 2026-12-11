@@ -31,7 +31,7 @@ public sealed class WindowEntityMembersTests
     {
         WindowEntityMembers members = new(definition, manager.Object, registry.Object);
         registry.SetupGet(mock => mock.Windows).Returns([]);
-        CallArguments arguments = CallArguments.Of(new StringValue("x"));
+        CallArguments arguments = CallArguments.Of(new TextValue("x"));
         manager.Setup(mock => mock.Open(definition, arguments, It.IsAny<CancellationToken>())).ReturnsAsync((WindowHandle)null!);
 
         await ((FunctionValue)members.GetMember("Open")).Callable.Invoke(arguments);
@@ -45,7 +45,7 @@ public sealed class WindowEntityMembersTests
         Open();
         WindowEntityMembers members = new(definition, manager.Object, registry.Object);
 
-        Assert.Equal("Open title", ((StringValue)members.GetMember("Title")).Text);
+        Assert.Equal("Open title", ((TextValue)members.GetMember("Title")).Text);
     }
 
     [Fact]
@@ -57,7 +57,7 @@ public sealed class WindowEntityMembersTests
         registry.SetupGet(mock => mock.Windows).Returns([first.Object, second.Object]);
         WindowEntityMembers members = new(definition, manager.Object, registry.Object);
 
-        Assert.Equal("Second", ((StringValue)members.GetMember("Title")).Text);
+        Assert.Equal("Second", ((TextValue)members.GetMember("Title")).Text);
     }
 
     [Fact]
@@ -68,7 +68,7 @@ public sealed class WindowEntityMembersTests
         registry.SetupGet(mock => mock.Windows).Returns([window.Object]);
         WindowEntityMembers members = new(definition, manager.Object, registry.Object);
 
-        Assert.False(((BooleanValue)members.GetMember("IsOpen")).Value);
+        Assert.False(((ConditionValue)members.GetMember("IsOpen")).Value);
     }
 
     [Fact]
@@ -77,7 +77,7 @@ public sealed class WindowEntityMembersTests
         registry.SetupGet(mock => mock.Windows).Returns([]);
         WindowEntityMembers members = new(definition, manager.Object, registry.Object);
 
-        Assert.False(((BooleanValue)members.GetMember("IsOpen")).Value);
+        Assert.False(((ConditionValue)members.GetMember("IsOpen")).Value);
     }
 
     [Fact]

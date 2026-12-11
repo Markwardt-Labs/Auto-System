@@ -13,10 +13,10 @@ application
 /// auto-screenshot <file.png> [output]
 /// file: where to save it
 /// output: the monitor, the primary one when left out
-function Main(file: String, output: String? = null) -> ExitCode
+function Main(file: Text, output: Text? = null) -> ExitCode
   return Command.Guard("auto-screenshot", () => Take(file, output))
 
-function Take(file: String, output: String?)
+function Take(file: Text, output: Text?)
   constant path = Path.Absolute(file)
   Auto.Screenshot(path, output)
   Print(path)

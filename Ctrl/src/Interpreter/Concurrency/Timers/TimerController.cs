@@ -88,7 +88,7 @@ internal sealed class TimerController : ITimerController
         this.clock = clock;
         this.options = options;
         this.tick = tick;
-        running = reactive.CreateState($"{options.Name}.IsRunning", BooleanValue.Of(false));
+        running = reactive.CreateState($"{options.Name}.IsRunning", ConditionValue.Of(false));
     }
 
     private readonly IInstanceScheduler scheduler;
@@ -106,7 +106,7 @@ internal sealed class TimerController : ITimerController
     public string Name => options.Name;
 
     /// <inheritdoc />
-    public bool IsRunning => running.Value is BooleanValue { Value: true };
+    public bool IsRunning => running.Value is ConditionValue { Value: true };
 
     /// <inheritdoc />
     public int SkippedTicks => Volatile.Read(ref skipped);
@@ -134,7 +134,7 @@ internal sealed class TimerController : ITimerController
             return;
         }
 
-        running.Assign(BooleanValue.Of(true));
+        running.Assign(ConditionValue.Of(true));
         activity = scheduler.KeepAlive($"timer {options.Name}");
         loop = scheduler.Start(Loop, $"timer {options.Name}", detached: true);
     }
@@ -181,7 +181,7 @@ internal sealed class TimerController : ITimerController
 
     private void Halt()
     {
-        running.Assign(BooleanValue.Of(false));
+        running.Assign(ConditionValue.Of(false));
         loop?.Cancel();
         loop = null;
         Interlocked.Exchange(ref activity, null)?.Dispose();
@@ -197,7 +197,7 @@ internal sealed class TimerController : ITimerController
         }
         while (options.Repeats);
 
-        running.Assign(BooleanValue.Of(false));
+        running.Assign(ConditionValue.Of(false));
         loop = null;
         Interlocked.Exchange(ref activity, null)?.Dispose();
         return NullValue.Instance;

@@ -75,13 +75,13 @@ public sealed class ConcurrencyLibraryTests
         await h.Settle();
         BuiltinProperty isCompleted = registry.FindInstanceProperty("Task", "IsCompleted")!;
         BuiltinProperty result = registry.FindInstanceProperty("Task", "Result")!;
-        Assert.False(((BooleanValue)isCompleted.Getter(worker)).Value);
+        Assert.False(((ConditionValue)isCompleted.Getter(worker)).Value);
         Assert.Equal("ValueError", Assert.Throws<ScriptException>(() => result.Getter(worker)).Error.Kind.Name);
 
         await CallMethod(registry, worker, "Cancel", default);
         await h.Settle();
 
-        Assert.True(((BooleanValue)isCompleted.Getter(worker)).Value);
+        Assert.True(((ConditionValue)isCompleted.Getter(worker)).Value);
         Assert.Equal("CancelledError", Assert.Throws<ScriptException>(() => result.Getter(worker)).Error.Kind.Name);
     }
 
@@ -105,7 +105,7 @@ public sealed class ConcurrencyLibraryTests
             ListValue all = (ListValue)await Call(registry, "All", [handles], token);
             ScriptValue first = await Call(registry, "First", [ListValue.Of([await Call(registry, "Start", [slow, new IntegerValue(9)], token), await Call(registry, "Start", [slow, new IntegerValue(4)], token)])], token);
             ListValue selected = (ListValue)await Call(registry, "Select", [ListValue.Of([new IntegerValue(2), new IntegerValue(1)]), slow], token);
-            ScriptValue timed = await Call(registry, "WithTimeout", [DurationValue.FromTimeSpan(TimeSpan.FromSeconds(1)), Function((_, _) => ValueTask.FromResult<ScriptValue>(new StringValue("fast")))], token);
+            ScriptValue timed = await Call(registry, "WithTimeout", [DurationValue.FromTimeSpan(TimeSpan.FromSeconds(1)), Function((_, _) => ValueTask.FromResult<ScriptValue>(new TextValue("fast")))], token);
             return ListValue.Of([all, first, selected, timed]);
         });
         await h.Settle();
@@ -119,7 +119,7 @@ public sealed class ConcurrencyLibraryTests
         Assert.Equal([3L, 1L, 2L], ((ListValue)results[0]).Items.Select(item => ((IntegerValue)item).Value));
         Assert.Equal(4, ((IntegerValue)results[1]).Value);
         Assert.Equal([2L, 1L], ((ListValue)results[2]).Items.Select(item => ((IntegerValue)item).Value));
-        Assert.Equal("fast", ((StringValue)results[3]).Text);
+        Assert.Equal("fast", ((TextValue)results[3]).Text);
     }
 
     [Fact]

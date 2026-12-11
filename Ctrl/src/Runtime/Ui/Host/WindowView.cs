@@ -150,7 +150,7 @@ internal sealed class WindowView : IWindowSurface
                 Platform.SetFullScreen(Flag(values, name, false) && ApprovalPending?.Invoke() != true);
                 break;
             case "Icon":
-                Platform.SetIcon(values.TryGetValue(name, out ScriptValue? icon) && icon is StringValue path ? path.Text : null);
+                Platform.SetIcon(values.TryGetValue(name, out ScriptValue? icon) && icon is TextValue path ? path.Text : null);
                 break;
         }
 
@@ -158,7 +158,7 @@ internal sealed class WindowView : IWindowSurface
     }
 
     private bool Flag(Dictionary<string, ScriptValue> values, string name, bool fallback)
-        => values.TryGetValue(name, out ScriptValue? value) && value is BooleanValue boolean ? boolean.Value : fallback;
+        => values.TryGetValue(name, out ScriptValue? value) && value is ConditionValue boolean ? boolean.Value : fallback;
 
     private int Whole(Dictionary<string, ScriptValue> values, string name, int fallback)
         => Optional(values, name) ?? fallback;
@@ -167,7 +167,7 @@ internal sealed class WindowView : IWindowSurface
         => values.TryGetValue(name, out ScriptValue? value) ? value switch
         {
             IntegerValue integer => (int)integer.Value,
-            FloatValue number => (int)number.Value,
+            NumberValue number => (int)number.Value,
             _ => null,
         }
         : null;

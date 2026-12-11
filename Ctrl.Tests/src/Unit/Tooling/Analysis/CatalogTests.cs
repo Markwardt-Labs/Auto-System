@@ -124,7 +124,7 @@ public sealed class CatalogTests
     public void Widgets_inherit_common_and_style_properties()
     {
         WidgetInfo text = widgets.Find("Text")!;
-        Assert.Equal("Boolean", widgets.PropertyType(text, "Visible"));
+        Assert.Equal("Condition", widgets.PropertyType(text, "Visible"));
         Assert.Equal("Alignment", widgets.PropertyType(text, "Align"));
         Assert.Null(widgets.PropertyType(text, "Colour"));
         Assert.Contains("Padding", widgets.PropertyNames(null));

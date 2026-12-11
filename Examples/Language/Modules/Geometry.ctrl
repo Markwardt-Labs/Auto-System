@@ -12,51 +12,54 @@ enumeration PlotShape
   Landscape
 
 record Rectangle
-  Name: String key
-  Width: Float
-  Height: Float
+  Name: Text key
+  Width: Number
+  Height: Number
 
 /// Area in square units.
-function Area(rectangle: Rectangle) -> Float => rectangle.Width * rectangle.Height
+function Area(rectangle: Rectangle) -> Number => rectangle.Width * rectangle.Height
 
-function Perimeter(rectangle: Rectangle) -> Float => 2 * (rectangle.Width + rectangle.Height)
+function Perimeter(rectangle: Rectangle) -> Number => 2 * (rectangle.Width + rectangle.Height)
 
 function ShapeOf(rectangle: Rectangle) -> PlotShape
   if rectangle.Height >= rectangle.Width then .Portrait else .Landscape
 
 /// A scaled copy. Both sides grow by the factor, and the copy can be renamed.
-function Scale(rectangle: Rectangle, factor: Float = 2.0, name: String? = null) -> Rectangle
+function Scale(rectangle: Rectangle, factor: Number = 2.0, name: Text? = null) -> Rectangle
   rectangle.With(
     Name: name ?? "{rectangle.Name} x{factor}",
     Width: rectangle.Width * factor,
     Height: rectangle.Height * factor)
 
 /// Whether the inner rectangle fits in the outer one, turned sideways if that helps.
-function Fits(inner: Rectangle, outer: Rectangle) -> Boolean
+function Fits(inner: Rectangle, outer: Rectangle) -> Condition
   (inner.Width <= outer.Width && inner.Height <= outer.Height)
     || (inner.Width <= outer.Height && inner.Height <= outer.Width)
 
 function Largest(rectangles: List<Rectangle>) -> Rectangle?
   rectangles.MaximumBy(rectangle => Area(rectangle))
 
-function TotalArea(rectangles: List<Rectangle>) -> Float
+function TotalArea(rectangles: List<Rectangle>) -> Number
   rectangles.Sum(rectangle => Area(rectangle))
 
 /// Converts a length to meters. The unit is an enumeration, so its member carries the factor.
-function ToMeters(length: Float, unit: Unit = .Meters) -> Float => length * unit.Value
+function ToMeters(length: Number, unit: Unit = .Meters) -> Number => length * unit.Value
 
 /// Reads a plot written as `Herb spiral 2x2.5`, or throws a ValueError.
-function ParseRectangle(text: String) -> Rectangle
+function ParseRectangle(text: Text) -> Rectangle
   constant found = RegularExpression.Find(
     r"^(?<name>.+) (?<width>[\d.]+)x(?<height>[\d.]+)$",
     text.Trim())
   if found == null
     throw Error(ErrorKind.ValueError, "Not a plot: {text}", Map(text))
   constant groups = found.NamedGroups
-  Rectangle(Name: groups.name, Width: groups.width.ToFloat(0.0), Height: groups.height.ToFloat(0.0))
+  Rectangle(
+    Name: groups.name,
+    Width: groups.width.ToNumber(0.0),
+    Height: groups.height.ToNumber(0.0))
 
-function Describe(rectangle: Rectangle) -> String
+function Describe(rectangle: Rectangle) -> Text
   "{rectangle.Name}: {Tidy(rectangle.Width)} by {Tidy(rectangle.Height)}, perimeter {Tidy(Perimeter(rectangle))}"
 
 /// Not importable: other modules cannot see or call it.
-private function Tidy(value: Float) -> Float => Math.Round(value, 2)
+private function Tidy(value: Number) -> Number => Math.Round(value, 2)

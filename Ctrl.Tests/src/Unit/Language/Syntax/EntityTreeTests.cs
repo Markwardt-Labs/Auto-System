@@ -7,7 +7,7 @@ public sealed class EntityTreeTests
     [Fact]
     public void WindowHasParametersHiddenFlagAndNodeBody()
     {
-        WindowSyntax window = Assert.IsType<WindowSyntax>(Assert.Single(fixture.ParseModule("window Editor(filePath: String) hidden\n  Title: \"Editing {filePath}\"\n  Column\n    Text \"x\"\n")));
+        WindowSyntax window = Assert.IsType<WindowSyntax>(Assert.Single(fixture.ParseModule("window Editor(filePath: Text) hidden\n  Title: \"Editing {filePath}\"\n  Column\n    Text \"x\"\n")));
 
         Assert.Equal("Editor", window.Name);
         Assert.True(window.IsHidden);
@@ -23,7 +23,7 @@ public sealed class EntityTreeTests
     [Fact]
     public void ComponentHasParametersAndSlot()
     {
-        ComponentSyntax component = Assert.IsType<ComponentSyntax>(Assert.Single(fixture.ParseModule("component Card(title: String, subtitle = null)\n  Column\n    slot\n")));
+        ComponentSyntax component = Assert.IsType<ComponentSyntax>(Assert.Single(fixture.ParseModule("component Card(title: Text, subtitle = null)\n  Column\n    slot\n")));
 
         Assert.Equal(["title", "subtitle"], component.Parameters.Select(parameter => parameter.Name));
         NodeElementSyntax column = Assert.IsType<NodeElementSyntax>(Assert.Single(component.Items));
@@ -45,7 +45,7 @@ public sealed class EntityTreeTests
     [Fact]
     public void RecordFieldsHaveKeyDefaultAndFormerName()
     {
-        RecordSyntax record = Assert.IsType<RecordSyntax>(Assert.Single(fixture.ParseModule("record TodoItem\n  Identifier: Integer key\n  Description: String\n  Done: Boolean = false\n  DueDate: Integer? = null formerly Due\n")));
+        RecordSyntax record = Assert.IsType<RecordSyntax>(Assert.Single(fixture.ParseModule("record TodoItem\n  Identifier: Integer key\n  Description: Text\n  Done: Condition = false\n  DueDate: Integer? = null formerly Due\n")));
 
         Assert.True(record.Fields[0].IsKey);
         Assert.Null(record.Fields[1].Default);
@@ -197,7 +197,7 @@ public sealed class EntityTreeTests
     [Fact]
     public void TwoKeyFieldsAreReportedWithTheirCode()
     {
-        ParseResult result = fixture.Parse("record R\n  A: Integer key\n  B: String key\n");
+        ParseResult result = fixture.Parse("record R\n  A: Integer key\n  B: Text key\n");
 
         Assert.Equal("E0419", Assert.Single(result.Diagnostics).Code);
     }

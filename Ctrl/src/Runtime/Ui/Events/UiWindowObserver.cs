@@ -116,13 +116,13 @@ internal sealed class UiWindowObserver(IWindowInstance window, IUiEventDispatche
     {
         if (node.AcceptsText)
         {
-            dispatcher.Raise(window, node, "TextInput", fields.Single("Text", new StringValue(text)));
+            dispatcher.Raise(window, node, "TextInput", fields.Single("Text", new TextValue(text)));
         }
     }
 
     /// <inheritdoc />
     public void Composition(SceneNode node, string text)
-        => dispatcher.Raise(window, node, "Composition", fields.Single("Text", new StringValue(text)));
+        => dispatcher.Raise(window, node, "Composition", fields.Single("Text", new TextValue(text)));
 
     /// <inheritdoc />
     public void Changed(SceneNode node, string property, object? value)
@@ -158,7 +158,7 @@ internal sealed class UiWindowObserver(IWindowInstance window, IUiEventDispatche
 
     /// <inheritdoc />
     public void Submit(SceneNode node, string value)
-        => dispatcher.Raise(window, node, "Submit", fields.Single("Value", new StringValue(value)));
+        => dispatcher.Raise(window, node, "Submit", fields.Single("Value", new TextValue(value)));
 
     /// <inheritdoc />
     public void Scrolled(SceneNode node, double x, double y)
@@ -166,11 +166,11 @@ internal sealed class UiWindowObserver(IWindowInstance window, IUiEventDispatche
         NodeBehavior? behavior = window.FindBehavior(node);
         if (behavior is not null)
         {
-            behavior.Values["ScrollX"] = new FloatValue(x);
-            behavior.Values["ScrollY"] = new FloatValue(y);
+            behavior.Values["ScrollX"] = new NumberValue(x);
+            behavior.Values["ScrollY"] = new NumberValue(y);
         }
 
-        dispatcher.Raise(window, node, "Scroll", [new("X", new FloatValue(x)), new("Y", new FloatValue(y))]);
+        dispatcher.Raise(window, node, "Scroll", [new("X", new NumberValue(x)), new("Y", new NumberValue(y))]);
     }
 
     /// <inheritdoc />
@@ -198,7 +198,7 @@ internal sealed class UiWindowObserver(IWindowInstance window, IUiEventDispatche
 
     /// <inheritdoc />
     public void FilesDropped(IReadOnlyList<string> paths, double x, double y)
-        => dispatcher.Raise(window, window.Root, "Drop", fields.Single("Paths", ListValue.Of(paths.Select(path => (ScriptValue)new StringValue(path)))));
+        => dispatcher.Raise(window, window.Root, "Drop", fields.Single("Paths", ListValue.Of(paths.Select(path => (ScriptValue)new TextValue(path)))));
 
     private void OpenContextMenu(SceneNode target, UiPointerArgs args)
     {

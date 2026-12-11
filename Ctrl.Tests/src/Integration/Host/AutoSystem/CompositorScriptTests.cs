@@ -54,7 +54,7 @@ public sealed class CompositorScriptTests : IAsyncLifetime
 
         ScriptValue result = await Run("try\n  Compositor.Call(\"focus\", Map(window: 1))\n  return \"no error\"\ncatch failure\n  return failure.Message");
 
-        Assert.Contains("no such window", ((StringValue)result).Text);
+        Assert.Contains("no such window", ((TextValue)result).Text);
     }
 
     [Fact]
@@ -69,7 +69,7 @@ public sealed class CompositorScriptTests : IAsyncLifetime
         await socket.Push(new JsonObject { ["event"] = "window_opened", ["window"] = new JsonObject { ["id"] = 3 } });
 
         MapValue map = Assert.IsType<MapValue>(await running.WaitAsync(TimeSpan.FromSeconds(10)));
-        Assert.Equal("window_opened", ((StringValue)map.Get("event")).Text);
+        Assert.Equal("window_opened", ((TextValue)map.Get("event")).Text);
     }
 
     [Fact]
@@ -90,5 +90,5 @@ public sealed class CompositorScriptTests : IAsyncLifetime
 
     [Fact]
     public async Task TheSocketPathIsReported()
-        => Assert.Equal(socket.Path, ((StringValue)await Run("return Compositor.SocketPath()")).Text);
+        => Assert.Equal(socket.Path, ((TextValue)await Run("return Compositor.SocketPath()")).Text);
 }

@@ -42,10 +42,10 @@ internal sealed class SceneValueConverter : ISceneValueConverter
         => value switch
         {
             NullValue => null,
-            BooleanValue boolean => boolean.Value,
+            ConditionValue boolean => boolean.Value,
             IntegerValue integer => integer.Value,
-            FloatValue number => number.Value,
-            StringValue text => text.Text,
+            NumberValue number => number.Value,
+            TextValue text => text.Text,
             ColorValue color => ToColor(color),
             GradientValue gradient => new SceneGradient { Angle = gradient.Angle, Stops = [.. gradient.Stops.Select(stop => new SceneGradientStop(stop.Key, ToColor(stop.Value)))] },
             DurationValue duration => duration.Nanoseconds / 1_000_000.0,
@@ -63,13 +63,13 @@ internal sealed class SceneValueConverter : ISceneValueConverter
         {
             null => NullValue.Instance,
             ScriptValue script => script,
-            bool boolean => BooleanValue.Of(boolean),
+            bool boolean => ConditionValue.Of(boolean),
             int number => new IntegerValue(number),
             long number => new IntegerValue(number),
-            double number => new FloatValue(number),
-            string text => new StringValue(text),
+            double number => new NumberValue(number),
+            string text => new TextValue(text),
             SceneColor color => FromColor(color),
-            _ => new StringValue(value.ToString() ?? string.Empty),
+            _ => new TextValue(value.ToString() ?? string.Empty),
         };
 
     /// <inheritdoc />
@@ -94,7 +94,7 @@ internal sealed class SceneValueConverter : ISceneValueConverter
         => value switch
         {
             IntegerValue integer => integer.Value,
-            FloatValue number => number.Value,
+            NumberValue number => number.Value,
             _ => 0,
         };
 

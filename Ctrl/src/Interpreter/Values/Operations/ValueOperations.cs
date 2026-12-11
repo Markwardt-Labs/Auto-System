@@ -6,7 +6,7 @@ namespace Markwardt.ControlScript;
 internal interface IValueOperations
 {
     /// <summary>
-    /// Evaluates a condition: <see cref="BooleanValue"/> is itself, null is false.
+    /// Evaluates a condition: <see cref="ConditionValue"/> is itself, null is false.
     /// </summary>
     /// <param name="value">The value.</param>
     /// <returns>The truth value.</returns>
@@ -257,12 +257,12 @@ internal interface IValueOperations
     ScriptValue ToInteger(ScriptValue value, ScriptValue? fallback = null);
 
     /// <summary>
-    /// Converts like the global <c>ToFloat</c>: strings (invariant culture, no NaN or Infinity), integers, booleans and percents (as their ratio).
+    /// Converts like the global <c>ToNumber</c>: strings (invariant culture, no NaN or Infinity), integers, booleans and percents (as their ratio).
     /// </summary>
     /// <param name="value">The value.</param>
     /// <param name="fallback">The result for a value that cannot be converted, or <see langword="null" /> to throw <c>ValueError</c>.</param>
     /// <returns>A float, or the fallback.</returns>
-    ScriptValue ToFloat(ScriptValue value, ScriptValue? fallback = null);
+    ScriptValue ToNumber(ScriptValue value, ScriptValue? fallback = null);
 
     /// <summary>
     /// Checks that a value can be serialized to Json (and copied across instances) and finds the first problem.
@@ -296,13 +296,13 @@ internal sealed class ValueOperations(IBuiltinRegistry registry) : IValueOperati
         };
 
     private bool IsNumeric(ScriptValue value)
-        => value is IntegerValue or FloatValue or PercentValue;
+        => value is IntegerValue or NumberValue or PercentValue;
 
     private double ToDouble(ScriptValue value)
         => value switch
         {
             IntegerValue integer => integer.Value,
-            FloatValue number => number.Value,
+            NumberValue number => number.Value,
             PercentValue percent => percent.Ratio,
             _ => throw ScriptException.TypeError($"{value.TypeName} is not a number"),
         };
@@ -350,7 +350,7 @@ internal sealed class ValueOperations(IBuiltinRegistry registry) : IValueOperati
             throw Unsupported(symbol, left, right);
         }
 
-        return new FloatValue(floats(ToDouble(left), ToDouble(right)));
+        return new NumberValue(floats(ToDouble(left), ToDouble(right)));
     }
 
     private int CompareScalars(string first, string second)
@@ -410,9 +410,9 @@ internal sealed class ValueOperations(IBuiltinRegistry registry) : IValueOperati
     public bool IsTrue(ScriptValue value)
         => value switch
         {
-            BooleanValue boolean => boolean.Value,
+            ConditionValue boolean => boolean.Value,
             NullValue => false,
-            _ => throw ScriptException.TypeError($"A condition must be Boolean or null but is {value.TypeName}"),
+            _ => throw ScriptException.TypeError($"A condition must be a Condition or null but is {value.TypeName}"),
         };
 
     /// <inheritdoc />
@@ -420,15 +420,15 @@ internal sealed class ValueOperations(IBuiltinRegistry registry) : IValueOperati
     {
         switch (left, right)
         {
-            case (StringValue first, StringValue second):
-                return new StringValue(first.Text + second.Text);
+            case (TextValue first, TextValue second):
+                return new TextValue(first.Text + second.Text);
             case (ListValue first, ListValue second):
                 return ListValue.Of(first.Items.Concat(second.Items));
             case (DurationValue first, DurationValue second):
                 return Duration(() => checked(first.Nanoseconds + second.Nanoseconds));
             case (PercentValue first, PercentValue second):
                 return new PercentValue(first.Value + second.Value);
-            case (StringValue, _) or (_, StringValue):
+            case (TextValue, _) or (_, TextValue):
                 throw ScriptException.TypeError($"Cannot add {left.TypeName} and {right.TypeName}; convert with ToString");
             default:
                 return Numeric(left, right, "+", (a, b) => checked(a + b), (a, b) => a + b);
@@ -471,11 +471,11 @@ internal sealed class ValueOperations(IBuiltinRegistry registry) : IValueOperati
         switch (left, right)
         {
             case (DurationValue first, DurationValue second):
-                return second.Nanoseconds == 0 ? throw DivisionByZero() : new FloatValue((double)first.Nanoseconds / second.Nanoseconds);
+                return second.Nanoseconds == 0 ? throw DivisionByZero() : new NumberValue((double)first.Nanoseconds / second.Nanoseconds);
             case (DurationValue duration, _) when IsNumeric(right):
                 return ToDouble(right) == 0 ? throw DivisionByZero() : DurationValue.FromNanoseconds(duration.Nanoseconds / ToDouble(right));
             case (PercentValue first, PercentValue second):
-                return second.Value == 0 ? throw DivisionByZero() : new FloatValue(first.Value / second.Value);
+                return second.Value == 0 ? throw DivisionByZero() : new NumberValue(first.Value / second.Value);
             default:
                 if (!IsNumeric(left) || !IsNumeric(right))
                 {
@@ -483,7 +483,7 @@ internal sealed class ValueOperations(IBuiltinRegistry registry) : IValueOperati
                 }
 
                 double divisor = ToDouble(right);
-                return divisor == 0 ? throw DivisionByZero() : new FloatValue(ToDouble(left) / divisor);
+                return divisor == 0 ? throw DivisionByZero() : new NumberValue(ToDouble(left) / divisor);
         }
     }
 
@@ -519,7 +519,7 @@ internal sealed class ValueOperations(IBuiltinRegistry registry) : IValueOperati
         }
 
         double result = dividend % divisor;
-        return new FloatValue(result != 0 && (result < 0) != (divisor < 0) ? result + divisor : result);
+        return new NumberValue(result != 0 && (result < 0) != (divisor < 0) ? result + divisor : result);
     }
 
     /// <inheritdoc />
@@ -536,7 +536,7 @@ internal sealed class ValueOperations(IBuiltinRegistry registry) : IValueOperati
             throw Unsupported("**", left, right);
         }
 
-        return new FloatValue(Math.Pow(ToDouble(left), ToDouble(right)));
+        return new NumberValue(Math.Pow(ToDouble(left), ToDouble(right)));
     }
 
     /// <inheritdoc />
@@ -544,7 +544,7 @@ internal sealed class ValueOperations(IBuiltinRegistry registry) : IValueOperati
         => value switch
         {
             IntegerValue integer => integer.Value == long.MinValue ? throw ScriptException.ArithmeticError("Integer overflow") : new IntegerValue(-integer.Value),
-            FloatValue number => new FloatValue(-number.Value),
+            NumberValue number => new NumberValue(-number.Value),
             DurationValue duration => new DurationValue(-duration.Nanoseconds),
             PercentValue percent => new PercentValue(-percent.Value),
             _ => throw ScriptException.TypeError($"Cannot negate {value.TypeName}"),
@@ -561,11 +561,11 @@ internal sealed class ValueOperations(IBuiltinRegistry registry) : IValueOperati
         {
             case (IntegerValue first, IntegerValue second):
                 return first.Value.CompareTo(second.Value);
-            case (IntegerValue or FloatValue, IntegerValue or FloatValue):
+            case (IntegerValue or NumberValue, IntegerValue or NumberValue):
                 double a = ToDouble(left);
                 double b = ToDouble(right);
                 return double.IsNaN(a) || double.IsNaN(b) ? null : a.CompareTo(b);
-            case (StringValue first, StringValue second):
+            case (TextValue first, TextValue second):
                 return CompareScalars(first.Text, second.Text);
             case (DurationValue first, DurationValue second):
                 return first.Nanoseconds.CompareTo(second.Nanoseconds);
@@ -615,8 +615,8 @@ internal sealed class ValueOperations(IBuiltinRegistry registry) : IValueOperati
         => container switch
         {
             ListValue list => list.Items.Any(candidate => candidate.ValueEquals(item)),
-            MapValue map => item is StringValue key ? map.Entries.ContainsKey(key.Text) : throw ScriptException.TypeError($"A map key is a String but the value is {item.TypeName}"),
-            StringValue text => item is StringValue part ? text.Text.Contains(part.Text, StringComparison.Ordinal) : throw ScriptException.TypeError($"Only a String can be in a String but the value is {item.TypeName}"),
+            MapValue map => item is TextValue key ? map.Entries.ContainsKey(key.Text) : throw ScriptException.TypeError($"A map key is Text but the value is {item.TypeName}"),
+            TextValue text => item is TextValue part ? text.Text.Contains(part.Text, StringComparison.Ordinal) : throw ScriptException.TypeError($"Only Text can be in Text but the value is {item.TypeName}"),
             SetValue set => set.Contains(item),
             RangeValue range => IsNumeric(item) ? range.Contains(ToDouble(item)) : throw ScriptException.TypeError($"Only a number can be in a Range but the value is {item.TypeName}"),
             BytesValue bytes => item is IntegerValue number ? number.Value is >= 0 and <= 255 && bytes.Data.Span.Contains((byte)number.Value) : throw ScriptException.TypeError($"Only an Integer can be in Bytes but the value is {item.TypeName}"),
@@ -645,21 +645,21 @@ internal sealed class ValueOperations(IBuiltinRegistry registry) : IValueOperati
                 return ListValue.Of(list.Items.Skip(listStart).Take(listCount));
             case ListValue list:
                 return list[Position(index, list.Count, "List")];
-            case StringValue text when index is RangeValue range:
+            case TextValue text when index is RangeValue range:
                 (int textStart, int textCount) = ResolveSlice(range, text.Length);
-                return new StringValue(text.Slice(textStart, textCount));
-            case StringValue text:
-                return new StringValue(text.Slice(Position(index, text.Length, "String"), 1));
+                return new TextValue(text.Slice(textStart, textCount));
+            case TextValue text:
+                return new TextValue(text.Slice(Position(index, text.Length, "Text"), 1));
             case BytesValue bytes when index is RangeValue range:
                 (int byteStart, int byteCount) = ResolveSlice(range, bytes.Length);
                 return new BytesValue(bytes.Data.Span.Slice(byteStart, byteCount));
             case BytesValue bytes:
                 return new IntegerValue(bytes.Data.Span[Position(index, bytes.Length, "Bytes")]);
-            case MapValue map when index is StringValue key:
+            case MapValue map when index is TextValue key:
                 return map.Get(key.Text);
             case MapValue:
-                throw ScriptException.TypeError($"A map is indexed by String but the index is {index.TypeName}");
-            case RecordValue record when index is StringValue field:
+                throw ScriptException.TypeError($"A map is indexed by Text but the index is {index.TypeName}");
+            case RecordValue record when index is TextValue field:
                 return record.Get(field.Text);
             case IIndexable indexable:
                 return indexable.GetIndex(index);
@@ -676,12 +676,12 @@ internal sealed class ValueOperations(IBuiltinRegistry registry) : IValueOperati
             case ListValue list:
                 list[Position(index, list.Count, "List")] = value;
                 break;
-            case MapValue map when index is StringValue key:
+            case MapValue map when index is TextValue key:
                 map.Set(key.Text, value);
                 break;
             case MapValue:
-                throw ScriptException.TypeError($"A map is indexed by String but the index is {index.TypeName}");
-            case RecordValue record when index is StringValue field:
+                throw ScriptException.TypeError($"A map is indexed by Text but the index is {index.TypeName}");
+            case RecordValue record when index is TextValue field:
                 record.Set(field.Text, value);
                 break;
             default:
@@ -703,13 +703,13 @@ internal sealed class ValueOperations(IBuiltinRegistry registry) : IValueOperati
                 return name switch
                 {
                     "Kind" => error.Kind,
-                    "Message" => new StringValue(error.Message),
+                    "Message" => new TextValue(error.Message),
                     "Data" => error.Data,
                     "StackTrace" => error.StackTrace,
                     _ => throw NoMember(target, name, ["Kind", "Message", "Data", "StackTrace"]),
                 };
             case EnumerationMember member when name is "Name" or "Value":
-                return name == "Name" ? new StringValue(member.Name) : member.Value;
+                return name == "Name" ? new TextValue(member.Name) : member.Value;
         }
 
         if (registry.FindInstanceProperty(owner, name) is BuiltinProperty property)
@@ -786,8 +786,8 @@ internal sealed class ValueOperations(IBuiltinRegistry registry) : IValueOperati
         {
             ListValue list => IterateList(list),
             RangeValue range => range.Values().Select(number => (ScriptValue)IntegerValue.Of(number)),
-            StringValue text => text.Scalars().Select(scalar => (ScriptValue)new StringValue(scalar)),
-            MapValue map => map.Entries.ToList().Select(entry => (ScriptValue)ListValue.Of([new StringValue(entry.Key), entry.Value])),
+            TextValue text => text.Scalars().Select(scalar => (ScriptValue)new TextValue(scalar)),
+            MapValue map => map.Entries.ToList().Select(entry => (ScriptValue)ListValue.Of([new TextValue(entry.Key), entry.Value])),
             SetValue set => set.Items.ToList(),
             BytesValue bytes => bytes.Data.ToArray().Select(item => (ScriptValue)new IntegerValue(item)),
             _ => throw ScriptException.TypeError($"Cannot iterate {value.TypeName}"),
@@ -840,11 +840,11 @@ internal sealed class ValueOperations(IBuiltinRegistry registry) : IValueOperati
         {
             case IntegerValue:
                 return value;
-            case FloatValue number when double.IsFinite(number.Value) && Math.Abs(Math.Truncate(number.Value)) < 9.2e18:
+            case NumberValue number when double.IsFinite(number.Value) && Math.Abs(Math.Truncate(number.Value)) < 9.2e18:
                 return new IntegerValue((long)Math.Truncate(number.Value));
-            case BooleanValue boolean:
+            case ConditionValue boolean:
                 return new IntegerValue(boolean.Value ? 1 : 0);
-            case StringValue text when long.TryParse(text.Text, NumberStyles.AllowLeadingWhite | NumberStyles.AllowTrailingWhite | NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out long parsed):
+            case TextValue text when long.TryParse(text.Text, NumberStyles.AllowLeadingWhite | NumberStyles.AllowTrailingWhite | NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out long parsed):
                 return new IntegerValue(parsed);
             default:
                 return fallback ?? throw ScriptException.ValueError($"Cannot convert {value.Describe()} to Integer");
@@ -852,22 +852,22 @@ internal sealed class ValueOperations(IBuiltinRegistry registry) : IValueOperati
     }
 
     /// <inheritdoc />
-    public ScriptValue ToFloat(ScriptValue value, ScriptValue? fallback = null)
+    public ScriptValue ToNumber(ScriptValue value, ScriptValue? fallback = null)
     {
         switch (value)
         {
-            case FloatValue:
+            case NumberValue:
                 return value;
             case IntegerValue integer:
-                return new FloatValue(integer.Value);
-            case BooleanValue boolean:
-                return new FloatValue(boolean.Value ? 1 : 0);
+                return new NumberValue(integer.Value);
+            case ConditionValue boolean:
+                return new NumberValue(boolean.Value ? 1 : 0);
             case PercentValue percent:
-                return new FloatValue(percent.Ratio);
-            case StringValue text when double.TryParse(text.Text, NumberStyles.AllowLeadingWhite | NumberStyles.AllowTrailingWhite | NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint | NumberStyles.AllowExponent, CultureInfo.InvariantCulture, out double parsed) && double.IsFinite(parsed):
-                return new FloatValue(parsed);
+                return new NumberValue(percent.Ratio);
+            case TextValue text when double.TryParse(text.Text, NumberStyles.AllowLeadingWhite | NumberStyles.AllowTrailingWhite | NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint | NumberStyles.AllowExponent, CultureInfo.InvariantCulture, out double parsed) && double.IsFinite(parsed):
+                return new NumberValue(parsed);
             default:
-                return fallback ?? throw ScriptException.ValueError($"Cannot convert {value.Describe()} to Float");
+                return fallback ?? throw ScriptException.ValueError($"Cannot convert {value.Describe()} to Number");
         }
     }
 
@@ -899,7 +899,7 @@ internal sealed class ValueOperations(IBuiltinRegistry registry) : IValueOperati
     {
         switch (value)
         {
-            case NullValue or BooleanValue or IntegerValue or FloatValue or StringValue or ColorValue or DurationValue or EnumerationMember:
+            case NullValue or ConditionValue or IntegerValue or NumberValue or TextValue or ColorValue or DurationValue or EnumerationMember:
                 return null;
             case ListValue or MapValue or RecordValue:
                 if (!path.Add(value))

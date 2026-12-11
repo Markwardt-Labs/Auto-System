@@ -4,7 +4,7 @@ public sealed class SlotAnalysisTests
 {
     private readonly LanguageFeatureFixture features = new();
 
-    private readonly string components = "component Page(title: String)\n  Column\n    Text title\n    slot Actions\n    slot\n    slot Footer\n\ncomponent Plain()\n  Row\n\ncomponent Bar()\n  Row\n    slot Items\n\n";
+    private readonly string components = "component Page(title: Text)\n  Column\n    Text title\n    slot Actions\n    slot\n    slot Footer\n\ncomponent Plain()\n  Row\n\ncomponent Bar()\n  Row\n    slot Items\n\n";
 
     [Theory]
     [InlineData("window Main\n  Page(\"a\")\n    slot Actions\n      Button \"Add\"\n    Text \"main\"\n    slot Footer\n      Text \"f\"\n")]

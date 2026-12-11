@@ -62,7 +62,7 @@ internal sealed class ProvidersLibrary(IAgentRuntime runtime) : IBuiltinLibrary
             return await runtime.Guard(async () =>
             {
                 string? problem = await runtime.Services.Credentials.SaveApiKey(Find(arguments.Text(0)), arguments.Text(1), cancellation);
-                return problem is null ? NullValue.Instance : new StringValue(problem);
+                return problem is null ? NullValue.Instance : new TextValue(problem);
             });
         }, true, "Agents");
     }

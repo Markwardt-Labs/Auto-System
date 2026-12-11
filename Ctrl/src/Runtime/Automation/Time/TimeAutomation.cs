@@ -17,7 +17,7 @@ internal interface ITimeAutomation
     /// <summary>
     /// Waits until the condition returns true. Virtual time passes while waiting, as much as real time does, so timers and sleeps the condition depends on fire.
     /// </summary>
-    /// <param name="condition">The function to call, which returns a Boolean.</param>
+    /// <param name="condition">The function to call, which returns a Condition.</param>
     /// <param name="timeout">How much virtual time may pass.</param>
     /// <param name="cancellation">Cancels the wait.</param>
     /// <returns>A task completing when the condition is true.</returns>
@@ -75,9 +75,9 @@ internal sealed class TimeAutomation(IVirtualClock clock, Func<IInstanceSchedule
         {
             await Settle(cancellation);
             ScriptValue answer = await condition.Invoke(CallArguments.Empty, cancellation);
-            if (answer is not BooleanValue flag)
+            if (answer is not ConditionValue flag)
             {
-                throw ScriptException.TypeError($"The condition of Automation.WaitUntil must return a Boolean but returned {answer.TypeName}");
+                throw ScriptException.TypeError($"The condition of Automation.WaitUntil must return a Condition but returned {answer.TypeName}");
             }
 
             if (flag.Value)

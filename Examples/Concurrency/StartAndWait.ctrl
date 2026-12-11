@@ -8,12 +8,12 @@ application
   Permissions: [.Shell, .ReadFiles]
 
 state reserved = 0
-state ledger: List<String> = []
+state ledger: List<Text> = []
 
 /// Runs every case of the tour in order.
 /// folder: the folder whose files are measured
 /// pause: how long the simulated slow work takes
-function Main(folder: String, pause: Duration = 200Milliseconds) -> ExitCode
+function Main(folder: Text, pause: Duration = 200Milliseconds) -> ExitCode
   // Two independent tasks: both start at once, then both are waited for.
   constant sizeTask = Task.Start(MeasureFolder, folder)
   constant branchTask = Task.Start(
@@ -71,18 +71,18 @@ function Main(folder: String, pause: Duration = 200Milliseconds) -> ExitCode
   Print("Ledger: {ledger.Join(", ")}, reserved {reserved}")
   return .Success
 
-function MeasureFolder(folder: String) -> Integer
+function MeasureFolder(folder: Text) -> Integer
   return FileSystem.ListDirectory(folder, recursive: true).Sum(_.Size)
 
-function Explode(reason: String, pause: Duration)
+function Explode(reason: Text, pause: Duration)
   Time.Sleep(pause)
   throw Error(ErrorKind.ValueError, reason)
 
-function LogLater(label: String, pause: Duration)
+function LogLater(label: Text, pause: Duration)
   Time.Sleep(pause)
   Log.Information("Background task {label} finished")
 
-function Shout(name: String, pause: Duration) -> String
+function Shout(name: Text, pause: Duration) -> Text
   Time.Sleep(pause)
   return name.ToUpperCase()
 
@@ -98,7 +98,7 @@ function Sleepy(pause: Duration)
 // @Exclusive ignores the second call while one runs. @Queued would run it afterwards, and the
 // recheck would then refuse it.
 @Exclusive
-function Reserve(label: String, pause: Duration)
+function Reserve(label: Text, pause: Duration)
   if reserved == 0
     Time.Sleep(pause)
     reserved += 1

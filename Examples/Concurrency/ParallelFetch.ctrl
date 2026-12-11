@@ -7,14 +7,14 @@ application
   Permissions: [.Network]
 
 record Package
-  Name: String
-  Version: String
+  Name: Text
+  Version: Text
   Downloads: Integer = 0
-  License: String? = null
+  License: Text? = null
 
 record Mirror
-  Name: String
-  Address: String
+  Name: Text
+  Address: Text
 
 constant mirrors = [
   Mirror(Name: "primary", Address: "https://registry.example.org/api"),
@@ -24,7 +24,7 @@ constant mirrors = [
 /// Prints the latest version of every package, then shows which mirror answers fastest.
 /// names: the packages to look up
 /// concurrency: how many requests may run at once
-function Main(...names: List<String>, concurrency: Integer = 3) -> ExitCode
+function Main(...names: List<Text>, concurrency: Integer = 3) -> ExitCode
   // Without helpers: start a task per name with Task.Start, then Wait for each. Every request starts at once
   // and the first error surfaces only when its task is waited for. Task.Select below limits the
   // number running at once and cancels the others on the first failure.
@@ -48,28 +48,28 @@ function Main(...names: List<String>, concurrency: Integer = 3) -> ExitCode
   return .Success
 
 /// Reads one package from the first mirror, retrying only when the network fails.
-function FetchPackage(name: String) -> Package
+function FetchPackage(name: Text) -> Package
   return Retry(
     () => ReadFrom(mirrors.First(), name),
     attempts: 4,
     delay: 500Milliseconds,
     shouldRetry: failure => failure.Kind == ErrorKind.NetworkError)
 
-function ReadFrom(mirror: Mirror, name: String) -> Package
+function ReadFrom(mirror: Mirror, name: Text) -> Package
   // GetJson throws NetworkError for a failed connection and for any error status.
   constant data = Http.GetJson("{mirror.Address}/packages/{Url.Encode(name)}", timeout: 5Seconds)
   return Package.FromMap(data)
 
 /// Asks every mirror at once and keeps the first answer. The losing requests are cancelled.
-function Race(name: String) -> Package
+function Race(name: Text) -> Package
   // Each attempt gets its own limit, so one dead mirror cannot hold the race forever.
   return Task.First(mirrors.Select(mirror => Task.Start(Limited, mirror, name)))
 
-function Limited(mirror: Mirror, name: String) -> Package
+function Limited(mirror: Mirror, name: Text) -> Package
   return Task.WithTimeout(3Seconds, () => ReadFrom(mirror, name))
 
 /// Checks whether a mirror is reachable, treating every network problem as "no".
-function IsReachable(mirror: Mirror) -> Boolean
+function IsReachable(mirror: Mirror) -> Condition
   try
     Task.WithTimeout(2Seconds, () => Http.Get(mirror.Address, throwOnFailure: true))
     return true

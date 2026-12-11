@@ -134,11 +134,11 @@ public sealed class BuiltinRegistryTests
         BoundArguments bound = function.Bind(null, CallArguments.Of(V.I(1), V.S("x")));
         ScriptException exception = V.Throws("TypeError", () => bound.Text(0));
         Assert.Contains("'text'", exception.Message, StringComparison.Ordinal);
-        Assert.Contains("String", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("Text", exception.Message, StringComparison.Ordinal);
         Assert.Contains("Integer", exception.Message, StringComparison.Ordinal);
         V.Throws("TypeError", () => bound.Integer(1));
         V.Throws("TypeError", () => bound.Number(1));
-        V.Throws("TypeError", () => bound.Boolean(0));
+        V.Throws("TypeError", () => bound.Condition(0));
         V.Throws("TypeError", () => bound.Callable(0));
         V.Throws("TypeError", () => bound.As<ListValue>(0));
         Assert.Equal(1, bound.Integer(0));
@@ -166,11 +166,11 @@ public sealed class BuiltinRegistryTests
         Assert.NotNull(fixture.Registry.FindFunction(string.Empty, "Print"));
         Assert.NotNull(fixture.Registry.FindFunction("Math", "Floor"));
         Assert.Null(fixture.Registry.FindFunction("Math", "ToUpperCase"));
-        Assert.NotNull(fixture.Registry.FindMethod("String", "ToUpperCase"));
-        Assert.Null(fixture.Registry.FindMethod("String", "Floor"));
+        Assert.NotNull(fixture.Registry.FindMethod("Text", "ToUpperCase"));
+        Assert.Null(fixture.Registry.FindMethod("Text", "Floor"));
         Assert.NotNull(fixture.Registry.FindProperty("Math", "Pi"));
-        Assert.NotNull(fixture.Registry.FindInstanceProperty("String", "Length"));
-        Assert.Null(fixture.Registry.FindProperty("String", "Length"));
+        Assert.NotNull(fixture.Registry.FindInstanceProperty("Text", "Length"));
+        Assert.Null(fixture.Registry.FindProperty("Text", "Length"));
         Assert.NotNull(fixture.Registry.FindEnumeration("ErrorKind"));
         Assert.NotNull(fixture.Registry.FindRecord("UrlParts"));
         Assert.Null(fixture.Registry.FindEnumeration("Nope"));
@@ -185,7 +185,7 @@ public sealed class BuiltinRegistryTests
             Assert.Contains(name, fixture.Registry.Namespaces);
         }
 
-        Assert.DoesNotContain("String", fixture.Registry.Namespaces);
+        Assert.DoesNotContain("Text", fixture.Registry.Namespaces);
         Assert.DoesNotContain("List", fixture.Registry.Namespaces);
         string[] protectedNames = [.. fixture.Registry.ProtectedNames];
         foreach (string name in new[] { "Math", "Print", "Dump", "TypeOf", "Map", "Set", "Range", "Error", "AssertThrows", "Alignment", "ErrorKind", "TimeParts" })
@@ -197,7 +197,7 @@ public sealed class BuiltinRegistryTests
     [Fact]
     public void EveryGlobalOfTheLibraryThatIsPureIsRegistered()
     {
-        foreach (string name in new[] { "Print", "Dump", "TypeOf", "ToString", "ToInteger", "ToFloat", "Range", "Map", "Set", "Error", "Assert", "AssertEqual", "AssertThrows", "Retry" })
+        foreach (string name in new[] { "Print", "Dump", "TypeOf", "ToText", "ToInteger", "ToNumber", "Range", "Map", "Set", "Error", "Assert", "AssertEqual", "AssertThrows", "Retry" })
         {
             Assert.NotNull(fixture.Registry.FindFunction(string.Empty, name));
         }
@@ -231,7 +231,7 @@ public sealed class BuiltinRegistryTests
         Assert.Contains("Floor", fixture.Registry.SuggestMembers("Math", "Floro"));
         Assert.Contains("Pi", fixture.Registry.SuggestMembers("Math", "Pie"));
         Assert.Contains("Print", fixture.Registry.SuggestMembers(string.Empty, "Prnt"));
-        Assert.Contains("ToLowerCase", fixture.Registry.SuggestInstanceMembers("String", "ToLower"));
+        Assert.Contains("ToLowerCase", fixture.Registry.SuggestInstanceMembers("Text", "ToLower"));
         Assert.Contains("Length", fixture.Registry.SuggestInstanceMembers("List", "Lenght"));
         Assert.Empty(fixture.Registry.SuggestMembers("Math", "Completelydifferent"));
     }
@@ -239,9 +239,9 @@ public sealed class BuiltinRegistryTests
     [Fact]
     public async Task FunctionsCanBeWrappedAsCallablesForPassingAsValues()
     {
-        IScriptCallable upper = fixture.Registry.FindMethod("String", "ToUpperCase")!.ToCallable(V.S("abc"));
+        IScriptCallable upper = fixture.Registry.FindMethod("Text", "ToUpperCase")!.ToCallable(V.S("abc"));
         V.Eq(V.S("ABC"), await upper.Invoke(CallArguments.Empty));
-        Assert.Equal("String.ToUpperCase", upper.Name);
+        Assert.Equal("Text.ToUpperCase", upper.Name);
     }
 
     [Fact]

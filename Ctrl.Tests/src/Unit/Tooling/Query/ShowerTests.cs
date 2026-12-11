@@ -15,7 +15,7 @@ public sealed class ShowerTests
         Assert.Equal("function", shown.Kind);
         Assert.Equal(16, shown.StartLine);
         Assert.Equal(20, shown.EndLine);
-        Assert.Equal("/// Adds the draft.\nfunction Add(description: String, done = false)\n  if description == \"\" then return\n  todos.Add(TodoItem(Identifier: 1, Description: description, Done: done))\n  draft = \"\"", shown.Text);
+        Assert.Equal("/// Adds the draft.\nfunction Add(description: Text, done = false)\n  if description == \"\" then return\n  todos.Add(TodoItem(Identifier: 1, Description: description, Done: done))\n  draft = \"\"", shown.Text);
     }
 
     [Fact]
@@ -23,7 +23,7 @@ public sealed class ShowerTests
     {
         ShowResult shown = await Show("TodoItem");
         Assert.StartsWith("/// A todo item.\nrecord TodoItem\n", shown.Text);
-        Assert.EndsWith("  Done: Boolean = false", shown.Text);
+        Assert.EndsWith("  Done: Condition = false", shown.Text);
     }
 
     [Fact]

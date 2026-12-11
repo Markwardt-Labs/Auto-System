@@ -40,7 +40,7 @@ internal sealed partial class Evaluator
             Activation activation = Start(machine, function, code, -1);
             for (int index = 0; index < values.Length; index++)
             {
-                machine.Registers[activation.Registers + index] = values[index];
+                machine.Registers[activation.Registers + index] = Slot.From(values[index]);
             }
 
             Pause pause = Step(machine);
@@ -81,7 +81,7 @@ internal sealed partial class Evaluator
                         try
                         {
                             ScriptValue value = await machine.PendingValue;
-                            machine.Registers[machine.Target] = value;
+                            machine.Registers[machine.Target] = Slot.From(value);
                         }
                         catch (FlowSignalException signal)
                         {
@@ -242,13 +242,13 @@ internal sealed partial class Evaluator
         return frame;
     }
 
-    private CallArguments Arguments(CallSite site, ScriptValue?[] registers, int first)
+    private CallArguments Arguments(CallSite site, Slot[] registers, int first)
     {
         List<ScriptValue> positional = new(site.Count);
         List<KeyValuePair<string, ScriptValue>> named = [];
         for (int index = 0; index < site.Count; index++)
         {
-            ScriptValue value = registers[first + index]!;
+            ScriptValue value = registers[first + index].Value!;
             if (site.Names?[index] is string name)
             {
                 named.Add(new(name, value));
@@ -278,14 +278,17 @@ internal sealed partial class Evaluator
 
         ScriptValue?[] values = function.Bind(Arguments(site, machine.Registers, first));
         Activation activation = Start(machine, function, code, result);
-        Array.Copy(values, 0, machine.Registers, activation.Registers, values.Length);
+        for (int index = 0; index < values.Length; index++)
+        {
+            machine.Registers[activation.Registers + index] = Slot.From(values[index]);
+        }
     }
 
     private bool Invoke(Machine machine, ValueTask<ScriptValue> task, int target)
     {
         if (task.IsCompleted)
         {
-            machine.Registers[target] = task.GetAwaiter().GetResult();
+            machine.Registers[target] = Slot.From(task.GetAwaiter().GetResult());
             return true;
         }
 
@@ -338,7 +341,7 @@ internal sealed partial class Evaluator
         FlowSite site = (FlowSite)instruction.Operand!;
         if (flow.Value is not null)
         {
-            machine.Registers[activation.Registers + instruction.A] = flow.Value;
+            machine.Registers[activation.Registers + instruction.A] = Slot.From(flow.Value);
         }
 
         int next = flow.Kind switch
@@ -360,7 +363,7 @@ internal sealed partial class Evaluator
             return;
         }
 
-        machine.Registers[machine.Target] = item;
+        machine.Registers[machine.Target] = Slot.From(item);
     }
 
     private ScriptValue Load(NameSite site, IScriptScope scope)
@@ -371,43 +374,221 @@ internal sealed partial class Evaluator
             ? ScriptException.ReferenceError("'_' is only valid as an argument of a call")
             : ScriptException.ReferenceError($"Unknown name '{site.Name}'.{site.Locals.Concat(scope.VisibleNames).DidYouMean(site.Name)}"));
 
-    private ScriptValue Add(ScriptValue left, ScriptValue right)
+    private Slot Add(Slot left, Slot right)
     {
-        if (left is IntegerValue first && right is IntegerValue second)
+        if (left.IsInteger && right.IsInteger)
         {
-            long sum = unchecked(first.Value + second.Value);
-            if (((first.Value ^ sum) & (second.Value ^ sum)) >= 0)
+            long sum = unchecked(left.Integer + right.Integer);
+            if (((left.Integer ^ sum) & (right.Integer ^ sum)) >= 0)
             {
-                return IntegerValue.Of(sum);
+                return Slot.FromInteger(sum);
             }
         }
+        else if (Numbers(left, right, out double first, out double second))
+        {
+            return Slot.FromNumber(first + second);
+        }
 
-        return operations.Add(left, right);
+        return Slot.From(operations.Add(left.Value!, right.Value!));
     }
 
-    private ScriptValue Subtract(ScriptValue left, ScriptValue right)
+    private Slot Subtract(Slot left, Slot right)
     {
-        if (left is IntegerValue first && right is IntegerValue second)
+        if (left.IsInteger && right.IsInteger)
         {
-            long difference = unchecked(first.Value - second.Value);
-            if (((first.Value ^ second.Value) & (first.Value ^ difference)) >= 0)
+            long difference = unchecked(left.Integer - right.Integer);
+            if (((left.Integer ^ right.Integer) & (left.Integer ^ difference)) >= 0)
             {
-                return IntegerValue.Of(difference);
+                return Slot.FromInteger(difference);
             }
         }
-
-        return operations.Subtract(left, right);
-    }
-
-    private ScriptValue Remainder(ScriptValue left, ScriptValue right)
-    {
-        if (left is IntegerValue first && right is IntegerValue second && second.Value > 0)
+        else if (Numbers(left, right, out double first, out double second))
         {
-            long remainder = first.Value % second.Value;
-            return IntegerValue.Of(remainder < 0 ? remainder + second.Value : remainder);
+            return Slot.FromNumber(first - second);
         }
 
-        return operations.Remainder(left, right);
+        return Slot.From(operations.Subtract(left.Value!, right.Value!));
+    }
+
+    private Slot Multiply(Slot left, Slot right)
+    {
+        if (left.IsInteger && right.IsInteger)
+        {
+            long high = Math.BigMul(left.Integer, right.Integer, out long low);
+            if (high == (low >> 63))
+            {
+                return Slot.FromInteger(low);
+            }
+        }
+        else if (Numbers(left, right, out double first, out double second))
+        {
+            return Slot.FromNumber(first * second);
+        }
+
+        return Slot.From(operations.Multiply(left.Value!, right.Value!));
+    }
+
+    private Slot Divide(Slot left, Slot right)
+        => Numbers(left, right, out double first, out double second) && second != 0 ? Slot.FromNumber(first / second) : Slot.From(operations.Divide(left.Value!, right.Value!));
+
+    private Slot Remainder(Slot left, Slot right)
+    {
+        if (left.IsInteger && right.IsInteger && right.Integer > 0)
+        {
+            long remainder = left.Integer % right.Integer;
+            return Slot.FromInteger(remainder < 0 ? remainder + right.Integer : remainder);
+        }
+
+        return Slot.From(operations.Remainder(left.Value!, right.Value!));
+    }
+
+    private Slot Negate(Slot value)
+    {
+        if (value.IsInteger && value.Integer != long.MinValue)
+        {
+            return Slot.FromInteger(-value.Integer);
+        }
+
+        return value.IsNumber ? Slot.FromNumber(-value.Number) : Slot.From(operations.Negate(value.Value!));
+    }
+
+    private bool Less(Slot left, Slot right)
+    {
+        if (left.IsInteger && right.IsInteger)
+        {
+            return left.Integer < right.Integer;
+        }
+
+        return Numbers(left, right, out double first, out double second) ? first < second : operations.Less(left.Value!, right.Value!);
+    }
+
+    private bool LessOrEqual(Slot left, Slot right)
+    {
+        if (left.IsInteger && right.IsInteger)
+        {
+            return left.Integer <= right.Integer;
+        }
+
+        return Numbers(left, right, out double first, out double second) ? first <= second : operations.LessOrEqual(left.Value!, right.Value!);
+    }
+
+    private bool Greater(Slot left, Slot right)
+    {
+        if (left.IsInteger && right.IsInteger)
+        {
+            return left.Integer > right.Integer;
+        }
+
+        return Numbers(left, right, out double first, out double second) ? first > second : operations.Greater(left.Value!, right.Value!);
+    }
+
+    private bool GreaterOrEqual(Slot left, Slot right)
+    {
+        if (left.IsInteger && right.IsInteger)
+        {
+            return left.Integer >= right.Integer;
+        }
+
+        return Numbers(left, right, out double first, out double second) ? first >= second : operations.GreaterOrEqual(left.Value!, right.Value!);
+    }
+
+    private bool Equal(Slot left, Slot right)
+    {
+        if (left.IsInteger && right.IsInteger)
+        {
+            return left.Integer == right.Integer;
+        }
+
+        if (left.IsNumber && right.IsNumber)
+        {
+            return left.Number == right.Number;
+        }
+
+        if (left.IsCondition && right.IsCondition)
+        {
+            return left.Condition == right.Condition;
+        }
+
+        return operations.Equal(left.Value!, right.Value!);
+    }
+
+    private bool Truth(Slot value)
+        => value.IsCondition ? value.Condition : operations.IsTrue(value.Value!);
+
+    // True when both are integers or numbers and at least one is a number, which is when a calculation or a comparison is done on doubles.
+    private bool Numbers(Slot left, Slot right, out double first, out double second)
+    {
+        first = 0;
+        second = 0;
+        if (left.IsNumber)
+        {
+            first = left.Number;
+        }
+        else if (left.IsInteger)
+        {
+            first = left.Integer;
+        }
+        else
+        {
+            return false;
+        }
+
+        if (right.IsNumber)
+        {
+            second = right.Number;
+            return true;
+        }
+
+        if (right.IsInteger)
+        {
+            second = right.Integer;
+            return left.IsNumber;
+        }
+
+        return false;
+    }
+
+    private Slot TextOf(Slot value)
+        => value.Reference is TextValue text
+            ? Slot.FromReference(text)
+            : Slot.FromReference(new TextValue(value.IsInteger ? value.Integer.ToString(CultureInfo.InvariantCulture) : value.IsNumber ? NumberValue.Format(value.Number) : value.IsCondition ? (value.Condition ? "true" : "false") : value.Value!.ToText()));
+
+    private Slot Coerce(ScriptType type, Slot value, CoercionKind kind, string name, string function)
+    {
+        switch (type.Kind)
+        {
+            case ScriptTypeKind.Any:
+                return value;
+            case ScriptTypeKind.Integer when value.IsInteger:
+            case ScriptTypeKind.Number when value.IsNumber:
+            case ScriptTypeKind.Condition when value.IsCondition:
+                return value;
+            case ScriptTypeKind.Number when value.IsInteger:
+                return Slot.FromNumber(value.Integer);
+            case ScriptTypeKind.Nullable when value.IsPrimitive:
+                return Coerce(type.Element!, value, kind, name, function);
+        }
+
+        return Slot.From(CoerceLazily(type, value.IsEmpty ? NullValue.Instance : value.Value!, kind, name, function));
+    }
+
+    // The text of a failure is made only when there is one, because a call checks its parameters and result every time.
+    private ScriptValue CoerceLazily(ScriptType type, ScriptValue value, CoercionKind kind, string name, string function)
+    {
+        try
+        {
+            return type.Coerce(value);
+        }
+        catch (ScriptException exception) when (kind != CoercionKind.Assignment && exception.Error.Kind.Name == "TypeError")
+        {
+            string context = kind switch
+            {
+                CoercionKind.Parameter => $"Parameter '{name}' of {function}",
+                CoercionKind.Result => $"The result of {function}",
+                _ => $"Annotation of '{name}'",
+            };
+            throw ScriptException.TypeError($"{context}: {exception.Message}");
+        }
     }
 
     // Runs instructions until the outermost call returns or something has to be waited for. It is optimized from the start,
@@ -420,7 +601,7 @@ internal sealed partial class Evaluator
             Activation activation = machine.Top;
             Instruction[] instructions = activation.Code.Instructions;
             int depth = machine.Depth;
-            Span<ScriptValue?> r = machine.Registers.AsSpan(activation.Registers, activation.Code.Registers);
+            Span<Slot> r = machine.Registers.AsSpan(activation.Registers, activation.Code.Registers);
 
             // This inner loop runs one call; it is left when a call starts or ends, which moves the registers.
             while (machine.Depth == depth)
@@ -429,31 +610,31 @@ internal sealed partial class Evaluator
                 switch (instruction.Code)
                 {
                     case OpCode.Constant:
-                        r[instruction.A] = (ScriptValue)instruction.Operand!;
+                        r[instruction.A] = (Slot)instruction.Operand!;
                         break;
                     case OpCode.Null:
-                        r[instruction.A] = NullValue.Instance;
+                        r[instruction.A] = Slot.Null;
                         break;
                     case OpCode.Move:
                         r[instruction.A] = r[instruction.B];
                         break;
                     case OpCode.LoadCell:
-                        r[instruction.A] = machine.Cells[activation.Cells + instruction.B]!.Read();
+                        r[instruction.A] = Slot.From(machine.Cells[activation.Cells + instruction.B]!.Read());
                         break;
                     case OpCode.StoreCell:
-                        machine.Cells[activation.Cells + instruction.B]!.Assign(r[instruction.A]!);
+                        machine.Cells[activation.Cells + instruction.B]!.Assign(r[instruction.A].Value!);
                         break;
                     case OpCode.DeclareCell:
                         {
                             CompiledLocal local = (CompiledLocal)instruction.Operand!;
                             Variable variable = new(local.Name, local.Kind, local.Type is null ? null : ResolveType(local.Type, activation.Scope));
-                            variable.Initialize(r[instruction.A]!);
+                            variable.Initialize(r[instruction.A].Value!);
                             machine.Cells[activation.Cells + instruction.B] = activation.Scope.Add(variable);
                             break;
                         }
 
                     case OpCode.LoadName:
-                        r[instruction.A] = Load((NameSite)instruction.Operand!, activation.Function.Scope);
+                        r[instruction.A] = Slot.From(Load((NameSite)instruction.Operand!, activation.Function.Scope));
                         break;
                     case OpCode.FindName:
                         machine.Cells[activation.Cells + instruction.B] = Locate((NameSite)instruction.Operand!, activation.Function.Scope);
@@ -461,20 +642,20 @@ internal sealed partial class Evaluator
                     case OpCode.CoerceDeclared:
                         {
                             VariableDeclarationSyntax declaration = (VariableDeclarationSyntax)instruction.Operand!;
-                            r[instruction.A] = CoerceTo(ResolveType(declaration.Type!, activation.Scope), r[instruction.A]!, $"Annotation of '{((BindingPatternSyntax)declaration.Pattern).Name}'");
+                            r[instruction.A] = Coerce(ResolveType(declaration.Type!, activation.Scope), r[instruction.A], CoercionKind.Declaration, ((BindingPatternSyntax)declaration.Pattern).Name, activation.Function.Name);
                             break;
                         }
 
                     case OpCode.CoerceAssigned:
-                        r[instruction.A] = ResolveType((TypeSyntax)instruction.Operand!, activation.Scope).Coerce(r[instruction.A]!);
+                        r[instruction.A] = Coerce(ResolveType((TypeSyntax)instruction.Operand!, activation.Scope), r[instruction.A], CoercionKind.Assignment, string.Empty, string.Empty);
                         break;
                     case OpCode.Default:
-                        if (r[instruction.A] is null)
+                        if (r[instruction.A].IsEmpty)
                         {
                             ScriptParameter parameter = activation.Function.Parameters[instruction.B];
                             if (parameter.Default is null)
                             {
-                                r[instruction.A] = NullValue.Instance;
+                                r[instruction.A] = Slot.Null;
                                 break;
                             }
 
@@ -494,79 +675,79 @@ internal sealed partial class Evaluator
                             ScriptParameter parameter = activation.Function.Parameters[instruction.B];
                             if (parameter.Type is not null)
                             {
-                                r[instruction.A] = CoerceTo(parameter.Type, r[instruction.A] ?? NullValue.Instance, $"Parameter '{parameter.Name}' of {activation.Function.Name}");
+                                r[instruction.A] = Coerce(parameter.Type, r[instruction.A].IsEmpty ? Slot.Null : r[instruction.A], CoercionKind.Parameter, parameter.Name, activation.Function.Name);
                             }
 
                             break;
                         }
 
                     case OpCode.Add:
-                        r[instruction.A] = Add(r[instruction.B]!, r[instruction.C]!);
+                        r[instruction.A] = Add(r[instruction.B], r[instruction.C]);
                         break;
                     case OpCode.Subtract:
-                        r[instruction.A] = Subtract(r[instruction.B]!, r[instruction.C]!);
+                        r[instruction.A] = Subtract(r[instruction.B], r[instruction.C]);
                         break;
                     case OpCode.Multiply:
-                        r[instruction.A] = operations.Multiply(r[instruction.B]!, r[instruction.C]!);
+                        r[instruction.A] = Multiply(r[instruction.B], r[instruction.C]);
                         break;
                     case OpCode.Divide:
-                        r[instruction.A] = operations.Divide(r[instruction.B]!, r[instruction.C]!);
+                        r[instruction.A] = Divide(r[instruction.B], r[instruction.C]);
                         break;
                     case OpCode.Remainder:
-                        r[instruction.A] = Remainder(r[instruction.B]!, r[instruction.C]!);
+                        r[instruction.A] = Remainder(r[instruction.B], r[instruction.C]);
                         break;
                     case OpCode.Power:
-                        r[instruction.A] = operations.Power(r[instruction.B]!, r[instruction.C]!);
+                        r[instruction.A] = Slot.From(operations.Power(r[instruction.B].Value!, r[instruction.C].Value!));
                         break;
                     case OpCode.Less:
-                        r[instruction.A] = BooleanValue.Of(r[instruction.B] is IntegerValue a && r[instruction.C] is IntegerValue b ? a.Value < b.Value : operations.Less(r[instruction.B]!, r[instruction.C]!));
+                        r[instruction.A] = Slot.FromCondition(Less(r[instruction.B], r[instruction.C]));
                         break;
                     case OpCode.LessOrEqual:
-                        r[instruction.A] = BooleanValue.Of(r[instruction.B] is IntegerValue c && r[instruction.C] is IntegerValue d ? c.Value <= d.Value : operations.LessOrEqual(r[instruction.B]!, r[instruction.C]!));
+                        r[instruction.A] = Slot.FromCondition(LessOrEqual(r[instruction.B], r[instruction.C]));
                         break;
                     case OpCode.Greater:
-                        r[instruction.A] = BooleanValue.Of(r[instruction.B] is IntegerValue e && r[instruction.C] is IntegerValue f ? e.Value > f.Value : operations.Greater(r[instruction.B]!, r[instruction.C]!));
+                        r[instruction.A] = Slot.FromCondition(Greater(r[instruction.B], r[instruction.C]));
                         break;
                     case OpCode.GreaterOrEqual:
-                        r[instruction.A] = BooleanValue.Of(r[instruction.B] is IntegerValue g && r[instruction.C] is IntegerValue h ? g.Value >= h.Value : operations.GreaterOrEqual(r[instruction.B]!, r[instruction.C]!));
+                        r[instruction.A] = Slot.FromCondition(GreaterOrEqual(r[instruction.B], r[instruction.C]));
                         break;
                     case OpCode.Equal:
-                        r[instruction.A] = BooleanValue.Of(operations.Equal(r[instruction.B]!, r[instruction.C]!));
+                        r[instruction.A] = Slot.FromCondition(Equal(r[instruction.B], r[instruction.C]));
                         break;
                     case OpCode.NotEqual:
-                        r[instruction.A] = BooleanValue.Of(!operations.Equal(r[instruction.B]!, r[instruction.C]!));
+                        r[instruction.A] = Slot.FromCondition(!Equal(r[instruction.B], r[instruction.C]));
                         break;
                     case OpCode.In:
-                        r[instruction.A] = BooleanValue.Of(operations.Contains(r[instruction.B]!, r[instruction.C]!));
+                        r[instruction.A] = Slot.FromCondition(operations.Contains(r[instruction.B].Value!, r[instruction.C].Value!));
                         break;
                     case OpCode.Negate:
-                        r[instruction.A] = operations.Negate(r[instruction.B]!);
+                        r[instruction.A] = Negate(r[instruction.B]);
                         break;
                     case OpCode.Not:
-                        r[instruction.A] = BooleanValue.Of(!operations.IsTrue(r[instruction.B]!));
+                        r[instruction.A] = Slot.FromCondition(!Truth(r[instruction.B]));
                         break;
                     case OpCode.Truth:
-                        r[instruction.A] = BooleanValue.Of(operations.IsTrue(r[instruction.B]!));
+                        r[instruction.A] = Slot.FromCondition(Truth(r[instruction.B]));
                         break;
                     case OpCode.Jump:
                         activation.Next = instruction.A;
                         break;
                     case OpCode.JumpIfFalse:
-                        if (!(r[instruction.B] is BooleanValue condition ? condition.Value : operations.IsTrue(r[instruction.B]!)))
+                        if (!Truth(r[instruction.B]))
                         {
                             activation.Next = instruction.A;
                         }
 
                         break;
                     case OpCode.JumpIfNotNull:
-                        if (r[instruction.B] is not NullValue)
+                        if (!r[instruction.B].IsNull)
                         {
                             activation.Next = instruction.A;
                         }
 
                         break;
                     case OpCode.Text:
-                        r[instruction.A] = r[instruction.B] is StringValue text ? text : new StringValue(r[instruction.B]!.ToText());
+                        r[instruction.A] = TextOf(r[instruction.B]);
                         break;
                     case OpCode.Interpolate:
                         {
@@ -575,41 +756,63 @@ internal sealed partial class Evaluator
                             int register = instruction.B;
                             foreach (string? part in parts)
                             {
-                                builder.Append(part ?? ((StringValue)r[register++]!).Text);
+                                builder.Append(part ?? ((TextValue)r[register++].Reference!).Text);
                             }
 
-                            r[instruction.A] = new StringValue(builder.ToString());
+                            r[instruction.A] = Slot.FromReference(new TextValue(builder.ToString()));
                             break;
                         }
 
                     case OpCode.NewList:
-                        r[instruction.A] = new ListValue();
+                        r[instruction.A] = Slot.FromReference(new ListValue());
                         break;
                     case OpCode.ListAdd:
-                        ((ListValue)r[instruction.A]!).Items.Add(r[instruction.B]!);
+                        ((ListValue)r[instruction.A].Reference!).Items.Add(r[instruction.B].Value!);
                         break;
                     case OpCode.Range:
-                        r[instruction.A] = operations.MakeRange(instruction.B < 0 ? NullValue.Instance : r[instruction.B]!, instruction.C < 0 ? NullValue.Instance : r[instruction.C]!, (bool)instruction.Operand!);
+                        r[instruction.A] = Slot.FromReference(operations.MakeRange(instruction.B < 0 ? NullValue.Instance : r[instruction.B].Value!, instruction.C < 0 ? NullValue.Instance : r[instruction.C].Value!, (bool)instruction.Operand!));
                         break;
                     case OpCode.IsType:
-                        r[instruction.A] = BooleanValue.Of(operations.IsType(r[instruction.B]!, ResolveType((TypeSyntax)instruction.Operand!, activation.Scope)));
+                        r[instruction.A] = Slot.FromCondition(operations.IsType(r[instruction.B].Value!, ResolveType((TypeSyntax)instruction.Operand!, activation.Scope)));
                         break;
                     case OpCode.GetMember:
-                        r[instruction.A] = operations.GetMember(r[instruction.B]!, (string)instruction.Operand!);
+                        r[instruction.A] = Slot.From(operations.GetMember(r[instruction.B].Value!, (string)instruction.Operand!));
                         break;
                     case OpCode.SetMember:
-                        operations.SetMember(r[instruction.B]!, (string)instruction.Operand!, r[instruction.C]!);
+                        operations.SetMember(r[instruction.B].Value!, (string)instruction.Operand!, r[instruction.C].Value!);
                         break;
                     case OpCode.GetIndex:
-                        r[instruction.A] = operations.Index(r[instruction.B]!, r[instruction.C]!);
+                        if (r[instruction.B].Reference is ListValue indexed && r[instruction.C].IsInteger)
+                        {
+                            long position = r[instruction.C].Integer;
+                            position = position < 0 ? position + indexed.Count : position;
+                            if ((ulong)position < (ulong)indexed.Count)
+                            {
+                                r[instruction.A] = Slot.From(indexed[(int)position]);
+                                break;
+                            }
+                        }
+
+                        r[instruction.A] = Slot.From(operations.Index(r[instruction.B].Value!, r[instruction.C].Value!));
                         break;
                     case OpCode.SetIndex:
-                        operations.SetIndex(r[instruction.A]!, r[instruction.B]!, r[instruction.C]!);
+                        if (r[instruction.A].Reference is ListValue assigned && r[instruction.B].IsInteger)
+                        {
+                            long position = r[instruction.B].Integer;
+                            position = position < 0 ? position + assigned.Count : position;
+                            if ((ulong)position < (ulong)assigned.Count)
+                            {
+                                assigned[(int)position] = r[instruction.C].Value!;
+                                break;
+                            }
+                        }
+
+                        operations.SetIndex(r[instruction.A].Value!, r[instruction.B].Value!, r[instruction.C].Value!);
                         break;
                     case OpCode.Lambda:
                         {
                             LambdaExpressionSyntax lambda = (LambdaExpressionSyntax)instruction.Operand!;
-                            r[instruction.A] = new FunctionValue(new ScriptFunction("lambda", lambda.Parameters, null, lambda.Body, null, activation.Scope, this, types, lambda.Span));
+                            r[instruction.A] = Slot.FromReference(new FunctionValue(new ScriptFunction("lambda", lambda.Parameters, null, lambda.Body, null, activation.Scope, this, types, lambda.Span)));
                             break;
                         }
 
@@ -618,7 +821,7 @@ internal sealed partial class Evaluator
                             ExpressionSyntax body = (ExpressionSyntax)instruction.Operand!;
                             if (activation.Scope.Find("_") is null || !implicits.ReachesBare(body))
                             {
-                                r[instruction.A] = ImplicitLambda(body, activation.Scope);
+                                r[instruction.A] = Slot.From(ImplicitLambda(body, activation.Scope));
                                 break;
                             }
 
@@ -644,23 +847,23 @@ internal sealed partial class Evaluator
                         }
 
                     case OpCode.CheckCallable:
-                        RequireCallable(r[instruction.B]!, (string)instruction.Operand!);
+                        RequireCallable(r[instruction.B].Value!, (string)instruction.Operand!);
                         break;
                     case OpCode.PrepareMethod:
-                        if (r[instruction.B] is TypeValue type && !(type is NamespaceValue && IsNamespaceFunction(type.Name, (string)instruction.Operand!)))
+                        if (r[instruction.B].Reference is TypeValue type && !(type is NamespaceValue && IsNamespaceFunction(type.Name, (string)instruction.Operand!)))
                         {
                             ScriptValue member = operations.GetMember(type, (string)instruction.Operand!);
                             RequireCallable(member, $"{type.Name}.{instruction.Operand}");
-                            r[instruction.A] = member;
+                            r[instruction.A] = Slot.From(member);
                         }
                         else
                         {
-                            r[instruction.A] = null;
+                            r[instruction.A] = Slot.Empty;
                         }
 
                         break;
                     case OpCode.Call:
-                        if (!CallValue(machine, r[instruction.B]!, (CallSite)instruction.Operand!, activation.Registers + instruction.C, activation.Registers + instruction.A))
+                        if (!CallValue(machine, r[instruction.B].Value!, (CallSite)instruction.Operand!, activation.Registers + instruction.C, activation.Registers + instruction.A))
                         {
                             return Pause.Value;
                         }
@@ -669,7 +872,7 @@ internal sealed partial class Evaluator
                     case OpCode.CallMethod:
                         {
                             CallSite site = (CallSite)instruction.Operand!;
-                            if (r[site.Member] is ScriptValue member)
+                            if (r[site.Member].Reference is ScriptValue member)
                             {
                                 if (!CallValue(machine, member, site, activation.Registers + instruction.C, activation.Registers + instruction.A))
                                 {
@@ -679,7 +882,7 @@ internal sealed partial class Evaluator
                                 break;
                             }
 
-                            ScriptValue receiver = r[instruction.B]!;
+                            ScriptValue receiver = r[instruction.B].Value!;
                             CallArguments arguments = Arguments(site, machine.Registers, activation.Registers + instruction.C);
                             ThrowIfCancelled(machine);
                             Reveal(machine);
@@ -696,17 +899,17 @@ internal sealed partial class Evaluator
 
                     case OpCode.Return:
                         {
-                            ScriptValue result = r[instruction.A] ?? NullValue.Instance;
+                            Slot result = r[instruction.A].IsEmpty ? Slot.Null : r[instruction.A];
                             if (activation.ReturnType is { } returnType)
                             {
-                                result = CoerceTo(returnType, result, $"The result of {activation.Function.Name}");
+                                result = Coerce(returnType, result, CoercionKind.Result, string.Empty, activation.Function.Name);
                             }
 
                             int target = activation.Result;
                             machine.Pop();
                             if (machine.Depth == 0)
                             {
-                                machine.Result = result;
+                                machine.Result = result.Value!;
                                 return Pause.Done;
                             }
 
@@ -728,33 +931,55 @@ internal sealed partial class Evaluator
                         ThrowIfCancelled(machine);
                         break;
                     case OpCode.Iterate:
-                        machine.Iterators[activation.Iterators + instruction.A] = r[instruction.B] is IScriptStream stream ? stream : operations.Iterate(r[instruction.B]!).GetEnumerator();
+                        machine.Iterators[activation.Iterators + instruction.A] = r[instruction.B].Reference switch
+                        {
+                            IScriptStream stream => stream,
+                            RangeValue { IsClosed: true, Step: not 0 } range => new RangeCounter(range),
+                            _ => operations.Iterate(r[instruction.B].Value!).GetEnumerator(),
+                        };
                         break;
                     case OpCode.Next:
-                        if (machine.Iterators[activation.Iterators + instruction.A] is IEnumerator<ScriptValue> items)
                         {
-                            if (!items.MoveNext())
+                            object? iterator = machine.Iterators[activation.Iterators + instruction.A];
+                            if (iterator is RangeCounter counter)
                             {
-                                activation.Next = instruction.C;
+                                if (!counter.MoveNext())
+                                {
+                                    activation.Next = instruction.C;
+                                    break;
+                                }
+
+                                ThrowIfCancelled(machine);
+                                r[instruction.B] = Slot.FromInteger(counter.Current);
+                                break;
+                            }
+
+                            if (iterator is IEnumerator<ScriptValue> items)
+                            {
+                                if (!items.MoveNext())
+                                {
+                                    activation.Next = instruction.C;
+                                    break;
+                                }
+
+                                ThrowIfCancelled(machine);
+                                r[instruction.B] = Slot.From(items.Current);
                                 break;
                             }
 
                             ThrowIfCancelled(machine);
-                            r[instruction.B] = items.Current;
+                            ValueTask<ScriptValue?> next = ((IScriptStream)iterator!).Next(machine.Cancellation);
+                            machine.Target = activation.Registers + instruction.B;
+                            if (!next.IsCompleted)
+                            {
+                                machine.PendingItem = next;
+                                return Pause.Item;
+                            }
+
+                            Take(machine, next.GetAwaiter().GetResult());
                             break;
                         }
 
-                        ThrowIfCancelled(machine);
-                        ValueTask<ScriptValue?> next = ((IScriptStream)machine.Iterators[activation.Iterators + instruction.A]!).Next(machine.Cancellation);
-                        machine.Target = activation.Registers + instruction.B;
-                        if (!next.IsCompleted)
-                        {
-                            machine.PendingItem = next;
-                            return Pause.Item;
-                        }
-
-                        Take(machine, next.GetAwaiter().GetResult());
-                        break;
                     case OpCode.Close:
                         {
                             object? open = machine.Iterators[activation.Iterators + instruction.A];
@@ -770,7 +995,7 @@ internal sealed partial class Evaluator
                         }
 
                     case OpCode.Throw:
-                        throw ScriptException.FromThrown(r[instruction.A]!);
+                        throw ScriptException.FromThrown(r[instruction.A].Value!);
                     case OpCode.Fail:
                         throw ((Func<string, ScriptException>)instruction.Operand!)(activation.Function.Name);
                     case OpCode.Evaluate:

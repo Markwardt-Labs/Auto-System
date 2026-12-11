@@ -30,7 +30,7 @@ internal sealed class WindowInstantiator(IScriptProgram program, IReactiveGraph 
         BindParameters(definition.Syntax.Parameters, arguments, definition, scope);
         scope.Declare("thisWindow", window.Handle, VariableKind.Definition);
         string title = Path.GetFileNameWithoutExtension(definition.ModulePath);
-        window.Values["Title"] = new StringValue(title);
+        window.Values["Title"] = new TextValue(title);
         root.Properties.Set("Title", title);
         BuildLifetime lifetime = new(window);
         window.AddCleanup(lifetime);

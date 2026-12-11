@@ -5,7 +5,7 @@ public sealed class QualifiedNameTests
     private readonly string kit = """
         constant heading = "from the kit"
 
-        component Card(title: String)
+        component Card(title: Text)
           Column
             Text title
             Text heading
@@ -77,7 +77,7 @@ public sealed class QualifiedNameTests
             style Wide for Kit.Card
               Width: 250
 
-            component Card(title: String)
+            component Card(title: Text)
               Column
                 Text title
 
@@ -90,7 +90,7 @@ public sealed class QualifiedNameTests
                   Style: Wide
                 Card("local")
                 Other.Card("other")
-            """, ("Kit", kit), ("Other", "component Card(title: String)\n  Column\n    Text title\n"));
+            """, ("Kit", kit), ("Other", "component Card(title: Text)\n  Column\n    Text title\n"));
         await harness.Outline();
         Assert.Equal(3, harness.Node("KitCard").Computed.BorderWidth);
         Assert.Equal(250, harness.Node("KitCard").Bounds.Width);

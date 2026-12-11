@@ -247,18 +247,18 @@ public sealed class TaskHandleTests
             try
             {
                 await worker.Wait();
-                return new StringValue("finished");
+                return new TextValue("finished");
             }
             catch (ScriptException exception)
             {
-                return new StringValue(exception.Error.Kind.Name);
+                return new TextValue(exception.Error.Kind.Name);
             }
         });
         await h.Settle();
 
         worker.Cancel();
 
-        Assert.Equal("CancelledError", ((StringValue)await h.Await(waiter)).Text);
+        Assert.Equal("CancelledError", ((TextValue)await h.Await(waiter)).Text);
     }
 
     [Fact]
@@ -270,18 +270,18 @@ public sealed class TaskHandleTests
             try
             {
                 await h.Sleep(1000, token);
-                return new StringValue("slept");
+                return new TextValue("slept");
             }
             catch (OperationCanceledException)
             {
-                return new StringValue("recovered");
+                return new TextValue("recovered");
             }
         });
         await h.Settle();
 
         task.Cancel();
 
-        Assert.Equal("recovered", ((StringValue)await h.Await(task)).Text);
+        Assert.Equal("recovered", ((TextValue)await h.Await(task)).Text);
         Assert.Equal(TaskState.Succeeded, task.State);
     }
 

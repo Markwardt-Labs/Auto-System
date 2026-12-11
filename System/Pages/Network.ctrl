@@ -4,7 +4,7 @@ import "../Lib/Machine" as Machine
 /// onChanged: called after a connection attempt, so the caller can read the state of the network again.
 component NetworkPicker(onChanged: Function()? = null)
   state networks: List<Machine.WifiNetwork> = []
-  state selected: String = ""
+  state selected: Text = ""
   state password = ""
   state message = ""
   state busy = false

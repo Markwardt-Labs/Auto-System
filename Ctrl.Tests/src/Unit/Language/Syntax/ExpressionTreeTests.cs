@@ -71,7 +71,7 @@ public sealed class ExpressionTreeTests
     [Fact]
     public void TypeTestHasATypeOperand()
     {
-        IsExpressionSyntax test = Assert.IsType<IsExpressionSyntax>(fixture.ParseExpression("a is String? | Integer"));
+        IsExpressionSyntax test = Assert.IsType<IsExpressionSyntax>(fixture.ParseExpression("a is Text? | Integer"));
 
         UnionTypeSyntax union = Assert.IsType<UnionTypeSyntax>(test.Type);
         Assert.True(Assert.IsType<NamedTypeSyntax>(union.Members[0]).IsNullable);

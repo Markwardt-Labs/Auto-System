@@ -35,10 +35,10 @@ internal sealed class TimeLibrary(IClock clock) : IBuiltinLibrary
     public void Register(IBuiltinRegistry registry)
     {
         string owner = "Time";
-        registry.Function(owner, "Now(useUtc = false)", "The current time as a TimeParts record.", arguments => Parts(clock.Now.ToUnixTimeMilliseconds(), arguments.Boolean(0)));
-        registry.Function(owner, "Parts(unixMilliseconds, useUtc = false)", "The breakdown of an instant.", arguments => Parts(Milliseconds(arguments, 0), arguments.Boolean(1)));
+        registry.Function(owner, "Now(useUtc = false)", "The current time as a TimeParts record.", arguments => Parts(clock.Now.ToUnixTimeMilliseconds(), arguments.Condition(0)));
+        registry.Function(owner, "Parts(unixMilliseconds, useUtc = false)", "The breakdown of an instant.", arguments => Parts(Milliseconds(arguments, 0), arguments.Condition(1)));
         registry.Function(owner, "FromParts(year, month, day, hour = 0, minute = 0, second = 0, useUtc = false)", "Unix milliseconds from calendar parts; months and days start at 1.", arguments =>
-            FromParts(arguments.Integer(0), arguments.Integer(1), arguments.Integer(2), arguments.Integer(3), arguments.Integer(4), arguments.Integer(5), 0, arguments.Boolean(6)));
+            FromParts(arguments.Integer(0), arguments.Integer(1), arguments.Integer(2), arguments.Integer(3), arguments.Integer(4), arguments.Integer(5), 0, arguments.Condition(6)));
         registry.Function(owner, "UnixMilliseconds()", "The current Unix time in milliseconds.", _ => clock.Now.ToUnixTimeMilliseconds());
         registry.Function(owner, "Today()", "The first instant of the current local day.", _ => StartOfDay(clock.Now.ToUnixTimeMilliseconds()));
         registry.FunctionTask(owner, "Sleep(duration)", "Suspends for the duration.", async (arguments, cancellation) =>
@@ -76,7 +76,7 @@ internal sealed class TimeLibrary(IClock clock) : IBuiltinLibrary
         => arguments[index] switch
         {
             IntegerValue integer => integer.Value,
-            FloatValue number when double.IsFinite(number.Value) => (long)Math.Floor(number.Value),
+            NumberValue number when double.IsFinite(number.Value) => (long)Math.Floor(number.Value),
             RecordValue record when ReferenceEquals(record.Type, BuiltinRecords.TimeParts) => FromParts(Field(record, "Year"), Field(record, "Month"), Field(record, "Day"), Field(record, "Hour"), Field(record, "Minute"), Field(record, "Second"), Field(record, "Millisecond"), false),
             _ => throw arguments.Mismatch(index, "Unix milliseconds or a TimeParts record"),
         };
@@ -129,7 +129,7 @@ internal sealed class TimeLibrary(IClock clock) : IBuiltinLibrary
 
     private ScriptValue Format(BoundArguments arguments)
     {
-        bool useUtc = arguments.Boolean(3);
+        bool useUtc = arguments.Condition(3);
         DateTimeOffset moment = At(arguments[0] is RecordValue ? Milliseconds(arguments, 0, useUtc) : Milliseconds(arguments, 0), useUtc);
         EnumerationMember format = arguments.Member(1, BuiltinEnumerations.TimeFormat);
         string? pattern = arguments.OptionalText(2);
@@ -137,17 +137,17 @@ internal sealed class TimeLibrary(IClock clock) : IBuiltinLibrary
         {
             if (pattern is not null)
             {
-                return new StringValue(moment.ToString(pattern, CultureInfo.InvariantCulture));
+                return new TextValue(moment.ToString(pattern, CultureInfo.InvariantCulture));
             }
 
             switch (format.Name)
             {
                 case "Iso8601":
-                    return new StringValue(moment.ToString("yyyy-MM-ddTHH:mm:ss.fff", CultureInfo.InvariantCulture) + (moment.Offset == TimeSpan.Zero ? "Z" : moment.ToString("zzz", CultureInfo.InvariantCulture)));
+                    return new TextValue(moment.ToString("yyyy-MM-ddTHH:mm:ss.fff", CultureInfo.InvariantCulture) + (moment.Offset == TimeSpan.Zero ? "Z" : moment.ToString("zzz", CultureInfo.InvariantCulture)));
                 case "Rfc1123":
-                    return new StringValue(moment.ToUniversalTime().ToString(PatternOf(format), CultureInfo.InvariantCulture));
+                    return new TextValue(moment.ToUniversalTime().ToString(PatternOf(format), CultureInfo.InvariantCulture));
                 default:
-                    return new StringValue(moment.ToString(PatternOf(format), CultureInfo.InvariantCulture));
+                    return new TextValue(moment.ToString(PatternOf(format), CultureInfo.InvariantCulture));
             }
         }
         catch (FormatException)
@@ -167,7 +167,7 @@ internal sealed class TimeLibrary(IClock clock) : IBuiltinLibrary
         string text = arguments.Text(0).Trim();
         EnumerationMember format = arguments.Member(1, BuiltinEnumerations.TimeFormat);
         string? pattern = arguments.OptionalText(2);
-        bool useUtc = arguments.Boolean(3);
+        bool useUtc = arguments.Condition(3);
         DateTime parsed;
         bool success;
         if (pattern is not null)

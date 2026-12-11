@@ -17,10 +17,10 @@ application
 /// auto-monitors position <output> <x> <y>
 /// auto-monitors arrange <output> <left-of|right-of|above|below> <other>
 /// auto-monitors primary <output>
-function Main(...arguments: List<String>) -> ExitCode
+function Main(...arguments: List<Text>) -> ExitCode
   return Command.Guard("auto-monitors", () => Run(arguments))
 
-function Run(arguments: List<String>) -> ExitCode
+function Run(arguments: List<Text>) -> ExitCode
   constant action = if arguments.Length == 0 then "list" else arguments[0]
   constant rest = arguments.Skip(1)
   constant count = rest.Length
@@ -37,7 +37,7 @@ function Run(arguments: List<String>) -> ExitCode
     Auto.SetMonitor(rest[0], mode: rest[1])
     return .Success
   if action == "scale" && count == 2
-    constant factor = rest[1].ToFloat(null)
+    constant factor = rest[1].ToNumber(null)
     if factor == null
       throw "{rest[1]} is not a number."
     Auto.SetMonitor(rest[0], scale: factor)
@@ -49,11 +49,11 @@ function Run(arguments: List<String>) -> ExitCode
     return Arrange(rest[0], rest[1], rest[2])
   return Command.Misused("auto-monitors")
 
-function Modes(name: String) -> ExitCode
+function Modes(name: Text) -> ExitCode
   constant monitor = Auto.FindMonitor(name)
   constant current = "{monitor.Width}x{monitor.Height}@"
   for mode in monitor.Modes
-    constant refresh = mode[(mode.IndexOf("@") + 1)..].ToFloat(0.0)
+    constant refresh = mode[(mode.IndexOf("@") + 1)..].ToNumber(0.0)
     constant isCurrent = mode.StartsWith(current)
       && Math.Absolute(refresh - monitor.Refresh / 1000.0) < 0.5
     Print("{mode}{if isCurrent then " *" else ""}")
@@ -61,7 +61,7 @@ function Modes(name: String) -> ExitCode
     Print("{monitor.Width}x{monitor.Height} * (this monitor reports no list of modes)")
   return .Success
 
-function Arrange(name: String, placement: String, other: String) -> ExitCode
+function Arrange(name: Text, placement: Text, other: Text) -> ExitCode
   constant moving = Auto.FindMonitor(name)
   constant anchor = Auto.FindMonitor(other)
   if placement == "left-of"

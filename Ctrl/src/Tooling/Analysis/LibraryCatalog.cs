@@ -93,7 +93,7 @@ internal sealed class LibraryCatalog : ILibraryCatalog
 
     private readonly HashSet<string> types =
     [
-        "Null", "Boolean", "Integer", "Float", "Number", "String", "Duration", "Percent", "List", "Range", "Bytes", "Function", "Command", "Any", "Color", "Map", "Set", "Error",
+        "Null", "Condition", "Integer", "Number", "Text", "Duration", "Percent", "List", "Range", "Bytes", "Function", "Command", "Any", "Color", "Map", "Set", "Error",
         "Window", "Node", "Instance", "Process", "Task", "Timer", "Canvas", "Stream", "Database", "Hotkey", "AccessibleElement", "DbusProxy", "NodeSet", "StoreCollection",
         "ProcessResult", "HttpResponse", "DirectoryEntry", "FileFilter", "Point", "DesktopWindow", "DiskInformation", "DisplayInformation", "ApplicationInformation", "TimeParts", "UrlParts",
         "XmlElement", "RegularExpressionMatch", "SystemInformation", "MemoryInformation", "ProcessInformation", "BatteryInformation", "NetworkInterfaceInformation", "LogEntry", "StoreChange",
@@ -102,7 +102,7 @@ internal sealed class LibraryCatalog : ILibraryCatalog
 
     private readonly HashSet<string> globals =
     [
-        "Print", "Dump", "TypeOf", "ToString", "ToInteger", "ToFloat", "Range", "Map", "Set", "Error", "Assert", "AssertEqual", "AssertThrows", "Exit", "Retry", "LinearGradient", "Untrack",
+        "Print", "Dump", "TypeOf", "ToText", "ToInteger", "ToNumber", "Range", "Map", "Set", "Error", "Assert", "AssertEqual", "AssertThrows", "Exit", "Retry", "LinearGradient", "Untrack",
         "OnCleanup", "Dark", "Light", "Theme", "arguments", "thisWindow",
     ];
 
@@ -183,11 +183,10 @@ internal sealed class LibraryCatalog : ILibraryCatalog
     private readonly Dictionary<string, StaticType> primitives = new()
     {
         ["Null"] = StaticType.Null,
-        ["Boolean"] = StaticType.Boolean,
+        ["Condition"] = StaticType.Condition,
         ["Integer"] = StaticType.Integer,
-        ["Float"] = StaticType.Float,
         ["Number"] = StaticType.Number,
-        ["String"] = StaticType.String,
+        ["Text"] = StaticType.Text,
         ["Color"] = StaticType.Color,
         ["Duration"] = StaticType.Duration,
         ["Percent"] = StaticType.Percent,

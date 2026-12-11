@@ -13,5 +13,5 @@ application
 /// auto-notify <title> [text]
 /// title: the first line
 /// text: more text under it
-function Main(title: String, text: String? = null) -> ExitCode
+function Main(title: Text, text: Text? = null) -> ExitCode
   return Command.Guard("auto-notify", () => Auto.Notify(title, text))

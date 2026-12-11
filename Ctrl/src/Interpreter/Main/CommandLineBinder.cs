@@ -56,7 +56,7 @@ internal sealed class CommandLineBinder(IEvaluator evaluator) : ICommandLineBind
     }
 
     private bool IsBoolean(ScriptParameter parameter)
-        => (parameter.Type is { Kind: ScriptTypeKind.Nullable } nullable ? nullable.Element : parameter.Type)?.Kind == ScriptTypeKind.Boolean;
+        => (parameter.Type is { Kind: ScriptTypeKind.Nullable } nullable ? nullable.Element : parameter.Type)?.Kind == ScriptTypeKind.Condition;
 
     private bool IsListOption(ScriptParameter parameter)
         => parameter.IsRest || parameter.Type?.Kind == ScriptTypeKind.List;
@@ -65,19 +65,19 @@ internal sealed class CommandLineBinder(IEvaluator evaluator) : ICommandLineBind
     {
         if (type is null)
         {
-            return new StringValue(text);
+            return new TextValue(text);
         }
 
         switch (type.Kind)
         {
-            case ScriptTypeKind.Any or ScriptTypeKind.String:
-                return new StringValue(text);
+            case ScriptTypeKind.Any or ScriptTypeKind.Text:
+                return new TextValue(text);
             case ScriptTypeKind.Nullable:
                 return Convert(type.Element, text, label);
-            case ScriptTypeKind.Boolean or ScriptTypeKind.Integer or ScriptTypeKind.Float or ScriptTypeKind.Number or ScriptTypeKind.Duration or ScriptTypeKind.Color or ScriptTypeKind.Enumeration or ScriptTypeKind.Union:
+            case ScriptTypeKind.Condition or ScriptTypeKind.Integer or ScriptTypeKind.Number or ScriptTypeKind.Duration or ScriptTypeKind.Color or ScriptTypeKind.Enumeration or ScriptTypeKind.Union:
                 try
                 {
-                    return type.FromExternal(new StringValue(text));
+                    return type.FromExternal(new TextValue(text));
                 }
                 catch (ScriptException exception)
                 {
@@ -149,7 +149,7 @@ internal sealed class CommandLineBinder(IEvaluator evaluator) : ICommandLineBind
                     throw new CommandLineException($"The option '--no-{OptionName(parameter.Name)}' takes no value");
                 }
 
-                flags[parameterIndex] = negated ? false : inline is null || ((BooleanValue)Convert(parameter.Type, inline, $"--{OptionName(parameter.Name)}")).Value;
+                flags[parameterIndex] = negated ? false : inline is null || ((ConditionValue)Convert(parameter.Type, inline, $"--{OptionName(parameter.Name)}")).Value;
                 continue;
             }
 
@@ -214,7 +214,7 @@ internal sealed class CommandLineBinder(IEvaluator evaluator) : ICommandLineBind
 
             if (flags.TryGetValue(index, out bool flag))
             {
-                values[index] = BooleanValue.Of(flag);
+                values[index] = ConditionValue.Of(flag);
             }
             else if (options.TryGetValue(index, out List<string>? given))
             {
@@ -307,7 +307,7 @@ internal sealed class CommandLineBinder(IEvaluator evaluator) : ICommandLineBind
         {
             string option = $"--{OptionName(parameter.Name)}";
             string label = parameter.IsRest ? $"{parameter.Name}..." : parameter.IsRequired && !IsListOption(parameter) ? $"<{parameter.Name}>" : IsBoolean(parameter) ? $"{option} / --no-{OptionName(parameter.Name)}" : $"{option} <{parameter.Name}>";
-            string type = parameter.Type?.Describe() ?? "String";
+            string type = parameter.Type?.Describe() ?? "Text";
             string meta = parameter.Default is null ? type : $"{type}, default {DescribeDefault(parameter.Default)}";
             string text = described.TryGetValue(parameter.Name, out string? description) ? $"{description} ({meta})" : meta;
             rows.Add((label, text));

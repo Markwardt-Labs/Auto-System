@@ -33,13 +33,13 @@ internal sealed class FileSystemLibrary(IInstanceContextAccessor accessor, IFile
     private ReadOnlyMemory<byte> Payload(BoundArguments arguments, int index)
         => arguments[index] switch
         {
-            StringValue text => Encoding.UTF8.GetBytes(text.Text),
+            TextValue text => Encoding.UTF8.GetBytes(text.Text),
             BytesValue bytes => bytes.Data,
-            _ => throw arguments.Mismatch(index, "a String or Bytes"),
+            _ => throw arguments.Mismatch(index, "Text or Bytes"),
         };
 
     private IReadOnlyList<string> Excludes(BoundArguments arguments, int index)
-        => [.. arguments.As<ListValue>(index).Items.Select(item => item is StringValue text ? text.Text : throw arguments.Mismatch(index, "a List of String"))];
+        => [.. arguments.As<ListValue>(index).Items.Select(item => item is TextValue text ? text.Text : throw arguments.Mismatch(index, "a List of Text"))];
 
     private IEnumerable<string> Lines(string text)
     {
@@ -76,12 +76,12 @@ internal sealed class FileSystemLibrary(IInstanceContextAccessor accessor, IFile
         registry.FunctionTask(owner, "IsFile(path)", "Whether the path is a file.", async (arguments, _) => await files.IsFile(ForRead(arguments, 0, "Inspecting")), true, "ReadFiles");
         registry.FunctionTask(owner, "IsDirectory(path)", "Whether the path is a directory.", async (arguments, _) => await files.IsDirectory(ForRead(arguments, 0, "Inspecting")), true, "ReadFiles");
         registry.FunctionTask(owner, "ListDirectory(path, recursive = false)", "Lists a directory as DirectoryEntry records sorted by path.", async (arguments, cancellation) =>
-            ListValue.Of((await files.List(ForRead(arguments, 0, "Listing"), arguments.Boolean(1), cancellation)).Select(Entry)), true, "ReadFiles");
+            ListValue.Of((await files.List(ForRead(arguments, 0, "Listing"), arguments.Condition(1), cancellation)).Select(Entry)), true, "ReadFiles");
         registry.FunctionTask(owner, "Glob(pattern, baseDirectory = null, includeDirectories = false)", "Absolute paths matching a glob pattern relative to a base folder.", async (arguments, cancellation) =>
         {
             string baseDirectory = arguments.IsNull(1) ? accessor.Current.WorkingDirectory : Resolve(arguments.Text(1));
             accessor.Current.Permissions.RequireRead(baseDirectory, "Searching");
-            IReadOnlyList<string> matches = await files.Glob(arguments.Text(0), baseDirectory, arguments.Boolean(2), cancellation);
+            IReadOnlyList<string> matches = await files.Glob(arguments.Text(0), baseDirectory, arguments.Condition(2), cancellation);
             return ListValue.Of(matches.Select(path => (ScriptValue)path));
         }, true, "ReadFiles");
         registry.FunctionTask(owner, "GetInformation(path)", "One DirectoryEntry, or null when the path does not exist.", async (arguments, _) =>
@@ -93,7 +93,7 @@ internal sealed class FileSystemLibrary(IInstanceContextAccessor accessor, IFile
         }, true, "WriteFiles");
         registry.FunctionTask(owner, "Remove(path, recursive = false)", "Removes a file or directory.", async (arguments, _) =>
         {
-            await files.Remove(ForWrite(arguments, 0, "Removing", false), arguments.Boolean(1));
+            await files.Remove(ForWrite(arguments, 0, "Removing", false), arguments.Condition(1));
             return NullValue.Instance;
         }, true, "WriteFiles");
         registry.FunctionTask(owner, "MoveToTrash(path)", "Moves a file or directory to the desktop trash.", async (arguments, _) =>
@@ -105,7 +105,7 @@ internal sealed class FileSystemLibrary(IInstanceContextAccessor accessor, IFile
         {
             string source = ForRead(arguments, 0, "Copying");
             string destination = ForWrite(arguments, 1, "Copying to");
-            await files.Copy(source, destination, arguments.Boolean(2), Excludes(arguments, 3), cancellation);
+            await files.Copy(source, destination, arguments.Condition(2), Excludes(arguments, 3), cancellation);
             return NullValue.Instance;
         }, true, "WriteFiles");
         registry.FunctionTask(owner, "Move(source, destination)", "Moves a file or folder.", async (arguments, _) =>
@@ -126,7 +126,7 @@ internal sealed class FileSystemLibrary(IInstanceContextAccessor accessor, IFile
         {
             IInstanceContext context = accessor.Current;
             string path = ForRead(arguments, 0, "Watching");
-            IFileWatcher watcher = files.Watch(path, arguments.Boolean(1));
+            IFileWatcher watcher = files.Watch(path, arguments.Condition(1));
             context.Resources.Track(watcher);
             StreamHandle stream = new(async cancellation =>
             {

@@ -15,19 +15,19 @@ internal static class DesktopRecords
     /// </summary>
     public static readonly RecordType DesktopWindow = new("DesktopWindow",
     [
-        new RecordField { Name = "Identifier", Type = ScriptType.FromName("String")!, IsKey = true },
-        Field("Title", "String"),
-        Field("ApplicationName", "String"),
+        new RecordField { Name = "Identifier", Type = ScriptType.FromName("Text")!, IsKey = true },
+        Field("Title", "Text"),
+        Field("ApplicationName", "Text"),
         Field("ProcessId", "Integer"),
-        new RecordField { Name = "CommandLine", Type = ScriptType.NullableOf(ScriptType.FromName("String")!), Default = () => NullValue.Instance },
+        new RecordField { Name = "CommandLine", Type = ScriptType.NullableOf(ScriptType.FromName("Text")!), Default = () => NullValue.Instance },
         Field("X", "Integer"),
         Field("Y", "Integer"),
         Field("Width", "Integer"),
         Field("Height", "Integer"),
-        Field("IsFocused", "Boolean"),
-        Field("IsMinimized", "Boolean"),
-        Field("IsMaximized", "Boolean"),
-        new RecordField { Name = "IsOwn", Type = ScriptType.FromName("Boolean")!, Default = () => BooleanValue.False },
+        Field("IsFocused", "Condition"),
+        Field("IsMinimized", "Condition"),
+        Field("IsMaximized", "Condition"),
+        new RecordField { Name = "IsOwn", Type = ScriptType.FromName("Condition")!, Default = () => ConditionValue.False },
     ]);
 
     /// <summary>
@@ -35,13 +35,13 @@ internal static class DesktopRecords
     /// </summary>
     public static readonly RecordType DisplayInformation = new("DisplayInformation",
     [
-        Field("Name", "String"),
+        Field("Name", "Text"),
         Field("X", "Integer"),
         Field("Y", "Integer"),
         Field("Width", "Integer"),
         Field("Height", "Integer"),
-        Field("Scale", "Float"),
-        Field("IsPrimary", "Boolean"),
+        Field("Scale", "Number"),
+        Field("IsPrimary", "Condition"),
     ]);
 
     /// <summary>
@@ -49,10 +49,10 @@ internal static class DesktopRecords
     /// </summary>
     public static readonly RecordType ApplicationInformation = new("ApplicationInformation",
     [
-        Field("Identifier", "String"),
-        Field("Name", "String"),
-        new RecordField { Name = "Description", Type = ScriptType.FromName("String")!, Default = () => StringValue.Empty },
-        new RecordField { Name = "Icon", Type = ScriptType.FromName("String")!, Default = () => StringValue.Empty },
+        Field("Identifier", "Text"),
+        Field("Name", "Text"),
+        new RecordField { Name = "Description", Type = ScriptType.FromName("Text")!, Default = () => TextValue.Empty },
+        new RecordField { Name = "Icon", Type = ScriptType.FromName("Text")!, Default = () => TextValue.Empty },
     ]);
 
     /// <summary>
@@ -60,24 +60,24 @@ internal static class DesktopRecords
     /// </summary>
     public static readonly RecordType DbusSignal = new("DbusSignal",
     [
-        Field("Sender", "String"),
-        Field("ObjectPath", "String"),
-        Field("Interface", "String"),
-        Field("Member", "String"),
+        Field("Sender", "Text"),
+        Field("ObjectPath", "Text"),
+        Field("Interface", "Text"),
+        Field("Member", "Text"),
         Field("Arguments", "List"),
     ]);
 
     /// <summary>
     /// A method, property or signal in a <see cref="DbusInterface"/>.
     /// </summary>
-    public static readonly RecordType DbusMember = new("DbusMember", [Field("Name", "String"), Field("Signature", "String")]);
+    public static readonly RecordType DbusMember = new("DbusMember", [Field("Name", "Text"), Field("Signature", "Text")]);
 
     /// <summary>
     /// An interface of an object, returned by <c>Dbus.Describe</c>.
     /// </summary>
     public static readonly RecordType DbusInterface = new("DbusInterface",
     [
-        Field("Name", "String"),
+        Field("Name", "Text"),
         Field("Methods", "List"),
         Field("Properties", "List"),
         Field("Signals", "List"),

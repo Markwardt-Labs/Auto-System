@@ -30,7 +30,7 @@ function Words(pieces: List) -> List
   words
 
 /// Tells whether the pieces are all unstyled text, which can be shown as one wrapping text.
-function IsPlain(pieces: List) -> Boolean
+function IsPlain(pieces: List) -> Condition
   pieces.All(piece => !piece.bold
     && !piece.italic
     && !piece.strike
@@ -38,7 +38,7 @@ function IsPlain(pieces: List) -> Boolean
     && piece.url == "")
 
 /// The text of the pieces.
-function PlainText(pieces: List) -> String
+function PlainText(pieces: List) -> Text
   pieces.Select(piece => piece.text).Join("")
 
 /// Inline Markdown content: one wrapping text when nothing in it is styled, otherwise a wrapping row of styled words.
@@ -46,7 +46,7 @@ component InlineText(
   inlines: List,
   size = 14,
   weight = FontWeight.Normal,
-  onLink: Function(String)? = null)
+  onLink: Function(Text)? = null)
   derive pieces = Pieces(inlines)
 
   if IsPlain(pieces)
@@ -85,7 +85,7 @@ function HeadingSize(level: Integer) -> Integer
     _ => 14
 
 /// One block of Markdown: a heading, paragraph, code block, quote, list, table or rule.
-component MarkdownBlock(block: Map, onLink: Function(String)? = null)
+component MarkdownBlock(block: Map, onLink: Function(Text)? = null)
   match block.kind
     "heading" => InlineText(
       block.inlines,
@@ -169,7 +169,7 @@ function TableCells(block: Map) -> List
   cells
 
 /// Markdown text drawn with the components of the language: headings, paragraphs, bold, italic, code, code blocks, lists, quotes, tables and links. A click on a link calls onLink with its address.
-component MarkdownView(text: String, onLink: Function(String)? = null)
+component MarkdownView(text: Text, onLink: Function(Text)? = null)
   derive blocks = Markdown.Parse(text)
 
   Column

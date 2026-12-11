@@ -30,16 +30,16 @@ internal sealed class DataNormalizer : IDataNormalizer
         ScriptException.EnsureStack();
         switch (value)
         {
-            case NullValue or BooleanValue or IntegerValue or StringValue:
+            case NullValue or ConditionValue or IntegerValue or TextValue:
                 return value;
-            case FloatValue number:
+            case NumberValue number:
                 return double.IsFinite(number.Value) ? value : throw ScriptException.ValueError($"{format} cannot hold the number {number.Describe()}");
             case EnumerationMember member:
-                return new StringValue(member.Name);
+                return new TextValue(member.Name);
             case ColorValue color:
-                return new StringValue(color.ToHexadecimalWithAlpha());
+                return new TextValue(color.ToHexadecimalWithAlpha());
             case DurationValue duration:
-                return duration.Nanoseconds % 1_000_000 == 0 ? new IntegerValue(duration.Nanoseconds / 1_000_000) : new FloatValue(duration.Nanoseconds / 1_000_000.0);
+                return duration.Nanoseconds % 1_000_000 == 0 ? new IntegerValue(duration.Nanoseconds / 1_000_000) : new NumberValue(duration.Nanoseconds / 1_000_000.0);
             case ListValue or MapValue or RecordValue:
                 if (!path.Add(value))
                 {

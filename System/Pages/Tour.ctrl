@@ -1,6 +1,6 @@
 record TourSlide
-  Title: String
-  Text: String
+  Title: Text
+  Text: Text
 
 /// The introduction shown once, the first time the control screen is usable after the setup: five slides with Back and Next, closed by the last one or Escape.
 /// onClose: called when the introduction is closed

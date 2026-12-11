@@ -130,7 +130,7 @@ public sealed class DesktopRegistrationTests : IDisposable
     public async Task ADesktopFunctionWithoutPermissionIsDeniedByTheRealHostServices()
     {
         IInstanceContext context = fixture.Context(new PermissionGrant { Permissions = UnitHost.Set("Dbus") });
-        ScriptException error = await Assert.ThrowsAsync<ScriptException>(async () => await fixture.Call(context, "Desktop", "TypeText", new StringValue("x")));
+        ScriptException error = await Assert.ThrowsAsync<ScriptException>(async () => await fixture.Call(context, "Desktop", "TypeText", new TextValue("x")));
         Assert.Equal("PermissionError", error.Error.Kind.Name);
     }
 

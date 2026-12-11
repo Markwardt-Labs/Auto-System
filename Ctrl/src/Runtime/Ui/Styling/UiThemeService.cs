@@ -258,7 +258,7 @@ internal sealed class UiThemeService : IUiThemeService
 
         if (!resolving.Add(definition))
         {
-            throw ScriptException.CycleError($"The theme {definition.Name} extends itself through the themes it extends", ListValue.Of([new StringValue(definition.Name)]));
+            throw ScriptException.CycleError($"The theme {definition.Name} extends itself through the themes it extends", ListValue.Of([new TextValue(definition.Name)]));
         }
 
         SceneTheme parent;
@@ -279,7 +279,7 @@ internal sealed class UiThemeService : IUiThemeService
             ScriptValue value = evaluator.EvaluateSynchronously(property.Value, definition.Scope, null, $"theme {definition.Name}.{property.Name}");
             if (property.Name == "Fonts" && value is ListValue list)
             {
-                fonts.AddRange(list.Items.OfType<StringValue>().Select(path => ExpandPath(path.Text)));
+                fonts.AddRange(list.Items.OfType<TextValue>().Select(path => ExpandPath(path.Text)));
             }
             else if (converter.ToScene(value) is object converted)
             {

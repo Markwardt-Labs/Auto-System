@@ -17,10 +17,10 @@ application
 /// auto-wallpaper [list]
 /// auto-wallpaper next                           change now
 /// auto-wallpaper interval <seconds>             time between changes
-function Main(...arguments: List<String>) -> ExitCode
+function Main(...arguments: List<Text>) -> ExitCode
   return Command.Guard("auto-wallpaper", () => Run(arguments))
 
-function Run(arguments: List<String>) -> ExitCode
+function Run(arguments: List<Text>) -> ExitCode
   constant count = arguments.Length
   if count == 0 || (count == 1 && arguments[0] == "list")
     for monitor in Auto.Monitors()

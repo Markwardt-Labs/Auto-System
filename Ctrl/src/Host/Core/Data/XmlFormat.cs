@@ -78,7 +78,7 @@ internal sealed class XmlFormat : IXmlFormat
         foreach (ScriptValue child in ((ListValue)element.Get("Children")).Items)
         {
             RecordValue record = (RecordValue)child;
-            if (((StringValue)record.Get("Name")).Text == name)
+            if (((TextValue)record.Get("Name")).Text == name)
             {
                 found.Add(record);
             }
@@ -94,12 +94,12 @@ internal sealed class XmlFormat : IXmlFormat
         MapValue attributes = new();
         foreach (XAttribute attribute in element.Attributes().Where(candidate => !candidate.IsNamespaceDeclaration))
         {
-            attributes.Entries[Name(attribute.Name, element)] = new StringValue(attribute.Value);
+            attributes.Entries[Name(attribute.Name, element)] = new TextValue(attribute.Value);
         }
 
         string text = string.Concat(element.Nodes().OfType<XText>().Select(node => node.Value));
         List<ScriptValue> children = [.. element.Elements().Select(child => (ScriptValue)Convert(child))];
-        return BuiltinRecords.XmlElement.Create([new StringValue(Name(element.Name, element)), attributes, new StringValue(children.Count > 0 ? text.Trim() : text), ListValue.Of(children)], []);
+        return BuiltinRecords.XmlElement.Create([new TextValue(Name(element.Name, element)), attributes, new TextValue(children.Count > 0 ? text.Trim() : text), ListValue.Of(children)], []);
     }
 
     private string Name(XName name, XElement context)
@@ -120,7 +120,7 @@ internal sealed class XmlFormat : IXmlFormat
 
         try
         {
-            XElement element = new(System.Xml.XmlConvert.VerifyName(map.Get("Name") is StringValue name ? name.Text : throw ScriptException.ValueError("An Xml element needs a Name")));
+            XElement element = new(System.Xml.XmlConvert.VerifyName(map.Get("Name") is TextValue name ? name.Text : throw ScriptException.ValueError("An Xml element needs a Name")));
             if (map.Get("Attributes") is MapValue attributes)
             {
                 foreach (KeyValuePair<string, ScriptValue> attribute in attributes.Entries)
@@ -129,7 +129,7 @@ internal sealed class XmlFormat : IXmlFormat
                 }
             }
 
-            if (map.Get("Text") is StringValue text && text.Text.Length > 0)
+            if (map.Get("Text") is TextValue text && text.Text.Length > 0)
             {
                 element.Add(new XText(text.Text));
             }

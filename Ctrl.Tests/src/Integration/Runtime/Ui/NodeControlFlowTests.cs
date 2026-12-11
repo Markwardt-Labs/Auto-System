@@ -177,7 +177,7 @@ public sealed class NodeControlFlowTests
     public async Task ForOfAnEmptyListBuildsNothing()
     {
         await using UiHarness harness = await UiHarness.Script("""
-            state items: List<String> = []
+            state items: List<Text> = []
 
             window MainWindow
               Column
@@ -282,7 +282,7 @@ public sealed class NodeControlFlowTests
         await using UiHarness harness = await UiHarness.Script("""
             record Entry
               Identifier: Integer key
-              Label: String
+              Label: Text
 
             state entries = [Entry(Identifier: 1, Label: "one"), Entry(Identifier: 2, Label: "two")]
 

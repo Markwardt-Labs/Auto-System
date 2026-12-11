@@ -3,8 +3,8 @@ import "../Lib/Machine" as Machine
 
 /// One row of the process list of the overview.
 record ProcessRow
-  Name: String
-  Memory: String
+  Name: Text
+  Memory: Text
 
 /// The overview of one monitor: the clock, the windows of that monitor as tiles, and on the primary monitor the system status and the biggest processes.
 /// output: the monitor this overview covers
@@ -20,16 +20,16 @@ record ProcessRow
 /// onFocus: called with a window identifier when its tile is clicked
 /// onControl: called when the Control button is clicked
 component OverviewPage(
-  output: String,
-  isPrimary: Boolean,
+  output: Text,
+  isPrimary: Condition,
   windows: List<Auto.WindowInfo>,
   pictures: Map,
-  clock: String,
-  date: String,
-  status: String,
+  clock: Text,
+  date: Text,
+  status: Text,
   processes: List<ProcessRow>,
-  processor: String,
-  memory: String,
+  processor: Text,
+  memory: Text,
   onFocus: Function(Integer),
   onControl: Function())
   Row

@@ -8,8 +8,8 @@ application
   StorePaths: ["demo/"]
 
 record Note
-  Text: String
-  Author: String = "writer"
+  Text: Text
+  Author: Text = "writer"
 
 state clicks = 0 shared "demo/clicks"
 state greeting = "Hello from the writer" shared "demo/greeting"

@@ -10,15 +10,15 @@ internal sealed class EncodingLibrary : IBuiltinLibrary
     private byte[] DataOf(BoundArguments arguments, int index)
         => arguments[index] switch
         {
-            StringValue text => Encoding.UTF8.GetBytes(text.Text),
+            TextValue text => Encoding.UTF8.GetBytes(text.Text),
             BytesValue bytes => bytes.Data.ToArray(),
-            _ => throw arguments.Mismatch(index, "a String or Bytes"),
+            _ => throw arguments.Mismatch(index, "Text or Bytes"),
         };
 
     /// <inheritdoc />
     public void Register(IBuiltinRegistry registry)
     {
-        registry.Function("Base64", "Encode(value)", "Encodes a string (as UTF-8) or Bytes to Base64 text.", arguments => Convert.ToBase64String(DataOf(arguments, 0)));
+        registry.Function("Base64", "Encode(value)", "Encodes text (as UTF-8) or Bytes to Base64 text.", arguments => Convert.ToBase64String(DataOf(arguments, 0)));
         registry.Function("Base64", "Decode(text)", "Decodes Base64 text to Bytes.", arguments =>
         {
             try
@@ -30,7 +30,7 @@ internal sealed class EncodingLibrary : IBuiltinLibrary
                 throw ScriptException.ValueError("The text is not valid Base64");
             }
         });
-        registry.Function("Hash", "Compute(value, algorithm: HashAlgorithm = HashAlgorithm.Sha256)", "The lowercase hexadecimal digest of a string or Bytes.", arguments =>
+        registry.Function("Hash", "Compute(value, algorithm: HashAlgorithm = HashAlgorithm.Sha256)", "The lowercase hexadecimal digest of text or Bytes.", arguments =>
         {
             byte[] data = DataOf(arguments, 0);
             byte[] digest = arguments.Member(1, BuiltinEnumerations.HashAlgorithm).Name switch
@@ -43,7 +43,7 @@ internal sealed class EncodingLibrary : IBuiltinLibrary
 
             return Convert.ToHexString(digest).ToLowerInvariant();
         });
-        registry.Function("Uuid", "New()", "A random version 4 identifier as a string.", _ => Guid.NewGuid().ToString());
+        registry.Function("Uuid", "New()", "A random version 4 identifier as text.", _ => Guid.NewGuid().ToString());
         registry.Function("Url", "Parse(text)", "Splits a URL into a UrlParts record.", arguments => ParseUrl(arguments.Text(0)));
         registry.Function("Url", "Build(parts)", "Builds URL text from a UrlParts record.", arguments => BuildUrl(arguments.As<RecordValue>(0)));
         registry.Function("Url", "Encode(text)", "Percent-encodes a component.", arguments => Uri.EscapeDataString(arguments.Text(0)));
@@ -92,7 +92,7 @@ internal sealed class EncodingLibrary : IBuiltinLibrary
                 int equals = pair.IndexOf('=', StringComparison.Ordinal);
                 string key = Uri.UnescapeDataString((equals >= 0 ? pair[..equals] : pair).Replace('+', ' '));
                 string value = equals >= 0 ? Uri.UnescapeDataString(pair[(equals + 1)..].Replace('+', ' ')) : string.Empty;
-                query.Entries[key] = new StringValue(value);
+                query.Entries[key] = new TextValue(value);
             }
         }
 
@@ -107,15 +107,15 @@ internal sealed class EncodingLibrary : IBuiltinLibrary
         }
 
         StringBuilder builder = new();
-        if (parts.Get("Scheme") is StringValue scheme)
+        if (parts.Get("Scheme") is TextValue scheme)
         {
             builder.Append(scheme.Text).Append(':');
         }
 
-        if (parts.Get("Host") is StringValue host)
+        if (parts.Get("Host") is TextValue host)
         {
             builder.Append("//");
-            if (parts.Get("UserName") is StringValue user)
+            if (parts.Get("UserName") is TextValue user)
             {
                 builder.Append(Uri.EscapeDataString(user.Text)).Append('@');
             }
@@ -127,19 +127,19 @@ internal sealed class EncodingLibrary : IBuiltinLibrary
             }
         }
 
-        string path = ((StringValue)parts.Get("Path")).Text;
-        builder.Append(builder.Length > 0 && path.Length > 0 && !path.StartsWith('/') && parts.Get("Host") is StringValue ? "/" : string.Empty).Append(path);
+        string path = ((TextValue)parts.Get("Path")).Text;
+        builder.Append(builder.Length > 0 && path.Length > 0 && !path.StartsWith('/') && parts.Get("Host") is TextValue ? "/" : string.Empty).Append(path);
         MapValue query = (MapValue)parts.Get("Query");
         if (query.Count > 0)
         {
             builder.Append('?').Append(string.Join('&', query.Entries.Select(entry => $"{Uri.EscapeDataString(entry.Key)}={Uri.EscapeDataString(entry.Value.ToText())}")));
         }
 
-        if (parts.Get("Fragment") is StringValue fragment)
+        if (parts.Get("Fragment") is TextValue fragment)
         {
             builder.Append('#').Append(fragment.Text);
         }
 
-        return new StringValue(builder.ToString());
+        return new TextValue(builder.ToString());
     }
 }

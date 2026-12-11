@@ -124,7 +124,7 @@ public sealed class MiscValueTests
     [Fact]
     public void StringsConvertBetweenScalarAndUtf16Offsets()
     {
-        StringValue text = V.S("a\U0001F600b");
+        TextValue text = V.S("a\U0001F600b");
         Assert.Equal(4, text.Text.Length);
         Assert.Equal(1, text.ToOffset(1));
         Assert.Equal(3, text.ToOffset(2));
@@ -132,7 +132,7 @@ public sealed class MiscValueTests
         Assert.Equal(1, text.ToScalarIndex(1));
         Assert.Equal(2, text.ToScalarIndex(3));
         Assert.Equal("\U0001F600b", text.Slice(1, 2));
-        StringValue plain = V.S("abc");
+        TextValue plain = V.S("abc");
         Assert.Equal(2, plain.ToOffset(2));
         Assert.Equal(2, plain.ToScalarIndex(2));
         Assert.Equal("\"\\u{1}\"", V.S("\u0001").Describe());

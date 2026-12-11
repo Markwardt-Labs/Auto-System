@@ -17,7 +17,7 @@ state total = 0
 
 private function Square(number: Integer) -> Integer => number * number
 
-private function Crash(reason: String)
+private function Crash(reason: Text)
   throw Error(ErrorKind.UserError, reason, Map(processed, total))
 
 /// Squares a number and adds it to the running total.
@@ -41,7 +41,7 @@ on Message(value)
       total = 0
     is Integer => Work(value)
     Map(number) if number is Integer => Work(number)
-    _ => Log.Warning("Ignored message {ToString(value)}")
+    _ => Log.Warning("Ignored message {ToText(value)}")
 
 on Stop => Log.Information("Worker stopping after {processed} items")
 

@@ -70,7 +70,7 @@ internal interface IBuiltinRegistry
     /// <summary>
     /// Finds a method of a type.
     /// </summary>
-    /// <param name="typeName">The receiver's type name (<c>String</c>, <c>List</c>, <c>Record</c>, ...).</param>
+    /// <param name="typeName">The receiver's type name (<c>Text</c>, <c>List</c>, <c>Record</c>, ...).</param>
     /// <param name="name">The method name.</param>
     /// <returns>The method, or <see langword="null" />.</returns>
     BuiltinFunction? FindMethod(string typeName, string name);

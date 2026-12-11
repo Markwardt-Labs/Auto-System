@@ -140,18 +140,18 @@ public sealed class DbusIntegrationTests : IDisposable
         IInstanceContext context = unit.Context(new PermissionGrant { Permissions = UnitHost.Set("Dbus") });
         ScriptValue session = BuiltinEnumerations.Find("MessageBus")!.Member("Session");
         ListValue services = (ListValue)await unit.Call(registry, context, "Dbus", "ListServices", session);
-        Assert.Contains(services.Items, item => ((StringValue)item).Text == "org.freedesktop.DBus");
-        ScriptValue owner = await unit.Call(registry, context, "Dbus", "Call", session, new StringValue("org.freedesktop.DBus"), new StringValue("/org/freedesktop/DBus"), new StringValue("org.freedesktop.DBus"), new StringValue("GetNameOwner"), ListValue.Of([new StringValue("org.freedesktop.DBus")]));
-        Assert.Equal("org.freedesktop.DBus", ((StringValue)owner).Text);
-        ScriptValue features = await unit.Call(registry, context, "Dbus", "GetProperty", session, new StringValue("org.freedesktop.DBus"), new StringValue("/org/freedesktop/DBus"), new StringValue("org.freedesktop.DBus"), new StringValue("Features"));
+        Assert.Contains(services.Items, item => ((TextValue)item).Text == "org.freedesktop.DBus");
+        ScriptValue owner = await unit.Call(registry, context, "Dbus", "Call", session, new TextValue("org.freedesktop.DBus"), new TextValue("/org/freedesktop/DBus"), new TextValue("org.freedesktop.DBus"), new TextValue("GetNameOwner"), ListValue.Of([new TextValue("org.freedesktop.DBus")]));
+        Assert.Equal("org.freedesktop.DBus", ((TextValue)owner).Text);
+        ScriptValue features = await unit.Call(registry, context, "Dbus", "GetProperty", session, new TextValue("org.freedesktop.DBus"), new TextValue("/org/freedesktop/DBus"), new TextValue("org.freedesktop.DBus"), new TextValue("Features"));
         Assert.IsType<ListValue>(features);
-        ScriptException error = await Assert.ThrowsAsync<ScriptException>(async () => await unit.Call(registry, context, "Dbus", "Call", session, new StringValue("org.freedesktop.DBus"), new StringValue("/org/freedesktop/DBus"), new StringValue("org.freedesktop.DBus"), new StringValue("GetNameOwner"), ListValue.Of([new StringValue("no.such.Name")])));
+        ScriptException error = await Assert.ThrowsAsync<ScriptException>(async () => await unit.Call(registry, context, "Dbus", "Call", session, new TextValue("org.freedesktop.DBus"), new TextValue("/org/freedesktop/DBus"), new TextValue("org.freedesktop.DBus"), new TextValue("GetNameOwner"), ListValue.Of([new TextValue("no.such.Name")])));
         Assert.Equal("ProcessError", error.Error.Kind.Name);
         Assert.Contains("org.freedesktop.DBus.Error.NameHasNoOwner", error.Message);
-        ScriptValue describe = await unit.Call(registry, context, "Dbus", "Describe", session, new StringValue("org.freedesktop.DBus"), new StringValue("/org/freedesktop/DBus"));
+        ScriptValue describe = await unit.Call(registry, context, "Dbus", "Describe", session, new TextValue("org.freedesktop.DBus"), new TextValue("/org/freedesktop/DBus"));
         Assert.NotEmpty(((ListValue)describe).Items);
-        ScriptValue xml = await unit.Call(registry, context, "Dbus", "Introspect", session, new StringValue("org.freedesktop.DBus"), new StringValue("/org/freedesktop/DBus"));
-        Assert.Contains("<node", ((StringValue)xml).Text, StringComparison.Ordinal);
+        ScriptValue xml = await unit.Call(registry, context, "Dbus", "Introspect", session, new TextValue("org.freedesktop.DBus"), new TextValue("/org/freedesktop/DBus"));
+        Assert.Contains("<node", ((TextValue)xml).Text, StringComparison.Ordinal);
         await context.Stop();
     }
 
@@ -163,7 +163,7 @@ public sealed class DbusIntegrationTests : IDisposable
         IBuiltinRegistry registry = unit.Registry(new DbusLibrary(unit.Accessor, transport, new DbusIntrospector(transport, new SystemClock()), new DbusConverter(), new DbusPolicy(transport)));
         IInstanceContext context = unit.Context(new PermissionGrant { Permissions = UnitHost.Set("Dbus") });
         ScriptValue session = BuiltinEnumerations.Find("MessageBus")!.Member("Session");
-        StreamHandle stream = (StreamHandle)await unit.Call(registry, context, "Dbus", "Subscribe", session, new StringValue("org.freedesktop.DBus"), NullValue.Instance, NullValue.Instance, new StringValue("NameOwnerChanged"));
+        StreamHandle stream = (StreamHandle)await unit.Call(registry, context, "Dbus", "Subscribe", session, new TextValue("org.freedesktop.DBus"), NullValue.Instance, NullValue.Instance, new TextValue("NameOwnerChanged"));
         await transport.Call("Session", BusCall("RequestName", DbusValue.String("org.example.Stream"), DbusValue.UInt32(0)));
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
         RecordValue signal;
@@ -171,9 +171,9 @@ public sealed class DbusIntegrationTests : IDisposable
         {
             signal = (RecordValue)(await stream.Next(timeout.Token))!;
         }
-        while (((StringValue)((ListValue)signal.Get("Arguments"))[0]).Text != "org.example.Stream");
-        Assert.Equal("NameOwnerChanged", ((StringValue)signal.Get("Member")).Text);
-        Assert.Equal("/org/freedesktop/DBus", ((StringValue)signal.Get("ObjectPath")).Text);
+        while (((TextValue)((ListValue)signal.Get("Arguments"))[0]).Text != "org.example.Stream");
+        Assert.Equal("NameOwnerChanged", ((TextValue)signal.Get("Member")).Text);
+        Assert.Equal("/org/freedesktop/DBus", ((TextValue)signal.Get("ObjectPath")).Text);
         await stream.Close();
         await context.Stop();
     }

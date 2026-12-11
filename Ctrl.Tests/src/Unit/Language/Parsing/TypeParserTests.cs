@@ -10,24 +10,24 @@ public sealed class TypeParserTests
     [InlineData("Function()", "fn[]")]
     [InlineData("Function()?", "fn[]?")]
     [InlineData("Function(Item)", "fn[Item]")]
-    [InlineData("Function(String, Integer) -> Boolean", "fn[String,Integer]:Boolean")]
-    [InlineData("Function() -> String?", "fn[]:String?")]
-    [InlineData("Function() -> String | Integer?", "fn[]:union[String,Integer?]")]
-    [InlineData("Function(A) | String", "union[fn[A],String]")]
-    [InlineData("Function(A)? | String", "union[fn[A]?,String]")]
-    [InlineData("String | Function(A) -> B | C", "union[String,fn[A]:union[B,C]]")]
+    [InlineData("Function(Text, Integer) -> Condition", "fn[Text,Integer]:Condition")]
+    [InlineData("Function() -> Text?", "fn[]:Text?")]
+    [InlineData("Function() -> Text | Integer?", "fn[]:union[Text,Integer?]")]
+    [InlineData("Function(A) | Text", "union[fn[A],Text]")]
+    [InlineData("Function(A)? | Text", "union[fn[A]?,Text]")]
+    [InlineData("Text | Function(A) -> B | C", "union[Text,fn[A]:union[B,C]]")]
     [InlineData("Function() -> Function(A) -> B", "fn[]:fn[A]:B")]
-    [InlineData("(Function(Item) -> String)?", "group[fn[Item]:String]?")]
-    [InlineData("(String)", "group[String]")]
+    [InlineData("(Function(Item) -> Text)?", "group[fn[Item]:Text]?")]
+    [InlineData("(Text)", "group[Text]")]
     [InlineData("(A | B)?", "group[union[A,B]]?")]
     [InlineData("A | (B | C)", "union[A,group[union[B,C]]]")]
     [InlineData("(Function(A) -> B) | C", "union[group[fn[A]:B],C]")]
     [InlineData("List<Function(Item)>", "List<fn[Item]>")]
     [InlineData("List<Function()>?", "List<fn[]>?")]
     [InlineData("List<Function(List<List<Item>>) -> Map<Integer>>", "List<fn[List<List<Item>>]:Map<Integer>>")]
-    [InlineData("List<(Function() -> String?)?>", "List<group[fn[]:String?]?>")]
+    [InlineData("List<(Function() -> Text?)?>", "List<group[fn[]:Text?]?>")]
     [InlineData("Function(Function(A) -> B, (C | D)) -> E", "fn[fn[A]:B,group[union[C,D]]]:E")]
-    [InlineData("Function(\n  String,\n  Integer\n) -> Boolean", "fn[String,Integer]:Boolean")]
+    [InlineData("Function(\n  Text,\n  Integer\n) -> Condition", "fn[Text,Integer]:Condition")]
     public void ParsesTypesInEveryAnnotationPosition(string type, string expected)
     {
         IReadOnlyList<StatementSyntax> statements = fixture.ParseModule(
@@ -51,7 +51,7 @@ public sealed class TypeParserTests
     public void ParsesFunctionTypesBeforeABodyAndInPatterns()
     {
         FunctionDeclarationSyntax function = (FunctionDeclarationSyntax)fixture.ParseModule("function F() -> Function(A) -> B => x\n")[0];
-        MatchStatementSyntax match = (MatchStatementSyntax)fixture.ParseModule("match v\n  is Function(A) -> B => 1\n  is Function() | is String => 2\n")[0];
+        MatchStatementSyntax match = (MatchStatementSyntax)fixture.ParseModule("match v\n  is Function(A) -> B => 1\n  is Function() | is Text => 2\n")[0];
 
         Assert.Equal("fn[A]:B", Describe(function.ReturnType!));
         Assert.Equal("fn[A]:B", Describe(Assert.IsType<TypePatternSyntax>(match.Arms[0].Pattern).Type));
@@ -65,11 +65,11 @@ public sealed class TypeParserTests
     [Fact]
     public void SpansTypesIncludingTheirParentheses()
     {
-        string source = "let a: (Function(Item) -> String)? = x\n";
+        string source = "let a: (Function(Item) -> Text)? = x\n";
         TypeSyntax type = ((VariableDeclarationSyntax)fixture.ParseModule(source)[0]).Type!;
 
-        Assert.Equal("(Function(Item) -> String)?", source[type.Span.Start.Offset..type.Span.End.Offset]);
-        Assert.Equal("Function(Item) -> String", source[((GroupTypeSyntax)type).Inner.Span.Start.Offset..((GroupTypeSyntax)type).Inner.Span.End.Offset]);
+        Assert.Equal("(Function(Item) -> Text)?", source[type.Span.Start.Offset..type.Span.End.Offset]);
+        Assert.Equal("Function(Item) -> Text", source[((GroupTypeSyntax)type).Inner.Span.Start.Offset..((GroupTypeSyntax)type).Inner.Span.End.Offset]);
     }
 
     [Theory]
@@ -92,14 +92,14 @@ public sealed class TypeParserTests
     [InlineData("state a: Function(A) => B = x\n", "expected '->'", null)]
     [InlineData("record R\n  a: Function(A) => B\n", "expected '->'", null)]
     [InlineData("let a: Function(A) -> = x\n", "expected a return type after '->'", "leave '->' out")]
-    [InlineData("let a: (Item) -> String = x\n", "'->' is only allowed after 'Function(...)'", "Function(A, B) -> R")]
-    [InlineData("let a: () -> String = x\n", "expected a type between the parentheses", "Function()")]
+    [InlineData("let a: (Item) -> Text = x\n", "'->' is only allowed after 'Function(...)'", "Function(A, B) -> R")]
+    [InlineData("let a: () -> Text = x\n", "expected a type between the parentheses", "Function()")]
     [InlineData("let a: (A, B) -> C = x\n", "group a single type", "Function(A, B) -> R")]
     [InlineData("let a: (A -> B) = x\n", "'->' is only allowed after", null)]
     [InlineData("let a: Function -> B = x\n", "'->' is only allowed after", null)]
     [InlineData("let a: Function (A) = x\n", "no space before '('", "not Function (Item)")]
     [InlineData("let a: Function<A> = x\n", "takes no type argument", "in parentheses")]
-    [InlineData("let a: (String = x\n", "unclosed '('", null)]
+    [InlineData("let a: (Text = x\n", "unclosed '('", null)]
     public void ExplainsMalformedTypes(string source, string message, string? hint)
     {
         Diagnostic first = fixture.Parse(source).Diagnostics[0];

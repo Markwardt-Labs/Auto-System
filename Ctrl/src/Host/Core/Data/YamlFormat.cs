@@ -102,7 +102,7 @@ internal sealed class YamlFormat : IYamlFormat
         string text = scalar.Value ?? string.Empty;
         if (scalar.Style != ScalarStyle.Plain || (!scalar.Tag.IsEmpty && scalar.Tag.Value == "tag:yaml.org,2002:str"))
         {
-            return new StringValue(text);
+            return new TextValue(text);
         }
 
         return Resolve(text);
@@ -115,20 +115,20 @@ internal sealed class YamlFormat : IYamlFormat
             case "" or "~" or "null" or "Null" or "NULL":
                 return NullValue.Instance;
             case "true" or "True" or "TRUE":
-                return BooleanValue.True;
+                return ConditionValue.True;
             case "false" or "False" or "FALSE":
-                return BooleanValue.False;
+                return ConditionValue.False;
             case ".inf" or ".Inf" or ".INF" or "+.inf":
-                return new FloatValue(double.PositiveInfinity);
+                return new NumberValue(double.PositiveInfinity);
             case "-.inf" or "-.Inf" or "-.INF":
-                return new FloatValue(double.NegativeInfinity);
+                return new NumberValue(double.NegativeInfinity);
             case ".nan" or ".NaN" or ".NAN":
-                return new FloatValue(double.NaN);
+                return new NumberValue(double.NaN);
         }
 
         if (integer.IsMatch(text))
         {
-            return long.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out long whole) ? new IntegerValue(whole) : new FloatValue(double.Parse(text, CultureInfo.InvariantCulture));
+            return long.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out long whole) ? new IntegerValue(whole) : new NumberValue(double.Parse(text, CultureInfo.InvariantCulture));
         }
 
         if (text.StartsWith("0x", StringComparison.Ordinal) && long.TryParse(text.AsSpan(2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out long hexadecimal))
@@ -141,7 +141,7 @@ internal sealed class YamlFormat : IYamlFormat
             return new IntegerValue(System.Convert.ToInt64(text[2..], 8));
         }
 
-        return floating.IsMatch(text) ? new FloatValue(double.Parse(text, NumberStyles.Float, CultureInfo.InvariantCulture)) : new StringValue(text);
+        return floating.IsMatch(text) ? new NumberValue(double.Parse(text, NumberStyles.Float, CultureInfo.InvariantCulture)) : new TextValue(text);
     }
 
     private bool IsCollection(ScriptValue value)
@@ -154,10 +154,10 @@ internal sealed class YamlFormat : IYamlFormat
         => value switch
         {
             NullValue => "null",
-            BooleanValue boolean => boolean.Value ? "true" : "false",
+            ConditionValue boolean => boolean.Value ? "true" : "false",
             IntegerValue integerValue => integerValue.Value.ToString(CultureInfo.InvariantCulture),
-            FloatValue number => double.IsNaN(number.Value) ? ".nan" : double.IsInfinity(number.Value) ? (number.Value > 0 ? ".inf" : "-.inf") : FloatValue.Format(number.Value),
-            StringValue text => Text(text.Text),
+            NumberValue number => double.IsNaN(number.Value) ? ".nan" : double.IsInfinity(number.Value) ? (number.Value > 0 ? ".inf" : "-.inf") : NumberValue.Format(number.Value),
+            TextValue text => Text(text.Text),
             ListValue => "[]",
             _ => "{}",
         };
@@ -172,8 +172,8 @@ internal sealed class YamlFormat : IYamlFormat
             && !text.Contains(" #", StringComparison.Ordinal)
             && !text.EndsWith(':')
             && !text.Any(char.IsControl)
-            && Resolve(text) is StringValue;
-        return plain ? text : StringValue.Quote(text).Replace("\\{", "{", StringComparison.Ordinal).Replace("\\}", "}", StringComparison.Ordinal);
+            && Resolve(text) is TextValue;
+        return plain ? text : TextValue.Quote(text).Replace("\\{", "{", StringComparison.Ordinal).Replace("\\}", "}", StringComparison.Ordinal);
     }
 
     private void WriteBlock(StringBuilder builder, ScriptValue value, int indent)

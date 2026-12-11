@@ -70,6 +70,6 @@ internal sealed class CompositorLibrary(IInstanceContextAccessor accessor, IComp
             string source = reply["path"]?.GetValue<string>() ?? throw ScriptException.ProcessError("The compositor returned no thumbnail path");
             return await thumbnails.Convert(window, reply["seq"]?.GetValue<long>() ?? 0, source, cancellation);
         }, true, "Compositor");
-        registry.Function(owner, "SocketPath()", "The path of the compositor's control socket.", _ => new StringValue(link.SocketPath), "Compositor");
+        registry.Function(owner, "SocketPath()", "The path of the compositor's control socket.", _ => new TextValue(link.SocketPath), "Compositor");
     }
 }

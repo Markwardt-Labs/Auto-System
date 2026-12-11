@@ -4,12 +4,12 @@ namespace Markwardt.ControlScript;
 /// Immutable text. <see cref="Length"/>, indexing and slicing count Unicode scalar values, not UTF-16 units.
 /// </summary>
 /// <param name="text">The text.</param>
-internal sealed class StringValue(string text) : ScriptValue
+internal sealed class TextValue(string text) : ScriptValue
 {
     /// <summary>
     /// The empty string.
     /// </summary>
-    public static readonly StringValue Empty = new(string.Empty);
+    public static readonly TextValue Empty = new(string.Empty);
 
     /// <summary>
     /// Quotes text as a script string literal.
@@ -86,7 +86,7 @@ internal sealed class StringValue(string text) : ScriptValue
     }
 
     /// <inheritdoc />
-    public override string TypeName => "String";
+    public override string TypeName => "Text";
 
     /// <summary>
     /// Converts a scalar index to a UTF-16 offset.
@@ -144,7 +144,7 @@ internal sealed class StringValue(string text) : ScriptValue
 
     /// <inheritdoc />
     public override bool ValueEquals(ScriptValue other)
-        => other is StringValue value && string.Equals(value.Text, Text, StringComparison.Ordinal);
+        => other is TextValue value && string.Equals(value.Text, Text, StringComparison.Ordinal);
 
     /// <inheritdoc />
     public override int ValueHash()

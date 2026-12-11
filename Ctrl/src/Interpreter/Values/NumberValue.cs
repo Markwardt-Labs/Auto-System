@@ -4,7 +4,7 @@ namespace Markwardt.ControlScript;
 /// A 64-bit IEEE 754 number.
 /// </summary>
 /// <param name="value">The number.</param>
-internal sealed class FloatValue(double value) : ScriptValue
+internal sealed class NumberValue(double value) : ScriptValue
 {
     /// <summary>
     /// Formats a float in shortest round-trip form with <c>.0</c> when it is integral.
@@ -33,13 +33,13 @@ internal sealed class FloatValue(double value) : ScriptValue
     public double Value { get; } = value;
 
     /// <inheritdoc />
-    public override string TypeName => "Float";
+    public override string TypeName => "Number";
 
     /// <inheritdoc />
     public override bool ValueEquals(ScriptValue other)
         => other switch
         {
-            FloatValue number => number.Value == Value,
+            NumberValue number => number.Value == Value,
             IntegerValue integer => IntegerValue.Equal(integer.Value, Value),
             _ => false,
         };

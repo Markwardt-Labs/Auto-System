@@ -112,7 +112,7 @@ public sealed class WindowPropertyTests
         {
             Assert.Equal(520, ((IntegerValue)await harness.Program.CallFunction("ReadWidth", CallArguments.Empty)).Value);
             Assert.Equal(260, ((IntegerValue)await harness.Program.CallFunction("ReadHeight", CallArguments.Empty)).Value);
-            Assert.Equal("Hello", ((StringValue)await harness.Program.CallFunction("ReadTitle", CallArguments.Empty)).Text);
+            Assert.Equal("Hello", ((TextValue)await harness.Program.CallFunction("ReadTitle", CallArguments.Empty)).Text);
         });
     }
 

@@ -46,7 +46,7 @@ internal sealed class AnalysisCodes
     public string TypeMismatch { get; } = "E0301";
 
     /// <summary>
-    /// A condition is neither Boolean nor null.
+    /// A condition is neither a Condition nor null.
     /// </summary>
     public string BadCondition { get; } = "E0302";
 

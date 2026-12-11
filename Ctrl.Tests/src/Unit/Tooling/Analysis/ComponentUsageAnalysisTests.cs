@@ -5,22 +5,22 @@ public sealed class ComponentUsageAnalysisTests
     private readonly LanguageFeatureFixture features = new();
 
     private readonly string declarations = """
-        component Level(label: String)
+        component Level(label: Text)
           Slider
             Value: 1
 
-        component Wrapped(label: String)
+        component Wrapped(label: Text)
           Level(label)
 
-        component Pair(label: String)
+        component Pair(label: Text)
           Text label
           Text label
 
-        component Maybe(label: String)
+        component Maybe(label: Text)
           if label != ""
             Text label
 
-        component Rows(entries: List<String>)
+        component Rows(entries: List<Text>)
           Column
             for entry in entries
               Button "Remove"

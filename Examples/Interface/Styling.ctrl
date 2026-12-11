@@ -65,7 +65,7 @@ function ThemeFor(choice: Look)
 
 effect => UserInterface.SetTheme(ThemeFor(look))
 
-component Swatch(label: String, tint: Color)
+component Swatch(label: Text, tint: Color)
   Column
     Gap: 4
     Align: .Center
@@ -80,7 +80,7 @@ component Swatch(label: String, tint: Color)
       FontSize: 11
       Color: Theme.TextMuted
 
-component Section(title: String)
+component Section(title: Text)
   Column
     Gap: 8
     Padding: 12
@@ -104,7 +104,7 @@ window MainWindow
         Row
           Gap: 8
           for choice in Look.Members()
-            Button(ToString(choice)) => look = choice
+            Button(ToText(choice)) => look = choice
               Style: Chip
               Selected: look == choice
           Button "Disabled"

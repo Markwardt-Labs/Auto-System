@@ -444,9 +444,9 @@ public sealed class DataStoreIntegrationTests : IDisposable
     [Fact]
     public async Task StorageDirectoriesAreCreatedPrivateUnderTheXdgFolders()
     {
-        string data = ((StringValue)await fixture.Call(first, "Storage", "DataDirectory")).Text;
-        string cache = ((StringValue)await fixture.Call(first, "Storage", "CacheDirectory")).Text;
-        string configuration = ((StringValue)await fixture.Call(first, "Storage", "ConfigurationDirectory")).Text;
+        string data = ((TextValue)await fixture.Call(first, "Storage", "DataDirectory")).Text;
+        string cache = ((TextValue)await fixture.Call(first, "Storage", "CacheDirectory")).Text;
+        string configuration = ((TextValue)await fixture.Call(first, "Storage", "ConfigurationDirectory")).Text;
         Assert.Equal(fixture.Folder.Combine("home", ".local", "share", "Alpha"), data);
         Assert.Equal(fixture.Folder.Combine("home", ".cache", "Alpha"), cache);
         Assert.Equal(fixture.Folder.Combine("home", ".config", "Alpha"), configuration);
@@ -455,7 +455,7 @@ public sealed class DataStoreIntegrationTests : IDisposable
             Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute, File.GetUnixFileMode(folder));
         }
 
-        Assert.Equal(data, ((StringValue)await fixture.Call(first, "Storage", "DataDirectory")).Text);
+        Assert.Equal(data, ((TextValue)await fixture.Call(first, "Storage", "DataDirectory")).Text);
         IInstanceContext reserved = fixture.Context(application: "ctrl");
         await V.ThrowsTask("ValueError", async () => await fixture.Call(reserved, "Storage", "ConfigurationDirectory"));
     }
@@ -508,11 +508,11 @@ public sealed class DataStoreIntegrationTests : IDisposable
     {
         IPersistentStateStore states = fixture.Services.StateStores.Create(first);
         StateKey volume = new() { Kind = StateStorageKind.Persisted, Key = "volume" };
-        await states.Reject(volume, V.S("loud"), "Expected Integer but got String");
+        await states.Reject(volume, V.S("loud"), "Expected Integer but got Text");
         IReadOnlyDictionary<string, ScriptValue> rejected = await states.Rejected("Alpha");
         MapValue entry = (MapValue)rejected["volume"];
         V.Eq(V.S("loud"), entry.Get("Value"));
-        V.Eq(V.S("Expected Integer but got String"), entry.Get("Reason"));
+        V.Eq(V.S("Expected Integer but got Text"), entry.Get("Reason"));
         Assert.True(((IntegerValue)entry.Get("Time")).Value > 1_600_000_000_000);
         Assert.Null(await states.Load(volume));
         await states.Save(volume, V.I(1));

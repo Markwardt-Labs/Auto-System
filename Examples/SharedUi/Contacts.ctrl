@@ -9,8 +9,8 @@ application
   Permissions: []
 
 record Contact
-  Email: String key
-  Person: String
+  Email: Text key
+  Person: Text
 
 state contacts: List<Contact> = [
   Contact(Email: "ada@example.com", Person: "Ada"),
@@ -21,11 +21,11 @@ derive emails = contacts.Select(_.Email)
 style Pill for Button extends Look.Primary
   CornerRadius: 999
 
-function Describe(email: String) -> String
+function Describe(email: Text) -> Text
   constant found = contacts.Find(_.Email == email)
   return if found == null then email else "{found.Person} <{email}>"
 
-function Forget(email: String)
+function Forget(email: Text)
   if Confirm.Ask("Forget {Describe(email)}?") == true
     contacts = contacts.Where(_.Email != email)
 

@@ -31,7 +31,7 @@ internal sealed class WindowHandle(IWindowInstance owner) : TypeValue
         switch (name)
         {
             case "Close":
-                return Callable(name, async (arguments, token) => BooleanValue.Of(await Window.Close(Result(arguments), token)));
+                return Callable(name, async (arguments, token) => ConditionValue.Of(await Window.Close(Result(arguments), token)));
             case "Focus":
                 return Sync(name, () => Window.Surface?.Focus());
             case "Minimize":
@@ -43,26 +43,26 @@ internal sealed class WindowHandle(IWindowInstance owner) : TypeValue
             case "SetTitle":
                 return new FunctionValue(new NativeCallable(name, (arguments, _) =>
                 {
-                    Window.Values["Title"] = new StringValue(arguments.Positional.Count > 0 ? arguments.Positional[0].ToText() : string.Empty);
+                    Window.Values["Title"] = new TextValue(arguments.Positional.Count > 0 ? arguments.Positional[0].ToText() : string.Empty);
                     Window.Surface?.Apply("Title", Window.Values);
                     return ValueTask.FromResult<ScriptValue>(NullValue.Instance);
                 }));
             case "Wait":
                 return Callable(name, async (_, token) => await Window.Wait(token));
             case "Title":
-                return new StringValue(Window.Title);
+                return new TextValue(Window.Title);
             case "Width":
                 return new IntegerValue(Window.Surface?.Width ?? ToInteger("Width", 640));
             case "Height":
                 return new IntegerValue(Window.Surface?.Height ?? ToInteger("Height", 480));
             case "IsOpen":
-                return BooleanValue.Of(Window.IsOpen);
+                return ConditionValue.Of(Window.IsOpen);
             case "IsMaximized":
-                return BooleanValue.Of(Window.Surface?.IsMaximized ?? false);
+                return ConditionValue.Of(Window.Surface?.IsMaximized ?? false);
             case "IsMinimized":
-                return BooleanValue.Of(Window.Surface?.IsMinimized ?? false);
+                return ConditionValue.Of(Window.Surface?.IsMinimized ?? false);
             case "IsFocused":
-                return BooleanValue.Of(Window.Surface?.IsFocused ?? false);
+                return ConditionValue.Of(Window.Surface?.IsFocused ?? false);
         }
 
         if (Window.Names.Find(name).Count > 0 || Window.Names.IsRepeated(name))
@@ -99,7 +99,7 @@ internal sealed class WindowHandle(IWindowInstance owner) : TypeValue
     }
 
     private int ToInteger(string name, int fallback)
-        => Window.Values.TryGetValue(name, out ScriptValue? value) && value is IntegerValue or FloatValue ? (int)(value is IntegerValue whole ? whole.Value : ((FloatValue)value).Value) : fallback;
+        => Window.Values.TryGetValue(name, out ScriptValue? value) && value is IntegerValue or NumberValue ? (int)(value is IntegerValue whole ? whole.Value : ((NumberValue)value).Value) : fallback;
 
     private FunctionValue Sync(string name, Action action)
         => new(new NativeCallable(name, (_, _) =>

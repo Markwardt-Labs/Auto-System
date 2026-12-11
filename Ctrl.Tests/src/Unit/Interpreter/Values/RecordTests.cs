@@ -10,8 +10,8 @@ public sealed class RecordTests
         => new("TodoItem",
         [
             new RecordField { Name = "Identifier", Type = ScriptType.FromName("Integer")!, IsKey = true },
-            new RecordField { Name = "Description", Type = ScriptType.FromName("String")! },
-            new RecordField { Name = "Done", Type = ScriptType.FromName("Boolean")!, Default = () => V.B(false) },
+            new RecordField { Name = "Description", Type = ScriptType.FromName("Text")! },
+            new RecordField { Name = "Done", Type = ScriptType.FromName("Condition")!, Default = () => V.B(false) },
             new RecordField { Name = "DueDate", Type = ScriptType.NullableOf(ScriptType.FromName("Integer")!), Default = () => V.Null, FormerlyNames = ["Due"] },
             new RecordField { Name = "Priority", Type = ScriptType.ForEnumeration(priority), Default = () => priority.Member("Low") },
         ]);
@@ -64,9 +64,9 @@ public sealed class RecordTests
     [Fact]
     public void IntegerIsAcceptedForFloatFields()
     {
-        RecordType type = new("Box", [new RecordField { Name = "Width", Type = ScriptType.FromName("Float")! }]);
+        RecordType type = new("Box", [new RecordField { Name = "Width", Type = ScriptType.FromName("Number")! }]);
         ScriptValue width = type.Create([V.I(3)], []).Get("Width");
-        Assert.IsType<FloatValue>(width);
+        Assert.IsType<NumberValue>(width);
     }
 
     [Fact]
@@ -139,7 +139,7 @@ public sealed class RecordTests
     [Fact]
     public void FromMapMatchesKeysIgnoringCaseUnderscoresAndHyphens()
     {
-        RecordType type = new("Weather", [new RecordField { Name = "CurrentWeather", Type = ScriptType.FromName("String")! }, new RecordField { Name = "FileSize", Type = ScriptType.FromName("Integer")! }]);
+        RecordType type = new("Weather", [new RecordField { Name = "CurrentWeather", Type = ScriptType.FromName("Text")! }, new RecordField { Name = "FileSize", Type = ScriptType.FromName("Integer")! }]);
         RecordValue value = type.FromMap(V.M(("current_weather", V.S("sunny")), ("file-size", V.I(5))));
         V.Eq(V.S("sunny"), value.Get("CurrentWeather"));
         V.Eq(V.I(5), value.Get("FileSize"));
@@ -152,8 +152,8 @@ public sealed class RecordTests
         RecordType type = new("Row",
         [
             new RecordField { Name = "Count", Type = ScriptType.FromName("Integer")! },
-            new RecordField { Name = "Ratio", Type = ScriptType.FromName("Float")! },
-            new RecordField { Name = "Active", Type = ScriptType.FromName("Boolean")! },
+            new RecordField { Name = "Ratio", Type = ScriptType.FromName("Number")! },
+            new RecordField { Name = "Active", Type = ScriptType.FromName("Condition")! },
             new RecordField { Name = "Timeout", Type = ScriptType.FromName("Duration")! },
             new RecordField { Name = "Accent", Type = ScriptType.FromName("Color")! },
             new RecordField { Name = "Level", Type = ScriptType.ForEnumeration(priority) },

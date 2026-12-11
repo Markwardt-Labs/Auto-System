@@ -5,7 +5,7 @@ public sealed class ModuleFeatureQueryTests
     private readonly ToolingFixture fixture = new();
 
     private readonly string kit = """
-        component Card(title: String)
+        component Card(title: Text)
           Column
             Text title
             slot Header
@@ -17,7 +17,7 @@ public sealed class ModuleFeatureQueryTests
         theme Ocean extends Dark
           Accent: #06b6d4
 
-        window Confirm(message: String) hidden
+        window Confirm(message: Text) hidden
           Text message
         """ + "\n";
 
@@ -33,7 +33,7 @@ public sealed class ModuleFeatureQueryTests
         theme Sea extends Kit.Ocean
           Accent: #000000
 
-        component Wrapper(onPick: (Function(String) -> Boolean)? = null)
+        component Wrapper(onPick: (Function(Text) -> Condition)? = null)
           Column
             slot
             slot Footer
@@ -68,7 +68,7 @@ public sealed class ModuleFeatureQueryTests
         Assert.Equal(["Kit.Ocean"], outline.Entries.Single(entry => entry.Name == "Sea").Extends);
         OutlineEntry wrapper = outline.Entries.Single(entry => entry.Name == "Wrapper");
         Assert.Equal(["slot", "slot Footer"], wrapper.Slots);
-        Assert.Equal(["onPick: (Function(String) -> Boolean)? = null"], wrapper.Parameters);
+        Assert.Equal(["onPick: (Function(Text) -> Condition)? = null"], wrapper.Parameters);
 
         string compact = fixture.Tools.Queries.Render(outline, OutputFormat.Compact);
         Assert.Contains("import styles from \"Kit.ctrl\"\n", compact);
@@ -111,7 +111,7 @@ public sealed class ModuleFeatureQueryTests
     {
         RenameResult result = await fixture.Tools.Renamer.Rename("/app/Kit.ctrl", "Card", "Panel");
         Assert.True(result.Success, result.Problem + string.Join('\n', result.Diagnostics.Select(diagnostic => diagnostic.Message)));
-        Assert.Contains("component Panel(title: String)", result.Files["/app/Kit.ctrl"]);
+        Assert.Contains("component Panel(title: Text)", result.Files["/app/Kit.ctrl"]);
         string changed = result.Files["/app/Main.ctrl"];
         Assert.Contains("style for Kit.Panel\n", changed);
         Assert.Contains("  Kit.Panel(\"Disks\")\n", changed);
@@ -146,7 +146,7 @@ public sealed class ModuleFeatureQueryTests
         ShowResult shown = await fixture.Tools.Shower.Show("/app/Main.ctrl", "Kit.Card", true);
         Assert.True(shown.Found);
         Assert.Equal("/app/Kit.ctrl", shown.File);
-        Assert.StartsWith("component Card(title: String)", shown.Text);
+        Assert.StartsWith("component Card(title: Text)", shown.Text);
         Assert.Contains(shown.Usages, usage => usage.File == "/app/Main.ctrl" && usage.Line == 18);
     }
 

@@ -16,9 +16,9 @@ internal sealed class StaticType
     public static readonly StaticType Null = new(StaticTypeKind.Null);
 
     /// <summary>
-    /// The Boolean type.
+    /// The condition type.
     /// </summary>
-    public static readonly StaticType Boolean = new(StaticTypeKind.Boolean);
+    public static readonly StaticType Condition = new(StaticTypeKind.Condition);
 
     /// <summary>
     /// The integer type.
@@ -26,14 +26,14 @@ internal sealed class StaticType
     public static readonly StaticType Integer = new(StaticTypeKind.Integer);
 
     /// <summary>
-    /// The float type.
+    /// The number type, a 64-bit float.
     /// </summary>
-    public static readonly StaticType Float = new(StaticTypeKind.Float);
+    public static readonly StaticType Number = new(StaticTypeKind.Number);
 
     /// <summary>
-    /// The string type.
+    /// The text type.
     /// </summary>
-    public static readonly StaticType String = new(StaticTypeKind.String);
+    public static readonly StaticType Text = new(StaticTypeKind.Text);
 
     /// <summary>
     /// The color type.
@@ -79,11 +79,6 @@ internal sealed class StaticType
     /// The error type.
     /// </summary>
     public static readonly StaticType Error = new(StaticTypeKind.Error);
-
-    /// <summary>
-    /// The number type, an integer or a float.
-    /// </summary>
-    public static readonly StaticType Number = Union(Integer, Float);
 
     /// <summary>
     /// Creates a list type.
@@ -266,7 +261,7 @@ internal sealed class StaticType
             return Arguments.Any(member => member.Accepts(actual));
         }
 
-        if (Kind == StaticTypeKind.Float && actual.Kind == StaticTypeKind.Integer)
+        if (Kind == StaticTypeKind.Number && actual.Kind == StaticTypeKind.Integer)
         {
             return true;
         }

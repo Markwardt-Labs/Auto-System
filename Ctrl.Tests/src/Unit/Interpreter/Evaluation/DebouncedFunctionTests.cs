@@ -50,11 +50,11 @@ public sealed class DebouncedFunctionTests : IAsyncLifetime
     {
         IScriptProgram program = await Load("@Debounced(300Milliseconds)\nfunction Search(query)\n  Print(\"search {query}\")\n");
 
-        await Call(program, "Search", new StringValue("a"));
+        await Call(program, "Search", new TextValue("a"));
         await h.Advance(TimeSpan.FromMilliseconds(100));
-        await Call(program, "Search", new StringValue("ab"));
+        await Call(program, "Search", new TextValue("ab"));
         await h.Advance(TimeSpan.FromMilliseconds(100));
-        await Call(program, "Search", new StringValue("abc"));
+        await Call(program, "Search", new TextValue("abc"));
         await h.Advance(TimeSpan.FromMilliseconds(299));
         Assert.Empty(Printed());
         await h.Advance(TimeSpan.FromMilliseconds(1));
@@ -67,7 +67,7 @@ public sealed class DebouncedFunctionTests : IAsyncLifetime
     {
         IScriptProgram program = await Load("@Debounced(1Second)\nfunction Search(query)\n  Print(\"search {query}\")\n  42\n");
 
-        ScriptValue result = await Call(program, "Search", new StringValue("a"));
+        ScriptValue result = await Call(program, "Search", new TextValue("a"));
 
         Assert.IsType<NullValue>(result);
         Assert.Empty(Printed());
@@ -78,9 +78,9 @@ public sealed class DebouncedFunctionTests : IAsyncLifetime
     {
         IScriptProgram program = await Load("@Debounced(50Milliseconds)\nfunction Search(query)\n  Print(\"search {query}\")\n");
 
-        await Call(program, "Search", new StringValue("a"));
+        await Call(program, "Search", new TextValue("a"));
         await h.Advance(TimeSpan.FromMilliseconds(50));
-        await Call(program, "Search", new StringValue("b"));
+        await Call(program, "Search", new TextValue("b"));
         await h.Advance(TimeSpan.FromMilliseconds(50));
 
         Assert.Equal(["search a", "search b"], Printed());
@@ -127,7 +127,7 @@ public sealed class DebouncedFunctionTests : IAsyncLifetime
     {
         IScriptProgram program = await Load("function Search(query)\n  Print(\"search {query}\")\n");
 
-        await Call(program, "Search", new StringValue("a"));
+        await Call(program, "Search", new TextValue("a"));
 
         Assert.Equal(["search a"], Printed());
     }
@@ -137,7 +137,7 @@ public sealed class DebouncedFunctionTests : IAsyncLifetime
     {
         IScriptProgram program = await Load("@Debounced(1Second)\nfunction Search(query)\n  Print(\"search {query}\")\n", withPolicies: false);
 
-        await Call(program, "Search", new StringValue("a"));
+        await Call(program, "Search", new TextValue("a"));
 
         Assert.Equal(["search a"], Printed());
     }

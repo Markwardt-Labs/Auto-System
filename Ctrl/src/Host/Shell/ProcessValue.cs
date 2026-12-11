@@ -28,7 +28,7 @@ internal sealed class ProcessValue(IRunningProcess process, Func<ProcessOutcome,
         {
             lock (gate)
             {
-                return lines ??= new StreamHandle(async cancellation => await Process.NextLine(cancellation) is string line ? new StringValue(line) : null, () => ValueTask.CompletedTask);
+                return lines ??= new StreamHandle(async cancellation => await Process.NextLine(cancellation) is string line ? new TextValue(line) : null, () => ValueTask.CompletedTask);
             }
         }
     }
@@ -42,7 +42,7 @@ internal sealed class ProcessValue(IRunningProcess process, Func<ProcessOutcome,
         {
             lock (gate)
             {
-                return errorLines ??= new StreamHandle(async cancellation => await Process.NextErrorLine(cancellation) is string line ? new StringValue(line) : null, () => ValueTask.CompletedTask);
+                return errorLines ??= new StreamHandle(async cancellation => await Process.NextErrorLine(cancellation) is string line ? new TextValue(line) : null, () => ValueTask.CompletedTask);
             }
         }
     }

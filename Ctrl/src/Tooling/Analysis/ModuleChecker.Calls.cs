@@ -209,7 +209,7 @@ internal sealed partial class ModuleChecker
         }
 
         StaticType type = CallResultType(callee, function);
-        if (type.Kind is StaticTypeKind.Integer or StaticTypeKind.Float or StaticTypeKind.Boolean or StaticTypeKind.Duration)
+        if (type.Kind is StaticTypeKind.Integer or StaticTypeKind.Number or StaticTypeKind.Condition or StaticTypeKind.Duration)
         {
             tainted = false;
         }
@@ -259,7 +259,7 @@ internal sealed partial class ModuleChecker
 
         return path switch
         {
-            "ToString" or "TypeOf" or "Dump" => StaticType.String,
+            "ToText" or "TypeOf" or "Dump" => StaticType.Text,
             "Range" => StaticType.Range,
             "Set" => StaticType.Set,
             "Error" => StaticType.Error,
@@ -270,20 +270,20 @@ internal sealed partial class ModuleChecker
             "Runtime.Start" => StaticType.HandleOf("Instance"),
             "Accessibility.Find" => StaticType.HandleOf("AccessibleElement").OrNull(),
             "Process.Run" => Record("ProcessResult"),
-            "Process.Output" or "FileSystem.ReadText" or "Json.Serialize" or "Uuid.New" or "Hash.Compute" or "Path.Combine" or "Path.FileName" or "Path.Directory" or "Path.Absolute" or "Path.Relative" or "Path.Stem" or "Path.Extension" or "Path.Expand" or "Path.Within" => StaticType.String,
+            "Process.Output" or "FileSystem.ReadText" or "Json.Serialize" or "Uuid.New" or "Hash.Compute" or "Path.Combine" or "Path.FileName" or "Path.Directory" or "Path.Absolute" or "Path.Relative" or "Path.Stem" or "Path.Extension" or "Path.Expand" or "Path.Within" => StaticType.Text,
             "Http.Get" or "Http.Post" or "Http.Send" => Record("HttpResponse"),
             "Time.Now" or "Time.Parts" => Record("TimeParts"),
             "Url.Parse" => Record("UrlParts"),
             "System.Disks" => StaticType.ListOf(Record("DiskInformation")),
             "FileSystem.ListDirectory" => StaticType.ListOf(Record("DirectoryEntry")),
-            "FileSystem.ReadLines" => StaticType.ListOf(StaticType.String),
+            "FileSystem.ReadLines" => StaticType.ListOf(StaticType.Text),
             "Desktop.Windows" => StaticType.ListOf(Record("DesktopWindow")),
             "Desktop.Displays" => StaticType.ListOf(Record("DisplayInformation")),
             "Desktop.Applications" => StaticType.ListOf(Record("ApplicationInformation")),
             "System.Memory" => Record("MemoryInformation"),
             "System.Information" => Record("SystemInformation"),
             "System.Processes" => StaticType.ListOf(Record("ProcessInformation")),
-            _ when path.StartsWith("Format.", StringComparison.Ordinal) => StaticType.String,
+            _ when path.StartsWith("Format.", StringComparison.Ordinal) => StaticType.Text,
             _ => StaticType.Unknown,
         };
     }
@@ -292,12 +292,12 @@ internal sealed partial class ModuleChecker
     {
         switch (receiver.Kind)
         {
-            case StaticTypeKind.String:
+            case StaticTypeKind.Text:
                 return method switch
                 {
-                    "Trim" or "TrimStart" or "TrimEnd" or "ToUpperCase" or "ToLowerCase" or "Replace" or "Repeat" or "PadStart" or "PadEnd" => StaticType.String,
-                    "Split" or "Lines" or "Characters" or "SplitArguments" => StaticType.ListOf(StaticType.String),
-                    "Contains" or "StartsWith" or "EndsWith" => StaticType.Boolean,
+                    "Trim" or "TrimStart" or "TrimEnd" or "ToUpperCase" or "ToLowerCase" or "Replace" or "Repeat" or "PadStart" or "PadEnd" => StaticType.Text,
+                    "Split" or "Lines" or "Characters" or "SplitArguments" => StaticType.ListOf(StaticType.Text),
+                    "Contains" or "StartsWith" or "EndsWith" => StaticType.Condition,
                     "IndexOf" => StaticType.Integer,
                     _ => StaticType.Unknown,
                 };
@@ -307,8 +307,8 @@ internal sealed partial class ModuleChecker
                     "Where" or "Sorted" or "Reversed" or "Take" or "Skip" or "TakeLast" or "SkipLast" or "Distinct" or "Slice" or "Clone" => receiver,
                     "First" or "Last" or "Find" or "MaximumBy" or "MinimumBy" => receiver.Element.OrNull(),
                     "Select" or "SelectMany" or "Zip" or "Flatten" or "Chunk" => StaticType.ListOf(StaticType.Unknown),
-                    "Join" => StaticType.String,
-                    "Contains" or "Any" or "All" or "Remove" => StaticType.Boolean,
+                    "Join" => StaticType.Text,
+                    "Contains" or "Any" or "All" or "Remove" => StaticType.Condition,
                     "IndexOf" or "FindIndex" => StaticType.Integer,
                     "ToSet" => StaticType.Set,
                     _ => StaticType.Unknown,
@@ -316,9 +316,9 @@ internal sealed partial class ModuleChecker
             case StaticTypeKind.Map:
                 return method switch
                 {
-                    "Keys" => StaticType.ListOf(StaticType.String),
+                    "Keys" => StaticType.ListOf(StaticType.Text),
                     "Values" => StaticType.ListOf(receiver.Element),
-                    "ContainsKey" => StaticType.Boolean,
+                    "ContainsKey" => StaticType.Condition,
                     "Get" => receiver.Element.OrNull(),
                     "Where" or "SelectValues" or "Merge" or "PickKeys" or "OmitKeys" or "Clone" => receiver,
                     _ => StaticType.Unknown,

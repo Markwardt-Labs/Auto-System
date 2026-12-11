@@ -3,8 +3,8 @@ application
 
 record TodoItem
   Identifier: Integer key
-  Description: String
-  Done: Boolean = false
+  Description: Text
+  Done: Condition = false
 
 state todos: List<TodoItem> = [] persisted
 state nextIdentifier = 1 persisted

@@ -44,7 +44,7 @@ internal sealed class PathLibrary(IPathContext context, IGlobMatcher glob) : IBu
     public void Register(IBuiltinRegistry registry)
     {
         string owner = "Path";
-        registry.Function(owner, "Combine(...parts)", "Joins with /; an absolute part replaces everything before it.", arguments => Combine(arguments.As<ListValue>(0).Items.Select(part => part is StringValue text ? text.Text : throw ScriptException.TypeError($"A path part must be a String but is {part.TypeName}"))));
+        registry.Function(owner, "Combine(...parts)", "Joins with /; an absolute part replaces everything before it.", arguments => Combine(arguments.As<ListValue>(0).Items.Select(part => part is TextValue text ? text.Text : throw ScriptException.TypeError($"A path part must be Text but is {part.TypeName}"))));
         registry.Function(owner, "Directory(path)", "The directory part.", arguments => DirectoryOf(arguments.Text(0)));
         registry.Function(owner, "FileName(path)", "The file name.", arguments => FileNameOf(arguments.Text(0)));
         registry.Function(owner, "Stem(path)", "The file name without its extension.", arguments =>

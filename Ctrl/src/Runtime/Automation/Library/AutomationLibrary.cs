@@ -19,7 +19,7 @@ internal sealed class AutomationLibrary(IAutomationHost host) : IBuiltinLibrary
         Pointer(registry, "Hover", UiInputKind.Hover, "Moves the pointer to the center of the node.");
         registry.FunctionTask(owner, "TypeText(node, text, replace = true)", "Focuses the node and types the text, replacing what the node held unless replace is false.", async (arguments, token) =>
         {
-            await Guard().Ui.TypeText(arguments[0], arguments.Text(1), arguments.Boolean(2), token);
+            await Guard().Ui.TypeText(arguments[0], arguments.Text(1), arguments.Condition(2), token);
             return NullValue.Instance;
         });
         registry.FunctionTask(owner, "Select(node, value)", "Chooses a value in a Dropdown, a row in a ListView or TableView (by item), or a tab in a TabView.", async (arguments, token) =>
@@ -28,7 +28,7 @@ internal sealed class AutomationLibrary(IAutomationHost host) : IBuiltinLibrary
             return NullValue.Instance;
         });
         registry.FunctionTask(owner, "Text(node)", "The text the node currently displays.", async (arguments, token) =>
-            new StringValue(await Guard().Ui.Text(arguments[0], token)));
+            new TextValue(await Guard().Ui.Text(arguments[0], token)));
         registry.FunctionTask(owner, "PressKey(key, modifiers = [])", "Sends a key to the focused node.", async (arguments, token) =>
         {
             await Guard().Ui.PressKey(arguments[0], arguments[1], token);
@@ -45,9 +45,9 @@ internal sealed class AutomationLibrary(IAutomationHost host) : IBuiltinLibrary
             return NullValue.Instance;
         });
         registry.FunctionTask(owner, "Screenshot(window = null, path = null)", "Renders a window to a PNG and returns the path.", async (arguments, token) =>
-            new StringValue(await Guard().Ui.Screenshot(Optional(arguments, 0), arguments.OptionalText(1), token)));
+            new TextValue(await Guard().Ui.Screenshot(Optional(arguments, 0), arguments.OptionalText(1), token)));
         registry.FunctionTask(owner, "Tree(window = null)", "A text outline of the window's nodes: kind, Name, position and size, and the properties that matter (text, value, checked, enabled).", async (arguments, token) =>
-            new StringValue(await Guard().Ui.Tree(Optional(arguments, 0), token)));
+            new TextValue(await Guard().Ui.Tree(Optional(arguments, 0), token)));
         registry.FunctionTask(owner, "WaitUntil(condition, timeout = 5Seconds)", "Suspends until the function returns true. Virtual time passes while waiting. Throws TimeoutError otherwise.", async (arguments, token) =>
         {
             IAutomationHost current = Guard();

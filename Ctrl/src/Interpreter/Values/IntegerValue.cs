@@ -38,7 +38,7 @@ internal sealed class IntegerValue(long value) : ScriptValue
         => other switch
         {
             IntegerValue integer => integer.Value == Value,
-            FloatValue number => Equal(Value, number.Value),
+            NumberValue number => Equal(Value, number.Value),
             _ => false,
         };
 

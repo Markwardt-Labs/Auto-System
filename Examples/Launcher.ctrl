@@ -18,7 +18,7 @@ function Rescan()
       && entry.Name.EndsWith(".ctrl")
       && entry.Path != Runtime.File)
 
-function IsRunning(file: DirectoryEntry) -> Boolean
+function IsRunning(file: DirectoryEntry) -> Condition
   constant started = instances[file.Path]
   return started != null && started.Status == .Running
 

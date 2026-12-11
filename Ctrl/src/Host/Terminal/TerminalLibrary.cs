@@ -55,7 +55,7 @@ internal sealed class TerminalLibrary(IInstanceContextAccessor accessor, IProces
             throw ScriptException.ValueError("The command list is empty");
         }
 
-        return [.. list.Items.Select(item => item is StringValue part ? part.Text : throw ScriptException.TypeError($"A command argument must be a String but is {item.TypeName}"))];
+        return [.. list.Items.Select(item => item is TextValue part ? part.Text : throw ScriptException.TypeError($"A command argument must be Text but is {item.TypeName}"))];
     }
 
     private int Size(BoundArguments arguments, int index, string name)
@@ -166,7 +166,7 @@ internal sealed class TerminalLibrary(IInstanceContextAccessor accessor, IProces
         });
         registry.Method(type, "Snapshot()", "The visible rows as a TerminalSnapshot record.", arguments => converter.Convert(SessionOf(arguments).Snapshot()));
         registry.MethodTask(type, "Wait(timeout = null)", "Suspends until the screen changed since the previous Wait or the program exited. Returns true when something changed, and false on timeout or when the program exited without further change.", async (arguments, cancellation) =>
-            BooleanValue.Of(await SessionOf(arguments).Wait(arguments.IsNull(0) ? null : arguments.As<DurationValue>(0).ToTimeSpan(), cancellation)));
+            ConditionValue.Of(await SessionOf(arguments).Wait(arguments.IsNull(0) ? null : arguments.As<DurationValue>(0).ToTimeSpan(), cancellation)));
         registry.MethodTask(type, "Close()", "Ends the program and releases the terminal.", async (arguments, _) =>
         {
             await arguments.Self<TerminalSessionValue>().DisposeAsync();

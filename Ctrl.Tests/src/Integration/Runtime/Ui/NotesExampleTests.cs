@@ -23,8 +23,8 @@ public sealed class NotesExampleTests
 
         await harness.Type("Editor", "hello");
 
-        Assert.Equal("hello", ((StringValue)harness.State("content")).Text);
-        Assert.True(((BooleanValue)harness.State("modified")).Value);
+        Assert.Equal("hello", ((TextValue)harness.State("content")).Text);
+        Assert.True(((ConditionValue)harness.State("modified")).Value);
         Assert.Equal("Untitled *", harness.Window().Title);
     }
 
@@ -41,7 +41,7 @@ public sealed class NotesExampleTests
 
         Assert.Equal("milk\neggs", harness.Node("Editor").Properties.Get("Value", string.Empty));
         Assert.Equal("todo.txt", harness.Window().Title);
-        Assert.False(((BooleanValue)harness.State("modified")).Value);
+        Assert.False(((ConditionValue)harness.State("modified")).Value);
     }
 
     [Fact]
@@ -68,7 +68,7 @@ public sealed class NotesExampleTests
         await harness.Click("File");
         await harness.Click("OpenMenuItem");
 
-        Assert.Equal("from menu", ((StringValue)harness.State("content")).Text);
+        Assert.Equal("from menu", ((TextValue)harness.State("content")).Text);
     }
 
     [Fact]
@@ -174,7 +174,7 @@ public sealed class NotesExampleTests
 
             await harness.Press(Key.O, ModifierKey.Control);
 
-            Assert.Equal(string.Empty, ((StringValue)harness.State("content")).Text);
+            Assert.Equal(string.Empty, ((TextValue)harness.State("content")).Text);
             Assert.NotEmpty(harness.Failures);
         }
         finally

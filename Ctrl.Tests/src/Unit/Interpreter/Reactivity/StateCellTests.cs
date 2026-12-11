@@ -35,10 +35,10 @@ public sealed class StateCellTests
         StateCell cell = new(h.Graph, "number", new IntegerValue(1));
         long before = cell.Version;
 
-        await h.Run(() => cell.Assign(new FloatValue(1.0)));
+        await h.Run(() => cell.Assign(new NumberValue(1.0)));
 
         Assert.Equal(before + 1, cell.Version);
-        Assert.IsType<FloatValue>(cell.Value);
+        Assert.IsType<NumberValue>(cell.Value);
     }
 
     [Fact]
@@ -63,9 +63,9 @@ public sealed class StateCellTests
         int raised = 0;
         cell.Changed += _ => raised++;
 
-        await h.Run(() => cell.Assign(new StringValue("text")));
-        await h.Run(() => cell.Restore(new StringValue("restored")));
-        Assert.Equal("restored", ((StringValue)cell.Value).Text);
+        await h.Run(() => cell.Assign(new TextValue("text")));
+        await h.Run(() => cell.Restore(new TextValue("restored")));
+        Assert.Equal("restored", ((TextValue)cell.Value).Text);
         await h.Run(() => cell.Assign(list));
         await h.Run(() => list.Add(new IntegerValue(1)));
 

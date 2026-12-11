@@ -102,7 +102,7 @@ public sealed class ColorDurationMathTests
         V.Eq(V.F(Math.Tau), fixture.Registry.FindProperty("Math", "Tau")!.Getter(null));
         V.Eq(V.F(Math.E), fixture.Registry.FindProperty("Math", "Euler")!.Getter(null));
         V.Eq(V.F(double.PositiveInfinity), fixture.Registry.FindProperty("Math", "Infinity")!.Getter(null));
-        Assert.True(double.IsNaN(((FloatValue)fixture.Registry.FindProperty("Math", "NotANumber")!.Getter(null)).Value));
+        Assert.True(double.IsNaN(((NumberValue)fixture.Registry.FindProperty("Math", "NotANumber")!.Getter(null)).Value));
         V.Eq(V.B(true), await fixture.Call("Math", "IsNotANumber", V.F(double.NaN)));
         V.Eq(V.B(false), await fixture.Call("Math", "IsNotANumber", V.I(1)));
     }
@@ -147,7 +147,7 @@ public sealed class ColorDurationMathTests
         V.Eq(V.I(-2), await fixture.Call("Math", "Truncate", V.F(-2.9)));
         Assert.IsType<IntegerValue>(await fixture.Call("Math", "Floor", V.F(2.7)));
         V.Eq(V.I(5), await fixture.Call("Math", "Floor", V.I(5)));
-        Assert.IsType<FloatValue>(await fixture.Call("Math", "Floor", V.F(1e30)));
+        Assert.IsType<NumberValue>(await fixture.Call("Math", "Floor", V.F(1e30)));
     }
 
     [Fact]
@@ -157,8 +157,8 @@ public sealed class ColorDurationMathTests
         V.Eq(V.I(-3), await fixture.Call("Math", "Round", V.F(-2.5)));
         Assert.IsType<IntegerValue>(await fixture.Call("Math", "Round", V.F(2.4)));
         V.Eq(V.F(3.14), await fixture.Call("Math", "Round", V.F(3.14159), V.I(2)));
-        Assert.IsType<FloatValue>(await fixture.Call("Math", "Round", V.F(3.14159), V.I(2)));
-        Assert.IsType<FloatValue>(await fixture.Call("Math", "Round", V.I(5), V.I(2)));
+        Assert.IsType<NumberValue>(await fixture.Call("Math", "Round", V.F(3.14159), V.I(2)));
+        Assert.IsType<NumberValue>(await fixture.Call("Math", "Round", V.I(5), V.I(2)));
         await V.ThrowsTask("ValueError", async () => await fixture.Call("Math", "Round", V.F(1), V.I(-1)));
     }
 
@@ -166,7 +166,7 @@ public sealed class ColorDurationMathTests
     public async Task PowersRootsAndLogarithms()
     {
         V.Eq(V.F(3), await fixture.Call("Math", "SquareRoot", V.I(9)));
-        Assert.True(double.IsNaN(((FloatValue)await fixture.Call("Math", "SquareRoot", V.I(-1))).Value));
+        Assert.True(double.IsNaN(((NumberValue)await fixture.Call("Math", "SquareRoot", V.I(-1))).Value));
         V.Eq(V.I(8), await fixture.Call("Math", "Power", V.I(2), V.I(3)));
         V.Eq(V.F(Math.E), await fixture.Call("Math", "Exponential", V.I(1)));
         V.Eq(V.F(0), await fixture.Call("Math", "Logarithm", V.I(1)));
@@ -198,7 +198,7 @@ public sealed class ColorDurationMathTests
             V.Eq(first[index], second[index]);
         }
 
-        double value = ((FloatValue)first[0]).Value;
+        double value = ((NumberValue)first[0]).Value;
         Assert.InRange(value, 0, 0.9999999);
     }
 

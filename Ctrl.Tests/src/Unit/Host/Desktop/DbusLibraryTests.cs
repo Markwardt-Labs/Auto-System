@@ -48,7 +48,7 @@ public sealed class DbusLibraryTests
         => unit.Call(registry, context, "Dbus", name, arguments);
 
     private ScriptValue Text(string text)
-        => new StringValue(text);
+        => new TextValue(text);
 
     private ScriptValue Items(params ScriptValue[] items)
         => ListValue.Of(items);
@@ -135,11 +135,11 @@ public sealed class DbusLibraryTests
     [Fact]
     public async Task CallWrapsVariantDictionaryValues()
     {
-        MapValue options = MapValue.Of([new("verbose", BooleanValue.True)]);
+        MapValue options = MapValue.Of([new("verbose", ConditionValue.True)]);
         ScriptValue result = await Call(Context("Dbus"), "Call", Target("Options", Items(options)));
         Assert.Equal("a{sv}", transport.Last.Arguments[0].Signature);
         Assert.Equal("v", transport.Last.Arguments[0].Items[0].Items[1].Signature);
-        Assert.Equal("ok", ((StringValue)result).Text);
+        Assert.Equal("ok", ((TextValue)result).Text);
     }
 
     [Fact]
@@ -194,7 +194,7 @@ public sealed class DbusLibraryTests
         Assert.Equal("ProcessError", error.Error.Kind.Name);
         Assert.Contains("org.mpris.Error.Busy", error.Message);
         Assert.Contains("player is busy", error.Message);
-        Assert.Equal("org.mpris.Error.Busy", ((StringValue)((MapValue)error.Error.Data).Get("ErrorName")).Text);
+        Assert.Equal("org.mpris.Error.Busy", ((TextValue)((MapValue)error.Error.Data).Get("ErrorName")).Text);
     }
 
     [Theory]
@@ -243,7 +243,7 @@ public sealed class DbusLibraryTests
     {
         ScriptValue result = await Call(Context("Dbus"), "GetProperty", Bus("Session"), Text("org.mpris.MediaPlayer2.vlc"), Text("/org/mpris/MediaPlayer2"), Text("org.mpris.MediaPlayer2.Player"), Text("Metadata"));
         MapValue map = Assert.IsType<MapValue>(result);
-        Assert.Equal("Song", ((StringValue)map.Get("xesam:title")).Text);
+        Assert.Equal("Song", ((TextValue)map.Get("xesam:title")).Text);
         Assert.Equal(9, ((IntegerValue)map.Get("length")).Value);
         Assert.Equal("org.freedesktop.DBus.Properties", transport.Last.Interface);
         Assert.Equal("Get", transport.Last.Member);
@@ -278,7 +278,7 @@ public sealed class DbusLibraryTests
     public async Task ListServicesReturnsSortedWellKnownNames()
     {
         ListValue list = Assert.IsType<ListValue>(await Call(Context("Dbus"), "ListServices", Bus("Session")));
-        Assert.Equal(["org.example.A", "org.freedesktop.DBus", "org.mpris.MediaPlayer2.vlc"], list.Items.Select(item => ((StringValue)item).Text));
+        Assert.Equal(["org.example.A", "org.freedesktop.DBus", "org.mpris.MediaPlayer2.vlc"], list.Items.Select(item => ((TextValue)item).Text));
     }
 
     [Fact]
@@ -298,11 +298,11 @@ public sealed class DbusLibraryTests
         ListValue list = Assert.IsType<ListValue>(await Call(Context("Dbus"), "Describe", Bus("Session"), Text("org.mpris.MediaPlayer2.vlc"), Text("/org/mpris/MediaPlayer2")));
         RecordValue player = Assert.IsType<RecordValue>(Assert.Single(list.Items));
         Assert.Equal("DbusInterface", player.Type.Name);
-        Assert.Equal("org.mpris.MediaPlayer2.Player", ((StringValue)player.Get("Name")).Text);
+        Assert.Equal("org.mpris.MediaPlayer2.Player", ((TextValue)player.Get("Name")).Text);
         ListValue methods = (ListValue)player.Get("Methods");
-        RecordValue seek = (RecordValue)methods.Items.First(item => ((StringValue)((RecordValue)item).Get("Name")).Text == "Seek");
+        RecordValue seek = (RecordValue)methods.Items.First(item => ((TextValue)((RecordValue)item).Get("Name")).Text == "Seek");
         Assert.Equal("DbusMember", seek.Type.Name);
-        Assert.Equal("x", ((StringValue)seek.Get("Signature")).Text);
+        Assert.Equal("x", ((TextValue)seek.Get("Signature")).Text);
         Assert.Equal(3, ((ListValue)player.Get("Properties")).Count);
         Assert.Single(((ListValue)player.Get("Signals")).Items);
     }
@@ -311,7 +311,7 @@ public sealed class DbusLibraryTests
     public async Task IntrospectReturnsTheRawXml()
     {
         ScriptValue result = await Call(Context("Dbus"), "Introspect", Bus("Session"), Text("org.mpris.MediaPlayer2.vlc"), Text("/org/mpris/MediaPlayer2"));
-        Assert.Equal(playerXml, ((StringValue)result).Text);
+        Assert.Equal(playerXml, ((TextValue)result).Text);
     }
 
     [Fact]
@@ -371,7 +371,7 @@ public sealed class DbusLibraryTests
     public async Task ProxySetPropertyWrites()
     {
         (IInstanceContext context, ScriptValue proxy) = await Proxy("Dbus");
-        await Methods().Call(context, proxy, "SetProperty", Text("Volume"), new FloatValue(0.5));
+        await Methods().Call(context, proxy, "SetProperty", Text("Volume"), new NumberValue(0.5));
         Assert.Equal(0.5, transport.Last.Arguments[2].Items[0].Scalar);
     }
 
@@ -386,9 +386,9 @@ public sealed class DbusLibraryTests
     public async Task ProxyPropertiesExposeTheCoordinates()
     {
         (_, ScriptValue proxy) = await Proxy("Dbus");
-        Assert.Equal("org.mpris.MediaPlayer2.vlc", ((StringValue)registry.FindInstanceProperty("DbusProxy", "Service")!.Getter(proxy)).Text);
-        Assert.Equal("/org/mpris/MediaPlayer2", ((StringValue)registry.FindInstanceProperty("DbusProxy", "ObjectPath")!.Getter(proxy)).Text);
-        Assert.Equal("org.mpris.MediaPlayer2.Player", ((StringValue)registry.FindInstanceProperty("DbusProxy", "Interface")!.Getter(proxy)).Text);
+        Assert.Equal("org.mpris.MediaPlayer2.vlc", ((TextValue)registry.FindInstanceProperty("DbusProxy", "Service")!.Getter(proxy)).Text);
+        Assert.Equal("/org/mpris/MediaPlayer2", ((TextValue)registry.FindInstanceProperty("DbusProxy", "ObjectPath")!.Getter(proxy)).Text);
+        Assert.Equal("org.mpris.MediaPlayer2.Player", ((TextValue)registry.FindInstanceProperty("DbusProxy", "Interface")!.Getter(proxy)).Text);
     }
 
     [Fact]
@@ -432,13 +432,13 @@ public sealed class DbusLibraryTests
         });
         RecordValue signal = Assert.IsType<RecordValue>(await stream.Next());
         Assert.Equal("DbusSignal", signal.Type.Name);
-        Assert.Equal(":1.2", ((StringValue)signal.Get("Sender")).Text);
-        Assert.Equal("/org/mpris/MediaPlayer2", ((StringValue)signal.Get("ObjectPath")).Text);
-        Assert.Equal("PropertiesChanged", ((StringValue)signal.Get("Member")).Text);
+        Assert.Equal(":1.2", ((TextValue)signal.Get("Sender")).Text);
+        Assert.Equal("/org/mpris/MediaPlayer2", ((TextValue)signal.Get("ObjectPath")).Text);
+        Assert.Equal("PropertiesChanged", ((TextValue)signal.Get("Member")).Text);
         ListValue arguments = (ListValue)signal.Get("Arguments");
         Assert.Equal(3, arguments.Count);
-        Assert.Equal("org.mpris.MediaPlayer2.Player", ((StringValue)arguments[0]).Text);
-        Assert.Equal("Playing", ((StringValue)((MapValue)arguments[1]).Get("PlaybackStatus")).Text);
+        Assert.Equal("org.mpris.MediaPlayer2.Player", ((TextValue)arguments[0]).Text);
+        Assert.Equal("Playing", ((TextValue)((MapValue)arguments[1]).Get("PlaybackStatus")).Text);
         Assert.Equal(0, ((ListValue)arguments[2]).Count);
     }
 
@@ -492,7 +492,7 @@ public sealed class DbusLibraryTests
         transport.Subscription.Messages.Writer.TryWrite(new DbusMessage { Kind = DbusMessageKind.Signal, Sender = ":1.5", Path = "/org/x", Interface = "a.b", Member = "Secret" });
         transport.Subscription.Messages.Writer.TryWrite(new DbusMessage { Kind = DbusMessageKind.Signal, Sender = ":1.9", Path = "/org/x", Interface = "a.b", Member = "Fine" });
         RecordValue signal = (RecordValue)(await stream.Next())!;
-        Assert.Equal("Fine", ((StringValue)signal.Get("Member")).Text);
+        Assert.Equal("Fine", ((TextValue)signal.Get("Member")).Text);
     }
 
     [Fact]

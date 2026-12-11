@@ -11,10 +11,10 @@ public sealed class SceneValueConverterTests
     [Fact]
     public void BooleansIntegersFloatsAndTextAreConvertedToPlainValues()
     {
-        Assert.Equal(true, converter.ToScene(BooleanValue.True));
+        Assert.Equal(true, converter.ToScene(ConditionValue.True));
         Assert.Equal(5L, converter.ToScene(new IntegerValue(5)));
-        Assert.Equal(2.5, converter.ToScene(new FloatValue(2.5)));
-        Assert.Equal("text", converter.ToScene(new StringValue("text")));
+        Assert.Equal(2.5, converter.ToScene(new NumberValue(2.5)));
+        Assert.Equal("text", converter.ToScene(new TextValue("text")));
     }
 
     [Fact]
@@ -40,7 +40,7 @@ public sealed class SceneValueConverterTests
     [Fact]
     public void ListsBecomeListsOfConvertedItems()
     {
-        List<object?> items = Assert.IsType<List<object?>>(converter.ToScene(ListValue.Of([new IntegerValue(1), new StringValue("a")])));
+        List<object?> items = Assert.IsType<List<object?>>(converter.ToScene(ListValue.Of([new IntegerValue(1), new TextValue("a")])));
 
         Assert.Equal([1L, "a"], items);
     }
@@ -84,11 +84,11 @@ public sealed class SceneValueConverterTests
     public void FromSceneMapsPlainValuesBack()
     {
         Assert.IsType<NullValue>(converter.FromScene(null));
-        Assert.True(((BooleanValue)converter.FromScene(true)).Value);
+        Assert.True(((ConditionValue)converter.FromScene(true)).Value);
         Assert.Equal(3, ((IntegerValue)converter.FromScene(3)).Value);
         Assert.Equal(3, ((IntegerValue)converter.FromScene(3L)).Value);
-        Assert.Equal(1.5, ((FloatValue)converter.FromScene(1.5)).Value);
-        Assert.Equal("t", ((StringValue)converter.FromScene("t")).Text);
+        Assert.Equal(1.5, ((NumberValue)converter.FromScene(1.5)).Value);
+        Assert.Equal("t", ((TextValue)converter.FromScene("t")).Text);
     }
 
     [Fact]
@@ -103,14 +103,14 @@ public sealed class SceneValueConverterTests
     [Fact]
     public void FromSceneKeepsScriptValues()
     {
-        StringValue text = new("x");
+        TextValue text = new("x");
 
         Assert.Same(text, converter.FromScene(text));
     }
 
     [Fact]
     public void FromSceneOfOtherObjectsUsesTheirTextForm()
-        => Assert.Equal("Primary", ((StringValue)converter.FromScene(ScenePositionMode.Absolute.ToString().Replace("Absolute", "Primary"))).Text);
+        => Assert.Equal("Primary", ((TextValue)converter.FromScene(ScenePositionMode.Absolute.ToString().Replace("Absolute", "Primary"))).Text);
 
     [Fact]
     public void ColorConversionsRoundTrip()

@@ -63,19 +63,19 @@ internal sealed class NodeHandle(IWindowInstance window, SceneNode target) : Typ
             case "Invalidate":
                 return Function(name, _ => behavior?.Redraw?.Invoke());
             case "Width":
-                return new FloatValue(Node.Bounds.Width);
+                return new NumberValue(Node.Bounds.Width);
             case "Height":
-                return new FloatValue(Node.Bounds.Height);
+                return new NumberValue(Node.Bounds.Height);
             case "X":
-                return new FloatValue(Node.Bounds.X);
+                return new NumberValue(Node.Bounds.X);
             case "Y":
-                return new FloatValue(Node.Bounds.Y);
+                return new NumberValue(Node.Bounds.Y);
             case "Name":
-                return new StringValue(Name);
+                return new TextValue(Name);
             case "ScrollX" when Node.Kind == SceneWidgetKind.ScrollView:
-                return new FloatValue(Node.ScrollX);
+                return new NumberValue(Node.ScrollX);
             case "ScrollY" when Node.Kind == SceneWidgetKind.ScrollView:
-                return new FloatValue(Node.ScrollY);
+                return new NumberValue(Node.ScrollY);
         }
 
         if (behavior is not null && behavior.Values.TryGetValue(name, out ScriptValue? known))
@@ -85,10 +85,10 @@ internal sealed class NodeHandle(IWindowInstance window, SceneNode target) : Typ
 
         return name switch
         {
-            "Visible" => BooleanValue.Of(Node.Visible),
-            "Enabled" => BooleanValue.Of(Node.Enabled),
-            "Selected" => BooleanValue.Of(Node.Selected),
-            "Text" or "Label" or "Title" when Node.Text is not null => new StringValue(Node.Text),
+            "Visible" => ConditionValue.Of(Node.Visible),
+            "Enabled" => ConditionValue.Of(Node.Enabled),
+            "Selected" => ConditionValue.Of(Node.Selected),
+            "Text" or "Label" or "Title" when Node.Text is not null => new TextValue(Node.Text),
             _ when Node.Properties.TryGet(name, out object? value) => converter.FromScene(value),
             _ => throw ScriptException.TypeError($"The {Node.Kind} '{Name}' has no property '{name}'"),
         };
@@ -98,7 +98,7 @@ internal sealed class NodeHandle(IWindowInstance window, SceneNode target) : Typ
         => value switch
         {
             IntegerValue integer => integer.Value,
-            FloatValue number => number.Value,
+            NumberValue number => number.Value,
             _ => 0,
         };
 

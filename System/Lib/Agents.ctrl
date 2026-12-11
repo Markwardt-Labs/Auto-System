@@ -10,66 +10,66 @@ enumeration ChatKind
 record ChatEntry
   Number: Integer key
   Kind: ChatKind
-  Text: String = ""
-  Detail: String = ""
-  ToolId: String = ""
-  Streaming: Boolean = false
-  Active: Boolean = false
-  Expanded: Boolean = false
+  Text: Text = ""
+  Detail: Text = ""
+  ToolId: Text = ""
+  Streaming: Condition = false
+  Active: Condition = false
+  Expanded: Condition = false
   Steps: List<ChatEntry> = []
 
 /// A stored conversation with an agent.
 record SessionInfo
-  Id: String key
-  Name: String
-  Completed: Boolean = false
-  Working: Boolean = false
+  Id: Text key
+  Name: Text
+  Completed: Condition = false
+  Working: Condition = false
   Created: Integer = 0
-  Editing: Boolean = false
+  Editing: Condition = false
 
 /// An agent of the machine.
 record AgentInfo
-  Id: String key
-  Name: String
-  ProviderId: String
-  ModelId: String? = null
+  Id: Text key
+  Name: Text
+  ProviderId: Text
+  ModelId: Text? = null
   Settings: Map = Map()
-  IsDefault: Boolean = false
+  IsDefault: Condition = false
 
 /// A service an agent can run on.
 record ProviderInfo
-  Id: String key
-  DisplayName: String
-  Vendor: String
-  TermsUrl: String
-  Badge: String
-  Detail: String
-  ApiKeyHint: String
-  RequiresSignIn: Boolean
-  DefaultModel: String? = null
+  Id: Text key
+  DisplayName: Text
+  Vendor: Text
+  TermsUrl: Text
+  Badge: Text
+  Detail: Text
+  ApiKeyHint: Text
+  RequiresSignIn: Condition
+  DefaultModel: Text? = null
 
 /// A question the agent asked.
 record QuestionInfo
   Id: Integer key
-  Text: String
+  Text: Text
 
 /// A setting of a model: a choice, a toggle or a number.
 record ModelSetting
-  Id: String key
-  Name: String
-  Description: String? = null
-  Kind: String
-  Choices: List<String> = []
-  Minimum: Float? = null
-  Maximum: Float? = null
-  Default: String = ""
+  Id: Text key
+  Name: Text
+  Description: Text? = null
+  Kind: Text
+  Choices: List<Text> = []
+  Minimum: Number? = null
+  Maximum: Number? = null
+  Default: Text = ""
 
 /// A model of a provider.
 record ModelInfo
-  Id: String key
-  Name: String
-  Description: String? = null
-  IsDefault: Boolean = false
+  Id: Text key
+  Name: Text
+  Description: Text? = null
+  IsDefault: Condition = false
   Settings: List<ModelSetting> = []
 
 /// The pages of the flow that creates or edits an agent.
@@ -115,7 +115,7 @@ function ListProviders() -> List<ProviderInfo>
   Providers.List().Select(map => ProviderInfo.FromMap(map))
 
 /// The models of a provider.
-function ListModels(providerId: String) -> List<ModelInfo>
+function ListModels(providerId: Text) -> List<ModelInfo>
   Providers.Models(providerId).Select(map => ModelInfo.FromMap(map))
 
 /// The questions the agent waits for an answer to.
@@ -123,15 +123,15 @@ function ListQuestions() -> List<QuestionInfo>
   Questions.Pending().Select(map => QuestionInfo.FromMap(map))
 
 /// The first characters of a text, or all of it when it is shorter.
-function Prefix(text: String, count: Integer) -> String
+function Prefix(text: Text, count: Integer) -> Text
   text[0..Math.Minimum(count, text.Length)]
 
 /// A name for a session that has none, from the time it was created.
-function DefaultSessionName(created: Integer, identifier: String) -> String
+function DefaultSessionName(created: Integer, identifier: Text) -> Text
   if created > 0 then "Session {Time.Format(created, pattern: "MMM d HH:mm")}" else "Session {Prefix(identifier, 8)}"
 
 /// The name a session starts with: the beginning of the first message.
-function SessionNameFor(prompt: String?) -> String
+function SessionNameFor(prompt: Text?) -> Text
   if prompt == null
     "Session {Time.Format(Time.UnixMilliseconds(), pattern: "MMM d HH:mm")}"
   else
@@ -151,7 +151,7 @@ function ListSessions() -> List<SessionInfo>
     Created: if map.created == null then 0 else Time.Parse(map.created, useUtc: true)))
 
 /// What a session's agent is called, or an empty text.
-function AgentNameOf(session: String) -> String
+function AgentNameOf(session: Text) -> Text
   constant agent = Sessions.Agent(session)
   if agent == null then "" else agent.name
 
@@ -172,18 +172,18 @@ function FinishStreaming(items: List<ChatEntry>)
     last.Streaming = false
 
 /// Marks the last run of tool calls as running while the agent works.
-function UpdateActive(items: List<ChatEntry>, working: Boolean)
+function UpdateActive(items: List<ChatEntry>, working: Condition)
   constant last = items.Last()
   for item in items
     if item.Kind == ChatKind.Working
       item.Active = working && item == last
 
 /// Shortens the output of a tool for display.
-function Shorten(text: String, limit = 4000) -> String
+function Shorten(text: Text, limit = 4000) -> Text
   if text.Length > limit then Prefix(text, limit) + "..." else text
 
 /// Applies an event of a session to its conversation, as the Sessions library reports it: deltas grow one line that the final message replaces, neighbouring tool calls fold into one Working line, and a failure is a line of its own.
-function ApplyEvent(items: List<ChatEntry>, event: Map, working: Boolean)
+function ApplyEvent(items: List<ChatEntry>, event: Map, working: Condition)
   match event.kind
     "delta" =>
       constant last = items.Last()
@@ -227,7 +227,7 @@ function LoadTranscript(events: List) -> List<ChatEntry>
   items
 
 /// The line above a folded run of tool calls.
-function WorkTitle(entry: ChatEntry) -> String
+function WorkTitle(entry: ChatEntry) -> Text
   if entry.Active then "Agent is working..." else if entry.Steps.Length == 1 then "Agent worked (1 step)" else "Agent worked ({entry.Steps.Length} steps)"
 
 /// What choosing another agent means for a session: Same when it can carry on, Wipe when the provider differs.
@@ -240,7 +240,7 @@ function SwitchKind(current: AgentInfo?, chosen: AgentInfo) -> AgentSwitch
   if current != null && current.ProviderId != chosen.ProviderId then AgentSwitch.Wipe else AgentSwitch.Same
 
 /// A name for a new agent that no other agent has.
-function UniqueAgentName(baseName: String, others: List<String>) -> String
+function UniqueAgentName(baseName: Text, others: List<Text>) -> Text
   let candidate = baseName
   let number = 2
   while others.Any(other => other.ToLowerCase() == candidate.ToLowerCase())
@@ -249,7 +249,7 @@ function UniqueAgentName(baseName: String, others: List<String>) -> String
   candidate
 
 /// What is wrong with the name an agent is given, or null.
-function AgentNameProblem(name: String, others: List<String>) -> String?
+function AgentNameProblem(name: Text, others: List<Text>) -> Text?
   constant trimmed = name.Trim()
   if trimmed == ""
     "Give the agent a name."
@@ -259,20 +259,20 @@ function AgentNameProblem(name: String, others: List<String>) -> String?
     null
 
 /// The name of the model of an agent, as the Configuration page lists it.
-function ModelNameOf(agent: AgentInfo, providers: List<ProviderInfo>) -> String
+function ModelNameOf(agent: AgentInfo, providers: List<ProviderInfo>) -> Text
   constant provider = providers.Find(candidate => candidate.Id == agent.ProviderId)
   agent.ModelId ?? (if provider == null then null else provider.DefaultModel) ?? "Default model"
 
 /// The name of the provider of an agent.
-function ProviderNameOf(agent: AgentInfo, providers: List<ProviderInfo>) -> String
+function ProviderNameOf(agent: AgentInfo, providers: List<ProviderInfo>) -> Text
   constant provider = providers.Find(candidate => candidate.Id == agent.ProviderId)
   if provider == null then agent.ProviderId else provider.DisplayName
 
 /// Whether a setting is chosen for each request and not by the user: the effort, low for quick requests and high for large ones.
-function IsAutomatic(setting: ModelSetting) -> Boolean
+function IsAutomatic(setting: ModelSetting) -> Condition
   setting.Id == "effort" && setting.Choices.Contains("low") && setting.Choices.Contains("high")
 
 /// The settings of an agent as one line.
-function SettingsLine(agent: AgentInfo) -> String
+function SettingsLine(agent: AgentInfo) -> Text
   constant shown = agent.Settings.Entries().Where(entry => entry[0] != "effort")
   if shown.Length == 0 then "Defaults" else shown.Select(entry => "{entry[0]}: {entry[1]}").Join(", ")

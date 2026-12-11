@@ -14,11 +14,10 @@ internal sealed class ScriptType
     {
         ["Any"] = ScriptTypeKind.Any,
         ["Null"] = ScriptTypeKind.Null,
-        ["Boolean"] = ScriptTypeKind.Boolean,
+        ["Condition"] = ScriptTypeKind.Condition,
         ["Integer"] = ScriptTypeKind.Integer,
-        ["Float"] = ScriptTypeKind.Float,
         ["Number"] = ScriptTypeKind.Number,
-        ["String"] = ScriptTypeKind.String,
+        ["Text"] = ScriptTypeKind.Text,
         ["Color"] = ScriptTypeKind.Color,
         ["Duration"] = ScriptTypeKind.Duration,
         ["Percent"] = ScriptTypeKind.Percent,
@@ -73,7 +72,7 @@ internal sealed class ScriptType
         => new(ScriptTypeKind.Union, "Union", members: [.. members]);
 
     /// <summary>
-    /// Creates a function type with a signature, such as <c>Function(String) -&gt; Boolean</c>.
+    /// Creates a function type with a signature, such as <c>Function(Text) -&gt; Condition</c>.
     /// </summary>
     /// <param name="signature">What a caller passes and gets back.</param>
     /// <returns>The type.</returns>
@@ -172,7 +171,7 @@ internal sealed class ScriptType
     /// Tests a value against the type without converting it.
     /// </summary>
     /// <param name="value">The value.</param>
-    /// <returns>Whether the value is of the type (<c>Integer</c> is not accepted for <c>Float</c> here).</returns>
+    /// <returns>Whether the value is of the type (<c>Integer</c> is not accepted for <c>Number</c> here).</returns>
     public bool Matches(ScriptValue value)
     {
         ScriptException.EnsureStack();
@@ -180,11 +179,10 @@ internal sealed class ScriptType
         {
             ScriptTypeKind.Any => true,
             ScriptTypeKind.Null => value is NullValue,
-            ScriptTypeKind.Boolean => value is BooleanValue,
+            ScriptTypeKind.Condition => value is ConditionValue,
             ScriptTypeKind.Integer => value is IntegerValue,
-            ScriptTypeKind.Float => value is FloatValue,
-            ScriptTypeKind.Number => value is IntegerValue or FloatValue,
-            ScriptTypeKind.String => value is StringValue,
+            ScriptTypeKind.Number => value is NumberValue,
+            ScriptTypeKind.Text => value is TextValue,
             ScriptTypeKind.Color => value is ColorValue,
             ScriptTypeKind.Duration => value is DurationValue,
             ScriptTypeKind.Percent => value is PercentValue,
@@ -206,7 +204,7 @@ internal sealed class ScriptType
     }
 
     /// <summary>
-    /// Checks and converts a value for an annotated boundary (a binding, parameter, assignment or return): an <c>Integer</c> becomes a <c>Float</c> where a <c>Float</c> is annotated, nothing else is converted.
+    /// Checks and converts a value for an annotated boundary (a binding, parameter, assignment or return): an <c>Integer</c> becomes a <c>Number</c> where a <c>Number</c> is annotated, nothing else is converted.
     /// </summary>
     /// <param name="value">The value.</param>
     /// <returns>The value to store.</returns>
@@ -252,30 +250,26 @@ internal sealed class ScriptType
                 return Signature.Accepts(function.Callable)
                     ? Signature.Bind(function)
                     : throw ScriptException.TypeError($"Expected {Describe()} but the function '{function.Callable.Name}' requires {function.Callable.RequiredArgumentCount} parameters and the type passes {Signature.Parameters.Count}");
-            case ScriptTypeKind.Boolean when external && value is StringValue text:
-                return bool.TryParse(text.Text.Trim(), out bool flag) ? BooleanValue.Of(flag) : throw Mismatch(value);
+            case ScriptTypeKind.Condition when external && value is TextValue text:
+                return bool.TryParse(text.Text.Trim(), out bool flag) ? ConditionValue.Of(flag) : throw Mismatch(value);
             case ScriptTypeKind.Integer when external:
                 return ToInteger(value);
-            case ScriptTypeKind.Float when value is IntegerValue integer:
-                return new FloatValue(integer.Value);
-            case ScriptTypeKind.Float when external && value is StringValue number:
-                return double.TryParse(number.Text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double parsed) && double.IsFinite(parsed) ? new FloatValue(parsed) : throw Mismatch(value);
-            case ScriptTypeKind.Number when external && value is StringValue numeric:
-                return long.TryParse(numeric.Text.Trim(), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out long whole)
-                    ? new IntegerValue(whole)
-                    : double.TryParse(numeric.Text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double fraction) && double.IsFinite(fraction) ? new FloatValue(fraction) : throw Mismatch(value);
-            case ScriptTypeKind.Color when external && value is StringValue colorText:
+            case ScriptTypeKind.Number when value is IntegerValue integer:
+                return new NumberValue(integer.Value);
+            case ScriptTypeKind.Number when external && value is TextValue number:
+                return double.TryParse(number.Text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double parsed) && double.IsFinite(parsed) ? new NumberValue(parsed) : throw Mismatch(value);
+            case ScriptTypeKind.Color when external && value is TextValue colorText:
                 return ColorValue.TryParse(colorText.Text.Trim(), out ColorValue? color) ? color : throw Mismatch(value);
             case ScriptTypeKind.Duration when external:
                 return value switch
                 {
-                    StringValue durationText when DurationValue.TryParse(durationText.Text, out DurationValue? duration) => duration,
+                    TextValue durationText when DurationValue.TryParse(durationText.Text, out DurationValue? duration) => duration,
                     IntegerValue milliseconds => DurationValue.FromNanoseconds((double)milliseconds.Value * 1_000_000),
-                    FloatValue milliseconds => DurationValue.FromNanoseconds(milliseconds.Value * 1_000_000),
+                    NumberValue milliseconds => DurationValue.FromNanoseconds(milliseconds.Value * 1_000_000),
                     _ when Matches(value) => value,
                     _ => throw Mismatch(value),
                 };
-            case ScriptTypeKind.Enumeration when external && value is StringValue memberName:
+            case ScriptTypeKind.Enumeration when external && value is TextValue memberName:
                 return Enumeration!.Parse(memberName.Text);
             case ScriptTypeKind.Record when external && value is MapValue map:
                 return Record!.FromMap(map);
@@ -292,8 +286,8 @@ internal sealed class ScriptType
         => value switch
         {
             IntegerValue => value,
-            FloatValue number when number.Value == Math.Floor(number.Value) && Math.Abs(number.Value) < 9.2e18 => new IntegerValue((long)number.Value),
-            StringValue text when long.TryParse(text.Text.Trim(), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out long parsed) => new IntegerValue(parsed),
+            NumberValue number when number.Value == Math.Floor(number.Value) && Math.Abs(number.Value) < 9.2e18 => new IntegerValue((long)number.Value),
+            TextValue text when long.TryParse(text.Text.Trim(), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out long parsed) => new IntegerValue(parsed),
             _ => throw Mismatch(value),
         };
 

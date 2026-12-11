@@ -12,5 +12,5 @@ application
 ///
 /// auto-power <poweroff|reboot|suspend>
 /// action: poweroff, reboot or suspend
-function Main(action: String) -> ExitCode
+function Main(action: Text) -> ExitCode
   return Command.Guard("auto-power", () => Machine.Power(action))

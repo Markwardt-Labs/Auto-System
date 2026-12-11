@@ -199,7 +199,7 @@ internal sealed partial class Evaluator(IValueOperations operations, IBuiltinReg
 
         for (ExecutionFrame? current = frame; current is not null; current = current.Parent)
         {
-            error.StackTrace.Items.Add(new StringValue(current.Describe()));
+            error.StackTrace.Items.Add(new TextValue(current.Describe()));
         }
     }
 
@@ -391,7 +391,7 @@ internal sealed partial class Evaluator(IValueOperations operations, IBuiltinReg
                 ScriptValue value = values[index] ?? (parameter.Default is null ? NullValue.Instance : await Eval(parameter.Default, scope, frame, parameter.Type));
                 if (parameter.Type is not null)
                 {
-                    value = CoerceTo(parameter.Type, value, $"Parameter '{parameter.Name}' of {function.Name}");
+                    value = CoerceLazily(parameter.Type, value, CoercionKind.Parameter, parameter.Name, function.Name);
                 }
 
                 scope.Declare(parameter.Name, value, VariableKind.Let, parameter.Type);
@@ -419,7 +419,7 @@ internal sealed partial class Evaluator(IValueOperations operations, IBuiltinReg
                     : throw ScriptException.ValueError($"'{(flow.Kind == FlowKind.Break ? "break" : "continue")}' is used outside of a loop in {function.Name}");
             }
 
-            return returnType is null ? result : CoerceTo(returnType, result, $"The result of {function.Name}");
+            return returnType is null ? result : CoerceLazily(returnType, result, CoercionKind.Result, string.Empty, function.Name);
         }
         catch (ScriptException exception)
         {

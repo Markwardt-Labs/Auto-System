@@ -46,7 +46,7 @@ public sealed class ScriptScopeTests
         Assert.Throws<ScriptException>(() => definition.Assign(new IntegerValue(2)));
         Assert.Throws<ScriptException>(() => derive.Assign(new IntegerValue(2)));
         Assert.Throws<ScriptException>(() => imported.Assign(new IntegerValue(2)));
-        Assert.Throws<ScriptException>(() => mutable.Assign(new StringValue("x")));
+        Assert.Throws<ScriptException>(() => mutable.Assign(new TextValue("x")));
         mutable.Assign(new IntegerValue(5));
         Assert.Equal("5", mutable.Read().Describe());
         Assert.Equal("1", imported.Read().Describe());
@@ -78,7 +78,7 @@ public sealed class ScriptScopeTests
         Assert.True(state.IsInitialized);
         Assert.Equal("4", state.Read().Describe());
         Assert.Equal(["4"], reactive.AssignmentsOf("count").Select(value => value.Describe()));
-        Assert.Throws<ScriptException>(() => state.Assign(new StringValue("x")));
+        Assert.Throws<ScriptException>(() => state.Assign(new TextValue("x")));
     }
 
     [Fact]

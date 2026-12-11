@@ -304,7 +304,7 @@ public sealed class ProgramLoaderTests
 
     [Fact]
     public async Task TopLevelNamesAreHoistedSoFunctionsRecordsAndEnumerationsWorkBeforeTheirDeclaration()
-        => Assert.Equal("[3, \"Box\", Late.One]", await Result("function Main() => [Use(), Box(1).Name, Late.One]\nfunction Use() => Helper()\nfunction Helper() => 3\nrecord Box\n  Size: Integer\n  Name: String = \"Box\"\nenumeration Late\n  One"));
+        => Assert.Equal("[3, \"Box\", Late.One]", await Result("function Main() => [Use(), Box(1).Name, Late.One]\nfunction Use() => Helper()\nfunction Helper() => 3\nrecord Box\n  Size: Integer\n  Name: Text = \"Box\"\nenumeration Late\n  One"));
 
     [Fact]
     public async Task TopLevelInitializersRunInFileOrder()

@@ -45,7 +45,7 @@ internal sealed class AccessibilityLibrary(IInstanceContextAccessor accessor, ID
         registry.FunctionTask(owner, "Applications()", "List of application names that expose an accessibility interface.", async (_, cancellation) =>
         {
             Read("Listing accessible applications");
-            return ListValue.Of((await backend.Applications(cancellation)).Select(name => (ScriptValue)new StringValue(name)));
+            return ListValue.Of((await backend.Applications(cancellation)).Select(name => (ScriptValue)new TextValue(name)));
         }, true, "ReadWindows");
         registry.FunctionTask(owner, "Find(application = null, role: AccessibleRole? = null, name = null)", "The first element matching every given criterion, or null.", async (arguments, cancellation) =>
         {
@@ -57,10 +57,10 @@ internal sealed class AccessibilityLibrary(IInstanceContextAccessor accessor, ID
             Read("Finding accessible elements");
             return await Search(new AccessibleQuery { Application = arguments.OptionalText(0), Role = Role(arguments, 1), Name = arguments.OptionalText(2), All = true }, cancellation);
         }, true, "ReadWindows");
-        registry.Property("AccessibleElement", "Name", "The accessible name.", value => new StringValue(Element(value).Info.Name));
+        registry.Property("AccessibleElement", "Name", "The accessible name.", value => new TextValue(Element(value).Info.Name));
         registry.Property("AccessibleElement", "Role", "The AccessibleRole, or null for a role the language does not name.", value => Element(value).Info.Role is { } role ? BuiltinEnumerations.Find("AccessibleRole")!.Member(role) : NullValue.Instance);
-        registry.Property("AccessibleElement", "IsEnabled", "Whether the element is enabled.", value => BooleanValue.Of(Element(value).Info.IsEnabled));
-        registry.Property("AccessibleElement", "IsFocused", "Whether the element has the keyboard focus.", value => BooleanValue.Of(Element(value).Info.IsFocused));
+        registry.Property("AccessibleElement", "IsEnabled", "Whether the element is enabled.", value => ConditionValue.Of(Element(value).Info.IsEnabled));
+        registry.Property("AccessibleElement", "IsFocused", "Whether the element has the keyboard focus.", value => ConditionValue.Of(Element(value).Info.IsFocused));
         registry.Property("AccessibleElement", "X", "The x position in desktop space.", value => new IntegerValue(Element(value).Info.X));
         registry.Property("AccessibleElement", "Y", "The y position in desktop space.", value => new IntegerValue(Element(value).Info.Y));
         registry.Property("AccessibleElement", "Width", "The width.", value => new IntegerValue(Element(value).Info.Width));
@@ -68,12 +68,12 @@ internal sealed class AccessibilityLibrary(IInstanceContextAccessor accessor, ID
         registry.Property("AccessibleElement", "Text", "The text of the element, empty for none and for password fields.", value =>
         {
             Read("Reading accessible text");
-            return new StringValue(Blocking(async () => await backend.Text(Element(value).Info.Reference)));
+            return new TextValue(Blocking(async () => await backend.Text(Element(value).Info.Reference)));
         });
         registry.Property("AccessibleElement", "Value", "The numeric value of the element, or null.", value =>
         {
             Read("Reading an accessible value");
-            return Blocking(async () => await backend.Value(Element(value).Info.Reference)) is double number ? new FloatValue(number) : NullValue.Instance;
+            return Blocking(async () => await backend.Value(Element(value).Info.Reference)) is double number ? new NumberValue(number) : NullValue.Instance;
         });
         registry.Property("AccessibleElement", "Parent", "The parent element, or null for an application root.", value =>
         {

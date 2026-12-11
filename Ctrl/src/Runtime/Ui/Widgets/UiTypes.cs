@@ -28,7 +28,7 @@ internal static class UiTypes
     /// </summary>
     public static readonly RecordType FileFilter = new("FileFilter",
     [
-        new RecordField { Name = "Name", Type = ScriptType.FromName("String")! },
+        new RecordField { Name = "Name", Type = ScriptType.FromName("Text")! },
         new RecordField { Name = "Patterns", Type = ScriptType.FromName("List")! },
     ]);
 
@@ -38,12 +38,12 @@ internal static class UiTypes
     public static readonly RecordType DropdownOption = new("DropdownOption",
     [
         new RecordField { Name = "Value", Type = ScriptType.Any },
-        new RecordField { Name = "Label", Type = ScriptType.FromName("String")! },
+        new RecordField { Name = "Label", Type = ScriptType.FromName("Text")! },
     ]);
 
     private static RecordType? BuiltinRegistryRecord(string name)
         => BuiltinRecords.All.FirstOrDefault(record => record.Name == name);
 
     private static RecordField Number(string name)
-        => new() { Name = name, Type = ScriptType.FromName("Float") ?? ScriptType.Any, Default = () => new IntegerValue(0) };
+        => new() { Name = name, Type = ScriptType.FromName("Number") ?? ScriptType.Any, Default = () => new IntegerValue(0) };
 }

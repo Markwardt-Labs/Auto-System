@@ -9,8 +9,8 @@ internal sealed class QueryFixture
         /// A todo item.
         record TodoItem
           Identifier: Integer key
-          Description: String
-          Done: Boolean = false
+          Description: Text
+          Done: Condition = false
 
         enumeration Page
           Overview
@@ -22,7 +22,7 @@ internal sealed class QueryFixture
         derive remaining = todos.Where(!_.Done).Length
 
         /// Adds the draft.
-        function Add(description: String, done = false)
+        function Add(description: Text, done = false)
           if description == "" then return
           todos.Add(TodoItem(Identifier: 1, Description: description, Done: done))
           draft = ""

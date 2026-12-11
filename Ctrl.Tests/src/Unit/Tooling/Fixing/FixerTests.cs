@@ -28,7 +28,7 @@ public sealed class FixerTests
     [Fact]
     public async Task Rewrites_a_string_condition_as_a_presence_test()
     {
-        FixResult result = await Fix("function Main(name: String)\n  if name\n    Print(1)\n");
+        FixResult result = await Fix("function Main(name: Text)\n  if name\n    Print(1)\n");
         Assert.Contains("if name != null", result.Text);
     }
 
@@ -43,7 +43,7 @@ public sealed class FixerTests
     [Fact]
     public async Task Renames_a_misspelled_record_field()
     {
-        FixResult result = await Fix("record Todo\n  Description: String\nfunction Main(item: Todo)\n  Print(item.Descripton)\n");
+        FixResult result = await Fix("record Todo\n  Description: Text\nfunction Main(item: Todo)\n  Print(item.Descripton)\n");
         Assert.Contains("item.Description", result.Text);
     }
 
@@ -58,7 +58,7 @@ public sealed class FixerTests
     [Fact]
     public async Task Adds_a_key_to_a_node_loop()
     {
-        FixResult result = await Fix("record Todo\n  Identifier: Integer\n  Description: String\nstate todos: List<Todo> = []\nwindow Main\n  for todo in todos\n    Text(todo.Description)\n");
+        FixResult result = await Fix("record Todo\n  Identifier: Integer\n  Description: Text\nstate todos: List<Todo> = []\nwindow Main\n  for todo in todos\n    Text(todo.Description)\n");
         Assert.Contains("for todo in todos key todo.Identifier", result.Text);
         Assert.Empty(result.Remaining);
     }

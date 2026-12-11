@@ -5,7 +5,7 @@ public sealed class ScriptShorthandTests
 {
     private readonly ScriptHarness harness = new();
 
-    private readonly string declarations = "enumeration Mode\n  Fast\n  Slow\n\nenumeration Level\n  Fast\n  High\n\nrecord Job\n  Name: String\n  Mode: Mode = .Fast\n  Levels: List<Level> = []\n";
+    private readonly string declarations = "enumeration Mode\n  Fast\n  Slow\n\nenumeration Level\n  Fast\n  High\n\nrecord Job\n  Name: Text\n  Mode: Mode = .Fast\n  Levels: List<Level> = []\n";
 
     [Fact]
     public async Task ParameterAnnotationsResolveShorthandArguments()
@@ -130,7 +130,7 @@ public sealed class ScriptShorthandTests
     {
         Assert.Equal("\"2026-11-21\"", await harness.Eval("Time.Format(Time.FromParts(2026, 11, 21), format: .Date)"));
         Assert.Equal("[\"identifier\"]", await harness.Eval("TodoItem(1).ToMap(keyStyle: .LowerCamelCase).Keys()", "record TodoItem\n  Identifier: Integer"));
-        Assert.Equal("{\"my-key\":1}", ((StringValue)await harness.Run("Json.Serialize(Map(myKey: 1), keyStyle: .KebabCase)")).Text);
+        Assert.Equal("{\"my-key\":1}", ((TextValue)await harness.Run("Json.Serialize(Map(myKey: 1), keyStyle: .KebabCase)")).Text);
         Assert.Equal("64", (await harness.Eval("Hash.Compute(\"abc\", algorithm: .Sha256).Length")));
     }
 

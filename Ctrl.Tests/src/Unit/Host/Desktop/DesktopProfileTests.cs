@@ -21,7 +21,7 @@ public sealed class DesktopProfileTests
         ScriptException error = Assert.Throws<ScriptException>(() => Profile().Require("SendInput"));
         Assert.Equal("UnsupportedError", error.Error.Kind.Name);
         Assert.Equal("The SendInput capability is not available: xdotool is not installed", error.Message);
-        Assert.Equal("SendInput", ((StringValue)((MapValue)error.Error.Data).Get("Capability")).Text);
+        Assert.Equal("SendInput", ((TextValue)((MapValue)error.Error.Data).Get("Capability")).Text);
     }
 
     [Fact]

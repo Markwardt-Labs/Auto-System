@@ -3,25 +3,25 @@ namespace Markwardt.ControlScript.Tests;
 public sealed class ComponentUsageTests
 {
     private readonly string components = """
-        component Level(label: String)
+        component Level(label: Text)
           Slider
             Value: 0.5
 
-        component Wrapped(label: String)
+        component Wrapped(label: Text)
           Level(label)
 
-        component Action(label: String)
+        component Action(label: Text)
           Button label
 
-        component Pair(label: String)
+        component Pair(label: Text)
           Text label
           Text label
 
-        component Maybe(label: String)
+        component Maybe(label: Text)
           if label != ""
             Text label
 
-        component Rows(entries: List<String>, pick: Function(String))
+        component Rows(entries: List<Text>, pick: Function(Text))
           Column
             for entry in entries
               Button "Remove" => pick(entry)
@@ -110,13 +110,13 @@ public sealed class ComponentUsageTests
         await using UiHarness harness = await UiHarness.Script(components + """
             record Job
               Number: Integer key
-              Label: String
+              Label: Text
 
-            state names: List<String> = ["Water", "Send the report", "path/to [x]"]
+            state names: List<Text> = ["Water", "Send the report", "path/to [x]"]
             state jobs: List<Job> = [Job(7, "seven"), Job(9, "nine")]
-            state hits: List<String> = []
+            state hits: List<Text> = []
 
-            function Hit(text: String)
+            function Hit(text: Text)
               hits.Add(text)
 
             window MainWindow
@@ -145,7 +145,7 @@ public sealed class ComponentUsageTests
     public async Task AWindowReachesTheNodesOfItsComponentsAndForgetsRemovedOnes()
     {
         await using UiHarness harness = await UiHarness.Script(components + """
-            state names: List<String> = ["a", "b"]
+            state names: List<Text> = ["a", "b"]
 
             function Count() -> Integer => MainWindow.RemoveButton.Length
 

@@ -7,7 +7,7 @@ application
   Name: "Scenario"
 
 record Entry
-  Name: String
+  Name: Text
   Amount: Integer = 1
 
 state count = 0
@@ -29,7 +29,7 @@ state mainRan = false
 state scrolledTo = 0
 state persistedCount = 0 persisted
 state renamed = 0 persisted formerly oldName
-state hidden: String = "" secret
+state hidden: Text = "" secret
 
 on Prepare
   log.Add("prepare")
@@ -167,7 +167,7 @@ window MainWindow
         ("SetValueMovesASlider", "Automation.SetValue(MainWindow.VolumeSlider, 75)\nAssertEqual(75, volume)", ""),
         ("SetValueAcceptsAFractionForASlider", "Automation.SetValue(MainWindow.VolumeSlider, 12.5)\nAssertEqual(12.5, volume)", ""),
         ("SetValueWritesAnInput", "Automation.SetValue(MainWindow.DraftInput, \"typed\")\nAssertEqual(\"typed\", draft)", ""),
-        ("SetValueRejectsTheWrongType", "Automation.SetValue(MainWindow.AgreeBox, 1)", "Boolean"),
+        ("SetValueRejectsTheWrongType", "Automation.SetValue(MainWindow.AgreeBox, 1)", "Condition"),
         ("SetValueOnAButtonIsUnsupported", "Automation.SetValue(MainWindow.PlusButton, 1)", "Automation.SetValue works on"),
         ("SelectChoosesADropdownItem", "Automation.Select(MainWindow.UrgencyDropdown, \"High\")\nAssertEqual(\"High\", urgency)", ""),
         ("SelectOfAMissingDropdownItemFails", "Automation.Select(MainWindow.UrgencyDropdown, \"Nope\")", "Nope"),
@@ -205,7 +205,7 @@ window MainWindow
         ("WaitUntilWaitsForATask", "Task.Start(SleepBriefly)\nAutomation.WaitUntil(() => slept, 5Seconds)\nAssert(slept)", ""),
         ("WaitUntilTimesOut", "AssertThrows(ErrorKind.TimeoutError, () => Automation.WaitUntil(() => false, 50Milliseconds))", ""),
         ("WaitUntilTimeoutFailsTheTest", "Automation.WaitUntil(() => false, 50Milliseconds)", "still false"),
-        ("WaitUntilNeedsABoolean", "Automation.WaitUntil(() => 1, 50Milliseconds)", "Boolean"),
+        ("WaitUntilNeedsABoolean", "Automation.WaitUntil(() => 1, 50Milliseconds)", "Condition"),
         ("AdvanceTimeNeedsADuration", "Automation.AdvanceTime(5)", "Duration"),
         ("StubReplacesABuiltin", "Automation.Stub(Uuid.New, () => \"fixed\")\nAssertEqual(\"fixed\", Uuid.New())", ""),
         ("StubReplacesABuiltinWithArguments", "Automation.Stub(Math.Maximum, () => 99)\nAssertEqual(99, Math.Maximum(1, 2))", ""),

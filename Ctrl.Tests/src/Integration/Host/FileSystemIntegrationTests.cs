@@ -256,7 +256,7 @@ public sealed class FileSystemIntegrationTests : IDisposable
     [Fact]
     public async Task TemporaryDirectoriesAreRemovedWhenTheInstanceStops()
     {
-        string path = ((StringValue)await Call("CreateTemporaryDirectory")).Text;
+        string path = ((TextValue)await Call("CreateTemporaryDirectory")).Text;
         Assert.True(Directory.Exists(path));
         Assert.Empty(Directory.GetFileSystemEntries(path));
         await File.WriteAllTextAsync(System.IO.Path.Combine(path, "x"), "x");

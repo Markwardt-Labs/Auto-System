@@ -15,7 +15,7 @@ internal sealed class CoreLibraries(IValueOperations operations, IClock clock, I
     public IReadOnlyList<IBuiltinLibrary> Libraries { get; } =
     [
         new GlobalLibrary(operations, output, clock),
-        new StringLibrary(operations),
+        new TextLibrary(operations),
         new RegularExpressionLibrary(),
         new ListLibrary(operations),
         new MapLibrary(),

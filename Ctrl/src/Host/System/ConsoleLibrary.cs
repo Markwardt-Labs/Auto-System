@@ -10,7 +10,7 @@ internal sealed class ConsoleLibrary(IInstanceContextAccessor accessor) : IBuilt
     public void Register(IBuiltinRegistry registry)
     {
         string owner = "Console";
-        registry.FunctionTask(owner, "ReadLine()", "The next line of standard input, or null at the end.", async (_, cancellation) => await accessor.Current.Console.ReadLine(cancellation) is string line ? new StringValue(line) : NullValue.Instance, true);
+        registry.FunctionTask(owner, "ReadLine()", "The next line of standard input, or null at the end.", async (_, cancellation) => await accessor.Current.Console.ReadLine(cancellation) is string line ? new TextValue(line) : NullValue.Instance, true);
         registry.FunctionTask(owner, "ReadAll()", "The rest of standard input.", async (_, cancellation) => await accessor.Current.Console.ReadAll(cancellation), true);
         registry.FunctionTask(owner, "WriteError(text)", "Writes a line to standard error.", async (arguments, cancellation) =>
         {

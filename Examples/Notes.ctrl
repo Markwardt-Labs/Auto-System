@@ -3,10 +3,10 @@ application
   Description: "A plain text editor"
   Permissions: [.ReadFiles, .WriteFiles]
 
-state filePath: String? = null
+state filePath: Text? = null
 state content = ""
 state modified = false
-state lastDirectory: String? = null persisted
+state lastDirectory: Text? = null persisted
 
 derive documentName = if filePath != null then Path.FileName(filePath) else "Untitled"
 derive windowTitle = if modified then "{documentName} *" else documentName

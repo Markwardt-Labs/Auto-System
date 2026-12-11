@@ -110,15 +110,15 @@ internal sealed partial class NodeBuilder
     {
         if (name is "Value" && widget.Kind is SceneWidgetKind.Input or SceneWidgetKind.TextArea)
         {
-            return new StringValue(value is NullValue ? string.Empty : value.ToText());
+            return new TextValue(value is NullValue ? string.Empty : value.ToText());
         }
 
-        if (name == "Source" && value is StringValue source && !Path.IsPathRooted(source.Text) && !source.Text.StartsWith("~/", StringComparison.Ordinal))
+        if (name == "Source" && value is TextValue source && !Path.IsPathRooted(source.Text) && !source.Text.StartsWith("~/", StringComparison.Ordinal))
         {
-            return new StringValue(Path.GetFullPath(Path.Combine(frame.ModuleDirectory, source.Text)));
+            return new TextValue(Path.GetFullPath(Path.Combine(frame.ModuleDirectory, source.Text)));
         }
 
-        return name is "Value" && widget.Kind is SceneWidgetKind.Slider or SceneWidgetKind.Progress && value is IntegerValue whole ? new FloatValue(whole.Value) : value;
+        return name is "Value" && widget.Kind is SceneWidgetKind.Slider or SceneWidgetKind.Progress && value is IntegerValue whole ? new NumberValue(whole.Value) : value;
     }
 
     private void ApplyWindowValue(string name, ScriptValue value, BuildFrame frame)
@@ -128,13 +128,13 @@ internal sealed partial class NodeBuilder
     }
 
     private bool Flag(ScriptValue value, bool fallback)
-        => value is BooleanValue boolean ? boolean.Value : value is NullValue ? fallback : throw ScriptException.TypeError($"Expected a Boolean but got {value.TypeName}");
+        => value is ConditionValue boolean ? boolean.Value : value is NullValue ? fallback : throw ScriptException.TypeError($"Expected a Condition but got {value.TypeName}");
 
     private double Number(ScriptValue value)
         => value switch
         {
             IntegerValue integer => integer.Value,
-            FloatValue number => number.Value,
+            NumberValue number => number.Value,
             NullValue => 0,
             _ => throw ScriptException.TypeError($"Expected a number but got {value.TypeName}"),
         };

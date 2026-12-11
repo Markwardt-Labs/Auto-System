@@ -7,7 +7,7 @@ state windows: List<DesktopWindow> = []
 state query = ""
 state unsupported = false
 
-function IsMatch(desktopWindow: DesktopWindow) -> Boolean
+function IsMatch(desktopWindow: DesktopWindow) -> Condition
   constant needle = query.ToLowerCase()
   if needle == "" then return true
   return desktopWindow.Title.ToLowerCase().Contains(needle)

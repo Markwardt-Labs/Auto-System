@@ -61,7 +61,7 @@ internal sealed class CsvFormat : ICsvFormat
         List<List<string>> rows = Read(text.TrimStart('﻿'), separator);
         if (!hasHeader)
         {
-            return ListValue.Of(rows.Select(row => (ScriptValue)ListValue.Of(row.Select(cell => (ScriptValue)new StringValue(cell)))));
+            return ListValue.Of(rows.Select(row => (ScriptValue)ListValue.Of(row.Select(cell => (ScriptValue)new TextValue(cell)))));
         }
 
         if (rows.Count == 0)
@@ -76,7 +76,7 @@ internal sealed class CsvFormat : ICsvFormat
             for (int index = 0; index < Math.Max(header.Count, row.Count); index++)
             {
                 string key = index < header.Count ? header[index] : $"column{index + 1}";
-                map.Entries[key] = new StringValue(index < row.Count ? row[index] : string.Empty);
+                map.Entries[key] = new TextValue(index < row.Count ? row[index] : string.Empty);
             }
 
             return (ScriptValue)map;

@@ -1,7 +1,7 @@
 namespace Markwardt.ControlScript;
 
 /// <summary>
-/// The pure global functions: <c>Print</c>, <c>Dump</c>, <c>TypeOf</c>, <c>ToString</c>, <c>ToInteger</c>, <c>ToFloat</c>, <c>Range</c>, <c>Map</c>, <c>Set</c>, <c>Error</c>, the assertions and <c>Retry</c>.
+/// The pure global functions: <c>Print</c>, <c>Dump</c>, <c>TypeOf</c>, <c>ToString</c>, <c>ToInteger</c>, <c>ToNumber</c>, <c>Range</c>, <c>Map</c>, <c>Set</c>, <c>Error</c>, the assertions and <c>Retry</c>.
 /// </summary>
 /// <param name="operations">The value operations.</param>
 /// <param name="output">Where <c>Print</c> writes.</param>
@@ -16,11 +16,11 @@ internal sealed class GlobalLibrary(IValueOperations operations, IOutput output,
             await output.Print(string.Join(' ', arguments.As<ListValue>(0).Items.Select(item => item.ToText())), cancellation);
             return NullValue.Instance;
         });
-        registry.Function(string.Empty, "Dump(value)", "Returns a readable multi-line description of any value.", arguments => new StringValue(arguments[0].Dump()));
-        registry.Function(string.Empty, "TypeOf(value)", "The type name of the value as a string.", arguments => new StringValue(arguments[0].TypeName));
-        registry.Function(string.Empty, "ToString(value)", "Converts to string.", arguments => new StringValue(arguments[0].ToText()));
-        registry.Function(string.Empty, "ToInteger(value, fallback?)", "Converts a string, float or boolean to integer; throws ValueError unless a fallback is given.", arguments => operations.ToInteger(arguments[0], arguments.IsProvided(1) ? arguments[1] : null));
-        registry.Function(string.Empty, "ToFloat(value, fallback?)", "Converts to float; text is read in the invariant culture.", arguments => operations.ToFloat(arguments[0], arguments.IsProvided(1) ? arguments[1] : null));
+        registry.Function(string.Empty, "Dump(value)", "Returns a readable multi-line description of any value.", arguments => new TextValue(arguments[0].Dump()));
+        registry.Function(string.Empty, "TypeOf(value)", "The type name of the value as text.", arguments => new TextValue(arguments[0].TypeName));
+        registry.Function(string.Empty, "ToText(value)", "Converts to text.", arguments => new TextValue(arguments[0].ToText()));
+        registry.Function(string.Empty, "ToInteger(value, fallback?)", "Converts text, a number or a condition to integer; throws ValueError unless a fallback is given.", arguments => operations.ToInteger(arguments[0], arguments.IsProvided(1) ? arguments[1] : null));
+        registry.Function(string.Empty, "ToNumber(value, fallback?)", "Converts to a number; text is read in the invariant culture.", arguments => operations.ToNumber(arguments[0], arguments.IsProvided(1) ? arguments[1] : null));
         registry.Function(string.Empty, "Range(first, second?, step = 1)", "A range for use with for: Range(end) or Range(start, end, step).", Range);
         registry.Function(string.Empty, "Map(**entries)", "Creates a map from named arguments or a spread of other maps.", arguments => MapValue.Of(arguments.ExtraNamed));
         registry.Function(string.Empty, "Set(items = [])", "Creates a set of the distinct items of a list, range or set.", arguments => SetValue.Of(operations.Iterate(arguments[0]).ToList()));

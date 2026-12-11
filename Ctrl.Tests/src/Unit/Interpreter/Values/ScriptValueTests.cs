@@ -156,10 +156,10 @@ public sealed class ScriptValueTests
     public void TypeNamesFollowTheSpecification()
     {
         Assert.Equal("Null", V.Null.TypeName);
-        Assert.Equal("Boolean", V.B(true).TypeName);
+        Assert.Equal("Condition", V.B(true).TypeName);
         Assert.Equal("Integer", V.I(1).TypeName);
-        Assert.Equal("Float", V.F(1).TypeName);
-        Assert.Equal("String", V.S("").TypeName);
+        Assert.Equal("Number", V.F(1).TypeName);
+        Assert.Equal("Text", V.S("").TypeName);
         Assert.Equal("Color", new ColorValue(0, 0, 0).TypeName);
         Assert.Equal("Duration", V.Ms(1).TypeName);
         Assert.Equal("Percent", new PercentValue(1).TypeName);
@@ -183,7 +183,7 @@ public sealed class ScriptValueTests
         ScriptValue missing = (string?)null;
         V.Eq(V.I(5), integer);
         V.Eq(V.F(2.5), number);
-        Assert.Same(BooleanValue.True, flag);
+        Assert.Same(ConditionValue.True, flag);
         V.Eq(V.S("x"), text);
         Assert.Same(NullValue.Instance, missing);
     }

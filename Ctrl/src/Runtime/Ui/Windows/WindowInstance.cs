@@ -321,7 +321,7 @@ internal sealed class WindowInstance : IWindowInstance
     public IWindowSurface? Surface { get; set; }
 
     /// <inheritdoc />
-    public string Title => titles.Safe(Values.TryGetValue("Title", out ScriptValue? title) && title is StringValue text ? text.Text : null, Path.GetFileNameWithoutExtension(Definition.ModulePath));
+    public string Title => titles.Safe(Values.TryGetValue("Title", out ScriptValue? title) && title is TextValue text ? text.Text : null, Path.GetFileNameWithoutExtension(Definition.ModulePath));
 
     /// <inheritdoc />
     public bool IsOpen => !Volatile.Read(ref closed);

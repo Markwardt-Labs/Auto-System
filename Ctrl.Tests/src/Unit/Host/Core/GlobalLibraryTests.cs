@@ -20,9 +20,9 @@ public sealed class GlobalLibraryTests
         V.Eq(V.S("Map(\n  items: [1, 2],\n  name: \"x\"\n)"), await fixture.Global("Dump", V.M(("items", V.Ints(1, 2)), ("name", V.S("x")))));
         V.Eq(V.S("Integer"), await fixture.Global("TypeOf", V.I(1)));
         V.Eq(V.S("Null"), await fixture.Global("TypeOf", V.Null));
-        V.Eq(V.S("1.0"), await fixture.Global("ToString", V.F(1)));
-        V.Eq(V.S("text"), await fixture.Global("ToString", V.S("text")));
-        V.Eq(V.S("[1, 2]"), await fixture.Global("ToString", V.Ints(1, 2)));
+        V.Eq(V.S("1.0"), await fixture.Global("ToText", V.F(1)));
+        V.Eq(V.S("text"), await fixture.Global("ToText", V.S("text")));
+        V.Eq(V.S("[1, 2]"), await fixture.Global("ToText", V.Ints(1, 2)));
     }
 
     [Fact]
@@ -30,9 +30,9 @@ public sealed class GlobalLibraryTests
     {
         V.Eq(V.I(12), await fixture.Global("ToInteger", V.S("12")));
         V.Eq(V.I(0), await fixture.Global("ToInteger", V.S("abc"), V.I(0)));
-        V.Eq(V.Null, await fixture.Global("ToFloat", V.S("abc"), V.Null));
+        V.Eq(V.Null, await fixture.Global("ToNumber", V.S("abc"), V.Null));
         await V.ThrowsTask("ValueError", async () => await fixture.Global("ToInteger", V.S("abc")));
-        V.Eq(V.F(0.5), await fixture.Global("ToFloat", new PercentValue(50)));
+        V.Eq(V.F(0.5), await fixture.Global("ToNumber", new PercentValue(50)));
     }
 
     [Fact]

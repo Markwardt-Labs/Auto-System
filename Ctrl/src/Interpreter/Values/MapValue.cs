@@ -161,5 +161,5 @@ internal sealed class MapValue : MutableValue
         => DumpEntries(builder, indent, visiting, "Map(", ")", [.. Entries.Select(entry => new KeyValuePair<string?, ScriptValue>(Label(entry.Key), entry.Value))]);
 
     private string Label(string key)
-        => key.Length > 0 && (char.IsLetter(key[0]) || key[0] == '_') && key.All(character => char.IsLetterOrDigit(character) || character == '_') ? key : StringValue.Quote(key);
+        => key.Length > 0 && (char.IsLetter(key[0]) || key[0] == '_') && key.All(character => char.IsLetterOrDigit(character) || character == '_') ? key : TextValue.Quote(key);
 }

@@ -42,7 +42,7 @@ public sealed class ContainerTrackingTests
         });
         await h.Settle();
 
-        await h.Run(() => map.Set("theme", new StringValue("dark")));
+        await h.Run(() => map.Set("theme", new TextValue("dark")));
         await h.Settle();
 
         Assert.Equal(2, runs);
@@ -85,7 +85,7 @@ public sealed class ContainerTrackingTests
         });
         await h.Settle();
 
-        await h.Run(() => inner.Set("done", BooleanValue.Of(true)));
+        await h.Run(() => inner.Set("done", ConditionValue.Of(true)));
         await h.Settle();
 
         Assert.Equal(2, runs);
@@ -109,7 +109,7 @@ public sealed class ContainerTrackingTests
 
         await h.Run(() => outer.Add(added));
         await h.Settle();
-        await h.Run(() => added.Set("done", BooleanValue.Of(true)));
+        await h.Run(() => added.Set("done", ConditionValue.Of(true)));
         await h.Settle();
 
         Assert.Equal(3, runs);
@@ -122,13 +122,13 @@ public sealed class ContainerTrackingTests
         ListValue outer = new();
         MapValue added = new();
         IStateCell state = h.Graph.CreateState("todos", outer);
-        IDerivedCell doneCount = h.Graph.CreateDerived("doneCount", () => new IntegerValue(((ListValue)state.Value).Items.OfType<MapValue>().Count(map => map.Get("done") is BooleanValue { Value: true })));
+        IDerivedCell doneCount = h.Graph.CreateDerived("doneCount", () => new IntegerValue(((ListValue)state.Value).Items.OfType<MapValue>().Count(map => map.Get("done") is ConditionValue { Value: true })));
 
         long observed = await h.Run(() =>
         {
             outer.Add(added);
             long first = ((IntegerValue)doneCount.Value).Value;
-            added.Set("done", BooleanValue.Of(true));
+            added.Set("done", ConditionValue.Of(true));
             long second = ((IntegerValue)doneCount.Value).Value;
             return (first * 10) + second;
         });

@@ -196,7 +196,7 @@ internal sealed class RecordType : TypeValue
     public override ScriptValue GetMember(string name)
         => name switch
         {
-            "Fields" => new FunctionValue(new NativeCallable($"{Name}.Fields", (_, _) => ValueTask.FromResult<ScriptValue>(ListValue.Of(Fields.Select(field => new StringValue(field.Name)))))),
+            "Fields" => new FunctionValue(new NativeCallable($"{Name}.Fields", (_, _) => ValueTask.FromResult<ScriptValue>(ListValue.Of(Fields.Select(field => new TextValue(field.Name)))))),
             "FromMap" => new FunctionValue(new NativeCallable($"{Name}.FromMap", (arguments, _) => ValueTask.FromResult<ScriptValue>(FromValue(arguments.Positional.Count > 0 ? arguments.Positional[0] : NullValue.Instance)))),
             "FromJson" => new FunctionValue(new NativeCallable($"{Name}.FromJson", FromJson)),
             _ => throw ScriptException.TypeError($"Record {Name} has no member '{name}'.{new[] { "Fields", "FromMap", "FromJson" }.DidYouMean(name)}"),
@@ -216,7 +216,7 @@ internal sealed class RecordType : TypeValue
 
     private ValueTask<ScriptValue> FromJson(CallArguments arguments, CancellationToken cancellation = default)
     {
-        if (arguments.Positional.Count == 0 || arguments.Positional[0] is not StringValue text)
+        if (arguments.Positional.Count == 0 || arguments.Positional[0] is not TextValue text)
         {
             throw ScriptException.TypeError($"{Name}.FromJson expects text");
         }

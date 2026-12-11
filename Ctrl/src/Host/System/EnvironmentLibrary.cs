@@ -14,7 +14,7 @@ internal sealed class EnvironmentLibrary(IInstanceContextAccessor accessor) : IB
         {
             IInstanceContext context = accessor.Current;
             context.Permissions.Require("Environment", "Reading the environment");
-            return context.Environment.Get(arguments.Text(0)) is string value ? new StringValue(value) : arguments[1];
+            return context.Environment.Get(arguments.Text(0)) is string value ? new TextValue(value) : arguments[1];
         }, "Environment");
         registry.Function(owner, "Set(name, value)", "Sets a variable for processes this instance starts later.", arguments =>
         {

@@ -126,7 +126,7 @@ public sealed class ProcessIntegrationTests : IDisposable
         try
         {
             IInstanceContext fresh = fixture.Context(name: "env");
-            V.Eq(V.S(""), ((RecordValue)await fixture.Call(fresh, "Process", "Run", V.S("echo \"$CTRL_TEST_TOKEN$CTRL_TEST_PLAIN\""))).Get("Output") is StringValue text ? V.S(text.Text.Trim()) : V.Null);
+            V.Eq(V.S(""), ((RecordValue)await fixture.Call(fresh, "Process", "Run", V.S("echo \"$CTRL_TEST_TOKEN$CTRL_TEST_PLAIN\""))).Get("Output") is TextValue text ? V.S(text.Text.Trim()) : V.Null);
             await fixture.Call(fresh, "Environment", "Set", V.S("CTRL_API_TOKEN"), V.S("explicit"));
             V.Eq(V.S("explicit\n"), ((RecordValue)await fixture.Call(fresh, "Process", "Run", V.S("echo $CTRL_API_TOKEN"))).Get("Output"));
             MapValue all = (MapValue)await fixture.Call(fresh, "Environment", "GetAll");

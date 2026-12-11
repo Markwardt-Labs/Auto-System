@@ -7,7 +7,7 @@ public sealed class ComponentTests
     public async Task ComponentExpandsToItsBody()
     {
         await using UiHarness harness = await UiHarness.Script("""
-            component Card(title: String)
+            component Card(title: Text)
               Column
                 Text title
 
@@ -27,7 +27,7 @@ public sealed class ComponentTests
     public async Task FirstParameterIsThePrimaryArgument()
     {
         await using UiHarness harness = await UiHarness.Script("""
-            component Card(title: String)
+            component Card(title: Text)
               Text title
 
             window MainWindow
@@ -43,7 +43,7 @@ public sealed class ComponentTests
     public async Task NamedAndDefaultedParametersAreBound()
     {
         await using UiHarness harness = await UiHarness.Script("""
-            component Card(title: String, subtitle = "none")
+            component Card(title: Text, subtitle = "none")
               Column
                 Text title
                 Text subtitle
@@ -65,7 +65,7 @@ public sealed class ComponentTests
     public async Task MissingRequiredComponentArgumentShowsAnErrorPlaceholder()
     {
         await using UiHarness harness = await UiHarness.Script("""
-            component Card(title: String)
+            component Card(title: Text)
               Text title
 
             window MainWindow
@@ -83,7 +83,7 @@ public sealed class ComponentTests
     public async Task ComponentParametersAreReactive()
     {
         await using UiHarness harness = await UiHarness.Script("""
-            component Label(text: String)
+            component Label(text: Text)
               Text "[{text}]"
 
             state name = "a"
@@ -106,7 +106,7 @@ public sealed class ComponentTests
     public async Task SlotReceivesTheCallersChildren()
     {
         await using UiHarness harness = await UiHarness.Script("""
-            component Panel(title: String)
+            component Panel(title: Text)
               Column
                 Text title
                 slot
@@ -127,7 +127,7 @@ public sealed class ComponentTests
     public async Task SlotContentSeesTheCallersScope()
     {
         await using UiHarness harness = await UiHarness.Script("""
-            component Panel(title: String)
+            component Panel(title: Text)
               Column
                 Text title
                 slot
@@ -198,7 +198,7 @@ public sealed class ComponentTests
     public async Task PropertyLinesApplyToTheComponentRoot()
     {
         await using UiHarness harness = await UiHarness.Script("""
-            component Card(title: String)
+            component Card(title: Text)
               Column
                 Text title
 
@@ -280,7 +280,7 @@ public sealed class ComponentTests
     public async Task KeyedComponentInstancesKeepTheirStateWhenReordered()
     {
         await using UiHarness harness = await UiHarness.Script("""
-            component Row2(label: String)
+            component Row2(label: Text)
               state clicks = 0
               Row
                 Button "go" => clicks += 1
@@ -351,10 +351,10 @@ public sealed class ComponentTests
     public async Task ComponentCanUseOtherComponents()
     {
         await using UiHarness harness = await UiHarness.Script("""
-            component Inner(text: String)
+            component Inner(text: Text)
               Text text
 
-            component Outer(text: String)
+            component Outer(text: Text)
               Column
                 Inner(text)
                 Inner("{text}!")
@@ -421,7 +421,7 @@ public sealed class ComponentTests
     public async Task ComponentIfBlocksRespondToParameters()
     {
         await using UiHarness harness = await UiHarness.Script("""
-            component Card(title: String, subtitle = null)
+            component Card(title: Text, subtitle = null)
               Column
                 Text title
                 if subtitle != null

@@ -79,7 +79,7 @@ internal sealed class BoundArguments(BuiltinFunction function, ScriptValue? rece
     /// <param name="index">The parameter index.</param>
     /// <returns>The text.</returns>
     public string Text(int index)
-        => As<StringValue>(index).Text;
+        => As<TextValue>(index).Text;
 
     /// <summary>
     /// Gets a parameter as text, or <see langword="null" /> when it is null.
@@ -114,7 +114,7 @@ internal sealed class BoundArguments(BuiltinFunction function, ScriptValue? rece
         => values[index] switch
         {
             IntegerValue integer => integer.Value,
-            FloatValue number => number.Value,
+            NumberValue number => number.Value,
             _ => throw Mismatch(index, "Number"),
         };
 
@@ -123,8 +123,8 @@ internal sealed class BoundArguments(BuiltinFunction function, ScriptValue? rece
     /// </summary>
     /// <param name="index">The parameter index.</param>
     /// <returns>The boolean.</returns>
-    public bool Boolean(int index)
-        => As<BooleanValue>(index).Value;
+    public bool Condition(int index)
+        => As<ConditionValue>(index).Value;
 
     /// <summary>
     /// Gets a parameter as a callable.

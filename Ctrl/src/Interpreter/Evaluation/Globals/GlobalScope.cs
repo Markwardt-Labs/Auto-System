@@ -15,11 +15,11 @@ internal sealed class GlobalScope : IScriptScope
     public GlobalScope(IBuiltinRegistry registry, IReactiveFactory reactive, ISecretMask secrets, IReadOnlyList<string> arguments)
     {
         this.registry = registry;
-        Define("arguments", ListValue.Of(arguments.Select(argument => new StringValue(argument))));
+        Define("arguments", ListValue.Of(arguments.Select(argument => new TextValue(argument))));
         Define("thisWindow", new PlaceholderHandle("Window"));
         Define("Dark", new ThemeValue("Dark"));
         Define("Light", new ThemeValue("Light"));
-        Define("Dump", Native("Dump", (call, _) => ValueTask.FromResult<ScriptValue>(new StringValue(call.Positional.Count == 0 ? throw ScriptException.TypeError("Dump is missing the argument 'value'") : secrets.IsSecret(call.Positional[0]) ? secrets.Mask : call.Positional[0].Dump()))));
+        Define("Dump", Native("Dump", (call, _) => ValueTask.FromResult<ScriptValue>(new TextValue(call.Positional.Count == 0 ? throw ScriptException.TypeError("Dump is missing the argument 'value'") : secrets.IsSecret(call.Positional[0]) ? secrets.Mask : call.Positional[0].Dump()))));
         Define("Untrack", Native("Untrack", (call, cancellation) =>
         {
             IScriptCallable action = call.Positional.Count > 0 && call.Positional[0] is FunctionValue function ? function.Callable : throw ScriptException.TypeError("Untrack needs a function");

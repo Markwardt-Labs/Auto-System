@@ -133,7 +133,7 @@ internal sealed partial class NodeBuilder
                 long? millis = current switch
                 {
                     IntegerValue integer => integer.Value,
-                    FloatValue number => (long)number.Value,
+                    NumberValue number => (long)number.Value,
                     _ => null,
                 };
                 string text = millis is long milliseconds ? DateTimeOffset.FromUnixTimeMilliseconds(milliseconds).ToLocalTime().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : string.Empty;

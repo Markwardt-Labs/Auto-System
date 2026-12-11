@@ -44,7 +44,7 @@ public sealed class RegularExpressionLibraryTests
     public async Task FindAllReturnsEveryMatch()
     {
         ListValue matches = (ListValue)await fixture.Call("RegularExpression", "FindAll", V.S(@"\d+"), V.S("a1 b22 c333"));
-        Assert.Equal(["1", "22", "333"], matches.Items.Select(match => ((StringValue)((RecordValue)match).Get("Text")).Text));
+        Assert.Equal(["1", "22", "333"], matches.Items.Select(match => ((TextValue)((RecordValue)match).Get("Text")).Text));
         V.Eq(V.L(), await fixture.Call("RegularExpression", "FindAll", V.S(@"\d+"), V.S("none")));
     }
 

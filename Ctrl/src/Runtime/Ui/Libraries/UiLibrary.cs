@@ -74,7 +74,7 @@ internal sealed class UiLibrary(IUiRuntimeAccessor accessor) : IBuiltinLibrary
         registry.FunctionTask(owner, "Read()", "Reads the clipboard text, which is empty when it holds none.", async (_, token) =>
         {
             IUiRuntime runtime = Permitted("ClipboardRead", "Reading the clipboard");
-            return new StringValue(await runtime.Clipboard.Read(token));
+            return new TextValue(await runtime.Clipboard.Read(token));
         }, false, "ClipboardRead");
         registry.FunctionTask(owner, "Write(text)", "Replaces the clipboard text.", async (arguments, token) =>
         {
@@ -101,17 +101,17 @@ internal sealed class UiLibrary(IUiRuntimeAccessor accessor) : IBuiltinLibrary
         registry.FunctionTask(owner, "Open(title = null, allowMultiple = false, filters = [], startDirectory = null)", "Suspends. Native file chooser. Returns a list of paths, or null if cancelled.", async (arguments, token) =>
         {
             IReadOnlyList<string>? chosen = await Suspending("UserInterface.Dialog.Open").Dialogs.OpenFiles(FileOptions(arguments, 0, 3, 1, 2), token);
-            return chosen is null ? NullValue.Instance : ListValue.Of(chosen.Select(path => (ScriptValue)new StringValue(path)));
+            return chosen is null ? NullValue.Instance : ListValue.Of(chosen.Select(path => (ScriptValue)new TextValue(path)));
         }, true);
         registry.FunctionTask(owner, "Save(title = null, fileName = null, filters = [], startDirectory = null)", "Suspends. Native save chooser. Returns one path or null.", async (arguments, token) =>
         {
             string? chosen = await Suspending("UserInterface.Dialog.Save").Dialogs.SaveFile(FileOptions(arguments, 0, 3, -1, 2) with { FileName = arguments.OptionalText(1) }, token);
-            return chosen is null ? NullValue.Instance : new StringValue(chosen);
+            return chosen is null ? NullValue.Instance : new TextValue(chosen);
         }, true);
         registry.FunctionTask(owner, "Folder(title = null, startDirectory = null)", "Suspends. Native folder chooser. Returns a folder path or null.", async (arguments, token) =>
         {
             string? chosen = await Suspending("UserInterface.Dialog.Folder").Dialogs.PickFolder(new FileDialogOptions { Title = arguments.OptionalText(0), StartDirectory = arguments.OptionalText(1) }, token);
-            return chosen is null ? NullValue.Instance : new StringValue(chosen);
+            return chosen is null ? NullValue.Instance : new TextValue(chosen);
         }, true);
         registry.FunctionTask(owner, "Message(text, title = null, buttons = null)", "Suspends. Shows a message with buttons and returns the pressed DialogButton.", async (arguments, token) =>
         {
@@ -122,7 +122,7 @@ internal sealed class UiLibrary(IUiRuntimeAccessor accessor) : IBuiltinLibrary
         registry.FunctionTask(owner, "Confirm(text, title = null)", "Suspends. Asks a yes or no question and returns true for the affirmative answer.", async (arguments, token) =>
         {
             DialogButton pressed = await Suspending("UserInterface.Dialog.Confirm").Dialogs.ShowMessage(new MessageDialogOptions { Text = arguments.Text(0), Title = arguments.OptionalText(1), Buttons = [DialogButton.Yes, DialogButton.No] }, token);
-            return BooleanValue.Of(pressed is DialogButton.Yes or DialogButton.Okay);
+            return ConditionValue.Of(pressed is DialogButton.Yes or DialogButton.Okay);
         }, true);
         registry.FunctionTask(owner, "Error(text, title = null)", "Suspends. Shows an error message with an acknowledgement button.", async (arguments, token) =>
         {
@@ -131,8 +131,8 @@ internal sealed class UiLibrary(IUiRuntimeAccessor accessor) : IBuiltinLibrary
         }, true);
         registry.FunctionTask(owner, "Prompt(text, title = null, default = \"\")", "Suspends. Asks for a line of text. Returns it, or null if cancelled.", async (arguments, token) =>
         {
-            string? answer = await Suspending("UserInterface.Dialog.Prompt").Dialogs.Prompt(arguments.Text(0), arguments.OptionalText(1), arguments[2] is StringValue initial ? initial.Text : string.Empty, token);
-            return answer is null ? NullValue.Instance : new StringValue(answer);
+            string? answer = await Suspending("UserInterface.Dialog.Prompt").Dialogs.Prompt(arguments.Text(0), arguments.OptionalText(1), arguments[2] is TextValue initial ? initial.Text : string.Empty, token);
+            return answer is null ? NullValue.Instance : new TextValue(answer);
         }, true);
     }
 
@@ -148,7 +148,7 @@ internal sealed class UiLibrary(IUiRuntimeAccessor accessor) : IBuiltinLibrary
         {
             Title = arguments.OptionalText(title),
             StartDirectory = arguments.OptionalText(directory),
-            AllowMultiple = multiple >= 0 && arguments.Boolean(multiple),
+            AllowMultiple = multiple >= 0 && arguments.Condition(multiple),
             Filters = arguments[filters] is ListValue list ? [.. list.Items.OfType<RecordValue>().Select(Filter)] : [],
         };
 

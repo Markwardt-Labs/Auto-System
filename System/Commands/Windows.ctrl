@@ -16,10 +16,10 @@ application
 /// auto-windows maximize <id> [on|off]          maximize or restore
 /// auto-windows move <id> <x> <y>
 /// auto-windows resize <id> <width> <height>    resize its content
-function Main(...arguments: List<String>) -> ExitCode
+function Main(...arguments: List<Text>) -> ExitCode
   return Command.Guard("auto-windows", () => Run(arguments))
 
-function Run(arguments: List<String>) -> ExitCode
+function Run(arguments: List<Text>) -> ExitCode
   constant action = if arguments.Length == 0 then "list" else arguments[0]
   constant rest = arguments.Skip(1)
   constant count = rest.Length

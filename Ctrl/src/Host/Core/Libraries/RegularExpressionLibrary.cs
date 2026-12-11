@@ -32,16 +32,16 @@ internal sealed class RegularExpressionLibrary : IBuiltinLibrary
         {
             Regex regex = Compile(arguments.Text(0));
             Match match = regex.Match(arguments.Text(1));
-            return match.Success ? ToRecord(regex, match, arguments.As<StringValue>(1)) : NullValue.Instance;
+            return match.Success ? ToRecord(regex, match, arguments.As<TextValue>(1)) : NullValue.Instance;
         }));
         registry.Function(owner, "FindAll(pattern, text)", "List of matches.", arguments => Wrap(() =>
         {
             Regex regex = Compile(arguments.Text(0));
-            StringValue text = arguments.As<StringValue>(1);
+            TextValue text = arguments.As<TextValue>(1);
             return ListValue.Of(regex.Matches(text.Text).Select(match => (ScriptValue)ToRecord(regex, match, text)));
         }));
-        registry.Function(owner, "Replace(pattern, text, replacement)", "Replaces every match; the replacement can use $1 and ${Name}.", arguments => Wrap(() => new StringValue(Compile(arguments.Text(0)).Replace(arguments.Text(1), arguments.Text(2)))));
-        registry.Function(owner, "Split(pattern, text)", "Splits on matches.", arguments => Wrap(() => ListValue.Of(Compile(arguments.Text(0)).Split(arguments.Text(1)).Select(part => (ScriptValue)new StringValue(part)))));
+        registry.Function(owner, "Replace(pattern, text, replacement)", "Replaces every match; the replacement can use $1 and ${Name}.", arguments => Wrap(() => new TextValue(Compile(arguments.Text(0)).Replace(arguments.Text(1), arguments.Text(2)))));
+        registry.Function(owner, "Split(pattern, text)", "Splits on matches.", arguments => Wrap(() => ListValue.Of(Compile(arguments.Text(0)).Split(arguments.Text(1)).Select(part => (ScriptValue)new TextValue(part)))));
     }
 
     private Regex Compile(string pattern)
@@ -54,14 +54,14 @@ internal sealed class RegularExpressionLibrary : IBuiltinLibrary
         return cache.GetOrAdd(pattern, key => new Regex(key, RegexOptions.CultureInvariant, TimeSpan.FromSeconds(5)));
     }
 
-    private RecordValue ToRecord(Regex regex, Match match, StringValue text)
+    private RecordValue ToRecord(Regex regex, Match match, TextValue text)
     {
         List<ScriptValue> groups = [];
         MapValue named = new();
         for (int index = 1; index < match.Groups.Count; index++)
         {
             Group group = match.Groups[index];
-            ScriptValue value = group.Success ? new StringValue(group.Value) : NullValue.Instance;
+            ScriptValue value = group.Success ? new TextValue(group.Value) : NullValue.Instance;
             groups.Add(value);
             string name = regex.GroupNameFromNumber(index);
             if (!int.TryParse(name, NumberStyles.None, CultureInfo.InvariantCulture, out _))
@@ -70,6 +70,6 @@ internal sealed class RegularExpressionLibrary : IBuiltinLibrary
             }
         }
 
-        return BuiltinRecords.RegularExpressionMatch.Create([new StringValue(match.Value), new IntegerValue(text.ToScalarIndex(match.Index)), ListValue.Of(groups), named], []);
+        return BuiltinRecords.RegularExpressionMatch.Create([new TextValue(match.Value), new IntegerValue(text.ToScalarIndex(match.Index)), ListValue.Of(groups), named], []);
     }
 }

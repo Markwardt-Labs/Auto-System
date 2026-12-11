@@ -31,7 +31,7 @@ internal sealed class PlatformWindowOptionsFactory(Func<bool>? approvalPending =
     {
         ConcurrentDictionary<string, ScriptValue> values = window.Values;
         WindowKind kind = values.GetValueOrDefault("Kind") is EnumerationMember member && Enum.TryParse(member.Name, out WindowKind parsed) ? parsed : WindowKind.Normal;
-        string? icon = values.GetValueOrDefault("Icon") is StringValue path ? Path.GetFullPath(Path.Combine(Path.GetDirectoryName(window.Definition.ModulePath) ?? string.Empty, path.Text)) : null;
+        string? icon = values.GetValueOrDefault("Icon") is TextValue path ? Path.GetFullPath(Path.Combine(Path.GetDirectoryName(window.Definition.ModulePath) ?? string.Empty, path.Text)) : null;
         return new PlatformWindowOptions
         {
             Title = window.Title,
@@ -56,10 +56,10 @@ internal sealed class PlatformWindowOptionsFactory(Func<bool>? approvalPending =
         => values.GetValueOrDefault(name) switch
         {
             IntegerValue integer => (int)integer.Value,
-            FloatValue number => (int)number.Value,
+            NumberValue number => (int)number.Value,
             _ => null,
         };
 
     private bool Flag(ConcurrentDictionary<string, ScriptValue> values, string name, bool fallback)
-        => values.GetValueOrDefault(name) is BooleanValue boolean ? boolean.Value : fallback;
+        => values.GetValueOrDefault(name) is ConditionValue boolean ? boolean.Value : fallback;
 }

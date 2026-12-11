@@ -2,7 +2,7 @@
 
 /// Presses the Save button of another application, found through its accessibility interface.
 /// applicationName: the application as listed by Accessibility.Applications()
-function Main(applicationName: String) -> Integer
+function Main(applicationName: Text) -> Integer
   if !Desktop.Supports(.Accessibility)
     Console.WriteError("This desktop session does not expose application controls.")
     return 1

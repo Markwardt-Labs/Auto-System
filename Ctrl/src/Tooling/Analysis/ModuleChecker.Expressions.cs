@@ -18,11 +18,11 @@ internal sealed partial class ModuleChecker
             case NullLiteralSyntax:
                 return new() { Type = StaticType.Null };
             case BooleanLiteralSyntax:
-                return new() { Type = StaticType.Boolean };
+                return new() { Type = StaticType.Condition };
             case IntegerLiteralSyntax:
                 return new() { Type = StaticType.Integer };
             case FloatLiteralSyntax:
-                return new() { Type = StaticType.Float };
+                return new() { Type = StaticType.Number };
             case ColorLiteralSyntax:
                 return new() { Type = StaticType.Color };
             case DurationLiteralSyntax:
@@ -30,7 +30,7 @@ internal sealed partial class ModuleChecker
             case PercentLiteralSyntax:
                 return new() { Type = StaticType.Percent };
             case StringLiteralSyntax text:
-                return VisitStringParts(text.Parts, StaticType.String);
+                return VisitStringParts(text.Parts, StaticType.Text);
             case CommandLiteralSyntax command:
                 VisitStringParts(command.Parts, StaticType.Command);
                 return new() { Type = StaticType.Command };
@@ -57,7 +57,7 @@ internal sealed partial class ModuleChecker
             case IsExpressionSyntax isExpression:
                 Visit(isExpression.Operand);
                 TypeFromSyntax(isExpression.Type);
-                return new() { Type = StaticType.Boolean };
+                return new() { Type = StaticType.Condition };
             case InlineIfExpressionSyntax inline:
                 return VisitInlineIf(inline, expected);
             case LambdaExpressionSyntax lambda:
@@ -76,7 +76,7 @@ internal sealed partial class ModuleChecker
             case SliceExpressionSyntax slice:
                 ExprResult sliced = Visit(slice.Target);
                 Visit(slice.Range);
-                return new() { Type = sliced.Type.Kind is StaticTypeKind.List or StaticTypeKind.String ? sliced.Type : StaticType.Unknown, Tainted = sliced.Tainted };
+                return new() { Type = sliced.Type.Kind is StaticTypeKind.List or StaticTypeKind.Text ? sliced.Type : StaticType.Unknown, Tainted = sliced.Tainted };
             case BlockExpressionSyntax block:
                 return VisitBlockValue(block, expected ?? StaticType.Unknown);
             default:
@@ -89,7 +89,7 @@ internal sealed partial class ModuleChecker
         {
             StaticTypeKind.List => type.Element,
             StaticTypeKind.Map => type.Element.OrNull(),
-            StaticTypeKind.String => StaticType.String,
+            StaticTypeKind.Text => StaticType.Text,
             _ => StaticType.Unknown,
         };
 
@@ -102,7 +102,7 @@ internal sealed partial class ModuleChecker
             tainted |= inner.Tainted;
         }
 
-        return new() { Type = type, Tainted = tainted && type == StaticType.String };
+        return new() { Type = type, Tainted = tainted && type == StaticType.Text };
     }
 
     private ExprResult VisitList(ListExpressionSyntax list, StaticType expected)
@@ -127,10 +127,10 @@ internal sealed partial class ModuleChecker
         if (unary.Operator == UnaryOperator.Not)
         {
             CheckCondition(unary.Operand, operand.Type);
-            return new() { Type = StaticType.Boolean };
+            return new() { Type = StaticType.Condition };
         }
 
-        return new() { Type = operand.Type.Kind is StaticTypeKind.Integer or StaticTypeKind.Float or StaticTypeKind.Duration or StaticTypeKind.Percent ? operand.Type : StaticType.Unknown };
+        return new() { Type = operand.Type.Kind is StaticTypeKind.Integer or StaticTypeKind.Number or StaticTypeKind.Duration or StaticTypeKind.Percent ? operand.Type : StaticType.Unknown };
     }
 
     private ExprResult VisitInlineIf(InlineIfExpressionSyntax inline, StaticType? expected)
@@ -169,11 +169,11 @@ internal sealed partial class ModuleChecker
 
         if (binary.Operator is BinaryOperator.Equal or BinaryOperator.NotEqual)
         {
-            if (left.Type.Kind == StaticTypeKind.Enumeration && right.Type.Kind == StaticTypeKind.String)
+            if (left.Type.Kind == StaticTypeKind.Enumeration && right.Type.Kind == StaticTypeKind.Text)
             {
                 CheckAssignable(left.Type, right.Type, binary.Right, "the comparison");
             }
-            else if (right.Type.Kind == StaticTypeKind.Enumeration && left.Type.Kind == StaticTypeKind.String)
+            else if (right.Type.Kind == StaticTypeKind.Enumeration && left.Type.Kind == StaticTypeKind.Text)
             {
                 CheckAssignable(right.Type, left.Type, binary.Left, "the comparison");
             }
@@ -185,9 +185,9 @@ internal sealed partial class ModuleChecker
             case BinaryOperator.And or BinaryOperator.Or:
                 CheckCondition(binary.Left, left.Type);
                 CheckCondition(binary.Right, right.Type);
-                return new() { Type = StaticType.Boolean };
+                return new() { Type = StaticType.Condition };
             case BinaryOperator.Equal or BinaryOperator.NotEqual or BinaryOperator.Less or BinaryOperator.LessOrEqual or BinaryOperator.Greater or BinaryOperator.GreaterOrEqual or BinaryOperator.In:
-                return new() { Type = StaticType.Boolean };
+                return new() { Type = StaticType.Condition };
             case BinaryOperator.Coalesce:
                 return new() { Type = left.Type.IsKnown && right.Type.IsKnown ? StaticType.Union(left.Type.WithoutNull(), right.Type) : StaticType.Unknown, Tainted = tainted };
             case BinaryOperator.Pipe:
@@ -201,23 +201,23 @@ internal sealed partial class ModuleChecker
 
     private StaticType AddType(BinaryExpressionSyntax binary, StaticType left, StaticType right)
     {
-        bool leftString = left.Kind == StaticTypeKind.String;
-        bool rightString = right.Kind == StaticTypeKind.String;
+        bool leftString = left.Kind == StaticTypeKind.Text;
+        bool rightString = right.Kind == StaticTypeKind.Text;
         if (leftString && rightString)
         {
-            return StaticType.String;
+            return StaticType.Text;
         }
 
         if (leftString && right.IsKnown && right.Kind != StaticTypeKind.Union)
         {
             CheckStringMix(binary, right);
-            return StaticType.String;
+            return StaticType.Text;
         }
 
         if (rightString && left.IsKnown && left.Kind != StaticTypeKind.Union)
         {
             CheckStringMix(binary, left);
-            return StaticType.String;
+            return StaticType.Text;
         }
 
         return ArithmeticType(BinaryOperator.Add, left, right);
@@ -252,15 +252,15 @@ internal sealed partial class ModuleChecker
 
     private StaticType ArithmeticType(BinaryOperator op, StaticType left, StaticType right)
     {
-        bool numeric = left.Kind is StaticTypeKind.Integer or StaticTypeKind.Float && right.Kind is StaticTypeKind.Integer or StaticTypeKind.Float;
+        bool numeric = left.Kind is StaticTypeKind.Integer or StaticTypeKind.Number && right.Kind is StaticTypeKind.Integer or StaticTypeKind.Number;
         if (numeric)
         {
             if (op == BinaryOperator.Divide)
             {
-                return StaticType.Float;
+                return StaticType.Number;
             }
 
-            return left.Kind == StaticTypeKind.Integer && right.Kind == StaticTypeKind.Integer ? StaticType.Integer : StaticType.Float;
+            return left.Kind == StaticTypeKind.Integer && right.Kind == StaticTypeKind.Integer ? StaticType.Integer : StaticType.Number;
         }
 
         if (op is BinaryOperator.Add or BinaryOperator.Subtract && left.Kind == StaticTypeKind.Duration && right.Kind == StaticTypeKind.Duration)
@@ -414,10 +414,10 @@ internal sealed partial class ModuleChecker
 
         return typeName switch
         {
-            "Boolean" => StaticType.Boolean,
+            "Condition" => StaticType.Condition,
             "Number" => StaticType.Number,
             "Integer" => StaticType.Integer,
-            "String" => StaticType.String,
+            "Text" => StaticType.Text,
             "List" => StaticType.ListOf(StaticType.Unknown),
             "Length" => StaticType.Union(StaticType.Number, StaticType.Percent, StaticType.EnumerationOf("SizeMode")),
             "FontWeight" => StaticType.Union(StaticType.Number, StaticType.EnumerationOf("FontWeight")),
@@ -436,7 +436,7 @@ internal sealed partial class ModuleChecker
         SourceSpan span = parsed.Extent(node);
         string hint = "convert the value or change the annotation";
         List<DiagnosticFix> fixes = [];
-        if (expected.Kind == StaticTypeKind.Enumeration && actual.Kind == StaticTypeKind.String)
+        if (expected.Kind == StaticTypeKind.Enumeration && actual.Kind == StaticTypeKind.Text)
         {
             IReadOnlyList<string> members = EnumerationMemberNames(expected);
             string? text = node is StringLiteralSyntax { Parts: [TextPartSyntax single] } ? single.Text : null;

@@ -51,7 +51,7 @@ public sealed class MapSetBytesLibraryTests
         V.Eq(V.M(("a", V.I(10)), ("b", V.I(20)), ("c", V.I(30))), await fixture.Method(map, "SelectValues", V.Fn(items => V.I(((IntegerValue)items[0]).Value * 10))));
         V.Eq(V.M(("a", V.S("a")), ("b", V.S("b")), ("c", V.S("c"))), await fixture.Method(map, "SelectValues", V.Fn(items => items[1])));
         V.Eq(V.M(("b", V.I(2)), ("c", V.I(3))), await fixture.Method(map, "Where", V.Fn(items => V.B(((IntegerValue)items[1]).Value > 1))));
-        V.Eq(V.M(("a", V.I(1))), await fixture.Method(map, "Where", V.Fn(items => V.B(((StringValue)items[0]).Text == "a"))));
+        V.Eq(V.M(("a", V.I(1))), await fixture.Method(map, "Where", V.Fn(items => V.B(((TextValue)items[0]).Text == "a"))));
         V.Eq(V.M(("a", V.I(1)), ("c", V.I(3))), await fixture.Method(map, "PickKeys", V.Strings("a", "c", "zzz")));
         V.Eq(V.M(("b", V.I(2))), await fixture.Method(map, "OmitKeys", V.Strings("a", "c")));
         await V.ThrowsTask("TypeError", async () => await fixture.Method(map, "PickKeys", V.Ints(1)));

@@ -282,7 +282,7 @@ public sealed class WindowLifecycleTests
     public async Task OpenWindowsAreListedInOpeningOrder()
     {
         await using UiHarness harness = await UiHarness.Script("""
-            window Editor(label: String = "x") hidden
+            window Editor(label: Text = "x") hidden
               Column
                 Text label
 
@@ -338,7 +338,7 @@ public sealed class WindowLifecycleTests
     public async Task StartupWindowErrorsAreReportedAndOtherWindowsStillOpen()
     {
         await using UiHarness harness = await UiHarness.Script("""
-            window Broken(required: String)
+            window Broken(required: Text)
               Column
                 Text required
 

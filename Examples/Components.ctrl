@@ -21,7 +21,7 @@ style Pill
     Background: Theme.Accent
     Color: Theme.AccentText
 
-component Card(title: String)
+component Card(title: Text)
   Column
     Padding: 12
     Gap: 8
@@ -53,7 +53,7 @@ window MainWindow
       Gap: 8
 
       for choice in Page.Members()
-        Button(ToString(choice)) => current = choice
+        Button(ToText(choice)) => current = choice
           Style: Pill
           Selected: current == choice
 

@@ -33,12 +33,12 @@ internal sealed class AgentRosterLibrary(IAgentRuntime runtime) : IBuiltinLibrar
             runtime.Require("Saving an agent");
             AutoSystem.AgentEntry agent = runtime.Values.ParseAgent(arguments[0]);
             await runtime.Services.Agents.Save(agent, cancellation);
-            return new StringValue(agent.Id);
+            return new TextValue(agent.Id);
         }, true, "Agents");
         registry.FunctionTask(owner, "Delete(id)", "Deletes an agent and returns whether it did; the last agent cannot be deleted.", async (arguments, cancellation) =>
         {
             runtime.Require("Deleting an agent");
-            return BooleanValue.Of(await runtime.Services.Agents.Delete(arguments.Text(0), cancellation));
+            return ConditionValue.Of(await runtime.Services.Agents.Delete(arguments.Text(0), cancellation));
         }, true, "Agents");
         registry.FunctionTask(owner, "SetDefault(id)", "Makes an agent the default. An unknown identifier throws ValueError.", async (arguments, cancellation) =>
         {

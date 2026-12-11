@@ -13,7 +13,7 @@ internal sealed class ProcessLibrary(IInstanceContextAccessor accessor, IProcess
     {
         switch (arguments[0])
         {
-            case StringValue text:
+            case TextValue text:
                 return ["/bin/sh", "-c", text.Text];
             case CommandValue command:
                 return ["/bin/sh", "-c", command.Text];
@@ -23,9 +23,9 @@ internal sealed class ProcessLibrary(IInstanceContextAccessor accessor, IProcess
                     throw ScriptException.ValueError("The command list is empty");
                 }
 
-                return [.. list.Items.Select(item => item is StringValue part ? part.Text : item is IntegerValue or FloatValue ? item.ToText() : throw ScriptException.TypeError($"A command argument must be a String but is {item.TypeName}"))];
+                return [.. list.Items.Select(item => item is TextValue part ? part.Text : item is IntegerValue or NumberValue ? item.ToText() : throw ScriptException.TypeError($"A command argument must be Text but is {item.TypeName}"))];
             default:
-                throw arguments.Mismatch(0, "a String, Command or List of String");
+                throw arguments.Mismatch(0, "Text, a Command or a List of Text");
         }
     }
 
@@ -57,8 +57,8 @@ internal sealed class ProcessLibrary(IInstanceContextAccessor accessor, IProcess
             Environment = environment,
             Input = arguments.OptionalText(3),
             Timeout = arguments.IsNull(4) ? null : arguments.As<DurationValue>(4).ToTimeSpan(),
-            MergeErrorOutput = arguments.Boolean(6),
-            Detached = arguments.Boolean(7),
+            MergeErrorOutput = arguments.Condition(6),
+            Detached = arguments.Condition(7),
             MaximumOutput = arguments.Integer(8),
         };
     }
@@ -83,7 +83,7 @@ internal sealed class ProcessLibrary(IInstanceContextAccessor accessor, IProcess
             throw ScriptException.TimeoutError($"The process timed out after {spec.Timeout}", ResultOf(outcome));
         }
 
-        if (arguments.Boolean(5) && (outcome.ExitCode != 0 || outcome.Signal is not null))
+        if (arguments.Condition(5) && (outcome.ExitCode != 0 || outcome.Signal is not null))
         {
             throw Failure(outcome);
         }

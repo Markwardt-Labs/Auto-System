@@ -52,7 +52,7 @@ public sealed class IpcMiscTests
     [InlineData(2.5)]
     public void NumbersEncodeAsNumbers(double number)
     {
-        ScriptValue value = number % 1 == 0 ? new IntegerValue((long)number) : new FloatValue(number);
+        ScriptValue value = number % 1 == 0 ? new IntegerValue((long)number) : new NumberValue(number);
 
         Assert.Equal(number, Encoder().Value(value)!.GetValue<double>());
     }

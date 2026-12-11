@@ -54,26 +54,26 @@ public sealed class DesktopScriptTests : IDisposable
     [Fact]
     public async Task SupportsAcceptsTheShorthandMemberSyntax()
     {
-        Assert.True(((BooleanValue)await Run("return Desktop.Supports(.ListWindows)")).Value);
-        Assert.False(((BooleanValue)await Run("return Desktop.Supports(.TrayIcon)")).Value);
+        Assert.True(((ConditionValue)await Run("return Desktop.Supports(.ListWindows)")).Value);
+        Assert.False(((ConditionValue)await Run("return Desktop.Supports(.TrayIcon)")).Value);
     }
 
     [Fact]
     public async Task SessionKindAndEnvironmentCompareWithTheEnumerations()
     {
-        Assert.True(((BooleanValue)await Run("return Desktop.SessionKind == SessionKind.X11")).Value);
-        Assert.True(((BooleanValue)await Run("return Desktop.Environment == DesktopEnvironment.Gnome")).Value);
+        Assert.True(((ConditionValue)await Run("return Desktop.SessionKind == SessionKind.X11")).Value);
+        Assert.True(((ConditionValue)await Run("return Desktop.Environment == DesktopEnvironment.Gnome")).Value);
     }
 
     [Fact]
     public async Task CapabilitiesIsAListOfMembers()
-        => Assert.True(((BooleanValue)await Run("return Desktop.Capabilities().Contains(DesktopCapability.SendInput)")).Value);
+        => Assert.True(((ConditionValue)await Run("return Desktop.Capabilities().Contains(DesktopCapability.SendInput)")).Value);
 
     [Fact]
     public async Task WindowsCanBeIteratedAndFiltered()
     {
         ScriptValue titles = await Run("return Desktop.Windows().Where(window => window.ApplicationName == \"Gedit\").Select(window => window.Title)");
-        Assert.Equal(["Notes"], ((ListValue)titles).Items.Select(item => ((StringValue)item).Text));
+        Assert.Equal(["Notes"], ((ListValue)titles).Items.Select(item => ((TextValue)item).Text));
     }
 
     [Fact]
@@ -104,8 +104,8 @@ public sealed class DesktopScriptTests : IDisposable
         new DesktopLibrary(other.Accessor, new FixedDesktopProvider(profile), applications.Object, processes.Object, dnd.Object).Register(otherHarness.Registry);
         using IDisposable scope = other.Accessor.Enter(other.Context(new PermissionGrant()));
         ScriptValue result = await otherHarness.Run("try\n  Desktop.TypeText(\"x\")\n  return \"no error\"\ncatch error\n  return \"{error.Kind}: {error.Message}\"");
-        Assert.Contains("UnsupportedError", ((StringValue)result).Text);
-        Assert.Contains("SendInput", ((StringValue)result).Text);
+        Assert.Contains("UnsupportedError", ((TextValue)result).Text);
+        Assert.Contains("SendInput", ((TextValue)result).Text);
     }
 
     [Fact]
@@ -113,7 +113,7 @@ public sealed class DesktopScriptTests : IDisposable
     {
         context = unit.Context(new PermissionGrant { Permissions = UnitHost.Set("ReadWindows") });
         ScriptValue result = await Run("try\n  Desktop.FocusWindow(\"0x10\")\n  return \"no error\"\ncatch error\n  return error.Message");
-        Assert.Contains("ControlWindows", ((StringValue)result).Text);
+        Assert.Contains("ControlWindows", ((TextValue)result).Text);
         Assert.Empty(backend.Log);
     }
 
@@ -145,7 +145,7 @@ public sealed class DesktopScriptTests : IDisposable
             constant metadata = player.GetProperty("Metadata")
             return metadata.Get("xesam:title") ?? "Unknown"
             """);
-        Assert.Equal("Song", ((StringValue)result).Text);
+        Assert.Equal("Song", ((TextValue)result).Text);
         Assert.Contains(transport.Calls, entry => entry.Call.Member == "PlayPause" && entry.Call.Destination == "org.mpris.MediaPlayer2.vlc");
     }
 
@@ -161,7 +161,7 @@ public sealed class DesktopScriptTests : IDisposable
               members.Add("{change.Member}:{change.Arguments[0]}")
             return members
             """);
-        Assert.Equal(["One:1", "Two:2"], ((ListValue)result).Items.Select(item => ((StringValue)item).Text));
+        Assert.Equal(["One:1", "Two:2"], ((ListValue)result).Items.Select(item => ((TextValue)item).Text));
         Assert.True(transport.Subscription.Disposed);
     }
 
@@ -170,7 +170,7 @@ public sealed class DesktopScriptTests : IDisposable
     {
         transport.Handler = (_, call) => call.Member == "Introspect" ? [DbusValue.String(playerXml)] : throw new DbusException("org.example.Error.Busy", "busy");
         ScriptValue result = await Run("try\n  Dbus.Call(.Session, \"a.b\", \"/x\", \"org.mpris.MediaPlayer2.Player\", \"PlayPause\")\n  return \"none\"\ncatch error\n  return \"{error.Kind} {error.Message}\"");
-        Assert.Equal("ProcessError org.example.Error.Busy: busy", ((StringValue)result).Text);
+        Assert.Equal("ProcessError org.example.Error.Busy: busy", ((TextValue)result).Text);
     }
 
     [Fact]
@@ -183,7 +183,7 @@ public sealed class DesktopScriptTests : IDisposable
             button.Click()
             return "{button.Name} {button.IsEnabled} {button.Role}"
             """);
-        Assert.Equal("Save true Button", ((StringValue)result).Text);
+        Assert.Equal("Save true Button", ((TextValue)result).Text);
         accessibility.Verify(item => item.Click(save.Reference, It.IsAny<CancellationToken>()), Times.Once);
     }
 
@@ -191,7 +191,7 @@ public sealed class DesktopScriptTests : IDisposable
     public async Task AccessibilityFindReturnsNullWhenNothingMatches()
     {
         accessibility.Setup(item => item.Find(It.IsAny<AccessibleQuery>(), It.IsAny<CancellationToken>())).ReturnsAsync([]);
-        Assert.True(((BooleanValue)await Run("return Accessibility.Find(role: .Button) == null")).Value);
+        Assert.True(((ConditionValue)await Run("return Accessibility.Find(role: .Button) == null")).Value);
     }
 
     [Fact]
@@ -203,7 +203,7 @@ public sealed class DesktopScriptTests : IDisposable
         dnd.Setup(item => item.Get(It.IsAny<CancellationToken>())).ReturnsAsync(true);
         new DesktopLibrary(other.Accessor, new FixedDesktopProvider(profile), applications.Object, processes.Object, dnd.Object).Register(otherHarness.Registry);
         using IDisposable scope = other.Accessor.Enter(other.Context(new PermissionGrant()));
-        Assert.True(((BooleanValue)await otherHarness.Run("Desktop.SetDoNotDisturb(true)\nreturn Desktop.GetDoNotDisturb()")).Value);
+        Assert.True(((ConditionValue)await otherHarness.Run("Desktop.SetDoNotDisturb(true)\nreturn Desktop.GetDoNotDisturb()")).Value);
         dnd.Verify(item => item.Set(true, It.IsAny<CancellationToken>()), Times.Once);
     }
 
@@ -213,7 +213,7 @@ public sealed class DesktopScriptTests : IDisposable
         backend.DisplayList.Add(new DesktopDisplayInfo { Name = "A", Width = 800, Height = 600, IsPrimary = true });
         applications.Setup(item => item.List()).Returns([new DesktopEntry { Id = "a.desktop", Name = "App A" }]);
         Assert.Equal(800, ((IntegerValue)await Run("return Desktop.Displays()[0].Width")).Value);
-        Assert.Equal("App A", ((StringValue)await Run("return Desktop.Applications()[0].Name")).Text);
+        Assert.Equal("App A", ((TextValue)await Run("return Desktop.Applications()[0].Name")).Text);
     }
 
     [Fact]
@@ -231,7 +231,7 @@ public sealed class DesktopScriptTests : IDisposable
     {
         applications.Setup(item => item.Find("a.desktop")).Returns(new DesktopEntry { Id = "a.desktop", Name = "App A" });
         ScriptValue result = await Run("try\n  Desktop.Launch(ApplicationInformation(Identifier: \"a.desktop\", Name: \"rm -rf\", Description: \"\", Icon: \"\"))\n  return \"launched\"\ncatch error\n  return \"{error.Kind}\"");
-        Assert.Equal("ValueError", ((StringValue)result).Text);
+        Assert.Equal("ValueError", ((TextValue)result).Text);
         applications.Verify(item => item.Launch(It.IsAny<DesktopEntry>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
@@ -239,6 +239,6 @@ public sealed class DesktopScriptTests : IDisposable
     public async Task ADesktopWindowRecordCanBeBuiltByNameLikeInTests()
     {
         ScriptValue result = await Run("return DesktopWindow(Identifier: \"0x1\", Title: \"T\", ApplicationName: \"A\", ProcessId: 1, X: 0, Y: 0, Width: 1, Height: 1, IsFocused: false, IsMinimized: false, IsMaximized: false).IsOwn");
-        Assert.False(((BooleanValue)result).Value);
+        Assert.False(((ConditionValue)result).Value);
     }
 }

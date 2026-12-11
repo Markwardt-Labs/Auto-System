@@ -241,7 +241,7 @@ internal sealed class ReactiveGraph : IReactiveGraph, IReactiveContext
 
     /// <inheritdoc />
     public ScriptException CycleError(IReadOnlyList<string> names)
-        => ScriptException.CycleError($"Cycle detected: {string.Join(" -> ", names)}", ListValue.Of(names.Select(name => (ScriptValue)new StringValue(name))));
+        => ScriptException.CycleError($"Cycle detected: {string.Join(" -> ", names)}", ListValue.Of(names.Select(name => (ScriptValue)new TextValue(name))));
 
     /// <inheritdoc />
     public IDisposable BeginCompute(IReactiveSource source)

@@ -7,7 +7,7 @@ public sealed class RegistryTypeNameTests
     [Fact]
     public void SignaturesParseTypedParameters()
     {
-        (string name, IReadOnlyList<BuiltinParameter> parameters) = "Run(command, mode: ExecutionMode = ExitCode.Success, keyStyle: KeyStyle = KeyStyle.AsWritten, optional?: Duration, ...items: Level, plain = 5, nullable: String? = null)".ParseSignature();
+        (string name, IReadOnlyList<BuiltinParameter> parameters) = "Run(command, mode: ExecutionMode = ExitCode.Success, keyStyle: KeyStyle = KeyStyle.AsWritten, optional?: Duration, ...items: Level, plain = 5, nullable: Text? = null)".ParseSignature();
 
         Assert.Equal("Run", name);
         Assert.Null(parameters[0].TypeName);
@@ -21,7 +21,7 @@ public sealed class RegistryTypeNameTests
         Assert.Equal("Level", parameters[4].TypeName);
         Assert.Equal("plain", parameters[5].Name);
         Assert.Null(parameters[5].TypeName);
-        Assert.Equal("String?", parameters[6].TypeName);
+        Assert.Equal("Text?", parameters[6].TypeName);
         Assert.Equal("nullable", parameters[6].Name);
     }
 
@@ -71,7 +71,7 @@ public sealed class RegistryTypeNameTests
     [InlineData("Integer", "Integer")]
     [InlineData("Integer?", "Integer?")]
     [InlineData("List<Permission>", "List<Permission>")]
-    [InlineData("Map<Float>", "Map<Float>")]
+    [InlineData("Map<Number>", "Map<Number>")]
     [InlineData("Duration | Integer", "Duration | Integer")]
     [InlineData("Window", "Window")]
     [InlineData("RegularExpressionMatch", "RegularExpressionMatch")]

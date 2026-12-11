@@ -169,7 +169,7 @@ internal sealed partial class NodeBuilder
         => item switch
         {
             RecordValue record when record.Type.KeyField is RecordField field => record.Get(field.Name),
-            EnumerationMember or StringValue or IntegerValue or FloatValue => item,
+            EnumerationMember or TextValue or IntegerValue or NumberValue => item,
             _ => null,
         };
 }

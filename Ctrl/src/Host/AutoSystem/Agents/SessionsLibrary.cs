@@ -52,7 +52,7 @@ internal sealed class SessionsLibrary(IAgentRuntime runtime) : IBuiltinLibrary
             return await runtime.Guard(async () =>
             {
                 AutoSystem.AgentEntry? agent = arguments.IsNull(0) ? null : await FindAgent(arguments.Text(0), cancellation);
-                return new StringValue(await runtime.Sessions.Create(agent, cancellation));
+                return new TextValue(await runtime.Sessions.Create(agent, cancellation));
             });
         }, true, "Agents");
         registry.FunctionTask(owner, "Open(session)", "Opens a stored session unless it is open and returns the Map of the agent it runs with, or null.", async (arguments, cancellation) =>
@@ -131,7 +131,7 @@ internal sealed class SessionsLibrary(IAgentRuntime runtime) : IBuiltinLibrary
             runtime.Require("Listing expired agent sessions");
             long nanoseconds = arguments.As<DurationValue>(0).Nanoseconds;
             IReadOnlyList<string> expired = await runtime.Services.SessionStates.Expired(TimeSpan.FromTicks(nanoseconds / 100), cancellation);
-            return ListValue.Of(expired.Select(id => (ScriptValue)new StringValue(id)));
+            return ListValue.Of(expired.Select(id => (ScriptValue)new TextValue(id)));
         }, true, "Agents");
         registry.FunctionTask(owner, "Agent(session)", "The Map of the agent a session runs with (the default agent when that is not known), or null when there are no agents.", async (arguments, cancellation) =>
         {
@@ -150,7 +150,7 @@ internal sealed class SessionsLibrary(IAgentRuntime runtime) : IBuiltinLibrary
         registry.Function(owner, "IsWorking(session)", "Whether the agent of an open session is working.", arguments =>
         {
             runtime.Require("Reading an agent session");
-            return BooleanValue.Of(runtime.Sessions.IsWorking(arguments.Text(0)));
+            return ConditionValue.Of(runtime.Sessions.IsWorking(arguments.Text(0)));
         }, "Agents");
         registry.Function(owner, "Events(session = null)", "A Stream of the live events of one open session, or of every open session, as Maps with session and kind (delta, message, input, toolCall, toolResult, failure, state, interrupted or escalated, which says that a large request goes on at high effort) and the fields text, id, name, input, output, isError and working that the kind uses.", arguments =>
         {

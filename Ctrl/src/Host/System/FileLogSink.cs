@@ -26,13 +26,13 @@ internal sealed class FileLogSink(IRuntimeFolders folders, IJsonFormat json) : I
     private string Encode(LogEntry entry)
     {
         MapValue map = new();
-        map.Entries["time"] = new StringValue(entry.Time.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture));
+        map.Entries["time"] = new TextValue(entry.Time.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture));
         map.Entries["sequence"] = new IntegerValue(entry.Sequence);
-        map.Entries["instance"] = new StringValue(entry.Instance);
-        map.Entries["level"] = new StringValue(entry.Level.ToLowerInvariant());
-        map.Entries["message"] = new StringValue(entry.Message);
-        map.Entries["kind"] = entry.Kind is null ? NullValue.Instance : new StringValue(entry.Kind);
-        map.Entries["file"] = entry.File is null ? NullValue.Instance : new StringValue(entry.File);
+        map.Entries["instance"] = new TextValue(entry.Instance);
+        map.Entries["level"] = new TextValue(entry.Level.ToLowerInvariant());
+        map.Entries["message"] = new TextValue(entry.Message);
+        map.Entries["kind"] = entry.Kind is null ? NullValue.Instance : new TextValue(entry.Kind);
+        map.Entries["file"] = entry.File is null ? NullValue.Instance : new TextValue(entry.File);
         map.Entries["line"] = entry.Line is int lineNumber ? new IntegerValue(lineNumber) : NullValue.Instance;
         map.Entries["column"] = entry.Column is int columnNumber ? new IntegerValue(columnNumber) : NullValue.Instance;
         map.Entries["stack"] = ListValue.Of(entry.StackTrace.Select(frame => (ScriptValue)frame));
@@ -43,7 +43,7 @@ internal sealed class FileLogSink(IRuntimeFolders folders, IJsonFormat json) : I
         }
         catch (ScriptException)
         {
-            data = json.Serialize(new StringValue((entry.Data ?? NullValue.Instance).Describe()));
+            data = json.Serialize(new TextValue((entry.Data ?? NullValue.Instance).Describe()));
         }
 
         map.Entries["data"] = json.Parse(data);
@@ -66,8 +66,8 @@ internal sealed class FileLogSink(IRuntimeFolders folders, IJsonFormat json) : I
                 Instance = map.Get("instance").ToText(),
                 Level = char.ToUpperInvariant(map.Get("level").ToText()[0]) + map.Get("level").ToText()[1..],
                 Message = map.Get("message").ToText(),
-                Kind = map.Get("kind") is StringValue kind ? kind.Text : null,
-                File = map.Get("file") is StringValue file ? file.Text : null,
+                Kind = map.Get("kind") is TextValue kind ? kind.Text : null,
+                File = map.Get("file") is TextValue file ? file.Text : null,
                 Line = map.Get("line") is IntegerValue line ? (int)line.Value : null,
                 Column = map.Get("column") is IntegerValue column ? (int)column.Value : null,
                 StackTrace = map.Get("stack") is ListValue stack ? [.. stack.Items.Select(frame => frame.ToText())] : [],

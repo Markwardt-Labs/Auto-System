@@ -10,7 +10,7 @@ public sealed class JsonYamlTomlTests
     private RecordType Settings()
         => new("Settings",
         [
-            new RecordField { Name = "Sha256", Type = ScriptType.FromName("String")! },
+            new RecordField { Name = "Sha256", Type = ScriptType.FromName("Text")! },
             new RecordField { Name = "FileSize", Type = ScriptType.FromName("Integer")! },
             new RecordField { Name = "Accent", Type = ScriptType.FromName("Color")! },
             new RecordField { Name = "Timeout", Type = ScriptType.FromName("Duration")! },
@@ -24,12 +24,12 @@ public sealed class JsonYamlTomlTests
         MapValue map = (MapValue)value;
         Assert.Equal(["Name", "a", "b", "c", "d", "e", "big"], map.Entries.Keys);
         Assert.IsType<IntegerValue>(map.Get("a"));
-        Assert.IsType<FloatValue>(map.Get("b"));
-        Assert.IsType<FloatValue>(map.Get("c"));
+        Assert.IsType<NumberValue>(map.Get("b"));
+        Assert.IsType<NumberValue>(map.Get("c"));
         V.Eq(V.F(1000), map.Get("c"));
         V.Eq(V.L(V.B(true), V.Null, V.I(-2)), map.Get("d"));
         V.Eq(V.M(("f", V.F(2.5))), map.Get("e"));
-        Assert.IsType<FloatValue>(map.Get("big"));
+        Assert.IsType<NumberValue>(map.Get("big"));
         V.Eq(V.S("text"), json.Parse("\"text\""));
         V.Eq(V.Null, json.Parse("null"));
     }
@@ -209,7 +209,7 @@ public sealed class JsonYamlTomlTests
         V.Eq(V.F(1.5), map.Get("ratio"));
         V.Eq(V.B(true), map.Get("on"));
         V.Eq(V.Ints(1, 2, 3), map.Get("list"));
-        Assert.IsType<StringValue>(map.Get("when"));
+        Assert.IsType<TextValue>(map.Get("when"));
         Assert.Contains("2026-11-21", map.Get("when").ToText(), StringComparison.Ordinal);
         Assert.Contains("2026-11-21", map.Get("day").ToText(), StringComparison.Ordinal);
         V.Eq(V.M(("host", V.S("h")), ("port", V.I(80)), ("tls", V.M(("enabled", V.B(false))))), map.Get("server"));

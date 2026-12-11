@@ -9,7 +9,7 @@ application
   Permissions: [.Compositor]
 
 /// Locks the computer.
-function Main(...arguments: List<String>) -> ExitCode
+function Main(...arguments: List<Text>) -> ExitCode
   if arguments.Length > 0
     return Command.Misused("auto-lock")
   return Command.Guard("auto-lock", () => Auto.Lock())

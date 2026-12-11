@@ -58,9 +58,9 @@ internal sealed class HttpLibrary(IInstanceContextAccessor accessor, IHttpFetche
         {
             body = arguments[bodyIndex] switch
             {
-                StringValue text => Encoding.UTF8.GetBytes(text.Text),
+                TextValue text => Encoding.UTF8.GetBytes(text.Text),
                 BytesValue bytes => bytes.Data,
-                _ => throw arguments.Mismatch(bodyIndex, "a String or Bytes"),
+                _ => throw arguments.Mismatch(bodyIndex, "Text or Bytes"),
             };
         }
         else if (arguments.IsProvided(bodyIndex + 1))
@@ -82,11 +82,11 @@ internal sealed class HttpLibrary(IInstanceContextAccessor accessor, IHttpFetche
             Body = body,
             ContentType = contentType,
             Timeout = Timeout(arguments, bodyIndex + 5),
-            AllowLocal = arguments.Boolean(bodyIndex + 7),
+            AllowLocal = arguments.Condition(bodyIndex + 7),
             MaximumBytes = arguments.Integer(bodyIndex + 8),
         };
         HttpResult result = await fetcher.Send(spec, null, cancellation);
-        return arguments.Boolean(bodyIndex + 6) && !result.Success ? throw Failure(result) : Response(result);
+        return arguments.Condition(bodyIndex + 6) && !result.Success ? throw Failure(result) : Response(result);
     }
 
     private async ValueTask<ScriptValue> ExecuteGet(BoundArguments arguments, CancellationToken cancellation = default)
@@ -98,11 +98,11 @@ internal sealed class HttpLibrary(IInstanceContextAccessor accessor, IHttpFetche
             Url = BuildUrl(arguments.Text(0), arguments[2]),
             Headers = Headers(arguments, 1),
             Timeout = Timeout(arguments, 3),
-            AllowLocal = arguments.Boolean(5),
+            AllowLocal = arguments.Condition(5),
             MaximumBytes = arguments.Integer(6),
         };
         HttpResult result = await fetcher.Send(spec, null, cancellation);
-        return arguments.Boolean(4) && !result.Success ? throw Failure(result) : Response(result);
+        return arguments.Condition(4) && !result.Success ? throw Failure(result) : Response(result);
     }
 
     private async ValueTask<ScriptValue> Download(BoundArguments arguments, CancellationToken cancellation = default)
@@ -111,7 +111,7 @@ internal sealed class HttpLibrary(IInstanceContextAccessor accessor, IHttpFetche
         context.Permissions.Require("Network", "Downloading");
         string path = Path.GetFullPath(arguments.Text(1), context.WorkingDirectory);
         context.Permissions.RequireWrite(path, "Downloading to");
-        bool overwrite = arguments.Boolean(4);
+        bool overwrite = arguments.Condition(4);
         if ((Path.Exists(path) || new FileInfo(path).LinkTarget is not null) && !overwrite)
         {
             throw ScriptException.InputOutputError($"Cannot download to '{path}': the file exists (pass overwrite: true)", MapValue.Of([new("Path", path), new("Operation", "download")]));
@@ -129,7 +129,7 @@ internal sealed class HttpLibrary(IInstanceContextAccessor accessor, IHttpFetche
                 Url = BuildUrl(arguments.Text(0), NullValue.Instance),
                 Headers = Headers(arguments, 2),
                 Timeout = Timeout(arguments, 3),
-                AllowLocal = arguments.Boolean(6),
+                AllowLocal = arguments.Condition(6),
                 MaximumBytes = arguments.Integer(5),
             };
             HttpResult result = await fetcher.Send(spec, status =>
@@ -193,7 +193,7 @@ internal sealed class HttpLibrary(IInstanceContextAccessor accessor, IHttpFetche
                 Url = BuildUrl(arguments.Text(0), arguments[2]),
                 Headers = Headers(arguments, 1),
                 Timeout = Timeout(arguments, 3),
-                AllowLocal = arguments.Boolean(4),
+                AllowLocal = arguments.Condition(4),
                 MaximumBytes = arguments.Integer(5),
             };
             HttpResult result = await fetcher.Send(spec, null, cancellation);

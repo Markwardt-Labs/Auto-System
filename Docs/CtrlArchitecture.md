@@ -57,7 +57,7 @@ Annotations are therefore checked at run time at the boundaries where they appea
 
 ## Strict operators and conditions
 
-Truthiness is limited to `Boolean` and `null`, `+` refuses to mix strings with other types, and map access to a missing key returns `null` while list access out of range throws. Each is chosen so the common wrong guess fails loudly at the line that caused it instead of continuing with a surprising value. Scripts are often written without being run first, so a clear early failure with a location is worth more than leniency.
+Truthiness is limited to `Condition` and `null`, `+` refuses to mix strings with other types, and map access to a missing key returns `null` while list access out of range throws. Each is chosen so the common wrong guess fails loudly at the line that caused it instead of continuing with a surprising value. Scripts are often written without being run first, so a clear early failure with a location is worth more than leniency.
 
 ## Indentation defines structure
 
@@ -98,7 +98,7 @@ The costs are two casings to learn instead of one, which is the convention most 
 
 Every choice between fixed options is an enumeration member (`Alignment.Center`, `ButtonVariant.Primary`, `Key.Enter`, `Permission.Shell`), and scripts declare their own with `enumeration`. A string is never accepted in their place.
 
-String options are the easy design, and the usual one in scripting languages, but a mistyped string is a valid string: `"Centre"` is only found at run time, if at all, and an agent writing from memory has no signal that it guessed wrong. A member that does not exist is a name that does not resolve, which the analyzer reports at check time with the nearest matches, and a string in an enumeration position is reported with the member to use. Matches over enumerations can also be checked for exhaustiveness, so adding a member to an enumeration shows every place that needs to handle it.
+Text options are the easy design, and the usual one in scripting languages, but a mistyped string is a valid string: `"Centre"` is only found at run time, if at all, and an agent writing from memory has no signal that it guessed wrong. A member that does not exist is a name that does not resolve, which the analyzer reports at check time with the nearest matches, and a string in an enumeration position is reported with the member to use. Matches over enumerations can also be checked for exhaustiveness, so adding a member to an enumeration shows every place that needs to handle it.
 
 The trade-off is more to type and a larger built-in vocabulary (a table of enumerations the library must keep in step with the widgets). Both are mitigated by generating `ctrl docs` from the same registry that defines the enumerations. Strings remain for what is genuinely text: titles, labels, messages, paths and external data, which is turned into members explicitly with `Parse`.
 

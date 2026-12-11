@@ -95,7 +95,7 @@ internal sealed partial class NodeBuilder
             }
             else
             {
-                BindBundle("row text", () => new StringValue(item.ItemCell.Value.ToText()), itemFrame, text => () => row.Text = ((StringValue)text).Text);
+                BindBundle("row text", () => new TextValue(item.ItemCell.Value.ToText()), itemFrame, text => () => row.Text = ((TextValue)text).Text);
             }
 
             return new StaticSegment([row]);
@@ -132,13 +132,13 @@ internal sealed partial class NodeBuilder
         IStateCell selected = BindSelection(node, behavior, scripted, frame);
         IReadOnlyList<RepeatEntry> all = [];
         IStateCell sortColumn = graph.CreateState("SortColumn", NullValue.Instance);
-        IStateCell sortDirection = graph.CreateState("SortDirection", new StringValue("Ascending"));
+        IStateCell sortDirection = graph.CreateState("SortDirection", new TextValue("Ascending"));
         node.Properties.Set("SortDirection", "Ascending");
 
         void ShowSort(string name, IStateCell cell, ScriptValue value)
         {
             cell.Assign(value);
-            behavior.Values[name] = value is EnumerationMember member ? new StringValue(member.Name) : value;
+            behavior.Values[name] = value is EnumerationMember member ? new TextValue(member.Name) : value;
             frame.Window.Updates.Post(() =>
             {
                 if (value is NullValue)
@@ -159,7 +159,7 @@ internal sealed partial class NodeBuilder
 
         if (scripted.TryGetValue("SortDirection", out ScriptItem? directionItem))
         {
-            CreateStructuralBinding("SortDirection", () => Evaluate(directionItem.Expression, frame.Scope, ScriptType.ForEnumeration(BuiltinEnumerations.Find("SortDirection")!), "SortDirection"), value => ShowSort("SortDirection", sortDirection, new StringValue(value is EnumerationMember member ? member.Name : value.ToText())), frame);
+            CreateStructuralBinding("SortDirection", () => Evaluate(directionItem.Expression, frame.Scope, ScriptType.ForEnumeration(BuiltinEnumerations.Find("SortDirection")!), "SortDirection"), value => ShowSort("SortDirection", sortDirection, new TextValue(value is EnumerationMember member ? member.Name : value.ToText())), frame);
         }
 
         behavior.Sort = async columnIndex =>
@@ -167,7 +167,7 @@ internal sealed partial class NodeBuilder
             bool same = sortColumn.Value is IntegerValue current && current.Value == columnIndex;
             string direction = same && sortDirection.Value.ToText() == "Ascending" ? "Descending" : "Ascending";
             ShowSort("SortColumn", sortColumn, new IntegerValue(columnIndex));
-            ShowSort("SortDirection", sortDirection, new StringValue(direction));
+            ShowSort("SortDirection", sortDirection, new TextValue(direction));
             if (behavior.WriteBack.TryGetValue("SortColumn", out Func<ScriptValue, ValueTask>? writeColumn))
             {
                 await writeColumn(new IntegerValue(columnIndex));
@@ -248,10 +248,10 @@ internal sealed partial class NodeBuilder
             {
                 ScriptValue current = item.ItemCell.Value;
                 ScriptValue shown = function is null ? current : function.Callable.Invoke(CallArguments.Of(current)).CompleteSynchronously();
-                return new StringValue(shown.ToText());
+                return new TextValue(shown.ToText());
             },
             itemFrame,
-            text => () => cell.Text = ((StringValue)text).Text);
+            text => () => cell.Text = ((TextValue)text).Text);
     }
 
     private void Alias(IScriptScope scope, string? name, IStateCell cell)
@@ -293,7 +293,7 @@ internal sealed partial class NodeBuilder
         int Rank(ScriptValue value)
             => value switch
             {
-                IntegerValue or FloatValue => 0,
+                IntegerValue or NumberValue => 0,
                 NullValue => 2,
                 _ => 1,
             };

@@ -101,13 +101,13 @@ public sealed class ScriptGlobalsTests
         SecretMask mask = new();
         Variable uninitialized = new("a", VariableKind.State);
         Variable secret = new("b", VariableKind.Let);
-        secret.Initialize(new StringValue("x"));
+        secret.Initialize(new TextValue("x"));
         mask.Track(uninitialized);
         mask.Track(secret);
 
         Assert.Equal("***", mask.Mask);
-        Assert.True(mask.IsSecret(new StringValue("x")));
-        Assert.False(mask.IsSecret(new StringValue("y")));
+        Assert.True(mask.IsSecret(new TextValue("x")));
+        Assert.False(mask.IsSecret(new TextValue("y")));
         Assert.False(mask.IsSecret(NullValue.Instance));
     }
 

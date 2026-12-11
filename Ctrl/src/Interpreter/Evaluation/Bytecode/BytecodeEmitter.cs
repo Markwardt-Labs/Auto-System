@@ -766,7 +766,7 @@ internal sealed class BytecodeEmitter(IEvaluator evaluator, ISyntaxWalker walker
                 Evaluate(expression, target);
                 break;
             case LiteralSyntax literal:
-                Write(OpCode.Constant, target, 0, 0, evaluator.EvaluateLiteral(literal));
+                Write(OpCode.Constant, target, 0, 0, Slot.From(evaluator.EvaluateLiteral(literal)));
                 break;
             case NameExpressionSyntax name:
                 Load(name.Name, target, false);

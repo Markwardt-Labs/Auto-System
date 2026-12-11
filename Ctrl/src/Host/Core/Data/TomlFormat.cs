@@ -65,14 +65,14 @@ internal sealed class TomlFormat : ITomlFormat
             TomlTable table => MapValue.Of(table.Select(entry => new KeyValuePair<string, ScriptValue>(entry.Key, Convert(entry.Value)))),
             TomlTableArray tables => ListValue.Of(tables.Select(Convert)),
             TomlArray array => ListValue.Of(array.Select(Convert)),
-            string text => new StringValue(text),
-            bool boolean => BooleanValue.Of(boolean),
+            string text => new TextValue(text),
+            bool boolean => ConditionValue.Of(boolean),
             long integerValue => new IntegerValue(integerValue),
             int small => new IntegerValue(small),
-            double number => new FloatValue(number),
-            TomlDateTime moment => new StringValue(moment.ToString()),
+            double number => new NumberValue(number),
+            TomlDateTime moment => new TextValue(moment.ToString()),
             null => NullValue.Instance,
-            _ => new StringValue(System.Convert.ToString(value, CultureInfo.InvariantCulture) ?? string.Empty),
+            _ => new TextValue(System.Convert.ToString(value, CultureInfo.InvariantCulture) ?? string.Empty),
         };
 
     private object ToModel(ScriptValue value)
@@ -103,13 +103,13 @@ internal sealed class TomlFormat : ITomlFormat
                 }
 
                 return array;
-            case StringValue text:
+            case TextValue text:
                 return text.Text;
-            case BooleanValue boolean:
+            case ConditionValue boolean:
                 return boolean.Value;
             case IntegerValue integerValue:
                 return integerValue.Value;
-            case FloatValue number:
+            case NumberValue number:
                 return number.Value;
             default:
                 throw ScriptException.TypeError("Toml cannot hold null");

@@ -1,7 +1,7 @@
 namespace Markwardt.ControlScript;
 
 /// <summary>
-/// The signature of a function type such as <c>Function(String, Integer) -&gt; Boolean</c>: what a caller of the callback passes, and what it returns.
+/// The signature of a function type such as <c>Function(Text, Integer) -&gt; Condition</c>: what a caller of the callback passes, and what it returns.
 /// </summary>
 internal sealed record FunctionSignature
 {

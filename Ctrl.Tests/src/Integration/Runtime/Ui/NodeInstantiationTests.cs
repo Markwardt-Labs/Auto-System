@@ -129,7 +129,7 @@ public sealed class NodeInstantiationTests
         await harness.OnScheduler(async () =>
         {
             ScriptValue value = await harness.Program.CallFunction("ReadBox", CallArguments.Empty);
-            Assert.Equal("abc", ((StringValue)value).Text);
+            Assert.Equal("abc", ((TextValue)value).Text);
         });
     }
 
@@ -168,8 +168,8 @@ public sealed class NodeInstantiationTests
 
         await harness.OnScheduler(async () =>
         {
-            ScriptValue value = await harness.Program.CallFunction("LabelFor", CallArguments.Of(new StringValue("b")));
-            Assert.Equal("Row b", ((StringValue)value).Text);
+            ScriptValue value = await harness.Program.CallFunction("LabelFor", CallArguments.Of(new TextValue("b")));
+            Assert.Equal("Row b", ((TextValue)value).Text);
         });
     }
 
@@ -407,7 +407,7 @@ public sealed class NodeInstantiationTests
     public async Task WindowParametersAreBoundFromTheArguments()
     {
         await using UiHarness harness = await UiHarness.Script("""
-            window Editor(filePath: String = "none") hidden
+            window Editor(filePath: Text = "none") hidden
               Title: "Editing {filePath}"
               Column
                 Text "path {filePath}"
@@ -429,7 +429,7 @@ public sealed class NodeInstantiationTests
     public async Task MissingRequiredWindowParameterFailsTheOpen()
     {
         await using UiHarness harness = await UiHarness.Script("""
-            window Editor(filePath: String) hidden
+            window Editor(filePath: Text) hidden
               Column
                 Text "x"
 

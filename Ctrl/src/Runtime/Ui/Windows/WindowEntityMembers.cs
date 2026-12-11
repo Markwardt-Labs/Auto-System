@@ -26,7 +26,7 @@ internal sealed class WindowEntityMembers(WindowDefinition definition, IWindowMa
 
         if (current is null)
         {
-            return name == "IsOpen" ? BooleanValue.False : name == "Focus" ? new FunctionValue(new NativeCallable($"{definition.Name}.Focus", async (arguments, token) => await manager.Open(definition, CallArguments.Empty, token))) : throw ScriptException.UnsupportedError($"{definition.Name}.{name} is not available: the window {definition.Name} is not open");
+            return name == "IsOpen" ? ConditionValue.False : name == "Focus" ? new FunctionValue(new NativeCallable($"{definition.Name}.Focus", async (arguments, token) => await manager.Open(definition, CallArguments.Empty, token))) : throw ScriptException.UnsupportedError($"{definition.Name}.{name} is not available: the window {definition.Name} is not open");
         }
 
         return current.Handle.GetMember(name);

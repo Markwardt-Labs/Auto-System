@@ -30,5 +30,5 @@ internal sealed class GradientValue(double angle, IReadOnlyList<KeyValuePair<dou
 
     /// <inheritdoc />
     internal override void DescribeInto(StringBuilder builder, HashSet<ScriptValue> visiting)
-        => builder.Append("<Gradient ").Append(FloatValue.Format(Angle)).Append(" degrees, ").Append(Stops.Count).Append(" stops>");
+        => builder.Append("<Gradient ").Append(NumberValue.Format(Angle)).Append(" degrees, ").Append(Stops.Count).Append(" stops>");
 }

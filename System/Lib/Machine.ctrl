@@ -1,22 +1,22 @@
 /// The machine beyond the compositor: running programs as the apps user, volume, network, battery and power.
 
 record SystemStatus
-  Network: String
-  NetworkName: String
+  Network: Text
+  NetworkName: Text
   WifiSignal: Integer
   VolumePercent: Integer?
-  IsMuted: Boolean
+  IsMuted: Condition
   BatteryPercent: Integer?
-  IsCharging: Boolean
+  IsCharging: Condition
 
 record WifiNetwork
-  Ssid: String
+  Ssid: Text
   Signal: Integer
-  IsSecured: Boolean
-  IsInUse: Boolean
+  IsSecured: Condition
+  IsInUse: Condition
 
 /// The user that graphical applications run as, or null when they run as the current user.
-function AppsUser() -> String?
+function AppsUser() -> Text?
   constant named = Environment.Get("AUTOSYS_APPS_USER")
   if named != null && named != ""
     return named
@@ -26,7 +26,7 @@ function AppsUser() -> String?
   return null
 
 /// The environment that makes a program talk to the compositor and the sound server of the apps user.
-function AppEnvironment() -> List<String>
+function AppEnvironment() -> List<Text>
   constant pairs = [
     "GTK_THEME=Adwaita:dark",
     "ADW_DEBUG_COLOR_SCHEME=prefer-dark",
@@ -42,7 +42,7 @@ function AppEnvironment() -> List<String>
     pairs.Add("XDG_RUNTIME_DIR={runtime}")
   return pairs
 
-function AppsRuntime() -> String?
+function AppsRuntime() -> Text?
   constant named = Environment.Get("AUTOSYS_APPS_RUNTIME")
   if named != null && named != ""
     return named
@@ -53,22 +53,22 @@ function AppsRuntime() -> String?
   return "/run/user/{identifier}"
 
 /// The command that starts a program as the apps user with the application environment.
-function AppCommand(program: String, arguments: List<String> = []) -> List<String>
+function AppCommand(program: Text, arguments: List<Text> = []) -> List<Text>
   constant user = AppsUser()
   if user == null
     return [program, ...arguments]
   return ["sudo", "-n", "-u", user, "env", ...AppEnvironment(), program, ...arguments]
 
 /// Runs a program as the apps user to completion.
-function RunApp(program: String, arguments: List<String> = []) -> ProcessResult
+function RunApp(program: Text, arguments: List<Text> = []) -> ProcessResult
   return Process.Run([...AppCommand(program, arguments)])
 
 /// Starts a graphical application and returns without waiting.
-function StartApp(program: String, arguments: List<String> = []) -> Process
+function StartApp(program: Text, arguments: List<Text> = []) -> Process
   return Process.Start([...AppCommand(program, arguments)])
 
 /// Reads or changes the speaker volume and describes the result. The action is get, up, down, mute, unmute, toggle or a number from 0 to 100.
-function Volume(action: String? = null, amount: Integer = 5) -> String
+function Volume(action: Text? = null, amount: Integer = 5) -> Text
   constant sink = "@DEFAULT_AUDIO_SINK@"
   if action != null && action != "get"
     constant changed = RunApp("wpctl", VolumeChange(action, amount, sink))
@@ -81,7 +81,7 @@ function Volume(action: String? = null, amount: Integer = 5) -> String
     return "Muted ({status.Get("percent", 0)}%)"
   return "{status.Get("percent", 0)}%"
 
-function VolumeChange(action: String, amount: Integer, sink: String) -> List<String>
+function VolumeChange(action: Text, amount: Integer, sink: Text) -> List<Text>
   if action == "mute"
     return ["set-mute", sink, "1"]
   if action == "unmute"
@@ -104,10 +104,10 @@ function ReadVolume() -> Map?
   constant found = RegularExpression.Find(r"Volume:\s*([0-9.]+)", result.Output)
   if found == null
     return null
-  constant ratio = found.Groups[0].ToFloat(0.0)
+  constant ratio = found.Groups[0].ToNumber(0.0)
   return Map(percent: Math.Round(ratio * 100), muted: result.Output.Contains("[MUTED]"))
 
-function NetworkFields(line: String) -> List<String>
+function NetworkFields(line: Text) -> List<Text>
   return RegularExpression.Split(r"(?<!\\):", line).Select(field => field.Replace("\\:", ":"))
 
 /// Lists the visible Wi-Fi networks, the strongest first.
@@ -143,7 +143,7 @@ function WifiNetworks() -> List<WifiNetwork>
   return strongest
 
 /// Connects to a Wi-Fi network and tells whether it worked.
-function ConnectWifi(ssid: String, password: String? = null) -> Boolean
+function ConnectWifi(ssid: Text, password: Text? = null) -> Condition
   constant command = ["nmcli", "device", "wifi", "connect", ssid]
   if password != null && password != ""
     command.Add("password")
@@ -151,7 +151,7 @@ function ConnectWifi(ssid: String, password: String? = null) -> Boolean
   return Process.Run(command).Success
 
 /// Powers off, restarts or suspends the machine.
-function Power(action: String)
+function Power(action: Text)
   if action != "poweroff" && action != "reboot" && action != "suspend"
     throw "The power action must be poweroff, reboot or suspend."
   Process.Run(["sudo", "-n", "systemctl", action])

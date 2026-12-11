@@ -8,7 +8,7 @@ public sealed class AskAutomationTests
     {
         await using AutomationHarness harness = new();
         TestReport report = await harness.RunSource("""
-            window Confirm(message: String) hidden
+            window Confirm(message: Text) hidden
               Column
                 Text message
                 Row
@@ -17,7 +17,7 @@ public sealed class AskAutomationTests
 
             state deleted = false
 
-            function DeleteAll() -> Boolean
+            function DeleteAll() -> Condition
               if Confirm.Ask("Delete everything?") == true
                 deleted = true
               deleted

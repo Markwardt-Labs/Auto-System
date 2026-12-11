@@ -24,7 +24,7 @@ internal sealed class SetupLibrary(IAgentRuntime runtime) : IBuiltinLibrary
         registry.Function(owner, "Create()", "Starts a flow at the choice of providers and returns its identifier.", _ =>
         {
             runtime.Require("Starting an agent setup");
-            return new StringValue(runtime.Flows.Create());
+            return new TextValue(runtime.Flows.Create());
         }, "Agents");
         registry.FunctionTask(owner, "Close(setup)", "Abandons a flow, which stops what it was running, and forgets it.", async (arguments, cancellation) =>
         {

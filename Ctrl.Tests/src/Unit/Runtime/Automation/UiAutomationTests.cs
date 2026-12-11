@@ -144,10 +144,10 @@ public sealed class UiAutomationTests : IDisposable
     {
         Window();
 
-        ScriptException failure = await Assert.ThrowsAsync<ScriptException>(async () => await Create().Pointer(UiInputKind.Click, new StringValue("Ok")));
+        ScriptException failure = await Assert.ThrowsAsync<ScriptException>(async () => await Create().Pointer(UiInputKind.Click, new TextValue("Ok")));
 
         Assert.Equal("TypeError", failure.Error.Kind.Name);
-        Assert.Contains("String", failure.Message);
+        Assert.Contains("Text", failure.Message);
     }
 
     [Fact]
@@ -231,14 +231,14 @@ public sealed class UiAutomationTests : IDisposable
     {
         (IWindowInstance window, SceneNode root) = Window();
         SceneNode scroller = Add(root, SceneWidgetKind.ScrollView, "Scroller");
-        Behavior(scroller).Values["ScrollY"] = new FloatValue(1);
+        Behavior(scroller).Values["ScrollY"] = new NumberValue(1);
         NodeHandle handle = Handle(window, scroller);
 
         scroller.ScrollX = 4.5;
         scroller.ScrollY = 30;
 
-        Assert.Equal(4.5, ((FloatValue)handle.GetMember("ScrollX")).Value);
-        Assert.Equal(30, ((FloatValue)handle.GetMember("ScrollY")).Value);
+        Assert.Equal(4.5, ((NumberValue)handle.GetMember("ScrollX")).Value);
+        Assert.Equal(30, ((NumberValue)handle.GetMember("ScrollY")).Value);
     }
 
     [Theory]
@@ -291,7 +291,7 @@ public sealed class UiAutomationTests : IDisposable
     [Fact]
     public async Task PressKeyRejectsAStringKey()
     {
-        ScriptException failure = await Assert.ThrowsAsync<ScriptException>(async () => await Create().PressKey(new StringValue("Enter"), new ListValue()));
+        ScriptException failure = await Assert.ThrowsAsync<ScriptException>(async () => await Create().PressKey(new TextValue("Enter"), new ListValue()));
 
         Assert.Equal("TypeError", failure.Error.Kind.Name);
     }
@@ -306,7 +306,7 @@ public sealed class UiAutomationTests : IDisposable
 
     [Fact]
     public async Task PressKeyRejectsAModifierThatIsNotAModifier()
-        => await Assert.ThrowsAsync<ScriptException>(async () => await Create().PressKey(BuiltinEnumerations.Key.Member("A"), ListValue.Of([new StringValue("Control")])));
+        => await Assert.ThrowsAsync<ScriptException>(async () => await Create().PressKey(BuiltinEnumerations.Key.Member("A"), ListValue.Of([new TextValue("Control")])));
 
     [Fact]
     public async Task PressKeyRejectsAModifierThatIsNotAList()
@@ -318,8 +318,8 @@ public sealed class UiAutomationTests : IDisposable
         (IWindowInstance window, SceneNode root) = Window();
         SceneNode box = Add(root, SceneWidgetKind.CheckBox, "Urgent");
 
-        await Create().SetValue(Handle(window, box), BooleanValue.True);
-        await Create().SetValue(Handle(window, box), BooleanValue.False);
+        await Create().SetValue(Handle(window, box), ConditionValue.True);
+        await Create().SetValue(Handle(window, box), ConditionValue.False);
 
         Assert.Equal(["true", "false"], inputs.Select(input => input.Action.Text));
         Assert.All(inputs, input => Assert.Equal(UiInputKind.SetValue, input.Action.Kind));
@@ -331,7 +331,7 @@ public sealed class UiAutomationTests : IDisposable
         (IWindowInstance window, SceneNode root) = Window();
         SceneNode toggle = Add(root, SceneWidgetKind.Switch);
 
-        await Create().SetValue(Handle(window, toggle), BooleanValue.True);
+        await Create().SetValue(Handle(window, toggle), ConditionValue.True);
 
         Assert.Equal("true", inputs[0].Action.Text);
     }
@@ -369,7 +369,7 @@ public sealed class UiAutomationTests : IDisposable
         CultureInfo.CurrentCulture = new CultureInfo("de-DE");
         try
         {
-            await Create().SetValue(Handle(window, slider), new FloatValue(2.5));
+            await Create().SetValue(Handle(window, slider), new NumberValue(2.5));
         }
         finally
         {
@@ -385,7 +385,7 @@ public sealed class UiAutomationTests : IDisposable
         (IWindowInstance window, SceneNode root) = Window();
         SceneNode slider = Add(root, SceneWidgetKind.Slider);
 
-        await Assert.ThrowsAsync<ScriptException>(async () => await Create().SetValue(Handle(window, slider), new StringValue("3")));
+        await Assert.ThrowsAsync<ScriptException>(async () => await Create().SetValue(Handle(window, slider), new TextValue("3")));
     }
 
     [Fact]
@@ -405,7 +405,7 @@ public sealed class UiAutomationTests : IDisposable
         (IWindowInstance window, SceneNode root) = Window();
         SceneNode picker = Add(root, SceneWidgetKind.DatePicker);
 
-        await Assert.ThrowsAsync<ScriptException>(async () => await Create().SetValue(Handle(window, picker), new StringValue("today")));
+        await Assert.ThrowsAsync<ScriptException>(async () => await Create().SetValue(Handle(window, picker), new TextValue("today")));
     }
 
     [Theory]
@@ -417,7 +417,7 @@ public sealed class UiAutomationTests : IDisposable
         (IWindowInstance window, SceneNode root) = Window();
         SceneNode node = Add(root, kind);
 
-        await Create().SetValue(Handle(window, node), new StringValue("hello"));
+        await Create().SetValue(Handle(window, node), new TextValue("hello"));
 
         Assert.Equal("hello", inputs[0].Action.Text);
     }
@@ -439,9 +439,9 @@ public sealed class UiAutomationTests : IDisposable
         (IWindowInstance window, SceneNode root) = Window();
         SceneNode dropdown = Add(root, SceneWidgetKind.Dropdown, "Sections");
         dropdown.Properties.Set("Items", new List<string> { "Food", "Home" });
-        Behavior(dropdown, ListValue.Of([new StringValue("Food"), new StringValue("Home")]));
+        Behavior(dropdown, ListValue.Of([new TextValue("Food"), new TextValue("Home")]));
 
-        await Create().Select(Handle(window, dropdown), new StringValue("Home"));
+        await Create().Select(Handle(window, dropdown), new TextValue("Home"));
 
         Assert.Equal("Home", inputs[0].Action.Text);
         Assert.Equal(UiInputKind.Select, inputs[0].Action.Kind);
@@ -453,7 +453,7 @@ public sealed class UiAutomationTests : IDisposable
         (IWindowInstance window, SceneNode root) = Window();
         SceneNode dropdown = Add(root, SceneWidgetKind.Dropdown);
 
-        await Create().Select(Handle(window, dropdown), new StringValue("Home"));
+        await Create().Select(Handle(window, dropdown), new TextValue("Home"));
 
         Assert.Equal("Home", inputs[0].Action.Text);
     }
@@ -477,9 +477,9 @@ public sealed class UiAutomationTests : IDisposable
     {
         (IWindowInstance window, SceneNode root) = Window();
         SceneNode list = Add(root, SceneWidgetKind.ListView, "ItemList");
-        Behavior(list, ListValue.Of([new StringValue("a"), new StringValue("b"), new StringValue("c")]));
+        Behavior(list, ListValue.Of([new TextValue("a"), new TextValue("b"), new TextValue("c")]));
 
-        await Create().Select(Handle(window, list), new StringValue("c"));
+        await Create().Select(Handle(window, list), new TextValue("c"));
 
         Assert.Equal("2", inputs[0].Action.Text);
     }
@@ -501,7 +501,7 @@ public sealed class UiAutomationTests : IDisposable
     {
         (IWindowInstance window, SceneNode root) = Window();
         SceneNode list = Add(root, SceneWidgetKind.ListView);
-        Behavior(list, ListValue.Of([new StringValue("a"), new StringValue("b")]));
+        Behavior(list, ListValue.Of([new TextValue("a"), new TextValue("b")]));
 
         await Create().Select(Handle(window, list), new IntegerValue(1));
 
@@ -513,9 +513,9 @@ public sealed class UiAutomationTests : IDisposable
     {
         (IWindowInstance window, SceneNode root) = Window();
         SceneNode list = Add(root, SceneWidgetKind.ListView);
-        Behavior(list, ListValue.Of([new StringValue("a")]));
+        Behavior(list, ListValue.Of([new TextValue("a")]));
 
-        ScriptException failure = await Assert.ThrowsAsync<ScriptException>(async () => await Create().Select(Handle(window, list), new StringValue("zzz")));
+        ScriptException failure = await Assert.ThrowsAsync<ScriptException>(async () => await Create().Select(Handle(window, list), new TextValue("zzz")));
 
         Assert.Equal("NotFoundError", failure.Error.Kind.Name);
         Assert.Contains("\"a\"", failure.Message);
@@ -527,7 +527,7 @@ public sealed class UiAutomationTests : IDisposable
         (IWindowInstance window, SceneNode root) = Window();
         SceneNode list = Add(root, SceneWidgetKind.ListView);
 
-        await Assert.ThrowsAsync<ScriptException>(async () => await Create().Select(Handle(window, list), new StringValue("a")));
+        await Assert.ThrowsAsync<ScriptException>(async () => await Create().Select(Handle(window, list), new TextValue("a")));
     }
 
     [Fact]
@@ -536,7 +536,7 @@ public sealed class UiAutomationTests : IDisposable
         (IWindowInstance window, SceneNode root) = Window();
         SceneNode tabs = Add(root, SceneWidgetKind.TabView);
 
-        await Create().Select(Handle(window, tabs), new StringValue("Settings"));
+        await Create().Select(Handle(window, tabs), new TextValue("Settings"));
 
         Assert.Equal("Settings", inputs[0].Action.Text);
     }
@@ -547,7 +547,7 @@ public sealed class UiAutomationTests : IDisposable
         (IWindowInstance window, SceneNode root) = Window();
         SceneNode button = Add(root, SceneWidgetKind.Button);
 
-        ScriptException failure = await Assert.ThrowsAsync<ScriptException>(async () => await Create().Select(Handle(window, button), new StringValue("a")));
+        ScriptException failure = await Assert.ThrowsAsync<ScriptException>(async () => await Create().Select(Handle(window, button), new TextValue("a")));
 
         Assert.Equal("UnsupportedError", failure.Error.Kind.Name);
     }

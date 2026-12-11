@@ -30,7 +30,7 @@ internal sealed class StyleComposer(IUiWidgetCatalog catalog) : IStyleComposer
         if (chain.Any(item => ReferenceEquals(item, syntax)))
         {
             List<string> names = [.. chain.SkipWhile(item => !ReferenceEquals(item, syntax)).Append(syntax).Select(Label)];
-            throw ScriptException.CycleError($"A cycle of style bases: {string.Join(" -> ", names)}", ListValue.Of(names.Select(name => (ScriptValue)new StringValue(name))));
+            throw ScriptException.CycleError($"A cycle of style bases: {string.Join(" -> ", names)}", ListValue.Of(names.Select(name => (ScriptValue)new TextValue(name))));
         }
 
         chain.Add(syntax);

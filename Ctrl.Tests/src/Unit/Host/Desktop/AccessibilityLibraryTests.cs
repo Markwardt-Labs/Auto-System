@@ -37,7 +37,7 @@ public sealed class AccessibilityLibraryTests
         => BuiltinEnumerations.Find("AccessibleRole")!.Member(name);
 
     private ScriptValue Text(string text)
-        => new StringValue(text);
+        => new TextValue(text);
 
     private async Task<ScriptValue> FoundSave()
     {
@@ -97,7 +97,7 @@ public sealed class AccessibilityLibraryTests
     {
         backend.Setup(item => item.Applications(It.IsAny<CancellationToken>())).ReturnsAsync(["gedit", "firefox"]);
         ListValue list = Assert.IsType<ListValue>(await Call(Context("ReadWindows"), "Applications"));
-        Assert.Equal(["gedit", "firefox"], list.Items.Select(item => ((StringValue)item).Text));
+        Assert.Equal(["gedit", "firefox"], list.Items.Select(item => ((TextValue)item).Text));
     }
 
     [Fact]
@@ -143,10 +143,10 @@ public sealed class AccessibilityLibraryTests
     public async Task ElementPropertiesComeFromTheSnapshot()
     {
         ScriptValue element = await FoundSave();
-        Assert.Equal("Save", ((StringValue)Property(element, "Name")).Text);
+        Assert.Equal("Save", ((TextValue)Property(element, "Name")).Text);
         Assert.Equal("Button", ((EnumerationMember)Property(element, "Role")).Name);
-        Assert.True(((BooleanValue)Property(element, "IsEnabled")).Value);
-        Assert.False(((BooleanValue)Property(element, "IsFocused")).Value);
+        Assert.True(((ConditionValue)Property(element, "IsEnabled")).Value);
+        Assert.False(((ConditionValue)Property(element, "IsFocused")).Value);
         Assert.Equal(5, ((IntegerValue)Property(element, "X")).Value);
         Assert.Equal(6, ((IntegerValue)Property(element, "Y")).Value);
         Assert.Equal(70, ((IntegerValue)Property(element, "Width")).Value);
@@ -167,7 +167,7 @@ public sealed class AccessibilityLibraryTests
         ScriptValue element = await FoundSave();
         backend.Setup(item => item.Text(save.Reference, It.IsAny<CancellationToken>())).ReturnsAsync("hello");
         using IDisposable scope = unit.Accessor.Enter(Context("ReadWindows"));
-        Assert.Equal("hello", ((StringValue)Property(element, "Text")).Text);
+        Assert.Equal("hello", ((TextValue)Property(element, "Text")).Text);
     }
 
     [Fact]
@@ -176,7 +176,7 @@ public sealed class AccessibilityLibraryTests
         ScriptValue element = await FoundSave();
         backend.Setup(item => item.Value(save.Reference, It.IsAny<CancellationToken>())).ReturnsAsync(2.5);
         using IDisposable scope = unit.Accessor.Enter(Context("ReadWindows"));
-        Assert.Equal(2.5, ((FloatValue)Property(element, "Value")).Value);
+        Assert.Equal(2.5, ((NumberValue)Property(element, "Value")).Value);
         backend.Setup(item => item.Value(save.Reference, It.IsAny<CancellationToken>())).ReturnsAsync((double?)null);
         Assert.IsType<NullValue>(Property(element, "Value"));
     }
@@ -196,7 +196,7 @@ public sealed class AccessibilityLibraryTests
         AccessibleInfo window = save with { Name = "Window", Role = "Window", Reference = new AccessibleRef(":1.10", "/w1") };
         backend.Setup(item => item.Parent(save.Reference, It.IsAny<CancellationToken>())).ReturnsAsync(window);
         using IDisposable scope = unit.Accessor.Enter(Context("ReadWindows"));
-        Assert.Equal("Window", ((StringValue)Property(Assert.IsType<AccessibleElementValue>(Property(element, "Parent")), "Name")).Text);
+        Assert.Equal("Window", ((TextValue)Property(Assert.IsType<AccessibleElementValue>(Property(element, "Parent")), "Name")).Text);
         backend.Setup(item => item.Parent(save.Reference, It.IsAny<CancellationToken>())).ReturnsAsync((AccessibleInfo?)null);
         Assert.IsType<NullValue>(Property(element, "Parent"));
     }

@@ -83,9 +83,9 @@ public sealed class ScriptMatchTests
 
     [Theory]
     [InlineData("1", "is Integer => \"int\"", "\"int\"")]
-    [InlineData("\"s\"", "is Integer => \"int\"\nis String => \"string\"", "\"string\"")]
-    [InlineData("2.5", "is Float | Boolean => \"fb\"", "\"fb\"")]
-    [InlineData("true", "is Float | Boolean => \"fb\"", "\"fb\"")]
+    [InlineData("\"s\"", "is Integer => \"int\"\nis Text => \"string\"", "\"string\"")]
+    [InlineData("2.5", "is Number | Condition => \"fb\"", "\"fb\"")]
+    [InlineData("true", "is Number | Condition => \"fb\"", "\"fb\"")]
     [InlineData("[1]", "is List => \"list\"", "\"list\"")]
     [InlineData("Point(1)", "is Point => \"point\"", "\"point\"")]
     [InlineData("Color2.Red", "is Color2 => \"mine\"", "\"mine\"")]
@@ -106,7 +106,7 @@ public sealed class ScriptMatchTests
     [InlineData("-5", "n if n < 0 => \"neg\"\nn => \"pos\"", "\"neg\"")]
     [InlineData("5", "n if n < 0 => \"neg\"\nn => \"pos\"", "\"pos\"")]
     [InlineData("[1, 2]", "[a, b] if a > b => \"desc\"\n[a, b] => \"asc\"", "\"asc\"")]
-    [InlineData("\"hello world\"", "text if text is String && text.Length > 5 => \"long\"\n_ => \"short\"", "\"long\"")]
+    [InlineData("\"hello world\"", "text if text is Text && text.Length > 5 => \"long\"\n_ => \"short\"", "\"long\"")]
     [InlineData("3", "1 | 3 if false => \"no\"\n_ => \"yes\"", "\"yes\"")]
     public async Task GuardsFollowAnyPattern(string subject, string arm, string expected)
         => Assert.Equal(expected, await Match(subject, arm.Split('\n')));

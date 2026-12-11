@@ -11,13 +11,13 @@ public sealed class CallbackParameterTests
 
             state log: List = []
 
-            component Picker(onPick: Function(Mood), label: (Function(Mood) -> String)? = null)
+            component Picker(onPick: Function(Mood), label: (Function(Mood) -> Text)? = null)
               Column
                 Button "Pick" => onPick(.Wild)
                 if label != null
                   Text(label(.Calm))
 
-            window Asker(done: Function(String, Integer)) hidden
+            window Asker(done: Function(Text, Integer)) hidden
               Column
                 Button "Done" => done("a", 1)
 

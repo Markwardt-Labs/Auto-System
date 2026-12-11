@@ -12,14 +12,14 @@ internal static class TerminalRecords
     [
         Field("Column", "Integer"),
         Field("Width", "Integer"),
-        Field("Text", "String"),
+        Field("Text", "Text"),
         Field("Foreground", "Color"),
         Field("Background", "Color"),
-        Field("Bold", "Boolean"),
-        Field("Italic", "Boolean"),
-        Field("Underline", "Boolean"),
-        Field("Strike", "Boolean"),
-        Field("Faint", "Boolean"),
+        Field("Bold", "Condition"),
+        Field("Italic", "Condition"),
+        Field("Underline", "Condition"),
+        Field("Strike", "Condition"),
+        Field("Faint", "Condition"),
     ]);
 
     /// <summary>
@@ -39,8 +39,8 @@ internal static class TerminalRecords
         Field("Rows", "Integer"),
         Field("CursorColumn", "Integer"),
         Field("CursorRow", "Integer"),
-        Field("CursorVisible", "Boolean"),
-        Field("Title", "String"),
+        Field("CursorVisible", "Condition"),
+        Field("Title", "Text"),
         Field("ScrollOffset", "Integer"),
         Field("ScrollbackLines", "Integer"),
         Field("Lines", "List"),

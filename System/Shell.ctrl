@@ -46,12 +46,12 @@ state terminal: TerminalSession? = null
 state request: Map? = null
 state setupDone = FirstRun.State().step == "Done"
 state online = true
-state notice: String? = Boot.Notice()
+state notice: Text? = Boot.Notice()
 state tourSeen = Tour.Seen()
 
 derive primary = monitors.Find(monitor => monitor.IsPrimary)?.Name ?? ""
 
-function WindowsOf(output: String) -> List<Auto.WindowInfo>
+function WindowsOf(output: Text) -> List<Auto.WindowInfo>
   return windows.Where(window => window.Output == output)
 
 function Refresh()
@@ -143,7 +143,7 @@ timer Sampler every 2Seconds
 
 timer StatusSampler every 15Seconds => SampleStatus()
 
-window Overview(output: String) hidden
+window Overview(output: Text) hidden
   Title: "auto-system.overview.{output}"
   Decorated: false
   Width: 1280
@@ -166,7 +166,7 @@ window Overview(output: String) hidden
 function ShowControl()
   Auto.SetMode("control")
 
-function ShowAgent(text: String, select: Boolean)
+function ShowAgent(text: Text, select: Condition)
   if text.Trim() == ""
     return
   request = Map(text: text, select: select)
@@ -176,13 +176,13 @@ function ShowAgent(text: String, select: Boolean)
     ShowControl()
   Auto.CloseQuery()
 
-function AskAndShow(text: String)
+function AskAndShow(text: Text)
   ShowAgent(text, true)
 
-function AskInBackground(text: String)
+function AskInBackground(text: Text)
   ShowAgent(text, false)
 
-window Query(output: String) hidden
+window Query(output: Text) hidden
   Title: "auto-system.query.{output}"
   Decorated: false
   Width: 640
@@ -270,7 +270,7 @@ function CloseTour()
   Tour.MarkSeen()
   tourSeen = true
 
-function LockForSetup(locked: Boolean)
+function LockForSetup(locked: Condition)
   Auto.LockShortcuts(locked)
 
 function FinishSetup()

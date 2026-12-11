@@ -19,10 +19,10 @@ public sealed class UiEventFieldsTests
     {
         IReadOnlyList<KeyValuePair<string, ScriptValue>> list = fields.Pointer(Pointer());
 
-        Assert.Equal(3, ((FloatValue)Field(list, "X")).Value);
-        Assert.Equal(4, ((FloatValue)Field(list, "Y")).Value);
-        Assert.Equal(30, ((FloatValue)Field(list, "WindowX")).Value);
-        Assert.Equal(40, ((FloatValue)Field(list, "WindowY")).Value);
+        Assert.Equal(3, ((NumberValue)Field(list, "X")).Value);
+        Assert.Equal(4, ((NumberValue)Field(list, "Y")).Value);
+        Assert.Equal(30, ((NumberValue)Field(list, "WindowX")).Value);
+        Assert.Equal(40, ((NumberValue)Field(list, "WindowY")).Value);
     }
 
     [Theory]
@@ -55,14 +55,14 @@ public sealed class UiEventFieldsTests
 
         Assert.Equal(["Key", "Text", "Modifiers", "Repeat"], list.Select(entry => entry.Key));
         Assert.Equal("Enter", ((EnumerationMember)Field(list, "Key")).Name);
-        Assert.Equal("\n", ((StringValue)Field(list, "Text")).Text);
-        Assert.True(((BooleanValue)Field(list, "Repeat")).Value);
+        Assert.Equal("\n", ((TextValue)Field(list, "Text")).Text);
+        Assert.True(((ConditionValue)Field(list, "Repeat")).Value);
         Assert.Single(((ListValue)Field(list, "Modifiers")).Items);
     }
 
     [Fact]
     public void KeyTextDefaultsToEmpty()
-        => Assert.Equal(string.Empty, ((StringValue)Field(fields.Key(new UiKeyArgs { Key = Key.A, Modifiers = ModifierKey.None, Repeat = false }), "Text")).Text);
+        => Assert.Equal(string.Empty, ((TextValue)Field(fields.Key(new UiKeyArgs { Key = Key.A, Modifiers = ModifierKey.None, Repeat = false }), "Text")).Text);
 
     [Fact]
     public void WheelFieldsCarryPositionAndDeltas()
@@ -70,8 +70,8 @@ public sealed class UiEventFieldsTests
         IReadOnlyList<KeyValuePair<string, ScriptValue>> list = fields.Wheel(new UiWheelArgs { X = 1, Y = 2, DeltaX = 0.5, DeltaY = -3, Modifiers = ModifierKey.None });
 
         Assert.Equal(["X", "Y", "DeltaX", "DeltaY", "Modifiers"], list.Select(entry => entry.Key));
-        Assert.Equal(-3, ((FloatValue)Field(list, "DeltaY")).Value);
-        Assert.Equal(0.5, ((FloatValue)Field(list, "DeltaX")).Value);
+        Assert.Equal(-3, ((NumberValue)Field(list, "DeltaY")).Value);
+        Assert.Equal(0.5, ((NumberValue)Field(list, "DeltaX")).Value);
     }
 
     [Fact]

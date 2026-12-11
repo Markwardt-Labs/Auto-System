@@ -3,7 +3,7 @@ import "../Lib/Agents.ctrl"
 import AgentSetupPage from "../Lib/AgentSetup.ctrl"
 
 /// The titles of the progress strip of the first run.
-function FirstRunTitles() -> List<String>
+function FirstRunTitles() -> List<Text>
   ["Network", "Password", "Provider", "Install", "Sign in", "Agent", "Set up"]
 
 /// Which dot of the progress strip is current, counting from 0, for a step of the first run and a step of the agent flow.
@@ -21,7 +21,7 @@ function StripIndex(step: FirstRunStep, agentStep: SetupStep) -> Integer
     FirstRunStep.Done => 7
 
 /// The first-run wizard: the network, an optional password, the first agent (the pages of AgentSetupPage) and the agent's setup of the computer, under a progress strip. The network is chosen in whatever the caller puts into the Network slot, and isOnline says whether the machine is online, which enables Continue. onDone is called when the wizard has finished.
-component FirstRunPage(isOnline: Boolean = true, onDone: Function()? = null)
+component FirstRunPage(isOnline: Condition = true, onDone: Function()? = null)
   state flow: Map = FirstRun.State()
   state agentFlow = FirstRun.AgentFlow()
   state agentStep = SetupStep.ChooseProvider

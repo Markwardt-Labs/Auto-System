@@ -4,7 +4,7 @@ public sealed class WindowResultAnalysisTests
 {
     private readonly LanguageFeatureFixture features = new();
 
-    private readonly string windows = "window Confirm(message: String, count: Integer = 0) hidden\n  Text message\n  Button \"No\" => thisWindow.Close(false)\n  Button \"Bye\" => thisWindow.Close()\n  Button \"Named\" => thisWindow.Close(result: 1)\n\nwindow Main\n  Text \"x\"\n\n";
+    private readonly string windows = "window Confirm(message: Text, count: Integer = 0) hidden\n  Text message\n  Button \"No\" => thisWindow.Close(false)\n  Button \"Bye\" => thisWindow.Close()\n  Button \"Named\" => thisWindow.Close(result: 1)\n\nwindow Main\n  Text \"x\"\n\n";
 
     [Theory]
     [InlineData("function Go()\n  if Confirm.Ask(\"sure\") == true then Print(1)\n  Print(Confirm.Ask(message: \"a\", count: 2))\n")]
@@ -20,8 +20,8 @@ public sealed class WindowResultAnalysisTests
     [InlineData("function Go()\n  Confirm.Ask()\n", "E0206", "Confirm.Ask is missing the argument 'message'")]
     [InlineData("function Go()\n  Confirm.Ask(\"a\", 1, 2)\n", "E0206", "takes at most 2 arguments")]
     [InlineData("function Go()\n  Confirm.Ask(\"a\", cuont: 1)\n", "E0206", "has no parameter 'cuont'")]
-    [InlineData("function Go()\n  Confirm.Ask(5)\n", "E0301", "expected String, found Integer")]
-    [InlineData("function Go()\n  Confirm.Open(\"a\", count: \"b\")\n", "E0301", "expected Integer, found String")]
+    [InlineData("function Go()\n  Confirm.Ask(5)\n", "E0301", "expected Text, found Integer")]
+    [InlineData("function Go()\n  Confirm.Open(\"a\", count: \"b\")\n", "E0301", "expected Integer, found Text")]
     [InlineData("function Go()\n  Confirm.Open()\n", "E0206", "Confirm.Open is missing")]
     [InlineData("function Go()\n  Confirm.Close(1, 2)\n", "E0206", "Close takes at most 1 argument")]
     [InlineData("function Go()\n  Confirm.Close(value: 1)\n", "E0206", "has no parameter 'value'")]
@@ -38,7 +38,7 @@ public sealed class WindowResultAnalysisTests
     public async Task Ask_works_through_an_alias()
     {
         await features.Single(LanguageFeatureFixture.Import + "derive answer = Kit.Confirm.Ask(\"a\")\n", "E0304", "suspends");
-        await features.Single(LanguageFeatureFixture.Import + "function Go()\n  Kit.Confirm.Ask(1)\n", "E0301", "expected String");
+        await features.Single(LanguageFeatureFixture.Import + "function Go()\n  Kit.Confirm.Ask(1)\n", "E0301", "expected Text");
     }
 
     [Fact]

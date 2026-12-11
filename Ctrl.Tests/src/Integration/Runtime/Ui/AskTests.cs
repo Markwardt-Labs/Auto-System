@@ -3,7 +3,7 @@ namespace Markwardt.ControlScript.Tests;
 public sealed class AskTests
 {
     private readonly string dialog = """
-        window Confirm(message: String = "Sure?") hidden
+        window Confirm(message: Text = "Sure?") hidden
           Title: message
           Kind: .Dialog
           state veto = false

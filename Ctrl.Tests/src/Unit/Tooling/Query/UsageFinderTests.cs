@@ -143,7 +143,7 @@ public sealed class UsageFinderTests
     {
         UsageResult usages = await Find("Add");
         string compact = query.Tools.Queries.Render(usages, OutputFormat.Compact);
-        Assert.Contains("/app/Main.ctrl:17:10 declaration | <untrusted>function Add(description: String, done = false)</untrusted>", compact);
+        Assert.Contains("/app/Main.ctrl:17:10 declaration | <untrusted>function Add(description: Text, done = false)</untrusted>", compact);
         Assert.Contains("/app/Other.ctrl:4:3 call | <untrusted>Add(\"x\", done: true)</untrusted>", compact);
         string human = query.Tools.Queries.Render(usages, OutputFormat.Human);
         Assert.Contains("/app/Other.ctrl:1:8: import: <untrusted>", human);

@@ -68,18 +68,18 @@ component TerminalView(session: TerminalSession, fontSize = 14, padding = 4, scr
         version += 1
         break
 
-  function IsPrintable(key) -> Boolean
-    constant name = ToString(key)
+  function IsPrintable(key) -> Condition
+    constant name = ToText(key)
     name.Length == 1 || name.StartsWith("Digit") || punctuation.Contains(name)
 
-  function CharacterAt(line, column) -> String
+  function CharacterAt(line, column) -> Text
     for run in line.Runs
       if column >= run.Column && column < run.Column + run.Width
         constant index = column - run.Column
         return if index < run.Text.Length then run.Text.Characters()[index] else " "
     " "
 
-  function LineText(line) -> String
+  function LineText(line) -> Text
     let text = ""
     for run in line.Runs
       text = text + " ".Repeat(Math.Maximum(0, run.Column - text.Length)) + run.Text
@@ -90,7 +90,7 @@ component TerminalView(session: TerminalSession, fontSize = 14, padding = 4, scr
       return [range[2], range[3], range[0], range[1]]
     range
 
-  function SelectedText() -> String
+  function SelectedText() -> Text
     if selection == null
       return ""
     constant snapshot = session.Snapshot()

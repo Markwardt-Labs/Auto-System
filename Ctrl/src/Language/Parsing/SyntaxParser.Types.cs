@@ -237,7 +237,7 @@ internal sealed partial class SyntaxParser
 
         if (name == "Function" && IsOperator("<"))
         {
-            throw Fail("'Function' takes no type argument", Current, hint: "write the parameter types in parentheses: Function(Item) -> Boolean");
+            throw Fail("'Function' takes no type argument", Current, hint: "write the parameter types in parentheses: Function(Item) -> Condition");
         }
 
         TypeSyntax? argument = null;

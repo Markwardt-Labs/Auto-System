@@ -11,17 +11,17 @@ internal enum StaticTypeKind
     /// <summary>The null value.</summary>
     Null,
 
-    /// <summary>A Boolean.</summary>
-    Boolean,
+    /// <summary>A condition.</summary>
+    Condition,
 
     /// <summary>An integer.</summary>
     Integer,
 
     /// <summary>A float.</summary>
-    Float,
+    Number,
 
     /// <summary>A string.</summary>
-    String,
+    Text,
 
     /// <summary>A color.</summary>
     Color,

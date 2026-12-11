@@ -15,6 +15,7 @@ internal sealed partial class ModuleChecker(AnalysisServices services, ModuleInf
     private readonly ParsedSource parsed = module.Parsed;
     private readonly List<Diagnostic> diagnostics = [];
     private readonly HashSet<string> reported = [];
+    private readonly Dictionary<string, string> renamedNames = new(StringComparer.Ordinal) { ["String"] = "Text", ["Boolean"] = "Condition", ["Float"] = "Number", ["ToString"] = "ToText", ["ToFloat"] = "ToNumber" };
     private readonly Scope moduleScope = new(null, module.TopLevel);
     private Scope scope = null!;
 
@@ -77,6 +78,9 @@ internal sealed partial class ModuleChecker(AnalysisServices services, ModuleInf
 
     private IReadOnlyList<DiagnosticFix> Suggest(IReadOnlyList<string> candidates, SourceSpan span, string subject)
         => candidates.Count == 1 ? [Replace($"rename to '{candidates[0]}'", span, candidates[0])] : [];
+
+    private IReadOnlyList<string> NearestOrRenamed(string name, IEnumerable<string> candidates)
+        => renamedNames.TryGetValue(name, out string? current) ? [current] : candidates.Nearest(name);
 
     private string? DidYouMean(IReadOnlyList<string> candidates)
         => candidates.Count == 0 ? null : $"did you mean {string.Join(" or ", candidates.Select(candidate => $"'{candidate}'"))}?";

@@ -103,7 +103,7 @@ public sealed class FormatLibraryTests : IDisposable
     {
         V.Eq(V.S("$1,234.50"), await fixture.Call("Format", "Currency", V.F(1234.5)));
         V.Eq(V.S("$1,234.50"), await fixture.Call("Format", "Currency", V.F(1234.5), V.S("USD")));
-        string euro = ((StringValue)await fixture.Call("Format", "Currency", V.F(1234.5), V.S("EUR"))).Text;
+        string euro = ((TextValue)await fixture.Call("Format", "Currency", V.F(1234.5), V.S("EUR"))).Text;
         Assert.Contains("€", euro, StringComparison.Ordinal);
         Assert.Contains("234", euro, StringComparison.Ordinal);
         V.Eq(V.S("1,234.50 XXQ"), await fixture.Call("Format", "Currency", V.F(1234.5), V.S("xxq")));

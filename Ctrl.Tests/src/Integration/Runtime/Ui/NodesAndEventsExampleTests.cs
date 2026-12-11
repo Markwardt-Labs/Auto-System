@@ -282,7 +282,7 @@ public sealed class NodesAndEventsExampleTests
 
         await harness.Click("Last click none");
 
-        Assert.NotEqual("none", ((StringValue)harness.State("lastClick")).Text);
+        Assert.NotEqual("none", ((TextValue)harness.State("lastClick")).Text);
     }
 
     [Fact]

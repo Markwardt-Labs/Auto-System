@@ -4,17 +4,17 @@ internal static class V
 {
     public static ScriptValue Null => NullValue.Instance;
 
-    public static StringValue S(string text)
+    public static TextValue S(string text)
         => new(text);
 
     public static IntegerValue I(long value)
         => new(value);
 
-    public static FloatValue F(double value)
+    public static NumberValue F(double value)
         => new(value);
 
-    public static BooleanValue B(bool value)
-        => BooleanValue.Of(value);
+    public static ConditionValue B(bool value)
+        => ConditionValue.Of(value);
 
     public static ListValue L(params ScriptValue[] items)
         => ListValue.Of(items);
@@ -23,7 +23,7 @@ internal static class V
         => ListValue.Of(items.Select(item => (ScriptValue)new IntegerValue(item)));
 
     public static ListValue Strings(params string[] items)
-        => ListValue.Of(items.Select(item => (ScriptValue)new StringValue(item)));
+        => ListValue.Of(items.Select(item => (ScriptValue)new TextValue(item)));
 
     public static MapValue M(params (string Key, ScriptValue Value)[] entries)
         => MapValue.Of(entries.Select(entry => new KeyValuePair<string, ScriptValue>(entry.Key, entry.Value)));

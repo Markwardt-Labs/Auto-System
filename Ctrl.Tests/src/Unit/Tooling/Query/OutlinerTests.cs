@@ -32,14 +32,14 @@ public sealed class OutlinerTests
     public async Task Lists_parameters_as_written_with_their_defaults()
     {
         OutlineResult outline = await Outline();
-        Assert.Equal(["description: String", "done = false"], outline.Entries.Single(entry => entry.Name == "Add").Parameters);
+        Assert.Equal(["description: Text", "done = false"], outline.Entries.Single(entry => entry.Name == "Add").Parameters);
     }
 
     [Fact]
     public async Task Lists_record_fields_and_enumeration_members()
     {
         OutlineResult outline = await Outline();
-        Assert.Equal(["Identifier: Integer key", "Description: String", "Done: Boolean = false"], outline.Entries[0].Fields);
+        Assert.Equal(["Identifier: Integer key", "Description: Text", "Done: Condition = false"], outline.Entries[0].Fields);
         Assert.Equal(["Overview", "Details"], outline.Entries[1].Fields);
     }
 
@@ -114,7 +114,7 @@ public sealed class OutlinerTests
     [Fact]
     public async Task Marks_private_hidden_and_annotated_items()
     {
-        OutlineResult outline = await query.Tools.Outliner.Outline("/app/Draft.ctrl", "@Exclusive\nprivate function Slow()\n  1\n\nwindow Editor(path: String) hidden\n  Text \"x\"\n");
+        OutlineResult outline = await query.Tools.Outliner.Outline("/app/Draft.ctrl", "@Exclusive\nprivate function Slow()\n  1\n\nwindow Editor(path: Text) hidden\n  Text \"x\"\n");
         Assert.Equal(["private", "@Exclusive"], outline.Entries[0].Modifiers);
         Assert.Contains("hidden", outline.Entries[1].Modifiers);
     }
@@ -131,7 +131,7 @@ public sealed class OutlinerTests
     {
         OutlineResult outline = await Outline();
         string compact = query.Tools.Queries.Render(outline, OutputFormat.Compact);
-        Assert.Contains("function Add(description: String, done = false) 16-20 | doc: <untrusted>Adds the draft.</untrusted>", compact);
+        Assert.Contains("function Add(description: Text, done = false) 16-20 | doc: <untrusted>Adds the draft.</untrusted>", compact);
         Assert.Contains("  DraftInput Input 29-31", compact);
         Assert.Contains("  AddButton Button 32-32", compact);
         string human = query.Tools.Queries.Render(outline, OutputFormat.Human);

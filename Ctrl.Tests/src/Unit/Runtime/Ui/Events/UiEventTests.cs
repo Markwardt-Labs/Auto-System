@@ -26,7 +26,7 @@ public sealed class UiEventTests
     [Fact]
     public void UnknownMemberThrowsATypeErrorWithSuggestions()
     {
-        UiEvent subject = Create(("Value", new StringValue("a")));
+        UiEvent subject = Create(("Value", new TextValue("a")));
 
         ScriptException exception = Assert.Throws<ScriptException>(() => subject.GetMember("Valeu"));
         Assert.Equal("TypeError", exception.Error.Kind.Name);
@@ -59,9 +59,9 @@ public sealed class UiEventTests
     [Fact]
     public void AFieldNamedLikeAMethodWinsOverTheMethod()
     {
-        UiEvent subject = Create(("Cancel", new StringValue("field")));
+        UiEvent subject = Create(("Cancel", new TextValue("field")));
 
-        Assert.Equal("field", ((StringValue)subject.GetMember("Cancel")).Text);
+        Assert.Equal("field", ((TextValue)subject.GetMember("Cancel")).Text);
     }
 
     [Fact]
@@ -77,23 +77,23 @@ public sealed class UiEventTests
     [Fact]
     public void ParametersTakeTheFieldWithTheSameNameIgnoringCase()
     {
-        UiEvent subject = Create(("Value", new StringValue("typed")), ("Checked", BooleanValue.True));
+        UiEvent subject = Create(("Value", new TextValue("typed")), ("Checked", ConditionValue.True));
 
         CallArguments arguments = subject.ArgumentsFor(["value", "checked"]);
 
-        Assert.Equal("typed", ((StringValue)arguments.Positional[0]).Text);
-        Assert.True(((BooleanValue)arguments.Positional[1]).Value);
+        Assert.Equal("typed", ((TextValue)arguments.Positional[0]).Text);
+        Assert.True(((ConditionValue)arguments.Positional[1]).Value);
     }
 
     [Fact]
     public void ParametersWithOtherNamesTakeTheFieldAtTheirPosition()
     {
-        UiEvent subject = Create(("ColumnIndex", new IntegerValue(2)), ("Direction", new StringValue("Ascending")));
+        UiEvent subject = Create(("ColumnIndex", new IntegerValue(2)), ("Direction", new TextValue("Ascending")));
 
         CallArguments arguments = subject.ArgumentsFor(["column", "direction"]);
 
         Assert.Equal(2, ((IntegerValue)arguments.Positional[0]).Value);
-        Assert.Equal("Ascending", ((StringValue)arguments.Positional[1]).Text);
+        Assert.Equal("Ascending", ((TextValue)arguments.Positional[1]).Text);
     }
 
     [Fact]
@@ -119,9 +119,9 @@ public sealed class UiEventTests
     {
         UiEvent subject = Create(("Value", NullValue.Instance));
 
-        subject.Replace([new KeyValuePair<string, ScriptValue>("Value", new StringValue("late"))]);
+        subject.Replace([new KeyValuePair<string, ScriptValue>("Value", new TextValue("late"))]);
 
-        Assert.Equal("late", ((StringValue)subject.GetMember("Value")).Text);
+        Assert.Equal("late", ((TextValue)subject.GetMember("Value")).Text);
         Assert.Single(subject.Fields);
     }
 

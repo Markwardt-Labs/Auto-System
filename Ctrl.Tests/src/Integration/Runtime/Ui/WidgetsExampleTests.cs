@@ -41,7 +41,7 @@ public sealed class WidgetsExampleTests
         await Open(harness, "Input");
         await harness.Type("YourNameInput", "Ada");
 
-        Assert.Equal("Ada", ((StringValue)harness.State("name")).Text);
+        Assert.Equal("Ada", ((TextValue)harness.State("name")).Text);
         Assert.Contains("Tab 2, Ada, x1", await harness.Outline(), StringComparison.Ordinal);
     }
 
@@ -54,7 +54,7 @@ public sealed class WidgetsExampleTests
         await harness.Type("YourNameInput", "Ada");
         await harness.Press(Key.Enter);
 
-        Assert.Equal("Ada pressed Enter", ((StringValue)harness.State("notes")).Text);
+        Assert.Equal("Ada pressed Enter", ((TextValue)harness.State("notes")).Text);
     }
 
     [Fact]
@@ -65,7 +65,7 @@ public sealed class WidgetsExampleTests
         await Open(harness, "Input");
         await harness.Type("QuantityInput", "12ab3");
 
-        Assert.Equal("123", ((StringValue)harness.State("quantity")).Text);
+        Assert.Equal("123", ((TextValue)harness.State("quantity")).Text);
     }
 
     [Fact]
@@ -76,7 +76,7 @@ public sealed class WidgetsExampleTests
         await Open(harness, "Input");
         await harness.Type("PasswordInput", "hunter2");
 
-        Assert.Equal("hunter2", ((StringValue)harness.State("password")).Text);
+        Assert.Equal("hunter2", ((TextValue)harness.State("password")).Text);
         Assert.DoesNotContain("hunter2", await harness.Outline(), StringComparison.Ordinal);
     }
 
@@ -90,9 +90,9 @@ public sealed class WidgetsExampleTests
         await harness.Click("NotificationsSwitch");
         await harness.Input(UiInputKind.SetValue, PathOf(harness, SceneWidgetKind.Slider), "75");
 
-        Assert.True(((BooleanValue)harness.State("agreed")).Value);
-        Assert.False(((BooleanValue)harness.State("notifications")).Value);
-        Assert.Equal(75, ((FloatValue)harness.State("volume")).Value, 3);
+        Assert.True(((ConditionValue)harness.State("agreed")).Value);
+        Assert.False(((ConditionValue)harness.State("notifications")).Value);
+        Assert.Equal(75, ((NumberValue)harness.State("volume")).Value, 3);
         string outline = await harness.Outline();
         Assert.Contains("agreed, alerts false, 75", outline, StringComparison.Ordinal);
     }

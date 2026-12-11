@@ -13,11 +13,11 @@ function LineTotal(
   price: Number,
   quantity: Integer = 1,
   subtotal: Number = price * quantity,
-  discount: Float = 0.0) -> Float
+  discount: Number = 0.0) -> Number
   subtotal * (1 - discount)
 
 /// Joins the details after the title. A parameter after the rest parameter can only be passed by name.
-function Describe(title: String, ...details: List<String>, separator: String = ", ") -> String
+function Describe(title: Text, ...details: List<Text>, separator: Text = ", ") -> Text
   if details.Length == 0 then title else "{title}: {details.Join(separator)}"
 
 /// Returns a function that counts up, starting with `start`. `current` is captured by reference and stays alive between calls.
@@ -45,16 +45,16 @@ function Depth(tree: List) -> Integer
   constant deepest = tree.Select(item => if item is List then Depth(item) else 0).Maximum() ?? 0
   deepest + 1
 
-/// `Float?` may be null, `Map<Float>` constrains the values of the map.
-function FindPrice(name: String, prices: Map<Float>) -> Float?
+/// `Number?` may be null, `Map<Number>` constrains the values of the map.
+function FindPrice(name: Text, prices: Map<Number>) -> Number?
   prices.Get(name)
 
-function Display(value: Number | String) -> String => "<{value}>"
+function Display(value: Number | Text) -> Text => "<{value}>"
 
-private function Money(value: Float) -> String => Format.Currency(value, "USD")
+private function Money(value: Number) -> Text => Format.Currency(value, "USD")
 
-function Receipt(items: Map<Float>, count: Integer, rate: Float, rounding: Rounding) -> List<String>
-  function Row(name: String, amount: Float) => "{name.PadEnd(8)}{Money(amount).PadStart(8)}"
+function Receipt(items: Map<Number>, count: Integer, rate: Number, rounding: Rounding) -> List<Text>
+  function Row(name: Text, amount: Number) => "{name.PadEnd(8)}{Money(amount).PadStart(8)}"
   constant lines = []
   let subtotal = 0.0
   for [name, price] in items
@@ -66,7 +66,7 @@ function Receipt(items: Map<Float>, count: Integer, rate: Float, rounding: Round
   lines.Add(Row("Total", Round(subtotal + tax, rounding)))
   lines
 
-private function Round(value: Float, rounding: Rounding) -> Float
+private function Round(value: Number, rounding: Rounding) -> Number
   match rounding
     Rounding.Exact => value
     Rounding.Nearest => Math.Round(value, 2)
@@ -81,13 +81,13 @@ function Refresh()
 
 /// Every call runs, one after another in arrival order.
 @Queued
-function Record(entry: String)
+function Record(entry: Text)
   Print("Recorded {entry}")
 
 /// A call waits until 300 milliseconds pass without another call, so only the last one
 /// of a burst of keystrokes runs. Meant for search as you type.
 @Debounced(300Milliseconds)
-function Search(query: String)
+function Search(query: Text)
   Print("Searching {query}")
 
 /// Prints a priced receipt.
@@ -99,11 +99,11 @@ function Search(query: String)
 /// pause: how long to wait before printing
 /// rounding: how totals are rounded
 function Main(
-  label: String,
-  ...files: List<String>,
+  label: Text,
+  ...files: List<Text>,
   count: Integer = 1,
-  rate: Float = 0.2,
-  verbose: Boolean = false,
+  rate: Number = 0.2,
+  verbose: Condition = false,
   pause: Duration = 0Seconds,
   rounding: Rounding = .Nearest) -> ExitCode
   if count < 1

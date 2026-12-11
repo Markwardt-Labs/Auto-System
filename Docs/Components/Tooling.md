@@ -24,7 +24,7 @@ Codes are stable strings that tools and agents key on. The ranges follow the kin
 
 - `E01xx` syntax and layout (produced by the front end), plus `W0101` for casing.
 - `E02xx` names and members: unknown names, duplicates, unknown members and fields, bad arguments, assignment to constants.
-- `E03xx` types and purity: type mismatch (including a string where an enumeration member is expected), conditions that are not Boolean, mixed operand types, a binding or derived value that writes or suspends.
+- `E03xx` types and purity: type mismatch (including a string where an enumeration member is expected), conditions that are not a Condition, mixed operand types, a binding or derived value that writes or suspends.
 - `E04xx` declarations and structure: bad imports, protected names, duplicate top-level names, node name collisions, misplaced `persisted` and `state`, shell and SQL interpolation, secret states that are persisted, unresolved shorthand, bad implicit parameter, bad styles and parts, conflicting shared keys, bad style bases (`E0420`), bad slots (`E0421`) and components that always contain themselves (`E0422`, found by following the components each one creates outside `if`, `for`, `match`, templates and other components' slots; imports cannot be circular, so such a loop is always within one module). `W04xx` covers missing keys, unreachable code, non-exhaustive matches, missing returns, untrusted data reaching a sensitive call and missing permissions.
 
 Diagnostics carry a fix when exactly one repair is unambiguous (rename to the single near name, replace tabs, correct casing).

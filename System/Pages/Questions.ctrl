@@ -2,7 +2,7 @@ import "../Lib/Agents.ctrl"
 import "../Lib/Kit.ctrl" as Kit
 
 /// The question the agent is waiting on, with a box to answer it. It shows nothing while no question is pending, so a window can lay it over its content. onAsked is called with the text of every question that arrives.
-component QuestionsPage(onAsked: Function(String)? = null)
+component QuestionsPage(onAsked: Function(Text)? = null)
   state pending: List<QuestionInfo> = []
   state answer = ""
 

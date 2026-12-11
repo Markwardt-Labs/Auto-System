@@ -4,7 +4,7 @@ public sealed class ScriptRecordAndEnumerationTests
 {
     private readonly ScriptHarness harness = new();
 
-    private readonly string declarations = "enumeration Page\n  Overview\n  Details\n  Settings\n\nenumeration Priority\n  Low = 1\n  Normal = 5\n  High = 10\n\nenumeration Tier\n  Free\n  Pro\n\nrecord TodoItem\n  Identifier: Integer key\n  Description: String\n  Done: Boolean = false\n  Tier: Tier = .Free\n  Token: String = Uuid.New()\n";
+    private readonly string declarations = "enumeration Page\n  Overview\n  Details\n  Settings\n\nenumeration Priority\n  Low = 1\n  Normal = 5\n  High = 10\n\nenumeration Tier\n  Free\n  Pro\n\nrecord TodoItem\n  Identifier: Integer key\n  Description: Text\n  Done: Condition = false\n  Tier: Tier = .Free\n  Token: Text = Uuid.New()\n";
 
     [Theory]
     [InlineData("Page.Overview", "Page.Overview")]
@@ -12,7 +12,7 @@ public sealed class ScriptRecordAndEnumerationTests
     [InlineData("Page.Overview.Value", "0")]
     [InlineData("Page.Settings.Value", "2")]
     [InlineData("Priority.High.Value", "10")]
-    [InlineData("ToString(Page.Details)", "\"Details\"")]
+    [InlineData("ToText(Page.Details)", "\"Details\"")]
     [InlineData("\"{Page.Details}\"", "\"Details\"")]
     [InlineData("Page.Overview is Page", "true")]
     [InlineData("Page.Overview is Priority", "false")]
@@ -139,26 +139,26 @@ public sealed class ScriptRecordAndEnumerationTests
     [Fact]
     public async Task RecordFieldsDeclareKeysAndFormerNames()
     {
-        IScriptProgram program = await harness.LoadText("record Contact\n  Id: Integer key\n  Handle: String? = null formerly Alias\n");
+        IScriptProgram program = await harness.LoadText("record Contact\n  Id: Integer key\n  Handle: Text? = null formerly Alias\n");
 
         RecordType type = program.Entry.FindDefinition<RecordDefinition>("Contact")!.Type;
 
         Assert.Equal("Id", type.KeyField!.Name);
         Assert.Equal(["Alias"], type.Fields[1].FormerlyNames);
-        Assert.Equal("grace", type.FromMap(MapValue.Of([new("id", new IntegerValue(1)), new("alias", new StringValue("grace"))])).Get("Handle").ToText());
+        Assert.Equal("grace", type.FromMap(MapValue.Of([new("id", new IntegerValue(1)), new("alias", new TextValue("grace"))])).Get("Handle").ToText());
     }
 
     [Fact]
     public async Task RecordsMayReferToRecordsDeclaredLater()
-        => Assert.Equal("\"deep\"", await harness.Eval("Outer(Inner(\"deep\")).Child.Name", "record Outer\n  Child: Inner\nrecord Inner\n  Name: String"));
+        => Assert.Equal("\"deep\"", await harness.Eval("Outer(Inner(\"deep\")).Child.Name", "record Outer\n  Child: Inner\nrecord Inner\n  Name: Text"));
 
     [Fact]
     public async Task RecordFieldAnnotationsAcceptOnlyMatchingRecords()
-        => Assert.Equal("TypeError", await harness.FailureKind("Outer(Other(\"x\"))", "record Outer\n  Child: Inner\nrecord Inner\n  Name: String\nrecord Other\n  Name: String"));
+        => Assert.Equal("TypeError", await harness.FailureKind("Outer(Other(\"x\"))", "record Outer\n  Child: Inner\nrecord Inner\n  Name: Text\nrecord Other\n  Name: Text"));
 
     [Fact]
     public async Task ARecordMayHaveListsOfRecordsAsFields()
-        => Assert.Equal("2", await harness.Eval("Group([Member(\"a\"), Member(\"b\")]).Members.Length", "record Member\n  Name: String\nrecord Group\n  Members: List<Member>"));
+        => Assert.Equal("2", await harness.Eval("Group([Member(\"a\"), Member(\"b\")]).Members.Length", "record Member\n  Name: Text\nrecord Group\n  Members: List<Member>"));
 
     [Fact]
     public async Task BuiltInRecordsCanBeConstructedAndMatched()

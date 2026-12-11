@@ -17,7 +17,7 @@ internal sealed partial class ModuleChecker
     private string? OwnerOf(StaticType type)
         => type.Kind switch
         {
-            StaticTypeKind.String => "String",
+            StaticTypeKind.Text => "Text",
             StaticTypeKind.List => "List",
             StaticTypeKind.Map => "Map",
             StaticTypeKind.Set => "Set",
@@ -221,7 +221,7 @@ internal sealed partial class ModuleChecker
         {
             case StaticTypeKind.Record:
                 return ResolveRecordMember(type, name, nameSpan, kind);
-            case StaticTypeKind.Unknown or StaticTypeKind.Union or StaticTypeKind.Handle or StaticTypeKind.Enumeration or StaticTypeKind.Function or StaticTypeKind.Command or StaticTypeKind.Null or StaticTypeKind.Boolean or StaticTypeKind.Integer or StaticTypeKind.Float:
+            case StaticTypeKind.Unknown or StaticTypeKind.Union or StaticTypeKind.Handle or StaticTypeKind.Enumeration or StaticTypeKind.Function or StaticTypeKind.Command or StaticTypeKind.Null or StaticTypeKind.Condition or StaticTypeKind.Integer or StaticTypeKind.Number:
                 if (type.Kind is StaticTypeKind.Unknown or StaticTypeKind.Union)
                 {
                     module.UncertainMembers.Add(new() { Name = name, Span = nameSpan });

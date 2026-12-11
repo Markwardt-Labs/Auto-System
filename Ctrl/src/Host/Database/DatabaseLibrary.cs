@@ -50,9 +50,9 @@ internal sealed class DatabaseLibrary(IInstanceContextAccessor accessor, IDataba
         {
             ScriptType type = field.Type.Kind == ScriptTypeKind.Nullable && field.Type.Element is ScriptType inner ? inner : field.Type;
             KeyValuePair<string, ScriptValue>? column = row.Entries.Where(pair => string.Equals(pair.Key, field.Name, StringComparison.OrdinalIgnoreCase)).Cast<KeyValuePair<string, ScriptValue>?>().FirstOrDefault();
-            if (type.Kind == ScriptTypeKind.Boolean && column is { Value: IntegerValue { Value: 0 or 1 } integer })
+            if (type.Kind == ScriptTypeKind.Condition && column is { Value: IntegerValue { Value: 0 or 1 } integer })
             {
-                converted.Entries[column.Value.Key] = BooleanValue.Of(integer.Value == 1);
+                converted.Entries[column.Value.Key] = ConditionValue.Of(integer.Value == 1);
             }
         }
 

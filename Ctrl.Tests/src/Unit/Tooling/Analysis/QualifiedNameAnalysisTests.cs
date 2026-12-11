@@ -63,7 +63,7 @@ public sealed class QualifiedNameAnalysisTests
     [InlineData("window Main\n  Kit.Card()\n", "E0206", "missing the argument 'title'")]
     [InlineData("window Main\n  Kit.Card(\"a\", \"b\")\n", "E0206", "takes at most 1 argument")]
     [InlineData("window Main\n  Kit.Card(titel: \"a\")\n", "E0206", "has no parameter 'titel'")]
-    [InlineData("window Main\n  Kit.Card(5)\n", "E0301", "expected String, found Integer")]
+    [InlineData("window Main\n  Kit.Card(5)\n", "E0301", "expected Text, found Integer")]
     [InlineData("window Main\n  Kit.Badge(\"a\") => Print(1)\n    Colour: #fff\n", "E0204", "unknown property 'Colour'")]
     public async Task Arguments_of_qualified_components_are_checked_like_unqualified_ones(string text, string code, string fragment)
     {
@@ -86,8 +86,8 @@ public sealed class QualifiedNameAnalysisTests
     [Fact]
     public async Task A_local_component_declared_later_names_its_usages()
     {
-        await features.Clean("window Main\n  Panel \"Disks\"\n  Button \"Go\" => Print(DisksPanel)\n\ncomponent Panel(title: String)\n  Text title\n");
-        await features.Clean("function Look() => Main.DisksPanel\nwindow Main\n  Panel \"Disks\"\n\ncomponent Panel(title: String)\n  Text title\n");
+        await features.Clean("window Main\n  Panel \"Disks\"\n  Button \"Go\" => Print(DisksPanel)\n\ncomponent Panel(title: Text)\n  Text title\n");
+        await features.Clean("function Look() => Main.DisksPanel\nwindow Main\n  Panel \"Disks\"\n\ncomponent Panel(title: Text)\n  Text title\n");
     }
 
     [Fact]

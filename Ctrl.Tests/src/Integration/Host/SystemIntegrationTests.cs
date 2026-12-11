@@ -64,7 +64,7 @@ public sealed class SystemIntegrationTests : IDisposable
 
         for (int attempt = 0; attempt < 2; attempt++)
         {
-            double usage = ((FloatValue)await Call("ProcessorUsage")).Value;
+            double usage = ((NumberValue)await Call("ProcessorUsage")).Value;
             Assert.InRange(usage, 0, 1);
         }
     }

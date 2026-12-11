@@ -90,7 +90,7 @@ public sealed class UiLibraryTests
         Notification? sent = null;
         notifier.Setup(mock => mock.Notify(It.IsAny<Notification>(), It.IsAny<CancellationToken>())).Callback<Notification, CancellationToken>((notification, _) => sent = notification).Returns(ValueTask.CompletedTask);
 
-        await Call("Desktop", "Notify", new StringValue("Title"), new StringValue("Body"));
+        await Call("Desktop", "Notify", new TextValue("Title"), new TextValue("Body"));
 
         Assert.Equal("Title", sent!.Title);
         Assert.Equal("Body", sent.Body);
@@ -102,7 +102,7 @@ public sealed class UiLibraryTests
     {
         notifier.Setup(mock => mock.Notify(It.IsAny<Notification>(), It.IsAny<CancellationToken>())).Returns(ValueTask.CompletedTask);
 
-        await Call("Desktop", "Notify", new StringValue("T"));
+        await Call("Desktop", "Notify", new TextValue("T"));
 
         graph.Verify(mock => mock.EnsureMaySuspend("Desktop.Notify"), Times.Once);
     }
@@ -114,7 +114,7 @@ public sealed class UiLibraryTests
 
         ScriptValue read = await Call("Desktop.Clipboard", "Read");
 
-        Assert.Equal("text", ((StringValue)read).Text);
+        Assert.Equal("text", ((TextValue)read).Text);
         gate.Verify(mock => mock.Require("ClipboardRead", It.IsAny<string>()), Times.Once);
     }
 
@@ -134,7 +134,7 @@ public sealed class UiLibraryTests
     {
         clipboard.Setup(mock => mock.Write(It.IsAny<string>(), It.IsAny<CancellationToken>())).Returns(ValueTask.CompletedTask);
 
-        await Call("Desktop.Clipboard", "Write", new StringValue("copied"));
+        await Call("Desktop.Clipboard", "Write", new TextValue("copied"));
 
         gate.Verify(mock => mock.Require("ClipboardWrite", It.IsAny<string>()), Times.Once);
         clipboard.Verify(mock => mock.Write("copied", It.IsAny<CancellationToken>()), Times.Once);
@@ -145,7 +145,7 @@ public sealed class UiLibraryTests
     {
         gate.Setup(mock => mock.Require("ClipboardWrite", It.IsAny<string>())).Throws(ScriptException.PermissionError("denied"));
 
-        await Assert.ThrowsAsync<ScriptException>(async () => await Call("Desktop.Clipboard", "Write", new StringValue("x")));
+        await Assert.ThrowsAsync<ScriptException>(async () => await Call("Desktop.Clipboard", "Write", new TextValue("x")));
 
         clipboard.Verify(mock => mock.Write(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
@@ -166,9 +166,9 @@ public sealed class UiLibraryTests
     {
         dialogs.Setup(mock => mock.ShowMessage(It.IsAny<MessageDialogOptions>(), It.IsAny<CancellationToken>())).ReturnsAsync(DialogButton.Yes);
 
-        ScriptValue answer = await Call("UserInterface.Dialog", "Confirm", new StringValue("Sure?"));
+        ScriptValue answer = await Call("UserInterface.Dialog", "Confirm", new TextValue("Sure?"));
 
-        Assert.True(((BooleanValue)answer).Value);
+        Assert.True(((ConditionValue)answer).Value);
         dialogs.Verify(mock => mock.ShowMessage(It.Is<MessageDialogOptions>(options => options.Buttons.SequenceEqual(new[] { DialogButton.Yes, DialogButton.No })), It.IsAny<CancellationToken>()), Times.Once);
     }
 
@@ -177,7 +177,7 @@ public sealed class UiLibraryTests
     {
         dialogs.Setup(mock => mock.ShowMessage(It.IsAny<MessageDialogOptions>(), It.IsAny<CancellationToken>())).ReturnsAsync(DialogButton.No);
 
-        Assert.False(((BooleanValue)await Call("UserInterface.Dialog", "Confirm", new StringValue("Sure?"))).Value);
+        Assert.False(((ConditionValue)await Call("UserInterface.Dialog", "Confirm", new TextValue("Sure?"))).Value);
     }
 
     [Fact]
@@ -185,18 +185,18 @@ public sealed class UiLibraryTests
     {
         dialogs.Setup(mock => mock.Prompt(It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync((string?)null);
 
-        Assert.IsType<NullValue>(await Call("UserInterface.Dialog", "Prompt", new StringValue("Name?")));
+        Assert.IsType<NullValue>(await Call("UserInterface.Dialog", "Prompt", new TextValue("Name?")));
     }
 
     [Fact]
     public async Task PromptPassesTheDefaultText()
     {
         dialogs.Setup(mock => mock.Prompt(It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync("typed");
-        CallArguments arguments = new() { Positional = [new StringValue("Name?")], Named = [new KeyValuePair<string, ScriptValue>("default", new StringValue("Ada"))] };
+        CallArguments arguments = new() { Positional = [new TextValue("Name?")], Named = [new KeyValuePair<string, ScriptValue>("default", new TextValue("Ada"))] };
 
         ScriptValue answer = await builtins.FindFunction("UserInterface.Dialog", "Prompt")!.Invoke(null, arguments);
 
-        Assert.Equal("typed", ((StringValue)answer).Text);
+        Assert.Equal("typed", ((TextValue)answer).Text);
         dialogs.Verify(mock => mock.Prompt("Name?", null, "Ada", It.IsAny<CancellationToken>()), Times.Once);
     }
 
@@ -224,7 +224,7 @@ public sealed class UiLibraryTests
         dialogs.Setup(mock => mock.SaveFile(It.IsAny<FileDialogOptions>(), It.IsAny<CancellationToken>())).ReturnsAsync("/out");
         dialogs.Setup(mock => mock.PickFolder(It.IsAny<FileDialogOptions>(), It.IsAny<CancellationToken>())).ReturnsAsync((string?)null);
 
-        Assert.Equal("/out", ((StringValue)await Call("UserInterface.Dialog", "Save")).Text);
+        Assert.Equal("/out", ((TextValue)await Call("UserInterface.Dialog", "Save")).Text);
         Assert.IsType<NullValue>(await Call("UserInterface.Dialog", "Folder"));
     }
 
@@ -233,7 +233,7 @@ public sealed class UiLibraryTests
     {
         dialogs.Setup(mock => mock.ShowMessage(It.IsAny<MessageDialogOptions>(), It.IsAny<CancellationToken>())).ReturnsAsync(DialogButton.Okay);
 
-        ScriptValue result = await Call("UserInterface.Dialog", "Error", new StringValue("bad"));
+        ScriptValue result = await Call("UserInterface.Dialog", "Error", new TextValue("bad"));
 
         Assert.IsType<NullValue>(result);
         dialogs.Verify(mock => mock.ShowMessage(It.Is<MessageDialogOptions>(options => options.IsError && options.Text == "bad"), It.IsAny<CancellationToken>()), Times.Once);
@@ -244,7 +244,7 @@ public sealed class UiLibraryTests
     {
         dialogs.Setup(mock => mock.ShowMessage(It.IsAny<MessageDialogOptions>(), It.IsAny<CancellationToken>())).ReturnsAsync(DialogButton.Okay);
 
-        await Call("UserInterface.Dialog", "Message", new StringValue("hi"));
+        await Call("UserInterface.Dialog", "Message", new TextValue("hi"));
 
         graph.Verify(mock => mock.EnsureMaySuspend("UserInterface.Dialog.Message"), Times.Once);
     }

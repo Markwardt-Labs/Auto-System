@@ -56,7 +56,7 @@ public sealed class CliDaemonRunTests : IAsyncLifetime
     public async Task TheScriptRunsInTheRuntimeAndGivesItsOutputAndExitCode()
     {
         Put("tool.ctrl", """
-            function Main(name: String, ...rest: List<String>) -> ExitCode
+            function Main(name: Text, ...rest: List<Text>) -> ExitCode
               Print("hello {name}")
               Console.WriteError("careful {rest.Length}")
               Print(Path.Absolute("here"))
@@ -91,7 +91,7 @@ public sealed class CliDaemonRunTests : IAsyncLifetime
             application
               Name: "apart"
 
-            function Main(name: String)
+            function Main(name: Text)
               for index in 0..50
                 Print("{name} {index}")
             """);

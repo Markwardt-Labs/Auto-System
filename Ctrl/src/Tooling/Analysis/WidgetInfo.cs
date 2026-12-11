@@ -16,7 +16,7 @@ internal sealed record WidgetInfo
     public string? Primary { get; init; }
 
     /// <summary>
-    /// Gets the properties of the widget itself with their expected types, written as a type name such as <c>Boolean</c>, <c>Number</c>, <c>String</c>, <c>Length</c>, <c>Any</c> or an enumeration name.
+    /// Gets the properties of the widget itself with their expected types, written as a type name such as <c>Condition</c>, <c>Number</c>, <c>Text</c>, <c>Length</c>, <c>Any</c> or an enumeration name.
     /// </summary>
     public IReadOnlyDictionary<string, string> Properties { get; init; } = new Dictionary<string, string>();
 

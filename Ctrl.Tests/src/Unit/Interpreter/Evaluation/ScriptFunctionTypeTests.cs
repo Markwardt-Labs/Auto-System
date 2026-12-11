@@ -2,7 +2,7 @@ namespace Markwardt.ControlScript.Tests;
 
 public sealed class ScriptFunctionTypeTests
 {
-    private readonly string apply = "function Apply(action: Function(Integer, String))\n  action(1, \"a\")\n";
+    private readonly string apply = "function Apply(action: Function(Integer, Text))\n  action(1, \"a\")\n";
 
     [Theory]
     [InlineData("Apply((number, text) => \"{number}{text}\")", "\"1a\"")]
@@ -18,7 +18,7 @@ public sealed class ScriptFunctionTypeTests
     [InlineData("Apply(null)")]
     [InlineData("let action: Function() = value => value")]
     [InlineData("let action: Function(Integer)? = (a, b) => a")]
-    [InlineData("let action: Function(Integer) | String = (a, b) => a")]
+    [InlineData("let action: Function(Integer) | Text = (a, b) => a")]
     [InlineData("let action: Function() = () => 1\naction = value => value")]
     [InlineData("let actions: List<Function()> = [value => value]")]
     public async Task BindingAnythingElseIsATypeError(string code)
@@ -34,9 +34,9 @@ public sealed class ScriptFunctionTypeTests
     [Theory]
     [InlineData("let action: Function(Integer)? = null\naction", "null")]
     [InlineData("let action: Function(Integer)? = () => 2\naction(5)", "2")]
-    [InlineData("let action: (Function(Integer) -> String)? = () => 2\naction(5)", "2")]
-    [InlineData("let action: Function(Integer) | String = \"text\"\naction", "\"text\"")]
-    [InlineData("let action: Function(Integer) | String = () => 3\naction(1)", "3")]
+    [InlineData("let action: (Function(Integer) -> Text)? = () => 2\naction(5)", "2")]
+    [InlineData("let action: Function(Integer) | Text = \"text\"\naction", "\"text\"")]
+    [InlineData("let action: Function(Integer) | Text = () => 3\naction(1)", "3")]
     [InlineData("let actions: List<Function(Integer)> = [() => 4]\nactions[0](1)", "4")]
     [InlineData("let action: Function = (a, b, c) => a\naction is Function(Integer)", "false")]
     [InlineData("let action: Function = a => a\naction is Function(Integer, Integer)", "true")]
@@ -52,12 +52,12 @@ public sealed class ScriptFunctionTypeTests
 
     [Fact]
     public async Task ReturnTypesAreNotCheckedWhenCalled()
-        => Assert.Equal("5", await new ScriptHarness().Eval("let action: Function() -> String = () => 5\naction()"));
+        => Assert.Equal("5", await new ScriptHarness().Eval("let action: Function() -> Text = () => 5\naction()"));
 
     [Fact]
     public async Task RecordFieldsAndReturnTypesAreBoundToo()
     {
-        string declarations = "record Row\n  Format: Function(Integer) -> String\n\nfunction Make() -> Function(Integer)\n  () => 9\n\nfunction Wrong() -> Function()\n  value => value\n";
+        string declarations = "record Row\n  Format: Function(Integer) -> Text\n\nfunction Make() -> Function(Integer)\n  () => 9\n\nfunction Wrong() -> Function()\n  value => value\n";
         Assert.Equal("\"x\"", await new ScriptHarness().Eval("Row(() => \"x\").Format(1)", declarations));
         Assert.Equal("9", await new ScriptHarness().Eval("Make()(2)", declarations));
         Assert.Equal("TypeError", await new ScriptHarness().FailureKind("Row((a, b) => a)", declarations));
@@ -71,8 +71,8 @@ public sealed class ScriptFunctionTypeTests
     [Fact]
     public async Task ABuiltInFunctionTakesNoMoreThanItDeclares()
     {
-        Assert.Equal("\"3\"", await new ScriptHarness().Eval("let show: Function(Integer, Integer) -> String = ToString\nshow(3, 4)"));
-        Assert.Equal("TypeError", await new ScriptHarness().FailureKind("let show: Function() = ToString"));
+        Assert.Equal("\"3\"", await new ScriptHarness().Eval("let show: Function(Integer, Integer) -> Text = ToText\nshow(3, 4)"));
+        Assert.Equal("TypeError", await new ScriptHarness().FailureKind("let show: Function() = ToText"));
     }
 
     [Fact]

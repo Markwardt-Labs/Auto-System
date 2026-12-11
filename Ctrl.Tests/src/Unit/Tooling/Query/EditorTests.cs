@@ -11,9 +11,9 @@ public sealed class EditorTests
     [Fact]
     public async Task Replaces_a_function_with_the_new_text()
     {
-        EditResult result = await Edit(EditKind.Replace, "Add", "/// Adds it.\nfunction Add(description: String, done = false)\n  Print(description)\n");
+        EditResult result = await Edit(EditKind.Replace, "Add", "/// Adds it.\nfunction Add(description: Text, done = false)\n  Print(description)\n");
         Assert.True(result.Success);
-        Assert.Contains("/// Adds it.\nfunction Add(description: String, done = false)\n  Print(description)\n\nfunction Show()", result.Text);
+        Assert.Contains("/// Adds it.\nfunction Add(description: Text, done = false)\n  Print(description)\n\nfunction Show()", result.Text);
         Assert.DoesNotContain("todos.Add(", result.Text);
         Assert.Contains("-  if description == \"\" then return", result.Diff);
     }
@@ -115,7 +115,7 @@ public sealed class EditorTests
     [Fact]
     public async Task Refuses_an_edit_that_introduces_an_error_and_leaves_the_text_alone()
     {
-        EditResult result = await Edit(EditKind.Replace, "Add", "function Add(description: String, done = false)\n  Print(missing)\n");
+        EditResult result = await Edit(EditKind.Replace, "Add", "function Add(description: Text, done = false)\n  Print(missing)\n");
         Assert.False(result.Success);
         Assert.Equal(QueryFixture.Main, result.Text);
         Assert.Equal("E0201", Assert.Single(result.Introduced).Code);
@@ -125,7 +125,7 @@ public sealed class EditorTests
     [Fact]
     public async Task Writes_an_edit_that_introduces_an_error_when_forced()
     {
-        EditResult result = await Edit(EditKind.Replace, "Add", "function Add(description: String, done = false)\n  Print(missing)\n", force: true);
+        EditResult result = await Edit(EditKind.Replace, "Add", "function Add(description: Text, done = false)\n  Print(missing)\n", force: true);
         Assert.True(result.Success);
         Assert.True(result.Forced);
         Assert.Contains("Print(missing)", result.Text);
@@ -238,7 +238,7 @@ public sealed class EditorTests
         EditResult ok = await Edit(EditKind.Set, "MainWindow.Title", "\"Tasks\"");
         Assert.Equal("edited", query.Tools.Queries.Render(ok, OutputFormat.Compact));
         Assert.Contains("+  Title: \"Tasks\"", query.Tools.Queries.Render(ok, OutputFormat.Human));
-        EditResult refused = await Edit(EditKind.Replace, "Add", "function Add(description: String, done = false)\n  Print(missing)\n");
+        EditResult refused = await Edit(EditKind.Replace, "Add", "function Add(description: Text, done = false)\n  Print(missing)\n");
         Assert.Contains("E0201", query.Tools.Queries.Render(refused, OutputFormat.Compact));
         using JsonDocument document = JsonDocument.Parse(query.Tools.Queries.Render(refused, OutputFormat.Json));
         Assert.False(document.RootElement.GetProperty("success").GetBoolean());

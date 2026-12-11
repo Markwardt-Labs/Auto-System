@@ -64,7 +64,7 @@ internal sealed class FileDataLibrary(IInstanceContextAccessor accessor, IFileOp
         registry.FunctionTask("Toml", "WriteFile(path, value, keyStyle = KeyStyle.AsWritten)", "Writes a map as a Toml file.", async (arguments, cancellation) =>
             await Write(arguments, toml.Serialize(arguments[1], arguments.Member(2, BuiltinEnumerations.KeyStyle)), cancellation), true, "WriteFiles");
         registry.FunctionTask("Csv", "ReadFile(path, delimiter = \",\", hasHeader = true)", "Reads and parses a Csv file.", async (arguments, cancellation) =>
-            Parse(text => csv.Parse(text, arguments.Text(1), arguments.Boolean(2)), await Read(arguments, cancellation), arguments.Text(0)), true, "ReadFiles");
+            Parse(text => csv.Parse(text, arguments.Text(1), arguments.Condition(2)), await Read(arguments, cancellation), arguments.Text(0)), true, "ReadFiles");
         registry.FunctionTask("Csv", "WriteFile(path, rows, delimiter = \",\", columns = null)", "Writes a list of maps or lists as a Csv file.", async (arguments, cancellation) =>
             await Write(arguments, csv.Serialize(arguments[1], arguments.Text(2), arguments.IsNull(3) ? null : [.. arguments.As<ListValue>(3).Items.Select(column => column.ToText())]), cancellation), true, "WriteFiles");
         registry.FunctionTask("Xml", "ReadFile(path)", "Reads and parses an Xml file.", async (arguments, cancellation) => Parse(xml.Parse, await Read(arguments, cancellation), arguments.Text(0)), true, "ReadFiles");

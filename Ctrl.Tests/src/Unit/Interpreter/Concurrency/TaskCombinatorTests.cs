@@ -197,7 +197,7 @@ public sealed class TaskCombinatorTests
         await using SchedulerHarness h = new();
         TaskCombinators combinators = Combinators(h);
         NativeCallable action = new("work", (arguments, _) => ValueTask.FromResult<ScriptValue>(new IntegerValue(((IntegerValue)arguments.Positional[1]).Value)));
-        TaskHandle main = h.Start(async token => await combinators.Select([new StringValue("a"), new StringValue("b")], action, 4, token));
+        TaskHandle main = h.Start(async token => await combinators.Select([new TextValue("a"), new TextValue("b")], action, 4, token));
 
         ListValue results = (ListValue)await h.Await(main);
 
@@ -263,14 +263,14 @@ public sealed class TaskCombinatorTests
         NativeCallable action = new("work", async (_, token) =>
         {
             await h.Sleep(10, token);
-            return new StringValue("in time");
+            return new TextValue("in time");
         });
         TaskHandle main = h.Start(async token => await combinators.WithTimeout(TimeSpan.FromMilliseconds(100), action, token));
         await h.Settle();
 
         await h.Advance(TimeSpan.FromMilliseconds(10));
 
-        Assert.Equal("in time", ((StringValue)await h.Await(main)).Text);
+        Assert.Equal("in time", ((TextValue)await h.Await(main)).Text);
         await h.Settle();
         Assert.Equal(0, h.Scheduler.LiveTaskCount);
         Assert.Equal(0, h.Clock.WaiterCount);

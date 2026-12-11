@@ -74,8 +74,8 @@ internal sealed class TrayEntity : IEntityRuntime
             return name switch
             {
                 "Icon" or "Tooltip" => ownValues.GetValueOrDefault(name) ?? NullValue.Instance,
-                "Visible" => ownValues.GetValueOrDefault(name) ?? BooleanValue.True,
-                "IsRunning" => BooleanValue.Of(IsRunning),
+                "Visible" => ownValues.GetValueOrDefault(name) ?? ConditionValue.True,
+                "IsRunning" => ConditionValue.Of(IsRunning),
                 _ => throw ScriptException.ReferenceError($"The tray {Name} has no member '{name}'; it has Icon, Tooltip, Visible and IsRunning"),
             };
         }
@@ -233,9 +233,9 @@ internal sealed class TrayEntity : IEntityRuntime
             return new TrayModel
             {
                 Name = Name,
-                Icon = ownValues.GetValueOrDefault("Icon") is StringValue iconText ? iconText.Text : null,
-                Tooltip = ownValues.GetValueOrDefault("Tooltip") is StringValue tooltip ? tooltip.Text : null,
-                Visible = ownValues.GetValueOrDefault("Visible") is not BooleanValue { Value: false },
+                Icon = ownValues.GetValueOrDefault("Icon") is TextValue iconText ? iconText.Text : null,
+                Tooltip = ownValues.GetValueOrDefault("Tooltip") is TextValue tooltip ? tooltip.Text : null,
+                Visible = ownValues.GetValueOrDefault("Visible") is not ConditionValue { Value: false },
                 Items = [.. entries.Select(ToItem)],
             };
         }
@@ -247,9 +247,9 @@ internal sealed class TrayEntity : IEntityRuntime
             Id = entry.Id,
             IsSeparator = entry.IsSeparator,
             Label = entry.Values.GetValueOrDefault("Label")?.ToText() ?? string.Empty,
-            Enabled = entry.Values.GetValueOrDefault("Enabled") is not BooleanValue { Value: false },
-            Visible = entry.Values.GetValueOrDefault("Visible") is not BooleanValue { Value: false },
-            Checked = entry.Values.GetValueOrDefault("Checked") is BooleanValue check ? check.Value : null,
+            Enabled = entry.Values.GetValueOrDefault("Enabled") is not ConditionValue { Value: false },
+            Visible = entry.Values.GetValueOrDefault("Visible") is not ConditionValue { Value: false },
+            Checked = entry.Values.GetValueOrDefault("Checked") is ConditionValue check ? check.Value : null,
             Children = [.. entry.Children.Select(ToItem)],
         };
 

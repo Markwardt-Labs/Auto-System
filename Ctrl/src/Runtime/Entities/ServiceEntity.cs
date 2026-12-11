@@ -55,7 +55,7 @@ internal sealed class ServiceEntity : IEntityRuntime
         {
             "Start" => functions.Create("Start", Runner.Start),
             "Stop" => functions.Create("Stop", Runner.Stop),
-            "IsRunning" => BooleanValue.Of(Runner.IsRunning),
+            "IsRunning" => ConditionValue.Of(Runner.IsRunning),
             "Restarts" => new IntegerValue(Runner.Restarts),
             _ => throw ScriptException.ReferenceError($"The service {Name} has no member '{name}'; it has Start, Stop, IsRunning and Restarts"),
         };

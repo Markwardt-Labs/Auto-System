@@ -26,7 +26,7 @@ public sealed class TodoExampleTests
         await harness.Click("AddButton");
 
         Assert.Equal(["Buy milk"], Rows(harness));
-        Assert.Equal(string.Empty, ((StringValue)harness.State("draft")).Text);
+        Assert.Equal(string.Empty, ((TextValue)harness.State("draft")).Text);
         Assert.Equal(string.Empty, harness.Node("DraftInput").Properties.Get("Value", "x"));
         Assert.Equal("Todos (1 left)", harness.Window().Title);
     }

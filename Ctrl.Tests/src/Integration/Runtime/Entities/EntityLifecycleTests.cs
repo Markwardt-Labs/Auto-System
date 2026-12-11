@@ -45,7 +45,7 @@ public sealed class EntityLifecycleTests
         Assert.Equal("false", (await instance.Evaluate("IdleReminder.IsRunning")).Describe());
         await instance.Evaluate("Heartbeat.Stop()");
         Assert.Equal("false", (await instance.Evaluate("Heartbeat.IsRunning")).Describe());
-        await instance.Send(new StringValue("toggle"));
+        await instance.Send(new TextValue("toggle"));
         await fixture.WaitFor(() => instance.Evaluate("Heartbeat.IsRunning").AsTask().Result.Describe() == "true");
         Assert.Equal("\"toggle\"", (await instance.Evaluate("lastMessage")).Describe().Replace("\\\"", "\""));
         await instance.Stop();

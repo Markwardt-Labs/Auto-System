@@ -34,8 +34,8 @@ function Main()
 
 ```
 record Contact
-  Name: String
-  Email: String
+  Name: Text
+  Email: Text
   Age: Integer = 0
 
 function Main()
@@ -54,7 +54,7 @@ function Main()
 /// word: the word to look for
 /// files: the files to search
 /// ignoreCase: match upper and lower case alike
-function Main(word: String, ...files: List<String>, ignoreCase: Boolean = false) -> Integer
+function Main(word: Text, ...files: List<Text>, ignoreCase: Condition = false) -> Integer
   let total = 0
   for filePath in files
     constant hits = FileSystem.ReadLines(filePath).Where(line => HasWord(line, word, ignoreCase))
@@ -63,12 +63,12 @@ function Main(word: String, ...files: List<String>, ignoreCase: Boolean = false)
   if total == 0 then Console.WriteError("No matches")
   return if total > 0 then 0 else 1
 
-function HasWord(line: String, word: String, ignoreCase: Boolean) -> Boolean
+function HasWord(line: Text, word: Text, ignoreCase: Condition) -> Condition
   if ignoreCase then return line.ToLowerCase().Contains(word.ToLowerCase())
   return line.Contains(word)
 ```
 
-Run it as `ctrl Search.ctrl error --ignore-case Server.log Client.log`. The parameters become the usage (`ctrl Search.ctrl --help` prints it), `Boolean` parameters become flags, and option names are the camelCase parameter names hyphenated (`ignoreCase` becomes `--ignore-case`), and the returned integer is the exit code. For a transient failure, wrap the call: `Retry(() => Http.GetJson(address), attempts: 5)`. For many requests at once, `Task.Select(addresses, address => Http.GetJson(address), maximumConcurrency: 8)`.
+Run it as `ctrl Search.ctrl error --ignore-case Server.log Client.log`. The parameters become the usage (`ctrl Search.ctrl --help` prints it), `Condition` parameters become flags, and option names are the camelCase parameter names hyphenated (`ignoreCase` becomes `--ignore-case`), and the returned integer is the exit code. For a transient failure, wrap the call: `Retry(() => Http.GetJson(address), attempts: 5)`. For many requests at once, `Task.Select(addresses, address => Http.GetJson(address), maximumConcurrency: 8)`.
 
 ## Call a web API
 
@@ -117,7 +117,7 @@ style Primary for Button
 style for Button
   CornerRadius: 8
 
-window Confirm(question: String) hidden
+window Confirm(question: Text) hidden
   Kind: .Dialog
   Column
     Text question
@@ -132,7 +132,7 @@ In each script beside the folder:
 import "Kit/Look" as Kit
 import styles from "Kit/Look"
 
-function Remove(name: String)
+function Remove(name: Text)
   if Kit.Confirm.Ask("Remove {name}?") == true
     names.Remove(name)
 ```
@@ -166,7 +166,7 @@ Clicking a header sorts. `SortKey` makes the sort follow the number while the ce
 
 ```
 state volume = 50 persisted
-state recentFiles: List<String> = [] persisted
+state recentFiles: List<Text> = [] persisted
 ```
 
 `persisted` keeps the value between runs, restored with its annotation checked. For keys that are not known in advance, use `Storage.Get(key)` and `Storage.Set(key, value)`.
@@ -189,10 +189,10 @@ function Backup()
 
 timer Nightly every 24Hours => Backup()
 
-state results: List<String> = []
+state results: List<Text> = []
 
 @Debounced(300Milliseconds)
-function Search(query: String)
+function Search(query: Text)
   results = FileSystem.Glob("**/*{query}*", Path.Expand("~/Documents"))
 ```
 
@@ -288,10 +288,10 @@ A to-do list saves its items with `state todos: List<TodoItem> = [] persisted`. 
 ```
 record TodoItem
   Identifier: Integer
-  Description: String
-  Done: Boolean = false
+  Description: Text
+  Done: Condition = false
   DueDate: Integer? = null
-  Notes: String = "" formerly Comment
+  Notes: Text = "" formerly Comment
 
 state filter: TodoFilter = TodoFilter.All persisted
 state todos: List<TodoItem> = [] persisted
@@ -333,10 +333,10 @@ Most mistakes in a new script are caught by `ctrl check` with a suggested fix th
 
 | Mistake | Report |
 | --- | --- |
-| A string where an option is expected: `Align: "Center"` | `E0301` expected `Alignment`, found `String`. Fix: `Alignment.Center`. |
+| A string where an option is expected: `Align: "Center"` | `E0301` expected `Alignment`, found `Text`. Fix: `Alignment.Center`. |
 | A misspelled property: `Colour: #fff` | `E0204` unknown property on `Text`. Fix: `Color`. |
 | A misspelled record field: `todo.Descripton` | `E0205` unknown field on `TodoItem`. Fix: `Description`. |
-| A string used as a condition: `if name` | `E0302` conditions must be `Boolean` or `null`. Fix: `name != null`. |
+| A string used as a condition: `if name` | `E0302` conditions must be `Condition` or `null`. Fix: `name != null`. |
 | Adding a string and a number: `"Total: " + count` | `E0303` mixed types. Fix: `"Total: {count}"`. |
 | A binding that changes state or calls a suspending function | `E0304` bindings must be pure. Move the work to a handler or effect. |
 | A tab in indentation | `E0102`. Fix: two spaces. |

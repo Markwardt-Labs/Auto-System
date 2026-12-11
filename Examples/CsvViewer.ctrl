@@ -3,10 +3,10 @@ application
   Description: "Opens a CSV file as a sortable table and exports it as Json"
   Permissions: [.ReadFiles, .WriteFiles]
 
-state headers: List<String> = []
+state headers: List<Text> = []
 state rows: List = []
-state filePath: String? = null
-state lastDirectory: String? = null persisted
+state filePath: Text? = null
+state lastDirectory: Text? = null persisted
 
 constant csvFilters = [FileFilter("CSV files", ["*.csv"])]
 
@@ -18,7 +18,7 @@ function OpenFile()
   if chosen == null then return
   Load(chosen[0])
 
-function Load(source: String)
+function Load(source: Text)
   constant parsed = Csv.ReadFile(source)
   rows = parsed
   headers = if parsed.Length > 0 then parsed.First().Keys() else []

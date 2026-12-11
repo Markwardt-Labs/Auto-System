@@ -15,11 +15,11 @@ internal static class HostRecords
     /// </summary>
     public static readonly RecordType DirectoryEntry = new("DirectoryEntry",
     [
-        Field("Name", "String"),
-        Field("Path", "String"),
-        Field("IsFile", "Boolean"),
-        Field("IsDirectory", "Boolean"),
-        Field("IsSymbolicLink", "Boolean"),
+        Field("Name", "Text"),
+        Field("Path", "Text"),
+        Field("IsFile", "Condition"),
+        Field("IsDirectory", "Condition"),
+        Field("IsSymbolicLink", "Condition"),
         Field("Size", "Integer"),
         Field("Modified", "Integer"),
     ]);
@@ -30,7 +30,7 @@ internal static class HostRecords
     public static readonly RecordType FileChange = new("FileChange",
     [
         new RecordField { Name = "Kind", Type = ScriptType.ForEnumeration(BuiltinEnumerations.Find("FileChangeKind")!) },
-        Field("Path", "String"),
+        Field("Path", "Text"),
     ]);
 
     /// <summary>
@@ -38,10 +38,10 @@ internal static class HostRecords
     /// </summary>
     public static readonly RecordType ProcessResult = new("ProcessResult",
     [
-        Field("Success", "Boolean"),
+        Field("Success", "Condition"),
         Field("ExitCode", "Integer"),
-        Field("Output", "String"),
-        Field("ErrorOutput", "String"),
+        Field("Output", "Text"),
+        Field("ErrorOutput", "Text"),
         new RecordField { Name = "Signal", Type = ScriptType.NullableOf(ScriptType.ForEnumeration(BuiltinEnumerations.Find("Signal")!)) },
         Field("Duration", "Duration"),
     ]);
@@ -51,10 +51,10 @@ internal static class HostRecords
     /// </summary>
     public static readonly RecordType HttpResponse = new("HttpResponse",
     [
-        Field("Success", "Boolean"),
+        Field("Success", "Condition"),
         Field("Status", "Integer"),
         Field("Headers", "Map"),
-        Field("Text", "String"),
+        Field("Text", "Text"),
         Field("Bytes", "Bytes"),
     ]);
 
@@ -65,9 +65,9 @@ internal static class HostRecords
     [
         Field("ProcessId", "Integer"),
         Field("ParentProcessId", "Integer"),
-        Field("Name", "String"),
-        Field("CommandLine", "String"),
-        Field("User", "String"),
+        Field("Name", "Text"),
+        Field("CommandLine", "Text"),
+        Field("User", "Text"),
         Field("MemoryBytes", "Integer"),
         Field("StartedAt", "Integer"),
     ]);
@@ -77,9 +77,9 @@ internal static class HostRecords
     /// </summary>
     public static readonly RecordType DiskInformation = new("DiskInformation",
     [
-        Field("Mount", "String"),
-        Field("Device", "String"),
-        Field("FileSystemType", "String"),
+        Field("Mount", "Text"),
+        Field("Device", "Text"),
+        Field("FileSystemType", "Text"),
         Field("Total", "Integer"),
         Field("Used", "Integer"),
         Field("Available", "Integer"),
@@ -102,8 +102,8 @@ internal static class HostRecords
     /// </summary>
     public static readonly RecordType BatteryInformation = new("BatteryInformation",
     [
-        Field("Level", "Float"),
-        Field("IsCharging", "Boolean"),
+        Field("Level", "Number"),
+        Field("IsCharging", "Condition"),
         new RecordField { Name = "TimeRemaining", Type = ScriptType.NullableOf(ScriptType.FromName("Duration")!) },
     ]);
 
@@ -112,9 +112,9 @@ internal static class HostRecords
     /// </summary>
     public static readonly RecordType NetworkInterfaceInformation = new("NetworkInterfaceInformation",
     [
-        Field("Name", "String"),
+        Field("Name", "Text"),
         Field("Addresses", "List"),
-        Field("IsUp", "Boolean"),
+        Field("IsUp", "Condition"),
         Field("ReceivedBytes", "Integer"),
         Field("SentBytes", "Integer"),
     ]);
@@ -124,11 +124,11 @@ internal static class HostRecords
     /// </summary>
     public static readonly RecordType SystemInformation = new("SystemInformation",
     [
-        Field("OperatingSystem", "String"),
-        Field("Kernel", "String"),
+        Field("OperatingSystem", "Text"),
+        Field("Kernel", "Text"),
         Field("Uptime", "Duration"),
-        Field("Locale", "String"),
-        Field("TimeZone", "String"),
+        Field("Locale", "Text"),
+        Field("TimeZone", "Text"),
     ]);
 
     /// <summary>
@@ -136,10 +136,10 @@ internal static class HostRecords
     /// </summary>
     public static readonly RecordType StoreChange = new("StoreChange",
     [
-        Field("Key", "String"),
+        Field("Key", "Text"),
         new RecordField { Name = "Kind", Type = ScriptType.ForEnumeration(StoreChangeKind) },
         Field("Value", "Any"),
-        Field("Writer", "String"),
+        Field("Writer", "Text"),
     ]);
 
     /// <summary>
@@ -148,11 +148,11 @@ internal static class HostRecords
     public static readonly RecordType LogEntryRecord = new("LogEntry",
     [
         Field("Time", "Integer"),
-        Field("Instance", "String"),
+        Field("Instance", "Text"),
         new RecordField { Name = "Level", Type = ScriptType.ForEnumeration(BuiltinEnumerations.LogLevel) },
-        Field("Message", "String"),
-        new RecordField { Name = "Kind", Type = ScriptType.NullableOf(ScriptType.FromName("String")!), Default = () => NullValue.Instance },
-        new RecordField { Name = "File", Type = ScriptType.NullableOf(ScriptType.FromName("String")!), Default = () => NullValue.Instance },
+        Field("Message", "Text"),
+        new RecordField { Name = "Kind", Type = ScriptType.NullableOf(ScriptType.FromName("Text")!), Default = () => NullValue.Instance },
+        new RecordField { Name = "File", Type = ScriptType.NullableOf(ScriptType.FromName("Text")!), Default = () => NullValue.Instance },
         new RecordField { Name = "Line", Type = ScriptType.NullableOf(ScriptType.FromName("Integer")!), Default = () => NullValue.Instance },
         new RecordField { Name = "Column", Type = ScriptType.NullableOf(ScriptType.FromName("Integer")!), Default = () => NullValue.Instance },
         new RecordField { Name = "StackTrace", Type = ScriptType.FromName("List")!, Default = () => new ListValue() },

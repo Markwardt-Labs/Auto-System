@@ -35,7 +35,7 @@ internal sealed class ColorLibrary : IBuiltinLibrary
         registry.Property(type, "Red", "The red component, 0 to 255.", value => new IntegerValue(((ColorValue)value).Red));
         registry.Property(type, "Green", "The green component, 0 to 255.", value => new IntegerValue(((ColorValue)value).Green));
         registry.Property(type, "Blue", "The blue component, 0 to 255.", value => new IntegerValue(((ColorValue)value).Blue));
-        registry.Property(type, "Alpha", "The opacity, 0 to 1.", value => new FloatValue(((ColorValue)value).Alpha / 255.0));
+        registry.Property(type, "Alpha", "The opacity, 0 to 1.", value => new NumberValue(((ColorValue)value).Alpha / 255.0));
         registry.Method(type, "WithAlpha(alpha)", "The color with another opacity from 0 to 1.", arguments =>
         {
             ColorValue color = arguments.Self<ColorValue>();

@@ -303,7 +303,7 @@ internal sealed partial class ModuleChecker
         List<string> fields = [];
         switch (element.Kind)
         {
-            case StaticTypeKind.Enumeration or StaticTypeKind.String or StaticTypeKind.Integer or StaticTypeKind.Float or StaticTypeKind.Boolean:
+            case StaticTypeKind.Enumeration or StaticTypeKind.Text or StaticTypeKind.Integer or StaticTypeKind.Number or StaticTypeKind.Condition:
                 return;
             case StaticTypeKind.Record:
                 if (DeclarationOf(element) is { Kind: SymbolKind.Record, Syntax: RecordSyntax declared })

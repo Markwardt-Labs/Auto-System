@@ -26,13 +26,13 @@ public sealed class SharedUiExampleTests : IAsyncLifetime
     public async Task NodeReferencesByKeyReachRepeatedNodesInsideComponentsAndInWindows()
     {
         TestReport report = await automation.RunSource("""
-            component Rows(entries: List<String>)
+            component Rows(entries: List<Text>)
               Column
                 for entry in entries
                   Button "Remove" => hits.Add(entry)
 
-            state names: List<String> = ["Water", "Send the report"]
-            state hits: List<String> = []
+            state names: List<Text> = ["Water", "Send the report"]
+            state hits: List<Text> = []
 
             window MainWindow
               Column

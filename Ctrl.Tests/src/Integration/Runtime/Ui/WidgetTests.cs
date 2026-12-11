@@ -87,7 +87,7 @@ public sealed class WidgetTests
             """);
 
         await harness.Type("Notes", "line one");
-        Assert.Equal("line one", ((StringValue)harness.State("notes")).Text);
+        Assert.Equal("line one", ((TextValue)harness.State("notes")).Text);
     }
 
     [Fact]
@@ -399,7 +399,7 @@ public sealed class WidgetTests
         double scrolled = harness.Node("Scroller").ScrollY;
         Assert.True(scrolled > 0);
         NodeHandle handle = new(harness.WindowInstance(), harness.Node("Scroller"));
-        Assert.Equal(scrolled, ((FloatValue)handle.GetMember("ScrollY")).Value, 3);
+        Assert.Equal(scrolled, ((NumberValue)handle.GetMember("ScrollY")).Value, 3);
         Assert.Equal(["0 0", FormattableString.Invariant($"0 {scrolled}")], Log(harness).Select(line => line.Replace(".0", string.Empty)).ToArray());
         Assert.NotEmpty(harness.Failures);
     }
@@ -539,7 +539,7 @@ public sealed class WidgetTests
     {
         await using UiHarness harness = await UiHarness.Script("""
             record Disk
-              Mount: String key
+              Mount: Text key
               Used: Integer
 
             state disks = [Disk(Mount: "/", Used: 10), Disk(Mount: "/home", Used: 20)]

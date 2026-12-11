@@ -78,7 +78,7 @@ internal sealed partial class Evaluator
     private async ValueTask<bool> MatchRange(RangePatternSyntax range, ScriptValue value, IScriptScope scope, ExecutionFrame frame)
     {
         bool floatBound = range.Start is FloatLiteralSyntax || range.End is FloatLiteralSyntax;
-        if (value is not (IntegerValue or FloatValue) || (value is FloatValue && !floatBound))
+        if (value is not (IntegerValue or NumberValue) || (value is NumberValue && !floatBound))
         {
             return false;
         }

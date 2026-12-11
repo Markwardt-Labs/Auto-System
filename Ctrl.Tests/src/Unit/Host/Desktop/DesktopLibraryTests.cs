@@ -51,7 +51,7 @@ public sealed class DesktopLibraryTests : IDisposable
         => unit.Call(registry, context, "Desktop", name, arguments);
 
     private ScriptValue Text(string text)
-        => new StringValue(text);
+        => new TextValue(text);
 
     private ScriptValue Number(long value)
         => new IntegerValue(value);
@@ -66,7 +66,7 @@ public sealed class DesktopLibraryTests : IDisposable
         => ListValue.Of(names.Select(name => Member("ModifierKey", name)));
 
     private ScriptValue Window(string identifier)
-        => DesktopRecords.DesktopWindow.Create([Text(identifier), Text("T"), Text("A"), Number(1), NullValue.Instance, Number(0), Number(0), Number(1), Number(1), BooleanValue.False, BooleanValue.False, BooleanValue.False, BooleanValue.False], []);
+        => DesktopRecords.DesktopWindow.Create([Text(identifier), Text("T"), Text("A"), Number(1), NullValue.Instance, Number(0), Number(0), Number(1), Number(1), ConditionValue.False, ConditionValue.False, ConditionValue.False, ConditionValue.False], []);
 
     private async Task<ScriptException> Error(Task<ScriptValue> call)
         => await Assert.ThrowsAsync<ScriptException>(async () => await call);
@@ -176,18 +176,18 @@ public sealed class DesktopLibraryTests : IDisposable
     [InlineData("Notifications", true)]
     [InlineData("TrayIcon", true)]
     public async Task SupportsTellsWhetherTheCapabilityIsPresent(string capability, bool expected)
-        => Assert.Equal(expected, ((BooleanValue)await Call(Context(), "Supports", Member("DesktopCapability", capability))).Value);
+        => Assert.Equal(expected, ((ConditionValue)await Call(Context(), "Supports", Member("DesktopCapability", capability))).Value);
 
     [Fact]
     public async Task SupportsIsFalseForAMissingCapability()
     {
         IBuiltinRegistry other = Create(Without("ListWindows"));
-        Assert.False(((BooleanValue)await unit.Call(other, Context(), "Desktop", "Supports", Member("DesktopCapability", "ListWindows"))).Value);
+        Assert.False(((ConditionValue)await unit.Call(other, Context(), "Desktop", "Supports", Member("DesktopCapability", "ListWindows"))).Value);
     }
 
     [Fact]
     public async Task SupportsNeedsNoPermission()
-        => Assert.True(((BooleanValue)await Call(Context(), "Supports", Member("DesktopCapability", "SendInput"))).Value);
+        => Assert.True(((ConditionValue)await Call(Context(), "Supports", Member("DesktopCapability", "SendInput"))).Value);
 
     [Fact]
     public async Task CapabilitiesListsTheMembersInEnumerationOrder()
@@ -257,7 +257,7 @@ public sealed class DesktopLibraryTests : IDisposable
         Assert.Equal("UnsupportedError", error.Error.Kind.Name);
         Assert.Contains(capability, error.Message);
         Assert.Contains($"{capability} is gone", error.Message);
-        Assert.Equal(capability, ((StringValue)((MapValue)error.Error.Data).Get("Capability")).Text);
+        Assert.Equal(capability, ((TextValue)((MapValue)error.Error.Data).Get("Capability")).Text);
         Assert.Empty(backend.Log);
     }
 
@@ -268,47 +268,47 @@ public sealed class DesktopLibraryTests : IDisposable
         Assert.Equal(2, windows.Count);
         RecordValue first = (RecordValue)windows[0];
         Assert.Equal("DesktopWindow", first.Type.Name);
-        Assert.Equal("0x10", ((StringValue)first.Get("Identifier")).Text);
-        Assert.Equal("Notes - editor", ((StringValue)first.Get("Title")).Text);
-        Assert.Equal("Gedit", ((StringValue)first.Get("ApplicationName")).Text);
+        Assert.Equal("0x10", ((TextValue)first.Get("Identifier")).Text);
+        Assert.Equal("Notes - editor", ((TextValue)first.Get("Title")).Text);
+        Assert.Equal("Gedit", ((TextValue)first.Get("ApplicationName")).Text);
         Assert.Equal(100, ((IntegerValue)first.Get("ProcessId")).Value);
-        Assert.Equal("/usr/bin/gedit file.txt", ((StringValue)first.Get("CommandLine")).Text);
+        Assert.Equal("/usr/bin/gedit file.txt", ((TextValue)first.Get("CommandLine")).Text);
         Assert.Equal((1, 2, 300, 200), (((IntegerValue)first.Get("X")).Value, ((IntegerValue)first.Get("Y")).Value, ((IntegerValue)first.Get("Width")).Value, ((IntegerValue)first.Get("Height")).Value));
-        Assert.True(((BooleanValue)first.Get("IsFocused")).Value);
-        Assert.False(((BooleanValue)first.Get("IsOwn")).Value);
+        Assert.True(((ConditionValue)first.Get("IsFocused")).Value);
+        Assert.False(((ConditionValue)first.Get("IsOwn")).Value);
         RecordValue second = (RecordValue)windows[1];
-        Assert.True(((BooleanValue)second.Get("IsMinimized")).Value);
-        Assert.True(((BooleanValue)second.Get("IsMaximized")).Value);
+        Assert.True(((ConditionValue)second.Get("IsMinimized")).Value);
+        Assert.True(((ConditionValue)second.Get("IsMaximized")).Value);
         Assert.IsType<NullValue>(second.Get("CommandLine"));
     }
 
     [Fact]
     public async Task WindowsCanIncludeTheRuntimesOwnWindows()
     {
-        ListValue windows = Assert.IsType<ListValue>(await Call(Context("ReadWindows"), "Windows", BooleanValue.True));
+        ListValue windows = Assert.IsType<ListValue>(await Call(Context("ReadWindows"), "Windows", ConditionValue.True));
         Assert.Equal(3, windows.Count);
-        Assert.True(((BooleanValue)((RecordValue)windows[2]).Get("IsOwn")).Value);
+        Assert.True(((ConditionValue)((RecordValue)windows[2]).Get("IsOwn")).Value);
     }
 
     [Fact]
     public async Task FindWindowMatchesTheTitleIgnoringCase()
     {
         RecordValue found = Assert.IsType<RecordValue>(await Call(Context("ReadWindows"), "FindWindow", Text("notes")));
-        Assert.Equal("0x10", ((StringValue)found.Get("Identifier")).Text);
+        Assert.Equal("0x10", ((TextValue)found.Get("Identifier")).Text);
     }
 
     [Fact]
     public async Task FindWindowMatchesTheApplication()
     {
         RecordValue found = Assert.IsType<RecordValue>(await Call(Context("ReadWindows"), "FindWindow", NullValue.Instance, Text("firefox")));
-        Assert.Equal("0x20", ((StringValue)found.Get("Identifier")).Text);
+        Assert.Equal("0x20", ((TextValue)found.Get("Identifier")).Text);
     }
 
     [Fact]
     public async Task FindWindowMatchesTheProcessProgramName()
     {
         RecordValue found = Assert.IsType<RecordValue>(await Call(Context("ReadWindows"), "FindWindow", NullValue.Instance, Text("gedit")));
-        Assert.Equal("0x10", ((StringValue)found.Get("Identifier")).Text);
+        Assert.Equal("0x10", ((TextValue)found.Get("Identifier")).Text);
     }
 
     [Fact]
@@ -321,7 +321,7 @@ public sealed class DesktopLibraryTests : IDisposable
 
     [Fact]
     public async Task FindWindowWithoutCriteriaReturnsTheFirstForeignWindow()
-        => Assert.Equal("0x10", ((StringValue)((RecordValue)await Call(Context("ReadWindows"), "FindWindow")).Get("Identifier")).Text);
+        => Assert.Equal("0x10", ((TextValue)((RecordValue)await Call(Context("ReadWindows"), "FindWindow")).Get("Identifier")).Text);
 
     [Fact]
     public async Task FindWindowSkipsOwnWindows()
@@ -460,10 +460,10 @@ public sealed class DesktopLibraryTests : IDisposable
     {
         RecordValue display = (RecordValue)Assert.Single(((ListValue)await Call(Context(), "Displays")).Items);
         Assert.Equal("DisplayInformation", display.Type.Name);
-        Assert.Equal("HDMI-1", ((StringValue)display.Get("Name")).Text);
+        Assert.Equal("HDMI-1", ((TextValue)display.Get("Name")).Text);
         Assert.Equal((1920, 1080), (((IntegerValue)display.Get("Width")).Value, ((IntegerValue)display.Get("Height")).Value));
-        Assert.True(((BooleanValue)display.Get("IsPrimary")).Value);
-        Assert.Equal(1.0, ((FloatValue)display.Get("Scale")).Value);
+        Assert.True(((ConditionValue)display.Get("IsPrimary")).Value);
+        Assert.Equal(1.0, ((NumberValue)display.Get("Scale")).Value);
     }
 
     [Fact]
@@ -472,10 +472,10 @@ public sealed class DesktopLibraryTests : IDisposable
         applications.Setup(item => item.List()).Returns([new DesktopEntry { Id = "a.desktop", Name = "A", Comment = "d", Icon = "i" }]);
         RecordValue entry = (RecordValue)Assert.Single(((ListValue)await Call(Context(), "Applications")).Items);
         Assert.Equal("ApplicationInformation", entry.Type.Name);
-        Assert.Equal("a.desktop", ((StringValue)entry.Get("Identifier")).Text);
-        Assert.Equal("A", ((StringValue)entry.Get("Name")).Text);
-        Assert.Equal("d", ((StringValue)entry.Get("Description")).Text);
-        Assert.Equal("i", ((StringValue)entry.Get("Icon")).Text);
+        Assert.Equal("a.desktop", ((TextValue)entry.Get("Identifier")).Text);
+        Assert.Equal("A", ((TextValue)entry.Get("Name")).Text);
+        Assert.Equal("d", ((TextValue)entry.Get("Description")).Text);
+        Assert.Equal("i", ((TextValue)entry.Get("Icon")).Text);
     }
 
     private DesktopEntry Entry()
@@ -536,7 +536,7 @@ public sealed class DesktopLibraryTests : IDisposable
         applications.Setup(item => item.ForWindow("Gedit", "/usr/bin/gedit file.txt")).Returns(Entry());
         ScriptValue window = ((ListValue)await Call(Context("ReadWindows"), "Windows"))[0];
         RecordValue application = Assert.IsType<RecordValue>(await Call(Context("ReadWindows"), "FindApplication", window));
-        Assert.Equal("a.desktop", ((StringValue)application.Get("Identifier")).Text);
+        Assert.Equal("a.desktop", ((TextValue)application.Get("Identifier")).Text);
     }
 
     [Fact]
@@ -564,7 +564,7 @@ public sealed class DesktopLibraryTests : IDisposable
     [Fact]
     public async Task ScreenshotWithoutAPathReturnsTheTemporaryFile()
     {
-        string path = ((StringValue)await Call(Context("CaptureScreen"), "Screenshot")).Text;
+        string path = ((TextValue)await Call(Context("CaptureScreen"), "Screenshot")).Text;
         temporary.Add(path);
         Assert.True(File.Exists(path));
         Assert.False(backend.LastCapture!.HasRegion);
@@ -574,7 +574,7 @@ public sealed class DesktopLibraryTests : IDisposable
     [Fact]
     public async Task ScreenshotPassesTheWindowAndRegion()
     {
-        string path = ((StringValue)await Call(Context("CaptureScreen"), "Screenshot", Window("0x10"), Number(1), Number(2), Number(30), Number(40))).Text;
+        string path = ((TextValue)await Call(Context("CaptureScreen"), "Screenshot", Window("0x10"), Number(1), Number(2), Number(30), Number(40))).Text;
         temporary.Add(path);
         Assert.Equal("0x10", backend.LastCapture!.Window);
         Assert.Equal((1, 2, 30, 40), (backend.LastCapture.X, backend.LastCapture.Y, backend.LastCapture.Width, backend.LastCapture.Height));
@@ -588,7 +588,7 @@ public sealed class DesktopLibraryTests : IDisposable
         Assert.Equal("PermissionError", error.Error.Kind.Name);
         Assert.Contains("WriteFiles", error.Message);
         Assert.False(File.Exists(target));
-        string result = ((StringValue)await Call(Context("CaptureScreen", "WriteFiles"), "Screenshot", NullValue.Instance, NullValue.Instance, NullValue.Instance, NullValue.Instance, NullValue.Instance, Text(target))).Text;
+        string result = ((TextValue)await Call(Context("CaptureScreen", "WriteFiles"), "Screenshot", NullValue.Instance, NullValue.Instance, NullValue.Instance, NullValue.Instance, NullValue.Instance, Text(target))).Text;
         Assert.Equal(target, result);
         Assert.Equal("png", File.ReadAllText(target));
     }
@@ -729,13 +729,13 @@ public sealed class DesktopLibraryTests : IDisposable
     public async Task GetDoNotDisturbReadsTheMode()
     {
         dnd.Setup(item => item.Get(It.IsAny<CancellationToken>())).ReturnsAsync(true);
-        Assert.True(((BooleanValue)await Call(Context(), "GetDoNotDisturb")).Value);
+        Assert.True(((ConditionValue)await Call(Context(), "GetDoNotDisturb")).Value);
     }
 
     [Fact]
     public async Task SetDoNotDisturbSetsTheMode()
     {
-        await Call(Context(), "SetDoNotDisturb", BooleanValue.True);
+        await Call(Context(), "SetDoNotDisturb", ConditionValue.True);
         dnd.Verify(item => item.Set(true, It.IsAny<CancellationToken>()), Times.Once);
     }
 
@@ -745,7 +745,7 @@ public sealed class DesktopLibraryTests : IDisposable
     public async Task DoNotDisturbNeedsItsCapability(string name)
     {
         IBuiltinRegistry other = Create(Without("DoNotDisturb"));
-        ScriptException error = await Error(unit.Call(other, Context(), "Desktop", name, name == "SetDoNotDisturb" ? [BooleanValue.True] : []));
+        ScriptException error = await Error(unit.Call(other, Context(), "Desktop", name, name == "SetDoNotDisturb" ? [ConditionValue.True] : []));
         Assert.Equal("UnsupportedError", error.Error.Kind.Name);
         Assert.Contains("DoNotDisturb", error.Message);
         dnd.VerifyNoOtherCalls();

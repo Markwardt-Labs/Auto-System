@@ -15,7 +15,7 @@ public sealed class RuntimeLibraryTests
         await using RuntimeFixture fixture = new();
         IInstance parent = await StartParent(fixture);
         await parent.Evaluate("StartWorker(WorkerMode.Serve)");
-        Assert.Equal("\"Running\"", (await parent.Evaluate("ToString(worker.Status)")).Describe().Replace("\\\"", "\""));
+        Assert.Equal("\"Running\"", (await parent.Evaluate("ToText(worker.Status)")).Describe().Replace("\\\"", "\""));
         Assert.Equal("\"supervised-worker\"", (await parent.Evaluate("worker.Name")).Describe());
         IInstance child = fixture.Manager.Find("supervised-worker")!;
         Assert.Same(parent, child.Parent);
@@ -167,7 +167,7 @@ public sealed class RuntimeLibraryTests
     public async Task AChildCannotNestMoreThanFourLevels()
     {
         await using RuntimeFixture fixture = new();
-        string file = fixture.Write("Deep.ctrl", "application\n  Permissions: [.RunScripts]\n\nfunction Main()\n  constant depth = ToInteger(arguments.First())\n  Runtime.Execute(Runtime.File, [ToString(depth + 1)])\n");
+        string file = fixture.Write("Deep.ctrl", "application\n  Permissions: [.RunScripts]\n\nfunction Main()\n  constant depth = ToInteger(arguments.First())\n  Runtime.Execute(Runtime.File, [ToText(depth + 1)])\n");
         InstanceOutcome outcome = await fixture.Run(file, "0");
         Assert.Equal(InstanceStatus.Failed, outcome.Status);
         Assert.Contains("nest at most 4", outcome.Error!.Message);

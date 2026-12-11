@@ -43,8 +43,8 @@ internal sealed class InterpreterLibrary : IBuiltinLibrary
                 case ColorValue color:
                     stops.Add(new(given.Count == 1 ? 0 : (double)index / (given.Count - 1), color));
                     break;
-                case ListValue { Count: 2 } pair when pair[1] is ColorValue stopColor && pair[0] is IntegerValue or FloatValue:
-                    stops.Add(new(pair[0] is IntegerValue whole ? whole.Value : ((FloatValue)pair[0]).Value, stopColor));
+                case ListValue { Count: 2 } pair when pair[1] is ColorValue stopColor && pair[0] is IntegerValue or NumberValue:
+                    stops.Add(new(pair[0] is IntegerValue whole ? whole.Value : ((NumberValue)pair[0]).Value, stopColor));
                     break;
                 default:
                     throw ScriptException.TypeError($"A gradient stop is a Color or [position, color] but got {given[index].Describe()}");

@@ -80,7 +80,7 @@ internal sealed class DbusConverter : IDbusConverter
 
     private DbusValue Text(ScriptValue value, string signature)
     {
-        if (value is not StringValue { Text: string text })
+        if (value is not TextValue { Text: string text })
         {
             throw Mismatch(value, signature);
         }
@@ -97,7 +97,7 @@ internal sealed class DbusConverter : IDbusConverter
     {
         if (signature is "s" or "o" or "g")
         {
-            return Text(new StringValue(key), signature);
+            return Text(new TextValue(key), signature);
         }
 
         return long.TryParse(key, NumberStyles.Integer, CultureInfo.InvariantCulture, out long number) ? Integer(new IntegerValue(number), signature) : throw ScriptException.ValueError($"The map key '{key}' does not fit the D-Bus type '{signature}'");
@@ -156,11 +156,11 @@ internal sealed class DbusConverter : IDbusConverter
             case 'y' or 'n' or 'q' or 'i' or 'u' or 'x' or 't':
                 return Integer(value, signature);
             case 'b':
-                return value is BooleanValue flag ? DbusValue.Boolean(flag.Value) : throw Mismatch(value, signature);
+                return value is ConditionValue flag ? DbusValue.Boolean(flag.Value) : throw Mismatch(value, signature);
             case 'd':
                 return value switch
                 {
-                    FloatValue real => DbusValue.Double(real.Value),
+                    NumberValue real => DbusValue.Double(real.Value),
                     IntegerValue number => DbusValue.Double(number.Value),
                     _ => throw Mismatch(value, signature),
                 };
@@ -198,13 +198,13 @@ internal sealed class DbusConverter : IDbusConverter
     {
         switch (value)
         {
-            case StringValue text:
+            case TextValue text:
                 return DbusValue.String(text.Text);
-            case BooleanValue flag:
+            case ConditionValue flag:
                 return DbusValue.Boolean(flag.Value);
             case IntegerValue { Value: long number }:
                 return number is >= int.MinValue and <= int.MaxValue ? DbusValue.Int32((int)number) : DbusValue.Int64(number);
-            case FloatValue real:
+            case NumberValue real:
                 return DbusValue.Double(real.Value);
             case BytesValue bytes:
                 return DbusValue.Array("y", bytes.Data.ToArray().Select(DbusValue.Byte));
@@ -225,16 +225,16 @@ internal sealed class DbusConverter : IDbusConverter
         switch (value.Signature[0])
         {
             case 'b':
-                return BooleanValue.Of((bool)value.Scalar!);
+                return ConditionValue.Of((bool)value.Scalar!);
             case 'y' or 'n' or 'q' or 'i' or 'u' or 'x':
                 return new IntegerValue(Convert.ToInt64(value.Scalar, CultureInfo.InvariantCulture));
             case 't':
                 ulong big = (ulong)value.Scalar!;
-                return big <= long.MaxValue ? new IntegerValue((long)big) : new FloatValue(big);
+                return big <= long.MaxValue ? new IntegerValue((long)big) : new NumberValue(big);
             case 'd':
-                return new FloatValue((double)value.Scalar!);
+                return new NumberValue((double)value.Scalar!);
             case 's' or 'o' or 'g':
-                return new StringValue((string)value.Scalar!);
+                return new TextValue((string)value.Scalar!);
             case 'v':
                 return ToScript(value.Items[0]);
             case 'a' when value.Signature.Length > 1 && value.Signature[1] == '{':

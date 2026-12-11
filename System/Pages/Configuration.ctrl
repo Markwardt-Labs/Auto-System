@@ -6,9 +6,9 @@ import AgentSetupPage from "../Lib/AgentSetup.ctrl"
 component ConfigurationPage
   state agents: List<AgentInfo> = []
   state providers: List<ProviderInfo> = []
-  state selectedId: String? = null
-  state setupFlow: String? = null
-  state message: String? = null
+  state selectedId: Text? = null
+  state setupFlow: Text? = null
+  state message: Text? = null
 
   derive selected = if selectedId == null then null else agents.Find(agent => agent.Id == selectedId)
 
@@ -19,7 +19,7 @@ component ConfigurationPage
       constant first = agents.Find(agent => agent.IsDefault) ?? agents.First()
       selectedId = if first == null then null else first.Id
 
-  function Select(id: String)
+  function Select(id: Text)
     selectedId = id
     message = null
 
@@ -28,7 +28,7 @@ component ConfigurationPage
       agents = ListAgents()
       if selected == null then selectedId = null
 
-  function BeginSetup(agentId: String?)
+  function BeginSetup(agentId: Text?)
     if setupFlow != null then Setup.Close(setupFlow)
     constant flow = Setup.Create()
     if agentId != null then Setup.Edit(flow, agentId)

@@ -12,9 +12,9 @@ public sealed class AgentsLibraryTests : IDisposable
     {
         MapValue first = (MapValue)((ListValue)await agents.Run("return Agents.List()")).Items[0];
 
-        Assert.Equal("a1", ((StringValue)first.Get("id")).Text);
-        Assert.Equal("claude", ((StringValue)first.Get("providerId")).Text);
-        Assert.True(((BooleanValue)first.Get("isDefault")).Value);
+        Assert.Equal("a1", ((TextValue)first.Get("id")).Text);
+        Assert.Equal("claude", ((TextValue)first.Get("providerId")).Text);
+        Assert.True(((ConditionValue)first.Get("isDefault")).Value);
     }
 
     [Fact]
@@ -30,7 +30,7 @@ public sealed class AgentsLibraryTests : IDisposable
     {
         ScriptValue id = await agents.Run("return Agents.Save(Map(id: \"b2\", name: \"Other\", providerId: \"claude\"))");
 
-        Assert.Equal("b2", ((StringValue)id).Text);
+        Assert.Equal("b2", ((TextValue)id).Text);
         agents.Agents.Verify(item => item.Save(It.Is<AutoSystem.AgentEntry>(entry => entry.Id == "b2" && entry.Name == "Other"), It.IsAny<CancellationToken>()), Times.Once);
     }
 
@@ -39,7 +39,7 @@ public sealed class AgentsLibraryTests : IDisposable
     {
         agents.Agents.Setup(item => item.Delete("a1", It.IsAny<CancellationToken>())).ReturnsAsync(false);
 
-        Assert.False(((BooleanValue)await agents.Run("return Agents.Delete(\"a1\")")).Value);
+        Assert.False(((ConditionValue)await agents.Run("return Agents.Delete(\"a1\")")).Value);
     }
 
     [Fact]
@@ -47,8 +47,8 @@ public sealed class AgentsLibraryTests : IDisposable
     {
         MapValue provider = (MapValue)((ListValue)await agents.Run("return Providers.List()")).Items.Single();
 
-        Assert.Equal("Claude", ((StringValue)provider.Get("displayName")).Text);
-        Assert.Equal("sonnet", ((StringValue)provider.Get("defaultModel")).Text);
+        Assert.Equal("Claude", ((TextValue)provider.Get("displayName")).Text);
+        Assert.Equal("sonnet", ((TextValue)provider.Get("defaultModel")).Text);
     }
 
     [Fact]
@@ -59,10 +59,10 @@ public sealed class AgentsLibraryTests : IDisposable
 
         MapValue status = (MapValue)await agents.Run("return Providers.Status(\"claude\")");
 
-        Assert.True(((BooleanValue)status.Get("installed")).Value);
-        Assert.True(((BooleanValue)status.Get("signedIn")).Value);
-        Assert.True(((BooleanValue)status.Get("hasApiKey")).Value);
-        Assert.Equal("Max", ((StringValue)status.Get("plan")).Text);
+        Assert.True(((ConditionValue)status.Get("installed")).Value);
+        Assert.True(((ConditionValue)status.Get("signedIn")).Value);
+        Assert.True(((ConditionValue)status.Get("hasApiKey")).Value);
+        Assert.Equal("Max", ((TextValue)status.Get("plan")).Text);
     }
 
     [Fact]
@@ -70,7 +70,7 @@ public sealed class AgentsLibraryTests : IDisposable
     {
         ScriptValue result = await agents.Run("try\n  Providers.Status(\"nope\")\n  return \"no error\"\ncatch failure\n  return failure.Message");
 
-        Assert.Contains("nope", ((StringValue)result).Text);
+        Assert.Contains("nope", ((TextValue)result).Text);
     }
 
     [Fact]
@@ -79,7 +79,7 @@ public sealed class AgentsLibraryTests : IDisposable
         agents.Credentials.Setup(item => item.SaveApiKey(agents.Provider.Object, "bad", It.IsAny<CancellationToken>())).ReturnsAsync("rejected");
         agents.Credentials.Setup(item => item.SaveApiKey(agents.Provider.Object, "good", It.IsAny<CancellationToken>())).ReturnsAsync((string?)null);
 
-        Assert.Equal("rejected", ((StringValue)await agents.Run("return Providers.SaveApiKey(\"claude\", \"bad\")")).Text);
+        Assert.Equal("rejected", ((TextValue)await agents.Run("return Providers.SaveApiKey(\"claude\", \"bad\")")).Text);
         Assert.IsType<NullValue>(await agents.Run("return Providers.SaveApiKey(\"claude\", \"good\")"));
     }
 
@@ -91,10 +91,10 @@ public sealed class AgentsLibraryTests : IDisposable
         MapValue pending = (MapValue)((ListValue)await agents.Run("return Questions.Pending()")).Items.Single();
         int id = (int)((IntegerValue)pending.Get("id")).Value;
 
-        Assert.Equal("Which one?", ((StringValue)pending.Get("text")).Text);
-        Assert.True(((BooleanValue)await agents.Run($"return Questions.Answer({id}, \"this\")")).Value);
+        Assert.Equal("Which one?", ((TextValue)pending.Get("text")).Text);
+        Assert.True(((ConditionValue)await agents.Run($"return Questions.Answer({id}, \"this\")")).Value);
         Assert.Equal("this", await asked);
-        Assert.False(((BooleanValue)await agents.Run($"return Questions.Answer({id}, \"again\")")).Value);
+        Assert.False(((ConditionValue)await agents.Run($"return Questions.Answer({id}, \"again\")")).Value);
     }
 
     [Fact]
@@ -114,14 +114,14 @@ public sealed class AgentsLibraryTests : IDisposable
 
         MapValue session = (MapValue)((ListValue)await agents.Run("return Sessions.List()")).Items.Single();
 
-        Assert.Equal("Plan", ((StringValue)session.Get("name")).Text);
-        Assert.True(((BooleanValue)session.Get("completed")).Value);
+        Assert.Equal("Plan", ((TextValue)session.Get("name")).Text);
+        Assert.True(((ConditionValue)session.Get("completed")).Value);
     }
 
     [Fact]
     public async Task CreatingASessionReturnsItsIdentifier()
     {
-        Assert.Equal("s1", ((StringValue)await agents.Run("return Sessions.Create()")).Text);
+        Assert.Equal("s1", ((TextValue)await agents.Run("return Sessions.Create()")).Text);
     }
 
     [Fact]
@@ -179,9 +179,9 @@ public sealed class AgentsLibraryTests : IDisposable
         agents.Output.Publish(new LiveAi.PromptStateEvent { State = LiveAi.PromptSessionState.Waiting });
 
         Assert.Equal(AutoSystem.IAgentSessionFactory.ContinuationPrompt, await continued.Task.WaitAsync(TimeSpan.FromSeconds(10)));
-        Assert.True(((BooleanValue)await agents.Run("return Sessions.IsWorking(\"s1\")")).Value);
+        Assert.True(((ConditionValue)await agents.Run("return Sessions.IsWorking(\"s1\")")).Value);
         agents.Output.Publish(new LiveAi.PromptStateEvent { State = LiveAi.PromptSessionState.Waiting });
-        Assert.False(((BooleanValue)await agents.Run("return Sessions.IsWorking(\"s1\")")).Value);
+        Assert.False(((ConditionValue)await agents.Run("return Sessions.IsWorking(\"s1\")")).Value);
     }
 
     [Fact]
@@ -204,7 +204,7 @@ public sealed class AgentsLibraryTests : IDisposable
         ];
         agents.Session.Setup(item => item.GetHistory(It.IsAny<CancellationToken>())).Returns(newestFirst.ToAsyncEnumerable());
 
-        Assert.Equal("open notes", ((StringValue)await agents.Run("return Sessions.History(\"s1\").Select(item => item.text).Join(\"|\")")).Text);
+        Assert.Equal("open notes", ((TextValue)await agents.Run("return Sessions.History(\"s1\").Select(item => item.text).Join(\"|\")")).Text);
     }
 
     [Fact]
@@ -220,18 +220,18 @@ public sealed class AgentsLibraryTests : IDisposable
         agents.Output.Publish(new LiveAi.PromptDeltaEvent { Text = "hi" });
 
         MapValue map = Assert.IsType<MapValue>(await running.WaitAsync(TimeSpan.FromSeconds(10)));
-        Assert.Equal("delta", ((StringValue)map.Get("kind")).Text);
-        Assert.Equal("hi", ((StringValue)map.Get("text")).Text);
+        Assert.Equal("delta", ((TextValue)map.Get("kind")).Text);
+        Assert.Equal("hi", ((TextValue)map.Get("text")).Text);
     }
 
     [Fact]
     public async Task TheTourIsSeenOnceItIsMarked()
     {
-        Assert.False(((BooleanValue)await agents.Run("return Tour.Seen()")).Value);
+        Assert.False(((ConditionValue)await agents.Run("return Tour.Seen()")).Value);
 
         await agents.Run("Tour.MarkSeen()");
 
-        Assert.True(((BooleanValue)await agents.Run("return Tour.Seen()")).Value);
+        Assert.True(((ConditionValue)await agents.Run("return Tour.Seen()")).Value);
     }
 
     [Fact]
@@ -240,7 +240,7 @@ public sealed class AgentsLibraryTests : IDisposable
         ListValue blocks = (ListValue)await agents.Run("return Markdown.Parse(\"# Title\\n\\ntext\")");
 
         Assert.Equal(2, blocks.Items.Count);
-        Assert.Equal("heading", ((StringValue)((MapValue)blocks.Items[0]).Get("kind")).Text);
+        Assert.Equal("heading", ((TextValue)((MapValue)blocks.Items[0]).Get("kind")).Text);
     }
 
     [Fact]

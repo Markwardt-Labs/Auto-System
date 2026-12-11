@@ -121,7 +121,7 @@ public sealed class ReloadHandoffTests
         IScriptProgram next = await harness.Load("/app/Main.ctrl");
         Mock<IWindowInstance> window = new();
         ScriptScope scope = new(previous.Entry.Scope);
-        IStateCell cell = harness.Reactive.CreateState("draft", new StringValue("typed"));
+        IStateCell cell = harness.Reactive.CreateState("draft", new TextValue("typed"));
         Variable variable = new("draft", VariableKind.State);
         variable.Attach(cell);
         scope.Add(variable);

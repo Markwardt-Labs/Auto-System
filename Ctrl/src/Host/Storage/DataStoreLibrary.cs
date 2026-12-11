@@ -148,7 +148,7 @@ internal sealed class DataStoreLibrary(IInstanceContextAccessor accessor, IStore
             IPermissionGate gate = Gate;
             foreach (KeyValuePair<string, ScriptValue> entry in await access.Entries(collection.Prefix, true, cancellation))
             {
-                if (gate.IsStoreKeyInScope(entry.Key) && await predicate.InvokeCallback([entry.Value, collection.MemberKey(entry.Key)], cancellation) is BooleanValue { Value: true })
+                if (gate.IsStoreKeyInScope(entry.Key) && await predicate.InvokeCallback([entry.Value, collection.MemberKey(entry.Key)], cancellation) is ConditionValue { Value: true })
                 {
                     return Pair(collection.MemberKey(entry.Key), entry.Value);
                 }

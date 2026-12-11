@@ -13,8 +13,8 @@ state status = "Idle"
 state running = false
 state job: Task? = null
 state query = ""
-state matches: List<String> = []
-state catalog: List<String> = ["Alpha report", "Beta report", "Gamma summary", "Delta summary"]
+state matches: List<Text> = []
+state catalog: List<Text> = ["Alpha report", "Beta report", "Gamma summary", "Delta summary"]
 
 /// Starts the job and waits for it, so the status can report how it ended.
 /// A second click while the first job runs is ignored.
@@ -50,13 +50,13 @@ function CancelJob()
 
 /// Lines reach the file one at a time and in order, even when callers overlap.
 @Queued
-function RecordStep(line: String)
+function RecordStep(line: Text)
   constant file = Path.Combine(Storage.DataDirectory(), "Progress.log")
   FileSystem.AppendText(file, "{Time.Format(Time.UnixMilliseconds())} {line}\n")
 
 /// Runs once the user has stopped typing for 300 milliseconds. Earlier calls are dropped.
 @Debounced(300Milliseconds)
-function Search(text: String)
+function Search(text: Text)
   constant needle = text.Trim().ToLowerCase()
   matches = if needle == "" then [] else catalog.Where(_.ToLowerCase().Contains(needle))
 

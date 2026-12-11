@@ -3,7 +3,7 @@ namespace Markwardt.ControlScript.Tests;
 public sealed class NamedSlotTests
 {
     private readonly string page = """
-        component Page(title: String)
+        component Page(title: Text)
           Column
             Row
               Name: HeaderRow
@@ -108,7 +108,7 @@ public sealed class NamedSlotTests
         await using UiHarness harness = await UiHarness.Script(page + """
 
 
-            component Titled(name: String)
+            component Titled(name: Text)
               Page(name)
                 slot Actions
                   slot Header
@@ -141,7 +141,7 @@ public sealed class NamedSlotTests
         await using UiHarness harness = await UiHarness.Script(page + """
 
 
-            component Counter(label: String)
+            component Counter(label: Text)
               state hits = 0
               Button "{label} {hits}" => hits += 1
 
@@ -172,7 +172,7 @@ public sealed class NamedSlotTests
     public async Task ASlotInsideAConditionOrARepeatReleasesAndRebuildsItsContent()
     {
         await using UiHarness harness = await UiHarness.Script("""
-            component Maybe(shown: Boolean, times: List)
+            component Maybe(shown: Condition, times: List)
               Column
                 if shown
                   slot Head

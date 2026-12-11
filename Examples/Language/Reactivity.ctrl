@@ -10,7 +10,7 @@ state quantity = 1 persisted
 // Renamed from vatRate: a value saved under the old name is still read.
 state taxRate = 0.2 persisted formerly vatRate
 // Secret state is masked in logs and Dump and can never be persisted.
-state apiKey: String = "" secret
+state apiKey: Text = "" secret
 state budget = 100
 state warning = ""
 state effectRuns = 0
@@ -34,7 +34,7 @@ effect
 function CountRun()
   effectRuns += 1
 
-function CheckBudget(amount: Float)
+function CheckBudget(amount: Number)
   Time.Sleep(500Milliseconds)
   warning = if amount > budget then "Over budget by {Format.Number(amount - budget, decimals: 2)}" else ""
 

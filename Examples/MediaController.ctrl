@@ -33,7 +33,7 @@ function TogglePlayback() => SendCommand(PlayerCommand.PlayPause)
 function SkipForward() => SendCommand(PlayerCommand.Next)
 function SkipBack() => SendCommand(PlayerCommand.Previous)
 
-function ReadTitle() -> String
+function ReadTitle() -> Text
   constant player = FindPlayer()
   if player == null then return "Nothing playing"
   constant metadata = player.GetProperty("Metadata")

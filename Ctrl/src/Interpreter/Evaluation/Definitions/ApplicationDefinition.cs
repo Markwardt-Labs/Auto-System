@@ -21,12 +21,12 @@ internal sealed record ApplicationDefinition : Definition
     /// <summary>
     /// Gets the display name, or <see langword="null" /> to use the file name.
     /// </summary>
-    public string? DisplayName => Values.GetValueOrDefault("Name") is StringValue text ? text.Text : null;
+    public string? DisplayName => Values.GetValueOrDefault("Name") is TextValue text ? text.Text : null;
 
     /// <summary>
     /// Gets the description.
     /// </summary>
-    public string? Description => Values.GetValueOrDefault("Description") is StringValue text ? text.Text : null;
+    public string? Description => Values.GetValueOrDefault("Description") is TextValue text ? text.Text : null;
 
     /// <summary>
     /// Gets whether starting the file again reloads the running instance.
@@ -69,8 +69,8 @@ internal sealed record ApplicationDefinition : Definition
     public long? MaximumMemory => Values.GetValueOrDefault("MaximumMemory") is IntegerValue integer ? integer.Value : null;
 
     private bool Flag(string name)
-        => Values.GetValueOrDefault(name) is BooleanValue { Value: true };
+        => Values.GetValueOrDefault(name) is ConditionValue { Value: true };
 
     private IReadOnlyList<string>? Texts(string name)
-        => Values.GetValueOrDefault(name) is ListValue list ? [.. list.Items.OfType<StringValue>().Select(item => item.Text)] : null;
+        => Values.GetValueOrDefault(name) is ListValue list ? [.. list.Items.OfType<TextValue>().Select(item => item.Text)] : null;
 }

@@ -39,7 +39,7 @@ public sealed class WindowHandleUnitTests
 
     [Fact]
     public void TitleComesFromTheWindow()
-        => Assert.Equal("Title", ((StringValue)handle.GetMember("Title")).Text);
+        => Assert.Equal("Title", ((TextValue)handle.GetMember("Title")).Text);
 
     [Fact]
     public void WidthAndHeightComeFromTheSurfaceWhenShown()
@@ -67,10 +67,10 @@ public sealed class WindowHandleUnitTests
         surface.SetupGet(mock => mock.IsMaximized).Returns(true);
         surface.SetupGet(mock => mock.IsFocused).Returns(true);
 
-        Assert.True(((BooleanValue)handle.GetMember("IsMaximized")).Value);
-        Assert.False(((BooleanValue)handle.GetMember("IsMinimized")).Value);
-        Assert.True(((BooleanValue)handle.GetMember("IsFocused")).Value);
-        Assert.True(((BooleanValue)handle.GetMember("IsOpen")).Value);
+        Assert.True(((ConditionValue)handle.GetMember("IsMaximized")).Value);
+        Assert.False(((ConditionValue)handle.GetMember("IsMinimized")).Value);
+        Assert.True(((ConditionValue)handle.GetMember("IsFocused")).Value);
+        Assert.True(((ConditionValue)handle.GetMember("IsOpen")).Value);
     }
 
     [Fact]
@@ -78,8 +78,8 @@ public sealed class WindowHandleUnitTests
     {
         window.SetupGet(mock => mock.Surface).Returns((IWindowSurface?)null);
 
-        Assert.False(((BooleanValue)handle.GetMember("IsMaximized")).Value);
-        Assert.False(((BooleanValue)handle.GetMember("IsMinimized")).Value);
+        Assert.False(((ConditionValue)handle.GetMember("IsMaximized")).Value);
+        Assert.False(((ConditionValue)handle.GetMember("IsMinimized")).Value);
     }
 
     [Fact]
@@ -103,7 +103,7 @@ public sealed class WindowHandleUnitTests
 
         ScriptValue closed = await Call("Close", new IntegerValue(5));
 
-        Assert.True(((BooleanValue)closed).Value);
+        Assert.True(((ConditionValue)closed).Value);
         window.Verify(mock => mock.Close(It.Is<ScriptValue?>(result => result is IntegerValue && ((IntegerValue)result).Value == 5), It.IsAny<CancellationToken>()), Times.Once);
     }
 
@@ -114,24 +114,24 @@ public sealed class WindowHandleUnitTests
 
         ScriptValue closed = await Call("Close");
 
-        Assert.False(((BooleanValue)closed).Value);
+        Assert.False(((ConditionValue)closed).Value);
         window.Verify(mock => mock.Close(null, It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
     public async Task WaitYieldsTheResultOfTheWindow()
     {
-        window.Setup(mock => mock.Wait(It.IsAny<CancellationToken>())).ReturnsAsync(new StringValue("done"));
+        window.Setup(mock => mock.Wait(It.IsAny<CancellationToken>())).ReturnsAsync(new TextValue("done"));
 
-        Assert.Equal("done", ((StringValue)await Call("Wait")).Text);
+        Assert.Equal("done", ((TextValue)await Call("Wait")).Text);
     }
 
     [Fact]
     public async Task SetTitleStoresTheTitleAndAppliesItToTheSurface()
     {
-        await Call("SetTitle", new StringValue("Renamed"));
+        await Call("SetTitle", new TextValue("Renamed"));
 
-        Assert.Equal("Renamed", ((StringValue)values["Title"]).Text);
+        Assert.Equal("Renamed", ((TextValue)values["Title"]).Text);
         surface.Verify(mock => mock.Apply("Title", values), Times.Once);
     }
 

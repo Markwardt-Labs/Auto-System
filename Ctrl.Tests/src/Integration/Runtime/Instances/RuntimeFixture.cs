@@ -79,7 +79,7 @@ internal sealed class RuntimeFixture : IAsyncDisposable
         Router = new InstanceContextRouter();
         Extra.Add(registry =>
         {
-            registry.Function("Probe", "Has(permission)", "Tells whether the instance holds a permission.", arguments => BooleanValue.Of(Router.Current.Permissions.Has(arguments.Text(0))));
+            registry.Function("Probe", "Has(permission)", "Tells whether the instance holds a permission.", arguments => ConditionValue.Of(Router.Current.Permissions.Has(arguments.Text(0))));
         });
     }
 

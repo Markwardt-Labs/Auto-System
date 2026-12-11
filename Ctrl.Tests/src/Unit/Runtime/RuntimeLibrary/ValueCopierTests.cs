@@ -16,9 +16,9 @@ public sealed class ValueCopierTests
         ScriptValue value = literal switch
         {
             "null" => NullValue.Instance,
-            "true" => BooleanValue.True,
-            "false" => BooleanValue.False,
-            _ when literal.Contains('.', StringComparison.Ordinal) => new FloatValue(double.Parse(literal, CultureInfo.InvariantCulture)),
+            "true" => ConditionValue.True,
+            "false" => ConditionValue.False,
+            _ when literal.Contains('.', StringComparison.Ordinal) => new NumberValue(double.Parse(literal, CultureInfo.InvariantCulture)),
             _ => new IntegerValue(long.Parse(literal, CultureInfo.InvariantCulture)),
         };
         Assert.Same(value, copier.Copy(value));
@@ -27,7 +27,7 @@ public sealed class ValueCopierTests
     [Fact]
     public void StringsPassThrough()
     {
-        StringValue text = new("hi");
+        TextValue text = new("hi");
         Assert.Same(text, copier.Copy(text));
     }
 
@@ -35,7 +35,7 @@ public sealed class ValueCopierTests
     public void ListsAreCopiedDeeply()
     {
         ListValue inner = ListValue.Of([new IntegerValue(1)]);
-        ListValue outer = ListValue.Of([inner, new StringValue("x")]);
+        ListValue outer = ListValue.Of([inner, new TextValue("x")]);
         ListValue copy = (ListValue)copier.Copy(outer);
         Assert.NotSame(outer, copy);
         Assert.NotSame(inner, copy.Items[0]);
@@ -47,7 +47,7 @@ public sealed class ValueCopierTests
     [Fact]
     public void MapsAreCopiedDeeply()
     {
-        MapValue source = MapValue.Of([new("a", ListValue.Of([new IntegerValue(1)])), new("b", new StringValue("x"))]);
+        MapValue source = MapValue.Of([new("a", ListValue.Of([new IntegerValue(1)])), new("b", new TextValue("x"))]);
         MapValue copy = (MapValue)copier.Copy(source);
         Assert.NotSame(source, copy);
         Assert.Equal(source.Describe(), copy.Describe());

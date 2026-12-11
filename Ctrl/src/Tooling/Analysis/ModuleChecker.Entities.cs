@@ -228,7 +228,7 @@ internal sealed partial class ModuleChecker
 
         foreach (PropertyItemSyntax property in theme.Properties)
         {
-            VisitBinding(property.Value, property.Name == "Fonts" ? StaticType.ListOf(StaticType.String) : ExpectedForToken(property.Name));
+            VisitBinding(property.Value, property.Name == "Fonts" ? StaticType.ListOf(StaticType.Text) : ExpectedForToken(property.Name));
         }
 
         foreach (StyleSyntax style in theme.Styles)
@@ -266,7 +266,7 @@ internal sealed partial class ModuleChecker
         {
             "Background" or "Surface" or "SurfaceAlternate" or "Text" or "TextMuted" or "Accent" or "AccentText" or "Border" or "Danger" or "Warning" or "Success" => StaticType.Color,
             "CornerRadius" or "Spacing" or "FontSize" => StaticType.Number,
-            "Font" or "MonospaceFont" => StaticType.String,
+            "Font" or "MonospaceFont" => StaticType.Text,
             _ => StaticType.Unknown,
         };
 

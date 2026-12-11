@@ -21,7 +21,7 @@ internal sealed class QuestionsLibrary(IAgentRuntime runtime) : IBuiltinLibrary
         registry.Function(owner, "Answer(question, answer)", "Answers a pending question by its identifier and returns whether there was such a question.", arguments =>
         {
             runtime.Require("Answering the agent");
-            return BooleanValue.Of(runtime.Services.Questions.Answer((int)arguments.Integer(0), arguments.Text(1)));
+            return ConditionValue.Of(runtime.Services.Questions.Answer((int)arguments.Integer(0), arguments.Text(1)));
         }, "Agents");
         registry.Function(owner, "Changes()", "A Stream of Maps, the first at once and then one whenever a question was added or answered: pending is the list of questions and asked is the newest question when one was added, otherwise null.", _ =>
         {

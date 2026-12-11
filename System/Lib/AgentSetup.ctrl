@@ -2,7 +2,7 @@ import "Agents.ctrl"
 import "Kit.ctrl" as Kit
 
 /// The mark in front of a row of the install checklist.
-function PreparationMark(progress: String) -> String
+function PreparationMark(progress: Text) -> Text
   match PreparationState.Parse(progress)
     PreparationState.Done => "+"
     PreparationState.Failed => "x"
@@ -10,7 +10,7 @@ function PreparationMark(progress: String) -> String
     _ => "."
 
 /// The editor of one model setting: a dropdown for a choice, a switch for a toggle, a number box for a number.
-component SettingEditor(setting: ModelSetting, value: String, onChange: Function(String))
+component SettingEditor(setting: ModelSetting, value: Text, onChange: Function(Text))
   Column
     Gap: 4
     Text(setting.Name)
@@ -39,7 +39,7 @@ component SettingEditor(setting: ModelSetting, value: String, onChange: Function
         Color: Theme.TextMuted
 
 /// The pages that create an agent or edit one: choose a provider, install its tool, sign in, then name the agent and choose its model and the values of the model's settings. The flow is one of the Setup namespace, named by its identifier, and onFinished is called once the agent was created or saved.
-component AgentSetupPage(flow: String, onFinished: Function()? = null)
+component AgentSetupPage(flow: Text, onFinished: Function()? = null)
   state setup: Map = Setup.State(flow)
   state providers: List<ProviderInfo> = ListProviders()
   state apiKeyMode = false
@@ -47,10 +47,10 @@ component AgentSetupPage(flow: String, onFinished: Function()? = null)
   state loginCode = ""
   state name = ""
   state models: List<ModelInfo> = []
-  state modelId: String? = null
+  state modelId: Text? = null
   state settingValues: Map = Map()
   state formFor = ""
-  state formError: String? = null
+  state formError: Text? = null
   state finishedRaised = false
 
   derive step = SetupStep.Parse(setup.step)
@@ -101,12 +101,12 @@ component AgentSetupPage(flow: String, onFinished: Function()? = null)
     modelId = if model == null then null else model.Id
     if model != null then ShowSettings(model, if setup.editing == null then Map() else setup.editing.settings)
 
-  function ChooseModel(id: String)
+  function ChooseModel(id: Text)
     modelId = id
     constant model = models.Find(candidate => candidate.Id == id)
     if model != null then ShowSettings(model, Map())
 
-  function SetValue(id: String, text: String)
+  function SetValue(id: Text, text: Text)
     settingValues[id] = text
 
   function Finish()
@@ -117,7 +117,7 @@ component AgentSetupPage(flow: String, onFinished: Function()? = null)
     formError = problem
     if problem == null then Setup.Finish(flow, name.Trim(), modelId, settingValues)
 
-  function UseKeyMode(enabled: Boolean)
+  function UseKeyMode(enabled: Condition)
     apiKeyMode = enabled
     Setup.ClearError(flow)
 

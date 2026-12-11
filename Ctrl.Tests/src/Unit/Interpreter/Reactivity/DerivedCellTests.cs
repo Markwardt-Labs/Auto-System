@@ -48,7 +48,7 @@ public sealed class DerivedCellTests
     {
         await using SchedulerHarness h = new();
         IStateCell count = h.Graph.CreateState("count", 1L);
-        IDerivedCell isBig = h.Graph.CreateDerived("isBig", () => BooleanValue.Of(Int(count.Value) > 10));
+        IDerivedCell isBig = h.Graph.CreateDerived("isBig", () => ConditionValue.Of(Int(count.Value) > 10));
         h.Graph.CreateEffect("watch", () =>
         {
             h.Note($"big={isBig.Value.ToText()}");

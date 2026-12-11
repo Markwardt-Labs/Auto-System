@@ -306,7 +306,7 @@ public sealed class InstanceManagerGatewayTests : IDisposable
         Assert.Equal(5, value!.GetValue<int>());
         Assert.Equal(3, seen!.Count);
         Assert.IsType<IntegerValue>(seen[0]);
-        Assert.IsType<StringValue>(seen[1]);
+        Assert.IsType<TextValue>(seen[1]);
         Assert.IsType<ListValue>(seen[2]);
     }
 

@@ -124,7 +124,7 @@ public sealed class ScriptFunctionTests
     [InlineData("Area(2)", "2.0")]
     [InlineData("Area(2.5)", "2.5")]
     public async Task IntegersWidenToFloatParameters(string call, string expected)
-        => Assert.Equal(expected, await harness.Eval(call, "function Area(width: Float) => width"));
+        => Assert.Equal(expected, await harness.Eval(call, "function Area(width: Number) => width"));
 
     [Fact]
     public async Task ReturnAnnotationsAreChecked()
@@ -137,7 +137,7 @@ public sealed class ScriptFunctionTests
 
     [Fact]
     public async Task ReturnAnnotationsWidenIntegers()
-        => Assert.Equal("3.0", await harness.Eval("Three()", "function Three() -> Float => 3"));
+        => Assert.Equal("3.0", await harness.Eval("Three()", "function Three() -> Number => 3"));
 
     [Fact]
     public async Task DefaultsAreCheckedAgainstTheAnnotationToo()
@@ -236,11 +236,11 @@ public sealed class ScriptFunctionTests
 
     [Fact]
     public async Task TypeOfNamesTypes()
-        => Assert.Equal("[\"Integer\", \"String\", \"List\", \"Map\", \"Null\", \"Function\"]", await harness.Eval("[TypeOf(1), TypeOf(\"a\"), TypeOf([]), TypeOf(Map()), TypeOf(null), TypeOf(x => x)]"));
+        => Assert.Equal("[\"Integer\", \"Text\", \"List\", \"Map\", \"Null\", \"Function\"]", await harness.Eval("[TypeOf(1), TypeOf(\"a\"), TypeOf([]), TypeOf(Map()), TypeOf(null), TypeOf(x => x)]"));
 
     [Fact]
     public async Task GlobalConversionsWork()
-        => Assert.Equal("[12, 1.5, \"7\"]", await harness.Eval("[ToInteger(\"12\"), ToFloat(\"1.5\"), ToString(7)]"));
+        => Assert.Equal("[12, 1.5, \"7\"]", await harness.Eval("[ToInteger(\"12\"), ToNumber(\"1.5\"), ToText(7)]"));
 
     [Fact]
     public async Task RepeatedCallsBindTheirOwnArguments()

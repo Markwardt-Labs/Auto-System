@@ -144,7 +144,7 @@ internal sealed class DbusLibrary(IInstanceContextAccessor accessor, IDbusTransp
                     }
 
                     return DesktopRecords.DbusSignal.Create(
-                        [new StringValue(message.Sender ?? string.Empty), new StringValue(message.Path ?? string.Empty), new StringValue(message.Interface ?? string.Empty), new StringValue(message.Member ?? string.Empty), message.Body.Count == 0 ? new ListValue() : ListValue.Of(message.Body.Select(converter.ToScript))],
+                        [new TextValue(message.Sender ?? string.Empty), new TextValue(message.Path ?? string.Empty), new TextValue(message.Interface ?? string.Empty), new TextValue(message.Member ?? string.Empty), message.Body.Count == 0 ? new ListValue() : ListValue.Of(message.Body.Select(converter.ToScript))],
                         []);
                 }
             },
@@ -158,9 +158,9 @@ internal sealed class DbusLibrary(IInstanceContextAccessor accessor, IDbusTransp
     private ScriptValue Describe(IReadOnlyList<DbusInterfaceInfo> interfaces)
     {
         ScriptValue Members(IReadOnlyList<DbusMemberInfo> members)
-            => ListValue.Of(members.Select(member => (ScriptValue)DesktopRecords.DbusMember.Create([new StringValue(member.Name), new StringValue(member.Signature)], [])));
+            => ListValue.Of(members.Select(member => (ScriptValue)DesktopRecords.DbusMember.Create([new TextValue(member.Name), new TextValue(member.Signature)], [])));
 
-        return ListValue.Of(interfaces.Select(item => (ScriptValue)DesktopRecords.DbusInterface.Create([new StringValue(item.Name), Members(item.Methods), Members(item.Properties), Members(item.Signals)], [])));
+        return ListValue.Of(interfaces.Select(item => (ScriptValue)DesktopRecords.DbusInterface.Create([new TextValue(item.Name), Members(item.Methods), Members(item.Properties), Members(item.Signals)], [])));
     }
 
     private async ValueTask<ScriptValue> ListServices(string bus, CancellationToken cancellation = default)
@@ -169,7 +169,7 @@ internal sealed class DbusLibrary(IInstanceContextAccessor accessor, IDbusTransp
         IReadOnlyList<DbusValue> reply = await transport.Call(bus, new DbusCall { Destination = "org.freedesktop.DBus", Path = "/org/freedesktop/DBus", Interface = "org.freedesktop.DBus", Member = "ListNames" }, cancellation);
         List<string> names = [.. (reply.Count > 0 ? reply[0].Items : []).Select(item => (string)item.Scalar!).Where(name => !name.StartsWith(':'))];
         names.Sort(StringComparer.Ordinal);
-        return ListValue.Of(names.Select(name => (ScriptValue)new StringValue(name)));
+        return ListValue.Of(names.Select(name => (ScriptValue)new TextValue(name)));
     }
 
     private ListValue Items(BoundArguments arguments, int index)
@@ -209,7 +209,7 @@ internal sealed class DbusLibrary(IInstanceContextAccessor accessor, IDbusTransp
             {
                 string bus = Bus(arguments, 0);
                 await Authorize(bus, arguments.Text(1), null, null, "Introspecting a D-Bus object", cancellation);
-                return new StringValue(await introspector.Xml(bus, arguments.Text(1), ValidPath(arguments.Text(2)), cancellation));
+                return new TextValue(await introspector.Xml(bus, arguments.Text(1), ValidPath(arguments.Text(2)), cancellation));
             }), true, "Dbus");
         registry.Function(owner, "Proxy(bus: MessageBus, service, objectPath, interface)", "A DbusProxy that remembers the four coordinates.", arguments =>
         {
@@ -236,8 +236,8 @@ internal sealed class DbusLibrary(IInstanceContextAccessor accessor, IDbusTransp
             DbusProxyValue proxy = arguments.Self<DbusProxyValue>();
             return await Guard(async () => await Subscribe(accessor.Current, proxy.Bus, proxy.Service, proxy.ObjectPath, proxy.Interface, arguments.OptionalText(0), cancellation));
         });
-        registry.Property("DbusProxy", "Service", "The service name.", value => new StringValue(((DbusProxyValue)value).Service));
-        registry.Property("DbusProxy", "ObjectPath", "The object path.", value => new StringValue(((DbusProxyValue)value).ObjectPath));
-        registry.Property("DbusProxy", "Interface", "The interface name.", value => new StringValue(((DbusProxyValue)value).Interface));
+        registry.Property("DbusProxy", "Service", "The service name.", value => new TextValue(((DbusProxyValue)value).Service));
+        registry.Property("DbusProxy", "ObjectPath", "The object path.", value => new TextValue(((DbusProxyValue)value).ObjectPath));
+        registry.Property("DbusProxy", "Interface", "The interface name.", value => new TextValue(((DbusProxyValue)value).Interface));
     }
 }

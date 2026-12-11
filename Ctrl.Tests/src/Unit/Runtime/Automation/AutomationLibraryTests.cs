@@ -9,7 +9,7 @@ public sealed class AutomationLibraryTests
     private readonly Mock<IStubService> stubs = new();
     private readonly Mock<ITestSession> session = new();
     private readonly IBuiltinRegistry registry = new IBuiltinRegistry.Factory().Create();
-    private readonly ScriptValue node = new StringValue("node");
+    private readonly ScriptValue node = new TextValue("node");
 
     public AutomationLibraryTests()
     {
@@ -118,7 +118,7 @@ public sealed class AutomationLibraryTests
     [Fact]
     public void DefaultsMatchTheSpecification()
     {
-        Assert.True(Function("TypeText").Parameters[2].Default is BooleanValue { Value: true });
+        Assert.True(Function("TypeText").Parameters[2].Default is ConditionValue { Value: true });
         Assert.True(Function("Scroll").Parameters[1].Default is IntegerValue { Value: 0 });
         Assert.Equal(TimeSpan.FromSeconds(5), ((DurationValue)Function("WaitUntil").Parameters[1].Default!).ToTimeSpan());
         Assert.True(Function("PressKey").Parameters[1].Default is ListValue);
@@ -147,12 +147,12 @@ public sealed class AutomationLibraryTests
         host.SetupGet(item => item.IsTest).Returns(false);
         Dictionary<string, ScriptValue[]> arguments = new()
         {
-            ["FindText"] = [new StringValue("a")],
-            ["TypeText"] = [node, new StringValue("a")],
+            ["FindText"] = [new TextValue("a")],
+            ["TypeText"] = [node, new TextValue("a")],
             ["Select"] = [node, node],
             ["PressKey"] = [node],
             ["Scroll"] = [node],
-            ["WaitUntil"] = [new FunctionValue(new NativeCallable("c", (_, _) => ValueTask.FromResult<ScriptValue>(BooleanValue.True)))],
+            ["WaitUntil"] = [new FunctionValue(new NativeCallable("c", (_, _) => ValueTask.FromResult<ScriptValue>(ConditionValue.True)))],
             ["Stub"] = [node, node],
             ["CallsTo"] = [node],
             ["SetValue"] = [node, node],
@@ -184,10 +184,10 @@ public sealed class AutomationLibraryTests
     [Fact]
     public async Task FindTextPassesTheTextAndNoWindow()
     {
-        ScriptValue found = new StringValue("found");
+        ScriptValue found = new TextValue("found");
         ui.Setup(item => item.FindText("Milk", null, It.IsAny<CancellationToken>())).ReturnsAsync(found);
 
-        ScriptValue result = await Call("FindText", new StringValue("Milk"));
+        ScriptValue result = await Call("FindText", new TextValue("Milk"));
 
         Assert.Same(found, result);
     }
@@ -195,10 +195,10 @@ public sealed class AutomationLibraryTests
     [Fact]
     public async Task FindTextPassesAWindow()
     {
-        ScriptValue window = new StringValue("window");
+        ScriptValue window = new TextValue("window");
         ui.Setup(item => item.FindText("Milk", window, It.IsAny<CancellationToken>())).ReturnsAsync(node);
 
-        ScriptValue result = await Call("FindText", new StringValue("Milk"), window);
+        ScriptValue result = await Call("FindText", new TextValue("Milk"), window);
 
         Assert.Same(node, result);
     }
@@ -210,7 +210,7 @@ public sealed class AutomationLibraryTests
     [Fact]
     public async Task TypeTextReplacesByDefault()
     {
-        await Call("TypeText", node, new StringValue("Milk"));
+        await Call("TypeText", node, new TextValue("Milk"));
 
         ui.Verify(item => item.TypeText(node, "Milk", true, It.IsAny<CancellationToken>()), Times.Once);
     }
@@ -218,7 +218,7 @@ public sealed class AutomationLibraryTests
     [Fact]
     public async Task TypeTextCanAppend()
     {
-        await Function("TypeText").Invoke(null, new CallArguments { Positional = [node, new StringValue("Milk")], Named = [new("replace", BooleanValue.False)] });
+        await Function("TypeText").Invoke(null, new CallArguments { Positional = [node, new TextValue("Milk")], Named = [new("replace", ConditionValue.False)] });
 
         ui.Verify(item => item.TypeText(node, "Milk", false, It.IsAny<CancellationToken>()), Times.Once);
     }
@@ -244,7 +244,7 @@ public sealed class AutomationLibraryTests
 
         ScriptValue result = await Call("Text", node);
 
-        Assert.Equal("Count: 1", ((StringValue)result).Text);
+        Assert.Equal("Count: 1", ((TextValue)result).Text);
     }
 
     [Fact]
@@ -279,14 +279,14 @@ public sealed class AutomationLibraryTests
     [Fact]
     public async Task ScrollForwardsDeltasAsNumbers()
     {
-        await Call("Scroll", node, new IntegerValue(3), new FloatValue(-1.5));
+        await Call("Scroll", node, new IntegerValue(3), new NumberValue(-1.5));
 
         ui.Verify(item => item.Scroll(node, 3, -1.5, It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
     public async Task ScrollRejectsNonNumbers()
-        => await Assert.ThrowsAsync<ScriptException>(async () => await Call("Scroll", node, new StringValue("x")));
+        => await Assert.ThrowsAsync<ScriptException>(async () => await Call("Scroll", node, new TextValue("x")));
 
     [Fact]
     public async Task FocusForwardsTheNode()
@@ -303,16 +303,16 @@ public sealed class AutomationLibraryTests
 
         ScriptValue result = await Call("Screenshot");
 
-        Assert.Equal("/tmp/a.png", ((StringValue)result).Text);
+        Assert.Equal("/tmp/a.png", ((TextValue)result).Text);
     }
 
     [Fact]
     public async Task ScreenshotForwardsWindowAndPath()
     {
-        ScriptValue window = new StringValue("window");
+        ScriptValue window = new TextValue("window");
         ui.Setup(item => item.Screenshot(window, "/x.png", It.IsAny<CancellationToken>())).ReturnsAsync("/x.png");
 
-        await Call("Screenshot", window, new StringValue("/x.png"));
+        await Call("Screenshot", window, new TextValue("/x.png"));
 
         ui.Verify(item => item.Screenshot(window, "/x.png", It.IsAny<CancellationToken>()), Times.Once);
     }
@@ -322,13 +322,13 @@ public sealed class AutomationLibraryTests
     {
         ui.Setup(item => item.Tree(null, It.IsAny<CancellationToken>())).ReturnsAsync("Window");
 
-        Assert.Equal("Window", ((StringValue)await Call("Tree")).Text);
+        Assert.Equal("Window", ((TextValue)await Call("Tree")).Text);
     }
 
     [Fact]
     public async Task WaitUntilPassesTheConditionAndTheDefaultTimeout()
     {
-        IScriptCallable condition = new NativeCallable("c", (_, _) => ValueTask.FromResult<ScriptValue>(BooleanValue.True));
+        IScriptCallable condition = new NativeCallable("c", (_, _) => ValueTask.FromResult<ScriptValue>(ConditionValue.True));
 
         await Call("WaitUntil", new FunctionValue(condition));
 
@@ -338,7 +338,7 @@ public sealed class AutomationLibraryTests
     [Fact]
     public async Task WaitUntilPassesATimeout()
     {
-        IScriptCallable condition = new NativeCallable("c", (_, _) => ValueTask.FromResult<ScriptValue>(BooleanValue.True));
+        IScriptCallable condition = new NativeCallable("c", (_, _) => ValueTask.FromResult<ScriptValue>(ConditionValue.True));
 
         await Call("WaitUntil", new FunctionValue(condition), Seconds(9));
 
@@ -352,7 +352,7 @@ public sealed class AutomationLibraryTests
     [Fact]
     public async Task StubInstallsTheReplacement()
     {
-        ScriptValue replacement = new StringValue("r");
+        ScriptValue replacement = new TextValue("r");
 
         await Call("Stub", node, replacement);
 
@@ -371,7 +371,7 @@ public sealed class AutomationLibraryTests
     [Fact]
     public async Task WindowsReturnsTheOpenWindows()
     {
-        ListValue windows = ListValue.Of([new StringValue("w")]);
+        ListValue windows = ListValue.Of([new TextValue("w")]);
         ui.Setup(item => item.Windows()).Returns(windows);
 
         Assert.Same(windows, await Call("Windows"));
@@ -380,7 +380,7 @@ public sealed class AutomationLibraryTests
     [Fact]
     public async Task SetValueForwardsTheValue()
     {
-        ScriptValue value = BooleanValue.True;
+        ScriptValue value = ConditionValue.True;
 
         await Call("SetValue", node, value);
 

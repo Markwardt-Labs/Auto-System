@@ -6,9 +6,9 @@ application
   Permissions: [.ReadFiles, .WriteFiles]
 
 record ManifestEntry
-  Path: String
+  Path: Text
   FileSize: Integer
-  Sha256: String
+  Sha256: Text
   Modified: Integer
 
 constant backupNamePattern = r"^\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}$"
@@ -20,11 +20,11 @@ constant backupNamePattern = r"^\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}$"
 /// dryRun: only print what would be done
 /// exclude: a pattern of files to skip, such as *.log or build/**, may be repeated
 function Main(
-  source: String,
-  destination: String,
+  source: Text,
+  destination: Text,
   keep: Integer = 5,
-  dryRun: Boolean = false,
-  exclude: List<String> = []) -> ExitCode
+  dryRun: Condition = false,
+  exclude: List<Text> = []) -> ExitCode
   if !FileSystem.IsDirectory(source)
     Console.WriteError("Source folder does not exist: {source}")
     return .UsageError
@@ -80,11 +80,11 @@ function Main(
     Desktop.Notify("Backup finished", summary)
   return if failed > 0 then .Failure else .Success
 
-function IsExcluded(filePath: String, root: String, patterns: List<String>) -> Boolean
+function IsExcluded(filePath: Text, root: Text, patterns: List<Text>) -> Condition
   constant relative = Path.Relative(filePath, root)
   return patterns.Any(pattern => Path.Matches(pattern, relative))
 
-function FindStaleBackups(holder: String, current: String, keep: Integer) -> List<DirectoryEntry>
+function FindStaleBackups(holder: Text, current: Text, keep: Integer) -> List<DirectoryEntry>
   if !FileSystem.IsDirectory(holder) then return []
   constant existing = FileSystem.ListDirectory(holder)
     .Where(entry => entry.IsDirectory && entry.Path != current)

@@ -14,10 +14,10 @@ Top level, in this order (advisory, all optional): `application` metadata, `impo
 // Indentation is the structure: two spaces, no tabs, no braces, no semicolons.
 let count = 0                              // mutable
 constant limit = 10                        // not reassignable
-state items: List<String> = [] persisted   // reactive, kept between runs
+state items: List<Text> = [] persisted   // reactive, kept between runs
 derive total = items.Length                // recomputed when items changes
 
-function Add(name: String, times = 1) -> Integer
+function Add(name: Text, times = 1) -> Integer
   for index in 0..times                    // 0..3 excludes 3, 0..=3 includes it
     items.Add(name)
   items.Length                             // the last expression is the result
@@ -44,7 +44,7 @@ constant entry = Map(mount, size)                  // same as Map(mount: mount, 
 constant placement: Alignment = .Center            // enumeration shorthand where the type is known
 ```
 
-- Conditions are `Boolean` or `null` only. Write `name != null`, never `if name`.
+- Conditions are `Condition` or `null` only. Write `name != null`, never `if name`.
 - `+` adds numbers and joins strings only with strings. Use interpolation for mixed text.
 - Names are spelled out and cased like C#. PascalCase: entities, functions (built-in and your own, including `Main`), properties, events, node names, widgets, types, enumeration members and record fields (`Description`, `Minimum`, `Click`). camelCase: every value you bind and every parameter, including named arguments in calls, loop variables, lambda parameters, `let`, `constant`, `state` and `derive` names, and the globals `arguments`, `thisWindow` and `event` (`description`, `minimum`). Keywords are lowercase. A name whose casing does not fit what it declares is `W0101`. An unknown name is reported with the nearest real one, and `ctrl fix` applies it.
 - Choices are enumeration members, never strings. Write `.Center` where the expected type is known (a property, a parameter, one side of `==`, a return) and `Alignment.Center` anywhere else or at the start of a line, including `match` arms.
@@ -81,7 +81,7 @@ window MainWindow
 - Repeat with `for item in items`. A record marks its identifying field with `key` (`Identifier: Integer key`), and strings, numbers and enumeration members identify themselves. Otherwise write `key item.Something`. Conditions use `if` and `match` on their own lines with nodes below.
 - A node line ends with `=> Statement` for the widget's default event (`Click` for `Button`, `Submit` for `Input`, `Change` for the other controls, `Select` for lists and tables). Other events use `on Event(payload)` below the node.
 - Nodes with a literal label are named for you (`Button "Add"` is `AddButton`). Tests, `ctrl input` and `ctrl inspect` use the name, and `MainWindow.AddButton` reaches it from code. Add `Name:` only for a computed label or a shorter name.
-- `component Card(title: String)` with a `slot` makes reusable pieces, and `style Primary` shares properties.
+- `component Card(title: Text)` with a `slot` makes reusable pieces, and `style Primary` shares properties.
 - A dialog is a `hidden` window used like a function: `if Confirm.Ask("Delete?") == true` waits for `thisWindow.Close(true)`. Closing it any other way gives `null`.
 - `tray Name` takes `Icon`, `Tooltip`, `on Click` and `MenuItem` children. A visible tray keeps the instance alive after the window closes, so add `MenuItem "Show"` with `on Click => MainWindow.Open()`.
 
@@ -94,7 +94,7 @@ import styles from "Kit/Look"        // also apply its `style for Widget` blocks
 style Danger for Button extends Look.Primary
   Background: Theme.Danger
 
-component Page(title: String, describe: (Function(String) -> String)? = null)
+component Page(title: Text, describe: (Function(Text) -> Text)? = null)
   Column
     Row
       Text title
@@ -121,7 +121,7 @@ window MainWindow
 | Files | `FileSystem.ListDirectory(path, recursive: true)` gives entries with `Name Path IsFile IsDirectory Size Modified`. Also `FileSystem.ReadText`, `WriteText`, `AppendText`, `Path.Combine`, `Path.Matches`, `FileSystem.Copy`, `Storage.DataDirectory()`. `Time.Sleep(duration)` waits |
 | Data formats | `Json.ReadFile(path)`, `Json.WriteFile(path, value, keyStyle: ...)`, the same for `Yaml`, `Toml`, `Csv`, `Xml` |
 | Known data shape | `record`, then `Shape.FromMap(parsed)` |
-| Strings | `ToLowerCase ToUpperCase Trim Split Contains StartsWith Replace Lines` |
+| Text | `ToLowerCase ToUpperCase Trim Split Contains StartsWith Replace Lines` |
 | Lists and maps | `Add Remove Where Select Find Any Sum Join Sorted Distinct Take`. `GroupBy(selector)` returns a map from key to list. `for [name, item] in map`, `map.Get(key)`, `map[key] = value` |
 | Time | `Time.Format(Time.UnixMilliseconds(), format: TimeFormat.Date)`, `Time.Today()` (updates bindings at midnight), `Format.Duration`, `Format.Clock` |
 | Hash, ids | `Hash.ComputeFile(path)`, `Hash.Compute(value)`, `Base64`, `Uuid.New()` |
@@ -137,7 +137,7 @@ window MainWindow
 | Desktop services | `Dbus.Proxy(...)`, `Dbus.Call`, `Dbus.Subscribe`, `Dbus.Describe` |
 | Repeated work | `timer Name every 5Seconds => Work()`, `service` for loops |
 | Run another script | `Runtime.Start(file)`, `Runtime.Execute(file)` |
-| Command-line tool | `function Main(source: String, verbose: Boolean = false) -> Integer`: arguments, flags (`--verbose`, and `dryRun` becomes `--dry-run`), `--help` and the exit code come from the signature |
+| Command-line tool | `function Main(source: Text, verbose: Condition = false) -> Integer`: arguments, flags (`--verbose`, and `dryRun` becomes `--dry-run`), `--help` and the exit code come from the signature |
 | Retry, parallel | `Retry(action)`, `Task.Select(items, transform)`, or `Task.Start(action, ...arguments)` and `task.Wait()` for explicit concurrency (there is no `await`) |
 | Understand a value | `Print(Dump(value))` |
 | Look up a built-in | `ctrl docs Namespace`, `ctrl docs --search word` |

@@ -69,7 +69,7 @@ public sealed class ToolingFileTests
         string app = Path.Combine(folder.Path, "Project", "App.ctrl");
         string kit = Path.Combine(folder.Path, "Project", "Kit", "Parts.ctrl");
         Directory.CreateDirectory(Path.GetDirectoryName(kit)!);
-        await File.WriteAllTextAsync(kit, "component Badge(label: String)\n  Text label\n");
+        await File.WriteAllTextAsync(kit, "component Badge(label: Text)\n  Text label\n");
         await File.WriteAllTextAsync(app, "import Badge from \"Kit/Parts\"\n\nwindow MainWindow\n  Badge(\"a\")\n");
         IToolingServices tools = new IToolingServices.Factory().Create(host.Registry, new FileModuleSource(), new ScriptCatalog());
 

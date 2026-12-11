@@ -10,7 +10,7 @@ public sealed class StubServiceTests
         harness.Registry.Function(owner, signature, "test function", _ =>
         {
             real.Add($"{owner}.{signature}");
-            return result ?? new StringValue("real");
+            return result ?? new TextValue("real");
         });
         (string name, _) = signature.ParseSignature();
         return harness.Registry.FindFunction(owner, name)!;
@@ -40,9 +40,9 @@ public sealed class StubServiceTests
         BuiltinFunction function = Builtin("Net", "Get(address)");
         StubService service = new(() => null);
 
-        service.Install(Value(function), Native(_ => new StringValue("fake")));
+        service.Install(Value(function), Native(_ => new TextValue("fake")));
 
-        Assert.Equal("fake", ((StringValue)await Call(Value(function), new StringValue("x"))).Text);
+        Assert.Equal("fake", ((TextValue)await Call(Value(function), new TextValue("x"))).Text);
         Assert.Empty(real);
     }
 
@@ -51,7 +51,7 @@ public sealed class StubServiceTests
     {
         BuiltinFunction function = Builtin("Net", "Get(address)");
 
-        Assert.Equal("real", ((StringValue)await Call(Value(function), new StringValue("x"))).Text);
+        Assert.Equal("real", ((TextValue)await Call(Value(function), new TextValue("x"))).Text);
     }
 
     [Fact]
@@ -59,11 +59,11 @@ public sealed class StubServiceTests
     {
         BuiltinFunction function = Builtin("Net", "Get(address)");
         StubService service = new(() => null);
-        service.Install(Value(function), Native(_ => new StringValue("fake")));
+        service.Install(Value(function), Native(_ => new TextValue("fake")));
 
         FunctionValue again = Value(harness.Registry.FindFunction("Net", "Get")!);
 
-        Assert.Equal("fake", ((StringValue)await Call(again, new StringValue("x"))).Text);
+        Assert.Equal("fake", ((TextValue)await Call(again, new TextValue("x"))).Text);
     }
 
     [Fact]
@@ -74,7 +74,7 @@ public sealed class StubServiceTests
 
         service.Install(Value(function), Script(program, "Fake"));
 
-        Assert.Equal("cheap", ((StringValue)await Call(Value(function), new StringValue("x"))).Text);
+        Assert.Equal("cheap", ((TextValue)await Call(Value(function), new TextValue("x"))).Text);
     }
 
     [Fact]
@@ -97,7 +97,7 @@ public sealed class StubServiceTests
 
         service.Install(Value(function), Script(program, "Fake"));
 
-        Assert.Equal("ok", ((StringValue)await Call(Value(function), new StringValue("x"))).Text);
+        Assert.Equal("ok", ((TextValue)await Call(Value(function), new TextValue("x"))).Text);
     }
 
     [Fact]
@@ -108,7 +108,7 @@ public sealed class StubServiceTests
 
         service.Install(Value(function), Script(program, "Fake"));
 
-        Assert.Equal("ok", ((StringValue)await Call(Value(function), new IntegerValue(1), new IntegerValue(2), new IntegerValue(3), new IntegerValue(4))).Text);
+        Assert.Equal("ok", ((TextValue)await Call(Value(function), new IntegerValue(1), new IntegerValue(2), new IntegerValue(3), new IntegerValue(4))).Text);
     }
 
     [Fact]
@@ -117,13 +117,13 @@ public sealed class StubServiceTests
         BuiltinFunction function = Builtin("Net", "Get(address, retries = 3)");
         StubService service = new(() => null);
         service.Install(Value(function), Native(_ => NullValue.Instance));
-        await Call(Value(function), new StringValue("a"));
+        await Call(Value(function), new TextValue("a"));
 
         ListValue calls = service.CallsTo(Value(function));
 
         Assert.Single(calls.Items);
         ListValue arguments = (ListValue)calls.Items[0];
-        Assert.Equal("a", ((StringValue)arguments.Items[0]).Text);
+        Assert.Equal("a", ((TextValue)arguments.Items[0]).Text);
         Assert.Equal(3, ((IntegerValue)arguments.Items[1]).Value);
     }
 
@@ -133,8 +133,8 @@ public sealed class StubServiceTests
         BuiltinFunction function = Builtin("Net", "Get(address, retries = 3)");
         StubService service = new(() => null);
         service.Install(Value(function), Native(_ => NullValue.Instance));
-        await Call(Value(function), new StringValue("a"), new IntegerValue(5));
-        await function.Invoke(null, new CallArguments { Positional = [new StringValue("a")], Named = [new("retries", new IntegerValue(5))] });
+        await Call(Value(function), new TextValue("a"), new IntegerValue(5));
+        await function.Invoke(null, new CallArguments { Positional = [new TextValue("a")], Named = [new("retries", new IntegerValue(5))] });
 
         ListValue calls = service.CallsTo(Value(function));
 
@@ -169,13 +169,13 @@ public sealed class StubServiceTests
     {
         BuiltinFunction function = Builtin("Net", "Get(address)");
         StubService service = new(() => null);
-        service.Install(Value(function), Native(_ => new StringValue("one")));
-        await Call(Value(function), new StringValue("a"));
-        service.Install(Value(function), Native(_ => new StringValue("two")));
+        service.Install(Value(function), Native(_ => new TextValue("one")));
+        await Call(Value(function), new TextValue("a"));
+        service.Install(Value(function), Native(_ => new TextValue("two")));
 
-        ScriptValue result = await Call(Value(function), new StringValue("b"));
+        ScriptValue result = await Call(Value(function), new TextValue("b"));
 
-        Assert.Equal("two", ((StringValue)result).Text);
+        Assert.Equal("two", ((TextValue)result).Text);
         Assert.Equal(2, service.CallsTo(Value(function)).Items.Count);
     }
 
@@ -184,11 +184,11 @@ public sealed class StubServiceTests
     {
         BuiltinFunction function = Builtin("Net", "Get(address)");
         StubService service = new(() => null);
-        service.Install(Value(function), Native(_ => new StringValue("fake")));
+        service.Install(Value(function), Native(_ => new TextValue("fake")));
 
         service.Reset();
 
-        Assert.Equal("real", ((StringValue)await Call(Value(function), new StringValue("x"))).Text);
+        Assert.Equal("real", ((TextValue)await Call(Value(function), new TextValue("x"))).Text);
         Assert.Throws<ScriptException>(() => service.CallsTo(Value(function)));
     }
 
@@ -199,7 +199,7 @@ public sealed class StubServiceTests
 
         service.Install(Script(program, "Slow"), Script(program, "Fast"));
 
-        Assert.Equal("fast", ((StringValue)await program.CallFunction("Main", CallArguments.Empty)).Text);
+        Assert.Equal("fast", ((TextValue)await program.CallFunction("Main", CallArguments.Empty)).Text);
     }
 
     [Fact]
@@ -209,7 +209,7 @@ public sealed class StubServiceTests
 
         service.Install(Script(program, "Slow"), Script(program, "Fast"));
 
-        Assert.Equal("fast", ((StringValue)await program.CallFunction("Main", CallArguments.Empty)).Text);
+        Assert.Equal("fast", ((TextValue)await program.CallFunction("Main", CallArguments.Empty)).Text);
     }
 
     [Fact]
@@ -231,7 +231,7 @@ public sealed class StubServiceTests
         await program.CallFunction("Main", CallArguments.Empty);
 
         ListValue arguments = (ListValue)service.CallsTo(Script(program, "Slow")).Items[0];
-        Assert.Equal("z", ((StringValue)arguments.Items[2]).Text);
+        Assert.Equal("z", ((TextValue)arguments.Items[2]).Text);
         Assert.Equal(11, ((IntegerValue)arguments.Items[1]).Value);
         Assert.Equal(3, arguments.Count);
     }
@@ -256,7 +256,7 @@ public sealed class StubServiceTests
 
         service.Reset();
 
-        Assert.Equal("slow", ((StringValue)await program.CallFunction("Main", CallArguments.Empty)).Text);
+        Assert.Equal("slow", ((TextValue)await program.CallFunction("Main", CallArguments.Empty)).Text);
     }
 
     [Fact]
@@ -315,9 +315,9 @@ public sealed class StubServiceTests
         BuiltinFunction first = Builtin("Net", "Get(address)");
         BuiltinFunction second = Builtin("Net", "Post(address)");
         StubService service = new(() => null);
-        service.Install(Value(first), Native(_ => new StringValue("one")));
-        service.Install(Value(second), Native(_ => new StringValue("two")));
-        await Call(Value(first), new StringValue("a"));
+        service.Install(Value(first), Native(_ => new TextValue("one")));
+        service.Install(Value(second), Native(_ => new TextValue("two")));
+        await Call(Value(first), new TextValue("a"));
 
         Assert.Single(service.CallsTo(Value(first)).Items);
         Assert.Empty(service.CallsTo(Value(second)).Items);
@@ -329,9 +329,9 @@ public sealed class StubServiceTests
         BuiltinFunction function = Builtin("Net", "Get(address)");
         FunctionValue early = Value(function);
         StubService service = new(() => null);
-        service.Install(Value(function), Native(_ => new StringValue("fake")));
+        service.Install(Value(function), Native(_ => new TextValue("fake")));
 
-        Assert.Equal("fake", ((StringValue)await Call(early, new StringValue("x"))).Text);
+        Assert.Equal("fake", ((TextValue)await Call(early, new TextValue("x"))).Text);
     }
 
     [Fact]
@@ -341,7 +341,7 @@ public sealed class StubServiceTests
         StubService service = new(() => null);
         service.Install(Value(function), new FunctionValue(new NativeCallable("boom", (_, _) => throw ScriptException.NetworkError("Offline"))));
 
-        ScriptException failure = await Assert.ThrowsAsync<ScriptException>(async () => await Call(Value(function), new StringValue("x")));
+        ScriptException failure = await Assert.ThrowsAsync<ScriptException>(async () => await Call(Value(function), new TextValue("x")));
 
         Assert.Equal("Offline", failure.Message);
         Assert.Single(service.CallsTo(Value(function)).Items);

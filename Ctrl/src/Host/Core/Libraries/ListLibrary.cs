@@ -201,7 +201,7 @@ internal sealed class ListLibrary(IValueOperations operations) : IBuiltinLibrary
             return size == 0 ? throw ScriptException.ValueError("A chunk size must be at least 1") : ListValue.Of(arguments.Self<ListValue>().Items.Chunk(size).Select(chunk => (ScriptValue)ListValue.Of(chunk)));
         });
         registry.Method(type, "Flatten()", "Expands the items that are lists by one level.", arguments => ListValue.Of(arguments.Self<ListValue>().Items.SelectMany(item => item is ListValue inner ? inner.Items : [item])));
-        registry.Method(type, "Clone(deep = false)", "A copy; deep also copies nested lists, maps, sets and records.", arguments => Cloner.Clone(arguments.Receiver, arguments.Boolean(0)));
+        registry.Method(type, "Clone(deep = false)", "A copy; deep also copies nested lists, maps, sets and records.", arguments => Cloner.Clone(arguments.Receiver, arguments.Condition(0)));
     }
 
     private async ValueTask<List<ScriptValue>> Sort(ListValue list, IScriptCallable? keySelector, CancellationToken cancellation = default)
@@ -269,7 +269,7 @@ internal sealed class ListLibrary(IValueOperations operations) : IBuiltinLibrary
         ScriptValue total = values[0];
         foreach (ScriptValue value in values)
         {
-            if (value is not (IntegerValue or FloatValue or DurationValue or PercentValue))
+            if (value is not (IntegerValue or NumberValue or DurationValue or PercentValue))
             {
                 throw ScriptException.TypeError($"Sum needs numbers or durations but found {value.TypeName}");
             }

@@ -19,9 +19,9 @@ Conventions:
 | `Print(...values)` | Writes the values as one line to the instance log and, when a terminal is attached, to its standard output. Use `Print` for a script's output, `Log.*` for diagnostics and `Console.WriteError` for errors. |
 | `Dump(value)` | Returns a readable multi-line description of any value, including types, nested records and enumeration members. The first tool to reach for when debugging: `Print(Dump(value))`. Values of `secret` states print as `***`. |
 | `TypeOf(value)` | The type name of the value as a string, such as `"Integer"`. Test types with `is`, not by comparing names. |
-| `ToString(value)` | Converts to string. Floats print in shortest round-trip form with `.0` when integral. Lists, maps and records print as `Dump` does on one line. |
-| `ToInteger(value, fallback)` | Converts a string, float or boolean to integer. Floats truncate toward zero. Throws `ValueError` unless `fallback` is given, in which case it is returned. |
-| `ToFloat(value, fallback)` | Same, for float. Text is read in the invariant culture (`12.5`, never `12,5`), and `NaN` and `Infinity` are rejected like any other bad text. A fallback may be `null`. |
+| `ToText(value)` | Converts to text. Numbers print in shortest round-trip form with `.0` when integral. Lists, maps and records print as `Dump` does on one line. |
+| `ToInteger(value, fallback)` | Converts text, a number or a condition to an integer. Numbers truncate toward zero. Throws `ValueError` unless `fallback` is given, in which case it is returned. |
+| `ToNumber(value, fallback)` | Same, to a number. Text is read in the invariant culture (`12.5`, never `12,5`), and `NaN` and `Infinity` are rejected like any other bad text. A fallback may be `null`. |
 | `Range(end)`, `Range(start, end, step = 1)` | A range for use with `for`; `step` may be negative. Equivalent to `start..end` with a step. |
 | `Map(...entries)` | Creates a map from named arguments, `Map(name: "a", count: 2)`, or from a spread of other maps. |
 | `Error(kind, message, data = null)` | Creates an error value. `kind` is a member of `ErrorKind` or of any enumeration the script declares. |
@@ -38,7 +38,7 @@ Conventions:
 | `Theme` | Reactive object of the active theme's tokens. |
 | `thisWindow` | Inside a window's body, the `Window` handle of that window instance. |
 
-## Strings
+## Text
 
 `Length` is a property. Methods:
 
@@ -55,7 +55,7 @@ Conventions:
 | `Replace(old, new, count = null)` | Replaces all occurrences, or the first `count`. |
 | `Repeat(count)` | Repeats the string. |
 | `PadStart(width, character = " ")`, `PadEnd(width, character = " ")` | Pad to the width. |
-| `ToInteger(fallback)`, `ToFloat(fallback)` | Same as the globals. |
+| `ToInteger(fallback)`, `ToNumber(fallback)` | Same as the globals. |
 | `ToBytes()` | UTF-8 encoding as `Bytes`. |
 
 Regular expressions use the `RegularExpression` namespace (.NET regular expression syntax). Write patterns and replacements as raw strings (`r"\d{3}"`, `r"${Name}"`), because braces in an ordinary string start an interpolation:
@@ -88,13 +88,13 @@ Regular expressions use the `RegularExpression` namespace (.NET regular expressi
 | `Find(predicate)`, `FindIndex(predicate)` | First match or `null`, or its index or -1. |
 | `Any(predicate)`, `All(predicate)` | Predicates over items. |
 | `ForEach(action)` | Calls `action(item, index)` for effect. |
-| `Join(separator = "")` | Joins items converted with `ToString`. |
+| `Join(separator = "")` | Joins items converted with `ToText`. |
 | `First()`, `Last()` | Item or `null` when empty. |
 | `MaximumBy(keySelector)`, `MinimumBy(keySelector)` | The item with the largest or smallest key, or `null` when empty. The first one wins a tie. |
 | `Sum(selector = null)`, `Minimum()`, `Maximum()` | Over numbers or durations, or over the selector's results. `Sum` of an empty list is `0`, and `Minimum` and `Maximum` of an empty list are `null`. |
 | `Distinct()` | Removes duplicates, keeping first occurrences. |
 | `ToSet()` | A `Set` of the distinct items. |
-| `GroupBy(keySelector)` | Map from `ToString(keySelector(item))` to a list of items. |
+| `GroupBy(keySelector)` | Map from `ToText(keySelector(item))` to a list of items. |
 | `Zip(other)` | List of `[first, second]` pairs, as long as the shorter list. |
 | `Take(count)`, `Skip(count)`, `TakeLast(count)`, `SkipLast(count)`, `Chunk(size)`, `Flatten()` | Slicing and flattening helpers. |
 | `Clone(deep = false)` | Copy. |
@@ -136,7 +136,7 @@ Duration members: `ToMilliseconds()`, `ToSeconds()`, `ToMinutes()`, `ToHours()`,
 
 ## Math
 
-Constants `Math.Pi`, `Math.Tau`, `Math.Euler`, `Math.Infinity`, `Math.NotANumber`. Functions: `Absolute`, `Sign`, `FloorDivide(dividend, divisor)` (floor division of integers), `Minimum(first, second)`, `Maximum(first, second)`, `Clamp(value, lowest, highest)`, `Floor`, `Ceiling`, `Truncate`, `Round(value, digits = 0)` (an `Integer` when `digits` is 0, otherwise a `Float`), `SquareRoot`, `Power(base, exponent)`, `Exponential`, `Logarithm(value, base = null)`, `Sine`, `Cosine`, `Tangent`, `ArcSine`, `ArcCosine`, `ArcTangent`, `ArcTangent2(y, x)`, `Interpolate(start, end, ratio)`, `IsNotANumber(value)`, `Random()` (0 inclusive to 1 exclusive), `RandomInteger(lowest, highest)` (highest exclusive), `Seed(value)` (makes `Random` sequences reproducible, which tests rely on).
+Constants `Math.Pi`, `Math.Tau`, `Math.Euler`, `Math.Infinity`, `Math.NotANumber`. Functions: `Absolute`, `Sign`, `FloorDivide(dividend, divisor)` (floor division of integers), `Minimum(first, second)`, `Maximum(first, second)`, `Clamp(value, lowest, highest)`, `Floor`, `Ceiling`, `Truncate`, `Round(value, digits = 0)` (an `Integer` when `digits` is 0, otherwise a `Number`), `SquareRoot`, `Power(base, exponent)`, `Exponential`, `Logarithm(value, base = null)`, `Sine`, `Cosine`, `Tangent`, `ArcSine`, `ArcCosine`, `ArcTangent`, `ArcTangent2(y, x)`, `Interpolate(start, end, ratio)`, `IsNotANumber(value)`, `Random()` (0 inclusive to 1 exclusive), `RandomInteger(lowest, highest)` (highest exclusive), `Seed(value)` (makes `Random` sequences reproducible, which tests rely on).
 
 ## Time
 
@@ -624,14 +624,14 @@ Every node accepts the style properties from the language, plus:
 | Property | Type | Description |
 | --- | --- | --- |
 | `Name` | identifier | Names the node for refs, tests and `ctrl input`. Defaults to a name made from the label and widget (`AddButton`). |
-| `Visible` | Boolean | False removes the node from layout and rendering. Default true. |
-| `Enabled` | Boolean | False disables interaction and applies the `Disabled` state. Default true. |
-| `Selected` | Boolean | True applies the `Selected` state. Default false. |
-| `Tooltip` | String | Shown after a short hover delay. |
+| `Visible` | Condition | False removes the node from layout and rendering. Default true. |
+| `Enabled` | Condition | False disables interaction and applies the `Disabled` state. Default true. |
+| `Selected` | Condition | True applies the `Selected` state. Default false. |
+| `Tooltip` | Text | Shown after a short hover delay. |
 | `Style` | style or list | Reusable styles. |
-| `Focusable` | Boolean | Whether the node can take keyboard focus. Defaults per widget. |
+| `Focusable` | Condition | Whether the node can take keyboard focus. Defaults per widget. |
 | `TabIndex` | Integer | Focus order. Defaults to tree order. |
-| `WindowDrag` | Boolean | True makes the node a drag region that moves an undecorated window. Default false. |
+| `WindowDrag` | Condition | True makes the node a drag region that moves an undecorated window. Default false. |
 
 A node may contain a `ContextMenu` child (see Menus), which opens on right-click.
 
@@ -668,9 +668,9 @@ Shortcuts and `event.Key` use the `Key` enumeration. Its members are the letters
 
 | Widget | Primary argument | Properties | Events |
 | --- | --- | --- | --- |
-| `Text` | `Text` | `Selectable` (Boolean), `MaximumLines` (Integer), `Ellipsis` (Boolean), `WrapText` (Boolean, default true) | |
+| `Text` | `Text` | `Selectable` (Condition), `MaximumLines` (Integer), `Ellipsis` (Condition), `WrapText` (Condition, default true) | |
 | `Button` | `Label` | `Variant` (a `ButtonVariant`, default `ButtonVariant.Default`) | `Click` |
-| `Input` | `Placeholder` | `Value` (two-way text), `Kind` (an `InputKind`, default `InputKind.Text`), `Secret` (masks the text and keeps the value out of logs, inspection and screenshots, like a `secret` state), `ReadOnly`, `MaximumLength`. The numeric kinds only accept digits, sign and separator and take `Minimum` and `Maximum`, but `Value` stays text, so read it with `ToInteger` or `ToFloat`. | `Change(value)`, `Submit(value)` |
+| `Input` | `Placeholder` | `Value` (two-way text), `Kind` (an `InputKind`, default `InputKind.Text`), `Secret` (masks the text and keeps the value out of logs, inspection and screenshots, like a `secret` state), `ReadOnly`, `MaximumLength`. The numeric kinds only accept digits, sign and separator and take `Minimum` and `Maximum`, but `Value` stays text, so read it with `ToInteger` or `ToNumber`. | `Change(value)`, `Submit(value)` |
 | `TextArea` | `Placeholder` | as `Input`, plus `Rows` | `Change(value)` |
 | `CheckBox` | `Label` | `Checked` (two-way) | `Change(checked)` |
 | `Switch` | `Label` | `Checked` (two-way) | `Change(checked)` |
@@ -686,7 +686,7 @@ Shortcuts and `event.Key` use the `Key` enumeration. Its members are the letters
 Details:
 
 - A `Button` with child nodes uses them instead of its label.
-- `Dropdown` and `ListView` show an item with `ToString`, so an enumeration member shows its name. Use `DropdownOption(value, label)` for any other label.
+- `Dropdown` and `ListView` show an item with `ToText`, so an enumeration member shows its name. Use `DropdownOption(value, label)` for any other label.
 - `Input` and `TextArea` support IME composition, selection, clipboard shortcuts and undo. `Change` fires for edits made by the user or by `Automation`, never for assignments made by the script. Ref members: `Value`, `SelectAll()`, `Selection` (`[start, end]`).
 - `Image` decodes PNG, JPEG, WebP, GIF (first frame) and BMP. Relative paths resolve against the directory of the file that declares the node. An unreadable image renders a placeholder and logs a warning once.
 - `ListView` virtualizes its content: only visible rows exist as nodes. Each row is produced by an `item` template inside the list:
@@ -706,7 +706,7 @@ ListView
         Color: Theme.TextMuted
 ```
 
-- `TableView` is the way to show tabular data (a list of records or maps) with sorting and selection. Each `TableColumn` has the primary argument `Header` and the properties `Value` (a function from a row to the displayed value, required unless there is a `cell` template), `SortKey` (a function; defaults to `Value`), `Width` (default `SizeMode.Automatic`) and `TextAlign`. A `cell(line, index)` template inside the column builds custom nodes for the cell. Numbers sort numerically, text sorts alphabetically without regard to case, `null` sorts last, and when a column mixes types, numbers sort before text. Values read from Csv are text, so a numeric column needs `SortKey: line => ToFloat(line.Get("size"), 0)`. Rows are virtualized.
+- `TableView` is the way to show tabular data (a list of records or maps) with sorting and selection. Each `TableColumn` has the primary argument `Header` and the properties `Value` (a function from a row to the displayed value, required unless there is a `cell` template), `SortKey` (a function; defaults to `Value`), `Width` (default `SizeMode.Automatic`) and `TextAlign`. A `cell(line, index)` template inside the column builds custom nodes for the cell. Numbers sort numerically, text sorts alphabetically without regard to case, `null` sorts last, and when a column mixes types, numbers sort before text. Values read from Csv are text, so a numeric column needs `SortKey: line => ToNumber(line.Get("size"), 0)`. Rows are virtualized.
 
 ```
 TableView
@@ -818,8 +818,8 @@ Every theme provides these tokens, and a derived theme overrides any of them:
 A top-level PascalCase declaration (an entity, function, record or enumeration) with one of these names is error `E0402`. `ctrl docs --names` prints the current list.
 
 - **Namespaces:** `Math`, `Time`, `Format`, `Json`, `Yaml`, `Toml`, `Csv`, `Xml`, `Base64`, `Hash`, `Uuid`, `Url`, `RegularExpression`, `Database`, `Http`, `Storage`, `FileSystem`, `Path`, `System`, `Environment`, `Process`, `Console`, `Runtime`, `UserInterface`, `Desktop`, `Accessibility`, `Dbus`, `Automation`, `Task`, `Log`, `Color`, `Theme`, `DataStore`, `Sessions`, `Agents`, `Providers`, `Questions`, `Setup`, `FirstRun`, `Boot`, `Tour`, `Markdown`.
-- **Globals:** `Print`, `Dump`, `TypeOf`, `ToString`, `ToInteger`, `ToFloat`, `Range`, `Map`, `Set`, `Error`, `Assert`, `AssertEqual`, `AssertThrows`, `Exit`, `Retry`, `LinearGradient`, `Untrack`, `OnCleanup`, `Dark`, `Light`.
-- **Types:** `Null`, `Boolean`, `Integer`, `Float`, `Number`, `String`, `Duration`, `Percent`, `List`, `Range`, `Bytes`, `Function`, `Command`, `Any`, and every handle and record named in this document.
+- **Globals:** `Print`, `Dump`, `TypeOf`, `ToText`, `ToInteger`, `ToNumber`, `Range`, `Map`, `Set`, `Error`, `Assert`, `AssertEqual`, `AssertThrows`, `Exit`, `Retry`, `LinearGradient`, `Untrack`, `OnCleanup`, `Dark`, `Light`.
+- **Types:** `Null`, `Condition`, `Integer`, `Number`, `Text`, `Duration`, `Percent`, `List`, `Range`, `Bytes`, `Function`, `Command`, `Any`, and every handle and record named in this document.
 - **Widgets:** `Row`, `Column`, `Stack`, `Grid`, `ScrollView`, `Splitter`, `TabView`, `Tab`, `TitleBar`, `Spacer`, `Divider`, `Text`, `Button`, `Input`, `TextArea`, `CheckBox`, `Switch`, `Slider`, `Dropdown`, `DatePicker`, `Progress`, `Image`, `ListView`, `TableView`, `TableColumn`, `Canvas`, `MenuBar`, `Menu`, `MenuItem`, `Separator`, `ContextMenu`.
 - **Enumerations:** every one in the table at the end of this document.
 
@@ -864,7 +864,7 @@ Permissions are ceilings, and nothing widens one silently.
 
 ## Enumerations
 
-Built-in enumerations behave exactly like enumerations declared in a script (`Alignment.Center`, `Page.Overview`): members are compared by identity, convert with `ToString`, and are listed by `Members()`.
+Built-in enumerations behave exactly like enumerations declared in a script (`Alignment.Center`, `Page.Overview`): members are compared by identity, convert with `ToText`, and are listed by `Members()`.
 
 | Enumeration | Members | Used by |
 | --- | --- | --- |

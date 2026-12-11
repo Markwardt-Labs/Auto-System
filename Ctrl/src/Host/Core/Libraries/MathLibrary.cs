@@ -33,7 +33,7 @@ internal sealed class MathLibrary(IValueOperations operations) : IBuiltinLibrary
         }
 
         double result = round(arguments.Number(0));
-        return double.IsFinite(result) && Math.Abs(result) < 9.2e18 ? new IntegerValue((long)result) : new FloatValue(result);
+        return double.IsFinite(result) && Math.Abs(result) < 9.2e18 ? new IntegerValue((long)result) : new NumberValue(result);
     }
 
     /// <inheritdoc />
@@ -44,10 +44,10 @@ internal sealed class MathLibrary(IValueOperations operations) : IBuiltinLibrary
         registry.Constant(owner, "Tau", "Two pi.", Math.Tau);
         registry.Constant(owner, "Euler", "The base of natural logarithms.", Math.E);
         registry.Constant(owner, "Infinity", "Positive infinity.", double.PositiveInfinity);
-        registry.Constant(owner, "NotANumber", "The not-a-number float.", double.NaN);
+        registry.Constant(owner, "NotANumber", "The not-a-number value.", double.NaN);
         registry.Function(owner, "Absolute(value)", "The absolute value.", arguments => arguments[0] is IntegerValue integer
             ? (integer.Value == long.MinValue ? throw ScriptException.ArithmeticError("Integer overflow") : new IntegerValue(Math.Abs(integer.Value)))
-            : new FloatValue(Math.Abs(arguments.Number(0))));
+            : new NumberValue(Math.Abs(arguments.Number(0))));
         registry.Function(owner, "Sign(value)", "-1, 0 or 1.", arguments => double.IsNaN(arguments.Number(0)) ? double.NaN : Math.Sign(arguments.Number(0)));
         registry.Function(owner, "FloorDivide(dividend, divisor)", "Floor division of integers.", arguments =>
         {
@@ -80,7 +80,7 @@ internal sealed class MathLibrary(IValueOperations operations) : IBuiltinLibrary
         registry.Function(owner, "Floor(value)", "Rounds down.", arguments => Whole(arguments, Math.Floor));
         registry.Function(owner, "Ceiling(value)", "Rounds up.", arguments => Whole(arguments, Math.Ceiling));
         registry.Function(owner, "Truncate(value)", "Rounds toward zero.", arguments => Whole(arguments, Math.Truncate));
-        registry.Function(owner, "Round(value, digits = 0)", "Rounds half away from zero; an Integer when digits is 0, otherwise a Float.", arguments =>
+        registry.Function(owner, "Round(value, digits = 0)", "Rounds half away from zero; an Integer when digits is 0, otherwise a Number.", arguments =>
         {
             long digits = arguments.Integer(1);
             if (digits is < 0 or > 15)
@@ -88,7 +88,7 @@ internal sealed class MathLibrary(IValueOperations operations) : IBuiltinLibrary
                 throw ScriptException.ValueError("The digits must be from 0 to 15");
             }
 
-            return digits == 0 ? Whole(arguments, value => Math.Round(value, MidpointRounding.AwayFromZero)) : new FloatValue(Math.Round(arguments.Number(0), (int)digits, MidpointRounding.AwayFromZero));
+            return digits == 0 ? Whole(arguments, value => Math.Round(value, MidpointRounding.AwayFromZero)) : new NumberValue(Math.Round(arguments.Number(0), (int)digits, MidpointRounding.AwayFromZero));
         });
         registry.Function(owner, "SquareRoot(value)", "The square root.", arguments => Math.Sqrt(arguments.Number(0)));
         registry.Function(owner, "Power(base, exponent)", "Raises to a power, like the ** operator.", arguments => operations.Power(arguments[0], arguments[1]));
@@ -102,8 +102,8 @@ internal sealed class MathLibrary(IValueOperations operations) : IBuiltinLibrary
         registry.Function(owner, "ArcTangent(value)", "Inverse tangent in radians.", arguments => Math.Atan(arguments.Number(0)));
         registry.Function(owner, "ArcTangent2(y, x)", "The angle of a point in radians.", arguments => Math.Atan2(arguments.Number(0), arguments.Number(1)));
         registry.Function(owner, "Interpolate(start, end, ratio)", "Linear interpolation.", arguments => arguments.Number(0) + ((arguments.Number(1) - arguments.Number(0)) * arguments.Number(2)));
-        registry.Function(owner, "IsNotANumber(value)", "Whether the value is the not-a-number float.", arguments => double.IsNaN(arguments.Number(0)));
-        registry.Function(owner, "Random()", "A float from 0 inclusive to 1 exclusive.", _ => Locked(() => random.NextDouble()));
+        registry.Function(owner, "IsNotANumber(value)", "Whether the value is the not-a-number value.", arguments => double.IsNaN(arguments.Number(0)));
+        registry.Function(owner, "Random()", "A number from 0 inclusive to 1 exclusive.", _ => Locked(() => random.NextDouble()));
         registry.Function(owner, "RandomInteger(lowest, highest)", "An integer from lowest to highest exclusive.", arguments =>
             arguments.Integer(0) < arguments.Integer(1) ? Locked(() => random.NextInt64(arguments.Integer(0), arguments.Integer(1))) : throw ScriptException.ValueError("The lowest value must be less than the highest"));
         registry.Function(owner, "Seed(value)", "Makes Random sequences reproducible.", arguments =>

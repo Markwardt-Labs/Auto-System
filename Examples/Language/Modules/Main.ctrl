@@ -21,7 +21,7 @@ constant bed = Rectangle("Bed", 5.0, 7.0)
 /// maximum: the longest plot name shown before it is shortened
 /// unit: the unit the plot sizes are written in
 function Main(
-  title: String = "garden plots report",
+  title: Text = "garden plots report",
   maximum: Integer = 14,
   unit: Unit = .Feet) -> ExitCode
   constant plots = []

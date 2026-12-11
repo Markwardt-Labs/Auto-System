@@ -3,7 +3,7 @@
 import "Look" as Look
 
 /// A titled page with a slot for header actions, the main content and a footer.
-component Page(title: String)
+component Page(title: Text)
   Column
     Grow: 1
     Padding: 12
@@ -25,9 +25,9 @@ component Page(title: String)
 
 /// A list with one remove button per entry. The callbacks are typed, so a wrong function is found by check.
 component RemovableList(
-  entries: List<String>,
-  describe: Function(String) -> String,
-  onRemove: Function(String))
+  entries: List<Text>,
+  describe: Function(Text) -> Text,
+  onRemove: Function(Text))
   Column
     Gap: 4
 
@@ -43,7 +43,7 @@ component RemovableList(
           Style: Look.Danger
 
 /// A yes or no question. `Confirm.Ask(question)` returns true, false, or null when closed from its title bar.
-window Confirm(question: String) hidden
+window Confirm(question: Text) hidden
   Title: "Please confirm"
   Kind: .Dialog
   Width: 340

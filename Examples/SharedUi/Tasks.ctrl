@@ -8,10 +8,10 @@ application
   Name: "Kit Tasks"
   Permissions: []
 
-state tasks: List<String> = ["Water the plants", "Send the report"]
+state tasks: List<Text> = ["Water the plants", "Send the report"]
 state draft = ""
 
-function Bullet(task: String) -> String => "- {task}"
+function Bullet(task: Text) -> Text => "- {task}"
 
 function Add()
   constant task = draft.Trim()
@@ -19,7 +19,7 @@ function Add()
   tasks.Add(task)
   draft = ""
 
-function Remove(task: String)
+function Remove(task: Text)
   if Kit.Confirm.Ask("Remove '{task}'?") == true
     tasks.Remove(task)
 
@@ -45,7 +45,7 @@ window MainWindow
       Text "{tasks.Length} to do"
 
 /// Starts a removal, answers the dialog it opens and waits for the removal to finish.
-function Answer(task: String, remove: Boolean)
+function Answer(task: Text, remove: Condition)
   constant removal = Task.Start(Remove, task)
   Automation.WaitUntil(() => Automation.Windows().Any(_.Title == "Please confirm"))
   constant dialog = Automation.Windows().Find(_.Title == "Please confirm")

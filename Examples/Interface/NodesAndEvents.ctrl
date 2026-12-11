@@ -8,8 +8,8 @@ enumeration Filter
 
 record Card
   Identifier: Integer key
-  Title: String
-  Done: Boolean = false
+  Title: Text
+  Done: Condition = false
 
 state cards: List<Card> = [
   Card(Identifier: 1, Title: "Write report"),
@@ -24,7 +24,7 @@ state hovered: Integer? = null
 state lastClick = "none"
 state settings: Map = Map(compact: false, owner: "me")
 
-function Matches(card: Card) -> Boolean
+function Matches(card: Card) -> Condition
   constant found = card.Title.ToLowerCase().Contains(query.ToLowerCase())
   match filter
     Filter.All => found
@@ -44,7 +44,7 @@ function EditCard(card: Card) => Editor.Open(card)
 function FocusFirstEdit()
   if visibleCards.Length > 0 then MainWindow.EditButton[visibleCards[0].Identifier].Focus()
 
-component Panel(title: String, onClear: Function)
+component Panel(title: Text, onClear: Function)
   Column
     Gap: 6
     Background: Theme.Surface
@@ -168,5 +168,5 @@ window FilterPopup(current: Filter, onPick: Function) hidden
     thisWindow.Close()
   Column
     for choice in Filter.Members()
-      Button(ToString(choice)) => Pick(choice)
+      Button(ToText(choice)) => Pick(choice)
         Selected: choice == current

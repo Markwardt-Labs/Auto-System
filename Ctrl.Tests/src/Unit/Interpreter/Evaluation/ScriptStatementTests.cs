@@ -82,7 +82,7 @@ public sealed class ScriptStatementTests
     [InlineData("let sum = 0\nfor i in 0..4\n  sum += i\nsum", "6")]
     [InlineData("let sum = 0\nfor i in 0..=4\n  sum += i\nsum", "10")]
     [InlineData("let text = \"\"\nfor c in \"héy\"\n  text += c + \".\"\ntext", "\"h.é.y.\"")]
-    [InlineData("let keys = []\nfor [key, value] in Map(a: 1, b: 2)\n  keys.Add(key + ToString(value))\nkeys", "[\"a1\", \"b2\"]")]
+    [InlineData("let keys = []\nfor [key, value] in Map(a: 1, b: 2)\n  keys.Add(key + ToText(value))\nkeys", "[\"a1\", \"b2\"]")]
     [InlineData("let n = 0\nfor _ in 0..3\n  n += 1\nn", "3")]
     [InlineData("let n = 0\nfor item in Set([1, 2, 2, 3])\n  n += item\nn", "6")]
     [InlineData("let found = null\nfor i in 0..10\n  if i == 4\n    found = i\n    break\nfound", "4")]
@@ -200,10 +200,10 @@ public sealed class ScriptStatementTests
     }
 
     [Theory]
-    [InlineData("let a: Float = 1\na", "1.0")]
+    [InlineData("let a: Number = 1\na", "1.0")]
     [InlineData("let a: Integer = 1\na", "1")]
-    [InlineData("let a: String? = null\na", "null")]
-    [InlineData("let a: Integer | String = \"x\"\na", "\"x\"")]
+    [InlineData("let a: Text? = null\na", "null")]
+    [InlineData("let a: Integer | Text = \"x\"\na", "\"x\"")]
     [InlineData("let a: List<Integer> = [1, 2]\na", "[1, 2]")]
     [InlineData("let a: Number = 2.5\na", "2.5")]
     public async Task AnnotationsAcceptMatchingValuesAndWidenIntegers(string body, string expected)
@@ -213,8 +213,8 @@ public sealed class ScriptStatementTests
     [InlineData("let a: Integer = 1.5")]
     [InlineData("let a: List<Integer> = [\"x\"]")]
     [InlineData("let a: Map<Integer> = Map(k: \"x\")")]
-    [InlineData("let a: String = null")]
-    [InlineData("let a: Integer | String = 1.5")]
+    [InlineData("let a: Text = null")]
+    [InlineData("let a: Integer | Text = 1.5")]
     public async Task AnnotationsRejectMismatchedValues(string body)
         => Assert.Equal("TypeError", await harness.FailureKind(body));
 
@@ -224,5 +224,5 @@ public sealed class ScriptStatementTests
 
     [Fact]
     public async Task AssignmentWidensIntegersForFloatAnnotations()
-        => Assert.Equal("2.0", await harness.Eval("let a: Float = 1.5\na = 2\na"));
+        => Assert.Equal("2.0", await harness.Eval("let a: Number = 1.5\na = 2\na"));
 }

@@ -158,7 +158,7 @@ public sealed class TimeAutomationTests
     [Fact]
     public async Task WaitUntilReturnsAtOnceWhenTheConditionHolds()
     {
-        await Create().WaitUntil(Condition(_ => BooleanValue.True), TimeSpan.FromSeconds(5));
+        await Create().WaitUntil(Condition(_ => ConditionValue.True), TimeSpan.FromSeconds(5));
 
         Assert.Equal(TimeSpan.Zero, clock.Monotonic);
     }
@@ -170,7 +170,7 @@ public sealed class TimeAutomationTests
         IScriptCallable condition = Condition(call =>
         {
             seen = call;
-            return BooleanValue.Of(call >= 3);
+            return ConditionValue.Of(call >= 3);
         });
 
         await Create().WaitUntil(condition, TimeSpan.FromSeconds(5));
@@ -181,7 +181,7 @@ public sealed class TimeAutomationTests
     [Fact]
     public async Task WaitUntilMovesVirtualTimeWhileItWaits()
     {
-        await Create().WaitUntil(Condition(call => BooleanValue.Of(call >= 3)), TimeSpan.FromSeconds(5));
+        await Create().WaitUntil(Condition(call => ConditionValue.Of(call >= 3)), TimeSpan.FromSeconds(5));
 
         Assert.True(clock.Monotonic > TimeSpan.Zero);
     }
@@ -197,7 +197,7 @@ public sealed class TimeAutomationTests
             fired = true;
         });
 
-        await time.WaitUntil(Condition(_ => BooleanValue.Of(fired)), TimeSpan.FromSeconds(5));
+        await time.WaitUntil(Condition(_ => ConditionValue.Of(fired)), TimeSpan.FromSeconds(5));
 
         Assert.True(fired);
     }
@@ -207,7 +207,7 @@ public sealed class TimeAutomationTests
     {
         TimeAutomation time = Create();
 
-        ScriptException failure = await Assert.ThrowsAsync<ScriptException>(async () => await time.WaitUntil(Condition(_ => BooleanValue.False), TimeSpan.FromMilliseconds(40)));
+        ScriptException failure = await Assert.ThrowsAsync<ScriptException>(async () => await time.WaitUntil(Condition(_ => ConditionValue.False), TimeSpan.FromMilliseconds(40)));
 
         Assert.Equal("TimeoutError", failure.Error.Kind.Name);
         Assert.True(clock.Monotonic >= TimeSpan.FromMilliseconds(40));
@@ -216,7 +216,7 @@ public sealed class TimeAutomationTests
     [Fact]
     public async Task WaitUntilTimeoutNamesTheTimeout()
     {
-        ScriptException failure = await Assert.ThrowsAsync<ScriptException>(async () => await Create().WaitUntil(Condition(_ => BooleanValue.False), TimeSpan.FromMilliseconds(20)));
+        ScriptException failure = await Assert.ThrowsAsync<ScriptException>(async () => await Create().WaitUntil(Condition(_ => ConditionValue.False), TimeSpan.FromMilliseconds(20)));
 
         Assert.Contains("00:00:00.0200000", failure.Message);
     }
@@ -246,7 +246,7 @@ public sealed class TimeAutomationTests
         using CancellationTokenSource source = new();
         source.Cancel();
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await Create().WaitUntil(Condition(_ => BooleanValue.False), TimeSpan.FromSeconds(30), source.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await Create().WaitUntil(Condition(_ => ConditionValue.False), TimeSpan.FromSeconds(30), source.Token));
     }
 
     [Fact]
@@ -256,7 +256,7 @@ public sealed class TimeAutomationTests
         IScriptCallable condition = Condition(call =>
         {
             calls = call;
-            return BooleanValue.False;
+            return ConditionValue.False;
         });
 
         await Assert.ThrowsAsync<ScriptException>(async () => await Create().WaitUntil(condition, TimeSpan.Zero));
@@ -269,7 +269,7 @@ public sealed class TimeAutomationTests
     {
         TimeAutomation time = Create(TimeSpan.FromMilliseconds(10));
 
-        ScriptException failure = await Assert.ThrowsAsync<ScriptException>(async () => await time.WaitUntil(Condition(_ => BooleanValue.False), TimeSpan.FromHours(1)));
+        ScriptException failure = await Assert.ThrowsAsync<ScriptException>(async () => await time.WaitUntil(Condition(_ => ConditionValue.False), TimeSpan.FromHours(1)));
 
         Assert.Equal("TimeoutError", failure.Error.Kind.Name);
         Assert.Contains("budget", failure.Message);

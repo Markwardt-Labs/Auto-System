@@ -1,7 +1,7 @@
 /// Wallpapers reach the compositor as PNG files: other formats are converted once with ImageMagick.
 
 /// Returns the path of a PNG for a picture, converting the picture when it is another format.
-function Prepare(picture: String) -> String
+function Prepare(picture: Text) -> Text
   constant full = Path.Absolute(picture)
   if !FileSystem.IsFile(full)
     throw "{full} does not exist."

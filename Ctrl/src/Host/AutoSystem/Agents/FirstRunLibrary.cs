@@ -24,7 +24,7 @@ internal sealed class FirstRunLibrary(IAgentRuntime runtime) : IBuiltinLibrary
         registry.Function(owner, "AgentFlow()", "The identifier of the agent creation flow that the Agent step shows, for the functions of Setup.", _ =>
         {
             runtime.Require("Reading the first run");
-            return new StringValue(runtime.Flows.FirstRunId);
+            return new TextValue(runtime.Flows.FirstRunId);
         }, "Agents");
         registry.Function(owner, "State()", "What the pages show, as a Map: step (Network, Password, Agent, Setup or Done), error, busy, log (the newest lines), progress (null, or a Map with index, total, stepId, title, phase as Started, Succeeded, Failed or Working, summary, activity and output), percent and currentTask.", _ =>
         {

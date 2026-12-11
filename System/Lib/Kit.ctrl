@@ -10,7 +10,7 @@ component Card(padding = 24)
     slot
 
 /// A message box: a note, or an error when danger is true.
-component Banner(text: String, danger: Boolean = false)
+component Banner(text: Text, danger: Condition = false)
   Row
     Padding: 12
     Background: if danger then Theme.Danger.WithAlpha(0.2) else Theme.SurfaceAlternate
@@ -23,7 +23,7 @@ component Banner(text: String, danger: Boolean = false)
       Color: if danger then Theme.Danger else Theme.Text
 
 /// A section that shows its content only while opened with its header.
-component Disclosure(header: String, expanded: Boolean = false)
+component Disclosure(header: Text, expanded: Condition = false)
   state open = expanded
 
   Column
@@ -34,7 +34,7 @@ component Disclosure(header: String, expanded: Boolean = false)
       slot
 
 /// A dark console box with the newest lines of a log, the current task above them.
-component LogBox(lines: List<String>, task: String = "", height = 200)
+component LogBox(lines: List<Text>, task: Text = "", height = 200)
   Column
     Padding: 12
     Gap: 8
@@ -54,7 +54,7 @@ component LogBox(lines: List<String>, task: String = "", height = 200)
         Selectable: true
 
 /// A page title with a quieter line under it.
-component Title(title: String, subtitle: String = "")
+component Title(title: Text, subtitle: Text = "")
   Column
     Gap: 6
     Align: .Center

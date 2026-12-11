@@ -174,8 +174,8 @@ internal sealed class UiAutomation(Func<IUiRuntime?> runtime, string screenshotD
         (IUiRuntime ui, IWindowInstance window, SceneNode target) = await Locate(node, cancellation);
         string text = target.Kind switch
         {
-            SceneWidgetKind.CheckBox or SceneWidgetKind.Switch => value is BooleanValue flag ? flag.Value ? "true" : "false" : throw ScriptException.TypeError($"A {target.Kind} takes a Boolean but got {value.TypeName}"),
-            SceneWidgetKind.Slider => value is IntegerValue or FloatValue ? Number(value).ToString(CultureInfo.InvariantCulture) : throw ScriptException.TypeError($"A Slider takes a number but got {value.TypeName}"),
+            SceneWidgetKind.CheckBox or SceneWidgetKind.Switch => value is ConditionValue flag ? flag.Value ? "true" : "false" : throw ScriptException.TypeError($"A {target.Kind} takes a Condition but got {value.TypeName}"),
+            SceneWidgetKind.Slider => value is IntegerValue or NumberValue ? Number(value).ToString(CultureInfo.InvariantCulture) : throw ScriptException.TypeError($"A Slider takes a number but got {value.TypeName}"),
             SceneWidgetKind.DatePicker => value is IntegerValue whole ? whole.Value.ToString(CultureInfo.InvariantCulture) : throw ScriptException.TypeError($"A DatePicker takes the time in milliseconds as an Integer but got {value.TypeName}"),
             SceneWidgetKind.Input or SceneWidgetKind.TextArea => value.ToText(),
             _ => throw ScriptException.UnsupportedError($"Automation.SetValue works on a Slider, DatePicker, CheckBox, Switch or Input, not on a {target.Kind}"),
@@ -321,7 +321,7 @@ internal sealed class UiAutomation(Func<IUiRuntime?> runtime, string screenshotD
     }
 
     private double Number(ScriptValue value)
-        => value is IntegerValue whole ? whole.Value : ((FloatValue)value).Value;
+        => value is IntegerValue whole ? whole.Value : ((NumberValue)value).Value;
 
     private IReadOnlyList<string> Displayed(SceneNode node)
     {
@@ -367,7 +367,7 @@ internal sealed class UiAutomation(Func<IUiRuntime?> runtime, string screenshotD
                         }
                     }
 
-                    return value is StringValue label ? label.Text : value is EnumerationMember member ? member.Name : value.ToText();
+                    return value is TextValue label ? label.Text : value is EnumerationMember member ? member.Name : value.ToText();
                 }
 
             case SceneWidgetKind.ListView or SceneWidgetKind.TableView:
@@ -382,7 +382,7 @@ internal sealed class UiAutomation(Func<IUiRuntime?> runtime, string screenshotD
                 }
 
             case SceneWidgetKind.TabView:
-                return value is StringValue title ? title.Text : value.ToText();
+                return value is TextValue title ? title.Text : value.ToText();
             default:
                 throw ScriptException.UnsupportedError($"Automation.Select works on a Dropdown, ListView, TableView or TabView, not on a {node.Kind}");
         }

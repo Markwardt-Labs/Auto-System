@@ -43,7 +43,7 @@ internal static class JsonParameters
                 null => false,
                 JsonValue value when value.GetValueKind() is JsonValueKind.True or JsonValueKind.False => value.GetValue<bool>(),
                 JsonValue value when value.GetValueKind() == JsonValueKind.Null => false,
-                _ => throw Invalid($"The parameter '{name}' must be a boolean"),
+                _ => throw Invalid($"The parameter '{name}' must be a condition"),
             };
 
         /// <summary>

@@ -16,9 +16,9 @@ internal enum ScriptTypeKind
     Null,
 
     /// <summary>
-    /// <c>Boolean</c>.
+    /// <c>Condition</c>.
     /// </summary>
-    Boolean,
+    Condition,
 
     /// <summary>
     /// <c>Integer</c>.
@@ -26,19 +26,14 @@ internal enum ScriptTypeKind
     Integer,
 
     /// <summary>
-    /// <c>Float</c>.
-    /// </summary>
-    Float,
-
-    /// <summary>
-    /// <c>Number</c>, which is <c>Integer | Float</c>.
+    /// <c>Number</c>.
     /// </summary>
     Number,
 
     /// <summary>
-    /// <c>String</c>.
+    /// <c>Text</c>.
     /// </summary>
-    String,
+    Text,
 
     /// <summary>
     /// <c>Color</c>.

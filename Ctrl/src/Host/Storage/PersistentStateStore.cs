@@ -201,7 +201,7 @@ internal sealed class PersistentStateStore(IInstanceContext context, IStoreAcces
             return;
         }
 
-        MapValue entry = MapValue.Of([new("Value", value), new("Reason", new StringValue(reason)), new("Time", new IntegerValue(clock.Now.ToUnixTimeMilliseconds()))]);
+        MapValue entry = MapValue.Of([new("Value", value), new("Reason", new TextValue(reason)), new("Time", new IntegerValue(clock.Now.ToUnixTimeMilliseconds()))]);
         await access.Set(StoreKey(key, key.Key, "rejected"), entry, context.Name, cancellation);
     }
 

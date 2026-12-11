@@ -9,11 +9,11 @@ enumeration Tier
 
 record Contact
   Identifier: Integer key
-  Name: String
-  Email: String
+  Name: Text
+  Email: Text
   Tier: Tier = .Free
-  Handle: String? = null formerly Alias    // renamed from Alias, old data still converts
-  Token: String = Uuid.New()               // evaluated again for every new record
+  Handle: Text? = null formerly Alias    // renamed from Alias, old data still converts
+  Token: Text = Uuid.New()               // evaluated again for every new record
 
 function Main()
   Records()

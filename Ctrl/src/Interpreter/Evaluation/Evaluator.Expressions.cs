@@ -57,10 +57,10 @@ internal sealed partial class Evaluator
         => literal switch
         {
             IntegerLiteralSyntax integer => new IntegerValue(integer.Value),
-            FloatLiteralSyntax number => new FloatValue(number.Value),
-            BooleanLiteralSyntax boolean => BooleanValue.Of(boolean.Value),
+            FloatLiteralSyntax number => new NumberValue(number.Value),
+            BooleanLiteralSyntax boolean => ConditionValue.Of(boolean.Value),
             NullLiteralSyntax => NullValue.Instance,
-            StringLiteralSyntax text => new StringValue(string.Concat(text.Parts.OfType<TextPartSyntax>().Select(part => part.Text))),
+            StringLiteralSyntax text => new TextValue(string.Concat(text.Parts.OfType<TextPartSyntax>().Select(part => part.Text))),
             ColorLiteralSyntax color => new ColorValue(color.Red, color.Green, color.Blue, color.Alpha),
             DurationLiteralSyntax duration => new DurationValue((long)(duration.Amount * DurationValue.UnitNanoseconds[UnitKey(duration.Unit)])),
             PercentLiteralSyntax percent => new PercentValue((double)percent.Value),
@@ -93,7 +93,7 @@ internal sealed partial class Evaluator
             }
         }
 
-        return new StringValue(builder.ToString());
+        return new TextValue(builder.ToString());
     }
 
     private async ValueTask<ScriptValue> EvalCommand(CommandLiteralSyntax command, IScriptScope scope, ExecutionFrame frame)
@@ -134,7 +134,7 @@ internal sealed partial class Evaluator
     {
         ScriptValue operand = await Eval(unary.Operand, scope, frame);
         frame.Current = unary.Span;
-        return unary.Operator == UnaryOperator.Negate ? operations.Negate(operand) : BooleanValue.Of(!operations.IsTrue(operand));
+        return unary.Operator == UnaryOperator.Negate ? operations.Negate(operand) : ConditionValue.Of(!operations.IsTrue(operand));
     }
 
     private bool IsShorthand(ExpressionSyntax expression)
@@ -148,9 +148,9 @@ internal sealed partial class Evaluator
         switch (binary.Operator)
         {
             case BinaryOperator.And:
-                return BooleanValue.Of(operations.IsTrue(await Eval(binary.Left, scope, frame)) && operations.IsTrue(await Eval(binary.Right, scope, frame)));
+                return ConditionValue.Of(operations.IsTrue(await Eval(binary.Left, scope, frame)) && operations.IsTrue(await Eval(binary.Right, scope, frame)));
             case BinaryOperator.Or:
-                return BooleanValue.Of(operations.IsTrue(await Eval(binary.Left, scope, frame)) || operations.IsTrue(await Eval(binary.Right, scope, frame)));
+                return ConditionValue.Of(operations.IsTrue(await Eval(binary.Left, scope, frame)) || operations.IsTrue(await Eval(binary.Right, scope, frame)));
             case BinaryOperator.Coalesce:
                 ScriptValue first = await Eval(binary.Left, scope, frame, expected);
                 return first is NullValue ? await Eval(binary.Right, scope, frame, expected) : first;
@@ -170,7 +170,7 @@ internal sealed partial class Evaluator
                     right = await Eval(binary.Right, scope, frame, TypeOfMember(left));
                 }
 
-                return BooleanValue.Of(operations.Equal(left, right) == (binary.Operator == BinaryOperator.Equal));
+                return ConditionValue.Of(operations.Equal(left, right) == (binary.Operator == BinaryOperator.Equal));
         }
 
         ScriptValue leftValue = await Eval(binary.Left, scope, frame);
@@ -184,11 +184,11 @@ internal sealed partial class Evaluator
             BinaryOperator.Divide => operations.Divide(leftValue, rightValue),
             BinaryOperator.Remainder => operations.Remainder(leftValue, rightValue),
             BinaryOperator.Power => operations.Power(leftValue, rightValue),
-            BinaryOperator.Less => BooleanValue.Of(operations.Less(leftValue, rightValue)),
-            BinaryOperator.LessOrEqual => BooleanValue.Of(operations.LessOrEqual(leftValue, rightValue)),
-            BinaryOperator.Greater => BooleanValue.Of(operations.Greater(leftValue, rightValue)),
-            BinaryOperator.GreaterOrEqual => BooleanValue.Of(operations.GreaterOrEqual(leftValue, rightValue)),
-            BinaryOperator.In => BooleanValue.Of(operations.Contains(leftValue, rightValue)),
+            BinaryOperator.Less => ConditionValue.Of(operations.Less(leftValue, rightValue)),
+            BinaryOperator.LessOrEqual => ConditionValue.Of(operations.LessOrEqual(leftValue, rightValue)),
+            BinaryOperator.Greater => ConditionValue.Of(operations.Greater(leftValue, rightValue)),
+            BinaryOperator.GreaterOrEqual => ConditionValue.Of(operations.GreaterOrEqual(leftValue, rightValue)),
+            BinaryOperator.In => ConditionValue.Of(operations.Contains(leftValue, rightValue)),
             _ => throw ScriptException.UnsupportedError($"The operator {binary.Operator} is not supported"),
         };
     }
@@ -220,7 +220,7 @@ internal sealed partial class Evaluator
     private async ValueTask<ScriptValue> EvalIs(IsExpressionSyntax test, IScriptScope scope, ExecutionFrame frame)
     {
         ScriptValue value = await Eval(test.Operand, scope, frame);
-        return BooleanValue.Of(operations.IsType(value, ResolveType(test.Type, scope)));
+        return ConditionValue.Of(operations.IsType(value, ResolveType(test.Type, scope)));
     }
 
     private async ValueTask<ScriptValue> EvalRange(RangeExpressionSyntax range, IScriptScope scope, ExecutionFrame frame)

@@ -13,7 +13,7 @@ public sealed class ScriptStreamTests
     [Fact]
     public async Task AForLoopIteratesAStreamAndClosesItAtTheEnd()
     {
-        FakeItemStream stream = new(new StringValue("a"), new StringValue("b"));
+        FakeItemStream stream = new(new TextValue("a"), new TextValue("b"));
 
         ScriptValue result = await Consume(stream, "let seen = []\nfor line in lines\n  seen.Add(line)\nseen");
 
@@ -59,7 +59,7 @@ public sealed class ScriptStreamTests
     [Fact]
     public async Task DestructuringWorksOnStreamItems()
     {
-        FakeItemStream stream = new(ListValue.Of([new StringValue("k"), new IntegerValue(1)]));
+        FakeItemStream stream = new(ListValue.Of([new TextValue("k"), new IntegerValue(1)]));
 
         ScriptValue result = await Consume(stream, "let out = []\nfor [name, value] in lines\n  out.Add(\"{name}={value}\")\nout");
 

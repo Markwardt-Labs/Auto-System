@@ -22,7 +22,7 @@ public sealed class ReloadStyleAndSlotTests
     public async Task ComponentStateSurvivesAReloadByPositionKeyAndComponent()
     {
         await using RuntimeFixture fixture = new();
-        fixture.Write("Kit.ctrl", "component Counter(label: String)\n  state hits = 0\n  Button \"{label} {hits}\" => hits += 1\n");
+        fixture.Write("Kit.ctrl", "component Counter(label: Text)\n  state hits = 0\n  Button \"{label} {hits}\" => hits += 1\n");
         string text = """
             import "Kit" as Kit
 

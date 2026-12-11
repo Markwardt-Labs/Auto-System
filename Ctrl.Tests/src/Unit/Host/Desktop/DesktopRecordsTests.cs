@@ -16,14 +16,14 @@ public sealed class DesktopRecordsTests
     [Fact]
     public void CommandLineAndIsOwnHaveDefaults()
     {
-        RecordValue window = DesktopRecords.DesktopWindow.Create([], [new("Identifier", new StringValue("a")), new("Title", new StringValue("t")), new("ApplicationName", new StringValue("n")), new("ProcessId", new IntegerValue(1)), new("X", new IntegerValue(0)), new("Y", new IntegerValue(0)), new("Width", new IntegerValue(1)), new("Height", new IntegerValue(1)), new("IsFocused", BooleanValue.False), new("IsMinimized", BooleanValue.False), new("IsMaximized", BooleanValue.False)]);
+        RecordValue window = DesktopRecords.DesktopWindow.Create([], [new("Identifier", new TextValue("a")), new("Title", new TextValue("t")), new("ApplicationName", new TextValue("n")), new("ProcessId", new IntegerValue(1)), new("X", new IntegerValue(0)), new("Y", new IntegerValue(0)), new("Width", new IntegerValue(1)), new("Height", new IntegerValue(1)), new("IsFocused", ConditionValue.False), new("IsMinimized", ConditionValue.False), new("IsMaximized", ConditionValue.False)]);
         Assert.IsType<NullValue>(window.Get("CommandLine"));
-        Assert.False(((BooleanValue)window.Get("IsOwn")).Value);
+        Assert.False(((ConditionValue)window.Get("IsOwn")).Value);
     }
 
     [Fact]
     public void AMissingRequiredFieldIsAnError()
-        => Assert.Throws<ScriptException>(() => DesktopRecords.DesktopWindow.Create([], [new("Identifier", new StringValue("a"))]));
+        => Assert.Throws<ScriptException>(() => DesktopRecords.DesktopWindow.Create([], [new("Identifier", new TextValue("a"))]));
 
     [Fact]
     public void DisplayInformationHasTheDocumentedFields()

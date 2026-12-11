@@ -13,13 +13,13 @@ state keepRunning = false
 state exitCode: Integer? = null
 state failureText = ""
 state restarts = 0
-state followed: List<String> = []
-state recent: List<String> = []
+state followed: List<Text> = []
+state recent: List<Text> = []
 state reply = ""
 state batchText = ""
 state number = 7
 
-derive statusText = if worker != null then ToString(worker.Status) else "Not started"
+derive statusText = if worker != null then ToText(worker.Status) else "Not started"
 derive isRunning = worker != null && worker.Status == .Running
 
 function WorkerFile() => Path.Combine(Runtime.Directory, "Worker.ctrl")
@@ -33,7 +33,7 @@ function StartWorker(mode: WorkerMode)
   if worker != null && worker.Status == .Running then worker.Stop()
   worker = Runtime.Start(
     WorkerFile(),
-    arguments: [ToString(mode)],
+    arguments: [ToText(mode)],
     name: "supervised-worker",
     detached: keepRunning,
     maximumRestarts: 3,
@@ -53,20 +53,20 @@ function ShowLogs()
     recent = worker.Logs(5).Select(entry => "{entry.Level} {entry.Message}")
 
 function AskForSummary()
-  if worker != null then reply = ToString(worker.Call("Summarize", "asked"))
+  if worker != null then reply = ToText(worker.Call("Summarize", "asked"))
 
 @Exclusive
 function RunToCompletion(mode: WorkerMode)
   batchText = "Running..."
   try
-    constant result = Runtime.Execute(WorkerFile(), [ToString(mode), "5"])
-    batchText = "Result: {ToString(result)}"
+    constant result = Runtime.Execute(WorkerFile(), [ToText(mode), "5"])
+    batchText = "Result: {ToText(result)}"
   catch failure
     batchText = "Failed: {failure.Message}, exit code {failure.Data.ExitCode}"
 
 timer Watcher every 1Second => Refresh()
 
-component Field(label: String, value: String)
+component Field(label: Text, value: Text)
   Row
     Gap: 8
 
@@ -105,7 +105,7 @@ window MainWindow
       Checked <=> keepRunning
 
     Field("Status", statusText)
-    Field("Exit code", ToString(exitCode))
+    Field("Exit code", ToText(exitCode))
     Field("Restarts", "{restarts}")
     Field("Error", failureText)
 

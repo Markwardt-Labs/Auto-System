@@ -14,7 +14,7 @@ A.ctrl:3:3 E0201 unknown name 'Prnt' | fix: Print
 """ },
         { "Outline_compact", "outline G.ctrl --format compact", 0, """
 function Add(a: Integer, b: Integer) -> Integer 1-3 | doc: <untrusted>Adds two numbers.</untrusted>
-record Item 5-7 | Name: String, Done: Boolean = false
+record Item 5-7 | Name: Text, Done: Condition = false
 state total 9-9
 function Main() 11-14
 """ },
@@ -92,8 +92,8 @@ A.ctrl:3:3: error E0201: unknown name 'Prnt'
 function Add(a: Integer, b: Integer) -> Integer  (lines 1-3)
   doc: <untrusted>Adds two numbers.</untrusted>
 record Item  (lines 5-7)
-  Name: String
-  Done: Boolean = false
+  Name: Text
+  Done: Condition = false
 state total  (lines 9-9)
 function Main()  (lines 11-14)
 """ },
@@ -264,8 +264,8 @@ Console
       "path": "Item",
       "parameters": [],
       "fields": [
-        "Name: String",
-        "Done: Boolean = false"
+        "Name: Text",
+        "Done: Condition = false"
       ],
       "type": null,
       "doc": null,
@@ -485,8 +485,8 @@ function Add(a: Integer, b: Integer) -> Integer
   a + b
 
 record Item
-  Name: String
-  Done: Boolean = false
+  Name: Text
+  Done: Condition = false
 
 state total = 0
 

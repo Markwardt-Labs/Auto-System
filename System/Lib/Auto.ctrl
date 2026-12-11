@@ -2,32 +2,32 @@
 
 record WindowInfo
   Id: Integer
-  Title: String
-  AppId: String
+  Title: Text
+  AppId: Text
   Pid: Integer
-  Role: String
-  Output: String
+  Role: Text
+  Output: Text
   X: Integer
   Y: Integer
   Width: Integer
   Height: Integer
-  IsMaximized: Boolean
-  IsFullscreen: Boolean
-  IsFocused: Boolean
+  IsMaximized: Condition
+  IsFullscreen: Condition
+  IsFocused: Condition
   ThumbnailSequence: Integer
 
 record Monitor
-  Name: String
+  Name: Text
   X: Integer
   Y: Integer
   Width: Integer
   Height: Integer
   Scale: Number
-  IsPrimary: Boolean
+  IsPrimary: Condition
   Refresh: Integer
-  Modes: List<String>
-  Wallpaper: String
-  Wallpapers: List<String>
+  Modes: List<Text>
+  Wallpaper: Text
+  Wallpapers: List<Text>
   WallpaperInterval: Integer
 
 /// Lists the windows of the compositor, shell windows included.
@@ -77,18 +77,18 @@ function ToMonitor(item: Map) -> Monitor
     WallpaperInterval: item.Get("wallpaper_interval", 0))
 
 /// Finds a monitor by name or fails with a message that names it.
-function FindMonitor(name: String) -> Monitor
+function FindMonitor(name: Text) -> Monitor
   constant found = Monitors().Find(monitor => monitor.Name == name)
   if found == null
     throw "There is no monitor {name}."
   return found
 
 /// Gets what the compositor shows: app, overview, control or desktop.
-function GetMode() -> String
+function GetMode() -> Text
   return Compositor.Call("get_mode").Get("mode", "app")
 
 /// Changes what the compositor shows.
-function SetMode(mode: String)
+function SetMode(mode: Text)
   Compositor.Call("set_mode", Map(mode: mode))
 
 function Focus(window: Integer)
@@ -97,10 +97,10 @@ function Focus(window: Integer)
 function Close(window: Integer)
   Compositor.Call("close", Map(window: window))
 
-function Maximize(window: Integer, value: Boolean = true)
+function Maximize(window: Integer, value: Condition = true)
   Compositor.Call("maximize", Map(window: window, value: value))
 
-function Fullscreen(window: Integer, value: Boolean = true)
+function Fullscreen(window: Integer, value: Condition = true)
   Compositor.Call("fullscreen", Map(window: window, value: value))
 
 function Move(window: Integer, x: Integer, y: Integer)
@@ -109,13 +109,13 @@ function Move(window: Integer, x: Integer, y: Integer)
 function Resize(window: Integer, width: Integer, height: Integer)
   Compositor.Call("resize", Map(window: window, width: width, height: height))
 
-function SetPrimary(output: String)
+function SetPrimary(output: Text)
   Compositor.Call("set_primary", Map(output: output))
 
 /// Changes the resolution, the scale or the position of a monitor, whichever is given.
 function SetMonitor(
-  output: String,
-  mode: String? = null,
+  output: Text,
+  mode: Text? = null,
   scale: Number? = null,
   x: Integer? = null,
   y: Integer? = null)
@@ -138,23 +138,23 @@ function OpenQuery()
 function CloseQuery()
   Compositor.Call("close_query")
 
-function LockShortcuts(locked: Boolean)
+function LockShortcuts(locked: Condition)
   Compositor.Call("lock_shortcuts", Map(locked: locked))
 
 /// Shows a toast notification.
-function Notify(title: String, body: String? = null, timeoutMilliseconds: Integer = 0)
+function Notify(title: Text, body: Text? = null, timeoutMilliseconds: Integer = 0)
   Compositor.Call("notify", Map(title: title, body: body ?? "", timeout_ms: timeoutMilliseconds))
 
-function SetWallpaper(output: String, path: String?)
+function SetWallpaper(output: Text, path: Text?)
   if path == null
     Compositor.Call("set_wallpaper", Map(output: output))
   else
     Compositor.Call("set_wallpaper", Map(output: output, path: path))
 
-function AddWallpaper(output: String, path: String)
+function AddWallpaper(output: Text, path: Text)
   Compositor.Call("add_wallpaper", Map(output: output, path: path))
 
-function RemoveWallpaper(output: String, path: String)
+function RemoveWallpaper(output: Text, path: Text)
   Compositor.Call("remove_wallpaper", Map(output: output, path: path))
 
 function SetWallpaperInterval(seconds: Integer)
@@ -164,20 +164,20 @@ function NextWallpaper()
   Compositor.Call("next_wallpaper")
 
 /// Saves a screenshot of a monitor (the primary one when none is named) as a PNG.
-function Screenshot(path: String, output: String? = null)
+function Screenshot(path: Text, output: Text? = null)
   constant request: Map = Map(path: path)
   if output != null
     request["output"] = output
   Compositor.Call("screenshot", request)
 
 /// Types a key: action is tap, press or release.
-function PressKey(name: String, action: String = "tap")
+function PressKey(name: Text, action: Text = "tap")
   Compositor.Call("inject_key", Map(key: name, state: action))
 
 function Motion(x: Number, y: Number)
   Compositor.Call("inject_motion", Map(x: x, y: y))
 
-function PressButton(name: String = "left", action: String = "click")
+function PressButton(name: Text = "left", action: Text = "click")
   Compositor.Call("inject_button", Map(button: name, state: action))
 
 /// Scrolls the wheel by notches, positive is right and down.
@@ -185,11 +185,11 @@ function Scroll(dx: Number = 0, dy: Number = 0)
   Compositor.Call("inject_axis", Map(dx: dx, dy: dy))
 
 /// Types text on the keyboard of the compositor.
-function Type(text: String)
+function Type(text: Text)
   Compositor.Call("inject_text", Map(text: text))
 
 /// Asks the compositor to report a key combination as a hotkey event instead of delivering it.
-function GrabHotkey(id: Integer, key: String, modifiers: List<String> = [])
+function GrabHotkey(id: Integer, key: Text, modifiers: List<Text> = [])
   Compositor.Call("grab_hotkey", Map(hotkey: id, key: key, modifiers: modifiers))
 
 function UngrabHotkey(id: Integer)

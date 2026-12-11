@@ -23,7 +23,7 @@ derive boxWidth =
     WidthChoice.Percent => 30%
     WidthChoice.Automatic => SizeMode.Automatic
 
-component Box(label: String, tint: Color)
+component Box(label: Text, tint: Color)
   Row
     Background: tint
     CornerRadius: 4
@@ -35,7 +35,7 @@ component Box(label: String, tint: Color)
     Text label
       Color: #ffffff
 
-component Setting(label: String)
+component Setting(label: Text)
   Row
     Gap: 8
     Align: .Center

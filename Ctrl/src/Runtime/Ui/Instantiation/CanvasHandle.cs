@@ -53,9 +53,9 @@ internal sealed class CanvasHandle : TypeValue
         switch (name)
         {
             case "Width":
-                return new FloatValue(recorder.Width);
+                return new NumberValue(recorder.Width);
             case "Height":
-                return new FloatValue(recorder.Height);
+                return new NumberValue(recorder.Height);
         }
 
         if (name == "MeasureText")
@@ -79,7 +79,7 @@ internal sealed class CanvasHandle : TypeValue
         => index >= arguments.Count ? fallback : arguments[index] switch
         {
             IntegerValue integer => integer.Value,
-            FloatValue number => number.Value,
+            NumberValue number => number.Value,
             NullValue => fallback,
             ScriptValue other => throw ScriptException.TypeError($"Canvas argument {index + 1} must be a number but is {other.TypeName}"),
         };
@@ -87,20 +87,20 @@ internal sealed class CanvasHandle : TypeValue
     private ScriptValue Measure(IReadOnlyList<ScriptValue> arguments)
     {
         SceneTextStyle style = new() { Size = Num(arguments, 1, 14), Families = Families(arguments, 2) ?? ["sans-serif"], Weight = Flag(arguments, 3) ? 700 : 400, Italic = Flag(arguments, 4) };
-        return ListValue.Of([new FloatValue(measurer.MeasureWidth(arguments.Count > 0 ? arguments[0].ToText() : string.Empty, style)), new FloatValue(style.LineHeightPixels)]);
+        return ListValue.Of([new NumberValue(measurer.MeasureWidth(arguments.Count > 0 ? arguments[0].ToText() : string.Empty, style)), new NumberValue(style.LineHeightPixels)]);
     }
 
     private IReadOnlyList<string>? Families(IReadOnlyList<ScriptValue> arguments, int index)
         => index >= arguments.Count ? null : arguments[index] switch
         {
             NullValue => null,
-            StringValue name => [name.Text],
-            ListValue list => [.. list.Items.Select(item => item is StringValue family ? family.Text : throw ScriptException.TypeError("A font is a family name or a list of family names"))],
+            TextValue name => [name.Text],
+            ListValue list => [.. list.Items.Select(item => item is TextValue family ? family.Text : throw ScriptException.TypeError("A font is a family name or a list of family names"))],
             ScriptValue other => throw ScriptException.TypeError($"Canvas argument {index + 1} must be a font family name or a list of them but is {other.TypeName}"),
         };
 
     private bool Flag(IReadOnlyList<ScriptValue> arguments, int index)
-        => index < arguments.Count && arguments[index] is BooleanValue { Value: true };
+        => index < arguments.Count && arguments[index] is ConditionValue { Value: true };
 
     private SceneColor Col(IReadOnlyList<ScriptValue> arguments, int index)
         => index < arguments.Count && arguments[index] is ColorValue color ? converter.ToColor(color) : throw ScriptException.TypeError($"Canvas argument {index + 1} must be a Color");

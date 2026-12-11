@@ -18,7 +18,7 @@ public sealed class ValueOperationsTests
     [Fact]
     public void MixedIntegerAndFloatGivesFloat()
     {
-        Assert.IsType<FloatValue>(Ops.Add(V.I(1), V.F(2.5)));
+        Assert.IsType<NumberValue>(Ops.Add(V.I(1), V.F(2.5)));
         V.Eq(V.F(3.5), Ops.Add(V.I(1), V.F(2.5)));
         V.Eq(V.F(2.0), Ops.Multiply(V.F(0.5), V.I(4)));
     }
@@ -36,7 +36,7 @@ public sealed class ValueOperationsTests
     [Fact]
     public void DivisionAlwaysYieldsFloat()
     {
-        Assert.IsType<FloatValue>(Ops.Divide(V.I(4), V.I(2)));
+        Assert.IsType<NumberValue>(Ops.Divide(V.I(4), V.I(2)));
         V.Eq(V.F(3.5), Ops.Divide(V.I(7), V.I(2)));
     }
 
@@ -127,7 +127,7 @@ public sealed class ValueOperationsTests
         V.Eq(V.F(1.5), Ops.Add(V.I(1), new PercentValue(50)));
         V.Eq(V.Sec(1), Ops.Multiply(V.Sec(2), new PercentValue(50)));
         V.Eq(new PercentValue(-5), Ops.Negate(new PercentValue(5)));
-        V.Eq(V.F(0.5), Ops.ToFloat(new PercentValue(50)));
+        V.Eq(V.F(0.5), Ops.ToNumber(new PercentValue(50)));
     }
 
     [Fact]
@@ -242,8 +242,7 @@ public sealed class ValueOperationsTests
     public void TypeTestsUseTypeNames()
     {
         Assert.True(Ops.IsType(V.I(1), "Integer"));
-        Assert.False(Ops.IsType(V.I(1), "Float"));
-        Assert.True(Ops.IsType(V.I(1), "Number"));
+        Assert.False(Ops.IsType(V.I(1), "Number"));
         Assert.True(Ops.IsType(V.F(1), "Number"));
         Assert.True(Ops.IsType(V.Null, "Null"));
         Assert.True(Ops.IsType(V.L(), "List"));
@@ -296,7 +295,7 @@ public sealed class ValueOperationsTests
     [Fact]
     public void StringsIndexAndSliceByScalar()
     {
-        StringValue text = V.S("a\U0001F600b");
+        TextValue text = V.S("a\U0001F600b");
         Assert.Equal(3, text.Length);
         V.Eq(V.S("\U0001F600"), Ops.Index(text, V.I(1)));
         V.Eq(V.S("b"), Ops.Index(text, V.I(-1)));
@@ -504,20 +503,20 @@ public sealed class ValueOperationsTests
         try
         {
             CultureInfo.CurrentCulture = new CultureInfo("de-DE");
-            V.Eq(V.F(12.5), Ops.ToFloat(V.S("12.5")));
-            V.Throws("ValueError", () => Ops.ToFloat(V.S("12,5")));
+            V.Eq(V.F(12.5), Ops.ToNumber(V.S("12.5")));
+            V.Throws("ValueError", () => Ops.ToNumber(V.S("12,5")));
         }
         finally
         {
             CultureInfo.CurrentCulture = original;
         }
 
-        V.Throws("ValueError", () => Ops.ToFloat(V.S("NaN")));
-        V.Throws("ValueError", () => Ops.ToFloat(V.S("Infinity")));
-        V.Throws("ValueError", () => Ops.ToFloat(V.S("1e999")));
-        V.Eq(V.Null, Ops.ToFloat(V.S("NaN"), V.Null));
-        V.Eq(V.F(2), Ops.ToFloat(V.I(2)));
-        V.Eq(V.F(2e3), Ops.ToFloat(V.S("2e3")));
+        V.Throws("ValueError", () => Ops.ToNumber(V.S("NaN")));
+        V.Throws("ValueError", () => Ops.ToNumber(V.S("Infinity")));
+        V.Throws("ValueError", () => Ops.ToNumber(V.S("1e999")));
+        V.Eq(V.Null, Ops.ToNumber(V.S("NaN"), V.Null));
+        V.Eq(V.F(2), Ops.ToNumber(V.I(2)));
+        V.Eq(V.F(2e3), Ops.ToNumber(V.S("2e3")));
     }
 
     [Fact]

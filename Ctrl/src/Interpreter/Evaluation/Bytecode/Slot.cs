@@ -1,0 +1,149 @@
+namespace Markwardt.ControlScript;
+
+/// <summary>
+/// A register of the bytecode machine. An <c>Integer</c>, a <c>Number</c> and a <c>Condition</c> are held as bits inside the slot, with no allocation; every other value is held by reference.
+/// A value is boxed into a <see cref="ScriptValue"/> only where it leaves the registers, such as into a container, a variable or a built-in function.
+/// </summary>
+internal readonly struct Slot
+{
+    private static readonly object integerTag = new();
+    private static readonly object numberTag = new();
+    private static readonly object conditionTag = new();
+
+    /// <summary>
+    /// Gets the slot of a register that holds nothing, such as a parameter no argument was passed for.
+    /// </summary>
+    public static Slot Empty => default;
+
+    /// <summary>
+    /// Gets the slot that holds <c>null</c>.
+    /// </summary>
+    public static Slot Null { get; } = new(NullValue.Instance, 0);
+
+    /// <summary>
+    /// Creates the slot of an integer.
+    /// </summary>
+    /// <param name="value">The integer.</param>
+    /// <returns>The slot.</returns>
+    public static Slot FromInteger(long value)
+        => new(integerTag, value);
+
+    /// <summary>
+    /// Creates the slot of a number.
+    /// </summary>
+    /// <param name="value">The number.</param>
+    /// <returns>The slot.</returns>
+    public static Slot FromNumber(double value)
+        => new(numberTag, BitConverter.DoubleToInt64Bits(value));
+
+    /// <summary>
+    /// Creates the slot of a condition.
+    /// </summary>
+    /// <param name="value">The condition.</param>
+    /// <returns>The slot.</returns>
+    public static Slot FromCondition(bool value)
+        => new(conditionTag, value ? 1 : 0);
+
+    /// <summary>
+    /// Creates the slot of a value that is held by reference, which is any value other than an integer, a number or a condition.
+    /// </summary>
+    /// <param name="value">The value.</param>
+    /// <returns>The slot.</returns>
+    public static Slot FromReference(ScriptValue value)
+        => new(value, 0);
+
+    /// <summary>
+    /// Creates the slot of a value, unboxing an integer, a number or a condition.
+    /// </summary>
+    /// <param name="value">The value, or <see langword="null" /> for an empty slot.</param>
+    /// <returns>The slot.</returns>
+    public static Slot From(ScriptValue? value)
+        => value switch
+        {
+            null => default,
+            IntegerValue integer => FromInteger(integer.Value),
+            NumberValue number => FromNumber(number.Value),
+            ConditionValue condition => FromCondition(condition.Value),
+            _ => new(value, 0),
+        };
+
+    private Slot(object? reference, long bits)
+    {
+        this.reference = reference;
+        this.bits = bits;
+    }
+
+    private readonly object? reference;
+    private readonly long bits;
+
+    /// <summary>
+    /// Gets whether the slot holds nothing.
+    /// </summary>
+    public bool IsEmpty => reference is null;
+
+    /// <summary>
+    /// Gets whether the slot holds <c>null</c>.
+    /// </summary>
+    public bool IsNull => reference is NullValue;
+
+    /// <summary>
+    /// Gets whether the slot holds an integer.
+    /// </summary>
+    public bool IsInteger => ReferenceEquals(reference, integerTag);
+
+    /// <summary>
+    /// Gets whether the slot holds a number.
+    /// </summary>
+    public bool IsNumber => ReferenceEquals(reference, numberTag);
+
+    /// <summary>
+    /// Gets whether the slot holds a condition.
+    /// </summary>
+    public bool IsCondition => ReferenceEquals(reference, conditionTag);
+
+    /// <summary>
+    /// Gets whether the slot holds an integer, a number or a condition, which are held without a reference.
+    /// </summary>
+    public bool IsPrimitive => ReferenceEquals(reference, integerTag) || ReferenceEquals(reference, numberTag) || ReferenceEquals(reference, conditionTag);
+
+    /// <summary>
+    /// Gets the integer. Only meaningful when <see cref="IsInteger"/>.
+    /// </summary>
+    public long Integer => bits;
+
+    /// <summary>
+    /// Gets the number. Only meaningful when <see cref="IsNumber"/>.
+    /// </summary>
+    public double Number => BitConverter.Int64BitsToDouble(bits);
+
+    /// <summary>
+    /// Gets the condition. Only meaningful when <see cref="IsCondition"/>.
+    /// </summary>
+    public bool Condition => bits != 0;
+
+    /// <summary>
+    /// Gets the held value as an object, boxing an integer, a number or a condition, or <see langword="null" /> for an empty slot.
+    /// </summary>
+    public ScriptValue? Value
+    {
+        get
+        {
+            if (reference is ScriptValue value)
+            {
+                return value;
+            }
+
+            if (reference is null)
+            {
+                return null;
+            }
+
+            return ReferenceEquals(reference, integerTag) ? IntegerValue.Of(bits) : ReferenceEquals(reference, numberTag) ? new NumberValue(Number) : ConditionValue.Of(bits != 0);
+        }
+    }
+
+    /// <summary>
+    /// Gets the value held by reference, or <see langword="null" /> when the slot is empty or holds an integer, a number or a condition.
+    /// </summary>
+    public ScriptValue? Reference => reference as ScriptValue;
+}

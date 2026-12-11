@@ -280,11 +280,11 @@ public sealed class UiInspectorTests
         await using UiHarness harness = await UiHarness.Script(form);
 
         await harness.Type("SearchBox", "abc");
-        Assert.Equal("abc", ((StringValue)harness.State("query")).Text);
+        Assert.Equal("abc", ((TextValue)harness.State("query")).Text);
         await harness.Type("SearchBox", "xyz");
-        Assert.Equal("xyz", ((StringValue)harness.State("query")).Text);
+        Assert.Equal("xyz", ((TextValue)harness.State("query")).Text);
         await harness.Type("SearchBox", "!", replace: false);
-        Assert.Equal("xyz!", ((StringValue)harness.State("query")).Text);
+        Assert.Equal("xyz!", ((TextValue)harness.State("query")).Text);
     }
 
     [Fact]
@@ -294,7 +294,7 @@ public sealed class UiInspectorTests
 
         await harness.Type("SearchBox", "abc");
         await harness.Type("SearchBox", string.Empty);
-        Assert.Equal(string.Empty, ((StringValue)harness.State("query")).Text);
+        Assert.Equal(string.Empty, ((TextValue)harness.State("query")).Text);
     }
 
     [Fact]
@@ -322,11 +322,11 @@ public sealed class UiInspectorTests
         await using UiHarness harness = await UiHarness.Script(form);
 
         await harness.Input(UiInputKind.SetValue, "AgreeCheckBox", "true");
-        Assert.True(((BooleanValue)harness.State("agreed")).Value);
+        Assert.True(((ConditionValue)harness.State("agreed")).Value);
         await harness.Input(UiInputKind.SetValue, "AgreeCheckBox", "true");
-        Assert.True(((BooleanValue)harness.State("agreed")).Value);
+        Assert.True(((ConditionValue)harness.State("agreed")).Value);
         await harness.Input(UiInputKind.SetValue, "AgreeCheckBox", "false");
-        Assert.False(((BooleanValue)harness.State("agreed")).Value);
+        Assert.False(((ConditionValue)harness.State("agreed")).Value);
     }
 
     [Fact]
@@ -335,7 +335,7 @@ public sealed class UiInspectorTests
         await using UiHarness harness = await UiHarness.Script(form);
 
         await harness.Input(UiInputKind.SetValue, "SearchBox", "typed");
-        Assert.Equal("typed", ((StringValue)harness.State("query")).Text);
+        Assert.Equal("typed", ((TextValue)harness.State("query")).Text);
     }
 
     [Fact]
@@ -408,7 +408,7 @@ public sealed class UiInspectorTests
             """);
 
         await harness.Click("LaterButton");
-        bool held = await harness.Runtime.Inspector.WaitFor(() => ((BooleanValue)harness.State("done")).Value);
+        bool held = await harness.Runtime.Inspector.WaitFor(() => ((ConditionValue)harness.State("done")).Value);
         Assert.True(held);
     }
 

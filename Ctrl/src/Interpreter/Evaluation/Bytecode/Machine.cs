@@ -6,14 +6,14 @@ namespace Markwardt.ControlScript;
 internal sealed class Machine
 {
     private readonly List<Activation> activations = [];
-    private ScriptValue?[] registers = new ScriptValue?[32];
+    private Slot[] registers = new Slot[32];
     private Variable?[] cells = new Variable?[8];
     private object?[] iterators = new object?[4];
 
     /// <summary>
     /// Gets the registers of all calls.
     /// </summary>
-    public ScriptValue?[] Registers => registers;
+    public Slot[] Registers => registers;
 
     /// <summary>
     /// Gets the variable cells of all calls.

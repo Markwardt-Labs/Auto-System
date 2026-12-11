@@ -8,13 +8,13 @@ internal sealed class LanguageFeatureFixture
     public static readonly string Import = "import \"Kit.ctrl\" as Kit\n";
 
     public static readonly string Library = """
-        component Card(title: String)
+        component Card(title: Text)
           Column
             Text title
             slot Header
             slot
 
-        component Badge(label: String)
+        component Badge(label: Text)
           Text label
 
         private component Secret()
@@ -44,12 +44,12 @@ internal sealed class LanguageFeatureFixture
           Light
 
         record Item
-          Name: String
+          Name: Text
 
-        window Confirm(message: String, count: Integer = 0) hidden
+        window Confirm(message: Text, count: Integer = 0) hidden
           Text message
 
-        function Pick(choose: Function(Shade) -> Boolean) => choose(.Dark)
+        function Pick(choose: Function(Shade) -> Condition) => choose(.Dark)
         """ + "\n";
 
     public LanguageFeatureFixture()

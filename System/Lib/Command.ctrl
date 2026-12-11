@@ -1,7 +1,7 @@
 /// What the auto-* commands share: how they report a failure and read their arguments.
 
 /// Runs a command and gives its exit code: the one it returns, or success. What it throws is printed after the name of the command.
-function Guard(name: String, action: Function() -> Any?) -> ExitCode
+function Guard(name: Text, action: Function() -> Any?) -> ExitCode
   try
     constant result = action()
     return if result is ExitCode then result else .Success
@@ -10,12 +10,12 @@ function Guard(name: String, action: Function() -> Any?) -> ExitCode
     return .Failure
 
 /// Complains about arguments that fit no form of a command.
-function Misused(name: String) -> ExitCode
+function Misused(name: Text) -> ExitCode
   Console.WriteError("{name}: those arguments fit no form of this command; {name} --help lists them.")
   return .UsageError
 
 /// Reads a whole number, or throws a message that names the text.
-function WholeNumber(text: String) -> Integer
+function WholeNumber(text: Text) -> Integer
   constant value = text.ToInteger(null)
   if value == null
     throw "{text} is not a whole number."

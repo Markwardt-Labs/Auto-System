@@ -49,38 +49,38 @@ public sealed class DbusConverterTests
     [InlineData("x")]
     public void NonIntegersDoNotFitIntegerTypes(string signature)
     {
-        Assert.Throws<ScriptException>(() => converter.ToDbus(new StringValue("1"), signature));
-        Assert.Throws<ScriptException>(() => converter.ToDbus(new FloatValue(1.5), signature));
-        Assert.Throws<ScriptException>(() => converter.ToDbus(BooleanValue.True, signature));
+        Assert.Throws<ScriptException>(() => converter.ToDbus(new TextValue("1"), signature));
+        Assert.Throws<ScriptException>(() => converter.ToDbus(new NumberValue(1.5), signature));
+        Assert.Throws<ScriptException>(() => converter.ToDbus(ConditionValue.True, signature));
     }
 
     [Fact]
     public void BooleansNeedBooleans()
     {
-        Assert.Equal(true, converter.ToDbus(BooleanValue.True, "b").Scalar);
+        Assert.Equal(true, converter.ToDbus(ConditionValue.True, "b").Scalar);
         Assert.Throws<ScriptException>(() => converter.ToDbus(new IntegerValue(1), "b"));
-        Assert.Throws<ScriptException>(() => converter.ToDbus(new StringValue("true"), "b"));
+        Assert.Throws<ScriptException>(() => converter.ToDbus(new TextValue("true"), "b"));
     }
 
     [Fact]
     public void DoublesTakeFloatsAndIntegers()
     {
-        Assert.Equal(1.5, converter.ToDbus(new FloatValue(1.5), "d").Scalar);
+        Assert.Equal(1.5, converter.ToDbus(new NumberValue(1.5), "d").Scalar);
         Assert.Equal(2.0, converter.ToDbus(new IntegerValue(2), "d").Scalar);
-        Assert.Throws<ScriptException>(() => converter.ToDbus(new StringValue("1.5"), "d"));
+        Assert.Throws<ScriptException>(() => converter.ToDbus(new TextValue("1.5"), "d"));
     }
 
     [Theory]
     [InlineData("s")]
     [InlineData("g")]
     public void StringsConvert(string signature)
-        => Assert.Equal("text", converter.ToDbus(new StringValue("text"), signature).Scalar);
+        => Assert.Equal("text", converter.ToDbus(new TextValue("text"), signature).Scalar);
 
     [Fact]
     public void ObjectPathsAreValidated()
     {
-        Assert.Equal("/org/x", converter.ToDbus(new StringValue("/org/x"), "o").Scalar);
-        Assert.Equal("ValueError", Assert.Throws<ScriptException>(() => converter.ToDbus(new StringValue("org.x"), "o")).Error.Kind.Name);
+        Assert.Equal("/org/x", converter.ToDbus(new TextValue("/org/x"), "o").Scalar);
+        Assert.Equal("ValueError", Assert.Throws<ScriptException>(() => converter.ToDbus(new TextValue("org.x"), "o")).Error.Kind.Name);
     }
 
     [Fact]
@@ -101,7 +101,7 @@ public sealed class DbusConverterTests
 
     [Fact]
     public void AnArrayElementOfTheWrongTypeIsAValueError()
-        => Assert.Throws<ScriptException>(() => converter.ToDbus(List(new StringValue("x")), "ai"));
+        => Assert.Throws<ScriptException>(() => converter.ToDbus(List(new TextValue("x")), "ai"));
 
     [Fact]
     public void ABytesValueBecomesAByteArray()
@@ -113,7 +113,7 @@ public sealed class DbusConverterTests
 
     [Fact]
     public void ArraysNeedLists()
-        => Assert.Throws<ScriptException>(() => converter.ToDbus(new StringValue("x"), "as"));
+        => Assert.Throws<ScriptException>(() => converter.ToDbus(new TextValue("x"), "as"));
 
     [Fact]
     public void MapsBecomeDictionaries()
@@ -130,7 +130,7 @@ public sealed class DbusConverterTests
     [Fact]
     public void VariantValuesAreWrappedInPlace()
     {
-        DbusValue dictionary = converter.ToDbus(Map(("name", new StringValue("x")), ("count", new IntegerValue(3)), ("on", BooleanValue.True)), "a{sv}");
+        DbusValue dictionary = converter.ToDbus(Map(("name", new TextValue("x")), ("count", new IntegerValue(3)), ("on", ConditionValue.True)), "a{sv}");
         Assert.Equal("v", dictionary.Items[0].Items[1].Signature);
         Assert.Equal("s", dictionary.Items[0].Items[1].Items[0].Signature);
         Assert.Equal("i", dictionary.Items[1].Items[1].Items[0].Signature);
@@ -140,13 +140,13 @@ public sealed class DbusConverterTests
     [Fact]
     public void IntegerKeysAreParsedFromTheMapKeys()
     {
-        DbusValue dictionary = converter.ToDbus(Map(("5", new StringValue("a"))), "a{us}");
+        DbusValue dictionary = converter.ToDbus(Map(("5", new TextValue("a"))), "a{us}");
         Assert.Equal(5u, dictionary.Items[0].Items[0].Scalar);
     }
 
     [Fact]
     public void AKeyThatIsNotANumberIsAValueError()
-        => Assert.Throws<ScriptException>(() => converter.ToDbus(Map(("x", new StringValue("a"))), "a{us}"));
+        => Assert.Throws<ScriptException>(() => converter.ToDbus(Map(("x", new TextValue("a"))), "a{us}"));
 
     [Fact]
     public void DictionariesNeedMaps()
@@ -155,7 +155,7 @@ public sealed class DbusConverterTests
     [Fact]
     public void ListsBecomeStructures()
     {
-        DbusValue structure = converter.ToDbus(List(new IntegerValue(1), new StringValue("a")), "(is)");
+        DbusValue structure = converter.ToDbus(List(new IntegerValue(1), new TextValue("a")), "(is)");
         Assert.Equal("(is)", structure.Signature);
         Assert.Equal(2, structure.Items.Count);
     }
@@ -171,17 +171,17 @@ public sealed class DbusConverterTests
     [Fact]
     public void ArgumentsAreConvertedOnePerType()
     {
-        IReadOnlyList<DbusValue> typed = converter.ToDbus([new StringValue("a"), new IntegerValue(2)], "si");
+        IReadOnlyList<DbusValue> typed = converter.ToDbus([new TextValue("a"), new IntegerValue(2)], "si");
         Assert.Equal(["s", "i"], typed.Select(value => value.Signature));
     }
 
     [Fact]
     public void TooFewArgumentsAreAValueError()
-        => Assert.Equal("ValueError", Assert.Throws<ScriptException>(() => converter.ToDbus([new StringValue("a")], "si")).Error.Kind.Name);
+        => Assert.Equal("ValueError", Assert.Throws<ScriptException>(() => converter.ToDbus([new TextValue("a")], "si")).Error.Kind.Name);
 
     [Fact]
     public void TooManyArgumentsAreAValueError()
-        => Assert.Throws<ScriptException>(() => converter.ToDbus([new StringValue("a"), new StringValue("b")], "s"));
+        => Assert.Throws<ScriptException>(() => converter.ToDbus([new TextValue("a"), new TextValue("b")], "s"));
 
     [Fact]
     public void NoArgumentsFitAnEmptySignature()
@@ -189,26 +189,26 @@ public sealed class DbusConverterTests
 
     [Fact]
     public void AMalformedSignatureIsAValueError()
-        => Assert.Equal("ValueError", Assert.Throws<ScriptException>(() => converter.ToDbus([new StringValue("a")], "z")).Error.Kind.Name);
+        => Assert.Equal("ValueError", Assert.Throws<ScriptException>(() => converter.ToDbus([new TextValue("a")], "z")).Error.Kind.Name);
 
     [Fact]
     public void InferringPicksTheNaturalTypes()
     {
-        Assert.Equal("s", converter.Infer(new StringValue("a")).Signature);
-        Assert.Equal("b", converter.Infer(BooleanValue.False).Signature);
+        Assert.Equal("s", converter.Infer(new TextValue("a")).Signature);
+        Assert.Equal("b", converter.Infer(ConditionValue.False).Signature);
         Assert.Equal("i", converter.Infer(new IntegerValue(5)).Signature);
         Assert.Equal("x", converter.Infer(new IntegerValue(5000000000)).Signature);
-        Assert.Equal("d", converter.Infer(new FloatValue(1.5)).Signature);
+        Assert.Equal("d", converter.Infer(new NumberValue(1.5)).Signature);
         Assert.Equal("ay", converter.Infer(new BytesValue(new byte[] { 1 })).Signature);
     }
 
     [Fact]
     public void InferringAHomogeneousListGivesATypedArray()
-        => Assert.Equal("as", converter.Infer(List(new StringValue("a"), new StringValue("b"))).Signature);
+        => Assert.Equal("as", converter.Infer(List(new TextValue("a"), new TextValue("b"))).Signature);
 
     [Fact]
     public void InferringAMixedListGivesAnArrayOfVariants()
-        => Assert.Equal("av", converter.Infer(List(new StringValue("a"), new IntegerValue(1))).Signature);
+        => Assert.Equal("av", converter.Infer(List(new TextValue("a"), new IntegerValue(1))).Signature);
 
     [Fact]
     public void InferringAnEmptyListGivesAStringArray()
@@ -225,7 +225,7 @@ public sealed class DbusConverterTests
     [Fact]
     public void VariantArgumentsInferTheirType()
     {
-        DbusValue variant = converter.ToDbus(new StringValue("a"), "v");
+        DbusValue variant = converter.ToDbus(new TextValue("a"), "v");
         Assert.Equal("v", variant.Signature);
         Assert.Equal("s", variant.Items[0].Signature);
     }
@@ -233,7 +233,7 @@ public sealed class DbusConverterTests
     [Fact]
     public void BasicValuesConvertToScriptValues()
     {
-        Assert.True(((BooleanValue)converter.ToScript(DbusValue.Boolean(true))).Value);
+        Assert.True(((ConditionValue)converter.ToScript(DbusValue.Boolean(true))).Value);
         Assert.Equal(7, ((IntegerValue)converter.ToScript(DbusValue.Byte(7))).Value);
         Assert.Equal(-7, ((IntegerValue)converter.ToScript(DbusValue.Int16(-7))).Value);
         Assert.Equal(7, ((IntegerValue)converter.ToScript(DbusValue.UInt16(7))).Value);
@@ -241,19 +241,19 @@ public sealed class DbusConverterTests
         Assert.Equal(4000000000, ((IntegerValue)converter.ToScript(DbusValue.UInt32(4000000000))).Value);
         Assert.Equal(-7, ((IntegerValue)converter.ToScript(DbusValue.Int64(-7))).Value);
         Assert.Equal(7, ((IntegerValue)converter.ToScript(DbusValue.UInt64(7))).Value);
-        Assert.Equal(2.5, ((FloatValue)converter.ToScript(DbusValue.Double(2.5))).Value);
-        Assert.Equal("t", ((StringValue)converter.ToScript(DbusValue.String("t"))).Text);
-        Assert.Equal("/p", ((StringValue)converter.ToScript(DbusValue.ObjectPath("/p"))).Text);
-        Assert.Equal("as", ((StringValue)converter.ToScript(DbusValue.TypeSignature("as"))).Text);
+        Assert.Equal(2.5, ((NumberValue)converter.ToScript(DbusValue.Double(2.5))).Value);
+        Assert.Equal("t", ((TextValue)converter.ToScript(DbusValue.String("t"))).Text);
+        Assert.Equal("/p", ((TextValue)converter.ToScript(DbusValue.ObjectPath("/p"))).Text);
+        Assert.Equal("as", ((TextValue)converter.ToScript(DbusValue.TypeSignature("as"))).Text);
     }
 
     [Fact]
     public void AHugeUnsignedValueBecomesAFloat()
-        => Assert.IsType<FloatValue>(converter.ToScript(DbusValue.UInt64(ulong.MaxValue)));
+        => Assert.IsType<NumberValue>(converter.ToScript(DbusValue.UInt64(ulong.MaxValue)));
 
     [Fact]
     public void VariantsAreUnwrapped()
-        => Assert.Equal("v", ((StringValue)converter.ToScript(DbusValue.Variant(DbusValue.Variant(DbusValue.String("v"))))).Text);
+        => Assert.Equal("v", ((TextValue)converter.ToScript(DbusValue.Variant(DbusValue.Variant(DbusValue.String("v"))))).Text);
 
     [Fact]
     public void ArraysBecomeLists()
@@ -271,14 +271,14 @@ public sealed class DbusConverterTests
     {
         MapValue map = Assert.IsType<MapValue>(converter.ToScript(DbusValue.Dictionary([new("a", DbusValue.Int32(1)), new("b", DbusValue.String("x"))])));
         Assert.Equal(1, ((IntegerValue)map.Get("a")).Value);
-        Assert.Equal("x", ((StringValue)map.Get("b")).Text);
+        Assert.Equal("x", ((TextValue)map.Get("b")).Text);
     }
 
     [Fact]
     public void IntegerKeysBecomeTextKeys()
     {
         MapValue map = Assert.IsType<MapValue>(converter.ToScript(DbusValue.Array("{us}", [DbusValue.Entry(DbusValue.UInt32(4), DbusValue.String("x"))])));
-        Assert.Equal("x", ((StringValue)map.Get("4")).Text);
+        Assert.Equal("x", ((TextValue)map.Get("4")).Text);
     }
 
     [Fact]
@@ -291,7 +291,7 @@ public sealed class DbusConverterTests
 
     [Fact]
     public void SingleRepliesAreTheValueItself()
-        => Assert.Equal("a", ((StringValue)converter.ToScript([DbusValue.String("a")])).Text);
+        => Assert.Equal("a", ((TextValue)converter.ToScript([DbusValue.String("a")])).Text);
 
     [Fact]
     public void SeveralRepliesBecomeAList()

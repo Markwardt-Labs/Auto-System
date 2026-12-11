@@ -37,7 +37,7 @@ public sealed class HandlerSetTests : IAsyncLifetime
     public async Task MessageHandlersReceiveTheirArguments()
     {
         IHandlerSet handlers = await Load("state seen = null\non Message(value)\n  seen = value\n");
-        await harness.OnScheduler(async () => await handlers.Run("Message", [new StringValue("hi")]));
+        await harness.OnScheduler(async () => await handlers.Run("Message", [new TextValue("hi")]));
         Assert.Equal("\"hi\"", harness.State("seen").Describe());
     }
 

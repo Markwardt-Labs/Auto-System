@@ -29,32 +29,32 @@ internal sealed class DesktopLibrary(IInstanceContextAccessor accessor, IDesktop
     private string WindowId(ScriptValue window)
         => window switch
         {
-            StringValue text => text.Text,
-            RecordValue { Type.Name: "DesktopWindow" } record => ((StringValue)record.Get("Identifier")).Text,
+            TextValue text => text.Text,
+            RecordValue { Type.Name: "DesktopWindow" } record => ((TextValue)record.Get("Identifier")).Text,
             _ => throw ScriptException.TypeError($"Expected a DesktopWindow or its identifier but got {window.TypeName}"),
         };
 
     private ScriptValue Record(DesktopWindowInfo window, bool isOwn)
         => DesktopRecords.DesktopWindow.Create(
             [
-                new StringValue(window.Identifier),
-                new StringValue(window.Title),
-                new StringValue(window.ApplicationName),
+                new TextValue(window.Identifier),
+                new TextValue(window.Title),
+                new TextValue(window.ApplicationName),
                 new IntegerValue(window.ProcessId),
-                processes.CommandLine(window.ProcessId) is { } command ? new StringValue(command) : NullValue.Instance,
+                processes.CommandLine(window.ProcessId) is { } command ? new TextValue(command) : NullValue.Instance,
                 new IntegerValue(window.X),
                 new IntegerValue(window.Y),
                 new IntegerValue(window.Width),
                 new IntegerValue(window.Height),
-                BooleanValue.Of(window.IsFocused),
-                BooleanValue.Of(window.IsMinimized),
-                BooleanValue.Of(window.IsMaximized),
-                BooleanValue.Of(isOwn),
+                ConditionValue.Of(window.IsFocused),
+                ConditionValue.Of(window.IsMinimized),
+                ConditionValue.Of(window.IsMaximized),
+                ConditionValue.Of(isOwn),
             ],
             []);
 
     private ScriptValue Record(DesktopEntry entry)
-        => DesktopRecords.ApplicationInformation.Create([new StringValue(entry.Id), new StringValue(entry.Name), new StringValue(entry.Comment), new StringValue(entry.Icon)], []);
+        => DesktopRecords.ApplicationInformation.Create([new TextValue(entry.Id), new TextValue(entry.Name), new TextValue(entry.Comment), new TextValue(entry.Icon)], []);
 
     private async ValueTask<List<DesktopWindowInfo>> Foreign(IDesktopBackend backend, bool includeOwn, CancellationToken cancellation = default)
         => [.. (await backend.Windows(cancellation)).Where(window => includeOwn || window.ProcessId != processes.OwnProcessId)];
@@ -158,8 +158,8 @@ internal sealed class DesktopLibrary(IInstanceContextAccessor accessor, IDesktop
     {
         string identifier = application switch
         {
-            StringValue text => text.Text,
-            RecordValue { Type.Name: "ApplicationInformation" } record => ((StringValue)record.Get("Identifier")).Text,
+            TextValue text => text.Text,
+            RecordValue { Type.Name: "ApplicationInformation" } record => ((TextValue)record.Get("Identifier")).Text,
             _ => throw ScriptException.TypeError($"Expected an ApplicationInformation or its identifier but got {application.TypeName}"),
         };
         DesktopEntry entry = await Task.Run(() => applications.Find(identifier), cancellation) ?? throw ScriptException.NotFoundError($"There is no installed application '{identifier}'; use an Identifier from Desktop.Applications()");
@@ -178,8 +178,8 @@ internal sealed class DesktopLibrary(IInstanceContextAccessor accessor, IDesktop
         string? command;
         if (window is RecordValue { Type.Name: "DesktopWindow" } record)
         {
-            name = ((StringValue)record.Get("ApplicationName")).Text;
-            command = record.Get("CommandLine") is StringValue text ? text.Text : null;
+            name = ((TextValue)record.Get("ApplicationName")).Text;
+            command = record.Get("CommandLine") is TextValue text ? text.Text : null;
         }
         else
         {
@@ -213,12 +213,12 @@ internal sealed class DesktopLibrary(IInstanceContextAccessor accessor, IDesktop
 
         string owner = "Desktop";
         EnumerationType capability = BuiltinEnumerations.Find("DesktopCapability")!;
-        registry.Function(owner, "Supports(capability: DesktopCapability)", "Tells whether the session offers a DesktopCapability.", arguments => BooleanValue.Of(provider.Profile.Capabilities.Contains(arguments.Member(0, capability).Name)));
+        registry.Function(owner, "Supports(capability: DesktopCapability)", "Tells whether the session offers a DesktopCapability.", arguments => ConditionValue.Of(provider.Profile.Capabilities.Contains(arguments.Member(0, capability).Name)));
         registry.Function(owner, "Capabilities()", "The DesktopCapability members available now.", _ => Capabilities());
         registry.Register(new BuiltinProperty { Owner = owner, Name = "SessionKind", Summary = "The kind of desktop session.", IsStatic = true, Getter = _ => BuiltinEnumerations.Find("SessionKind")!.Member(provider.Profile.Session.Kind) });
         registry.Register(new BuiltinProperty { Owner = owner, Name = "Environment", Summary = "The desktop environment.", IsStatic = true, Getter = _ => BuiltinEnumerations.Find("DesktopEnvironment")!.Member(provider.Profile.Session.Environment) });
         registry.FunctionTask(owner, "Displays()", "A list of DisplayInformation records.", async (_, cancellation) => ListValue.Of((await provider.Profile.Backend.Displays(cancellation)).Select(display => (ScriptValue)DesktopRecords.DisplayInformation.Create(
-            [new StringValue(display.Name), new IntegerValue(display.X), new IntegerValue(display.Y), new IntegerValue(display.Width), new IntegerValue(display.Height), new FloatValue(display.Scale), BooleanValue.Of(display.IsPrimary)], []))), true);
+            [new TextValue(display.Name), new IntegerValue(display.X), new IntegerValue(display.Y), new IntegerValue(display.Width), new IntegerValue(display.Height), new NumberValue(display.Scale), ConditionValue.Of(display.IsPrimary)], []))), true);
         registry.FunctionTask(owner, "Applications()", "A list of ApplicationInformation records.", async (_, cancellation) => ListValue.Of((await Task.Run(() => applications.List(), cancellation)).Select(Record)), true);
         registry.FunctionTask(owner, "Launch(application)", "Starts an application by its Identifier or ApplicationInformation record.", async (arguments, cancellation) =>
         {
@@ -229,7 +229,7 @@ internal sealed class DesktopLibrary(IInstanceContextAccessor accessor, IDesktop
         {
             Permitted("ReadWindows", "Listing windows");
             IDesktopBackend backend = Backend("ListWindows");
-            return ListValue.Of((await Foreign(backend, arguments.Boolean(0), cancellation)).Select(window => Record(window, window.ProcessId == processes.OwnProcessId)));
+            return ListValue.Of((await Foreign(backend, arguments.Condition(0), cancellation)).Select(window => Record(window, window.ProcessId == processes.OwnProcessId)));
         }, true, "ReadWindows");
         registry.FunctionTask(owner, "FindApplication(window)", "The ApplicationInformation of a window's application, or null.", async (arguments, cancellation) =>
         {
@@ -309,17 +309,17 @@ internal sealed class DesktopLibrary(IInstanceContextAccessor accessor, IDesktop
             DesktopPoint point = await backend.PointerPosition(cancellation);
             return DesktopRecords.Point.Create([new IntegerValue(point.X), new IntegerValue(point.Y)], []);
         }, true, "ReadWindows");
-        registry.FunctionTask(owner, "Screenshot(window = null, x = null, y = null, width = null, height = null, path = null)", "Saves a PNG of a window, a region or the desktop and returns its path.", async (arguments, cancellation) => new StringValue(await Screenshot(arguments, cancellation)), true, "CaptureScreen");
+        registry.FunctionTask(owner, "Screenshot(window = null, x = null, y = null, width = null, height = null, path = null)", "Saves a PNG of a window, a region or the desktop and returns its path.", async (arguments, cancellation) => new TextValue(await Screenshot(arguments, cancellation)), true, "CaptureScreen");
         registry.FunctionTask(owner, "RegisterHotkey(key: Key, modifiers: List<ModifierKey>, action)", "Calls the function when the key combination is pressed anywhere; returns a Hotkey handle.", async (arguments, cancellation) => await RegisterHotkey(arguments, cancellation), true, "GlobalHotkeys");
         registry.FunctionTask(owner, "GetDoNotDisturb()", "Whether the desktop's do-not-disturb mode is on.", async (_, cancellation) =>
         {
             provider.Profile.Require("DoNotDisturb");
-            return BooleanValue.Of(await doNotDisturb.Get(cancellation));
+            return ConditionValue.Of(await doNotDisturb.Get(cancellation));
         }, true);
         registry.FunctionTask(owner, "SetDoNotDisturb(enabled)", "Turns the desktop's do-not-disturb mode on or off.", async (arguments, cancellation) =>
         {
             provider.Profile.Require("DoNotDisturb");
-            await doNotDisturb.Set(arguments.Boolean(0), cancellation);
+            await doNotDisturb.Set(arguments.Condition(0), cancellation);
             return NullValue.Instance;
         }, true);
         registry.MethodTask("Hotkey", "Unregister()", "Releases the hotkey.", async (arguments, _) =>

@@ -50,7 +50,7 @@ public sealed class UnsupportedDesktopBackendTests
             ScriptException error = await Error(call);
             Assert.Equal("UnsupportedError", error.Error.Kind.Name);
             Assert.Contains("ControlWindows", error.Message);
-            Assert.Equal("ControlWindows", ((StringValue)((MapValue)error.Error.Data).Get("Capability")).Text);
+            Assert.Equal("ControlWindows", ((TextValue)((MapValue)error.Error.Data).Get("Capability")).Text);
         }
     }
 

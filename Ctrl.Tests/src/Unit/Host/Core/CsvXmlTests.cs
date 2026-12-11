@@ -111,7 +111,7 @@ public sealed class CsvXmlTests
     public void XmlFindAllReturnsDescendantsInDocumentOrder()
     {
         RecordValue root = xml.Parse(document);
-        Assert.Equal(["a", "b"], xml.FindAll(root, "item").Select(item => ((StringValue)((MapValue)item.Get("Attributes")).Get("name")).Text));
+        Assert.Equal(["a", "b"], xml.FindAll(root, "item").Select(item => ((TextValue)((MapValue)item.Get("Attributes")).Get("name")).Text));
         Assert.Single(xml.FindAll(root, "sub"));
         Assert.Empty(xml.FindAll(root, "missing"));
         Assert.Empty(xml.FindAll(root, "root"));

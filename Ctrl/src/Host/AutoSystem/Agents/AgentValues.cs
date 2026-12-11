@@ -225,10 +225,10 @@ internal sealed class AgentValues(IJsonFormat json) : IAgentValues
 
         return new AutoSystem.AgentEntry
         {
-            Id = map.Get("id") is StringValue { Text.Length: > 0 } id ? id.Text : Guid.NewGuid().ToString("N"),
-            Name = map.Get("name") is StringValue name ? name.Text : throw ScriptException.ValueError("An agent needs a name"),
-            ProviderId = map.Get("providerId") is StringValue provider ? provider.Text : throw ScriptException.ValueError("An agent needs a providerId"),
-            ModelId = map.Get("modelId") is StringValue model ? model.Text : null,
+            Id = map.Get("id") is TextValue { Text.Length: > 0 } id ? id.Text : Guid.NewGuid().ToString("N"),
+            Name = map.Get("name") is TextValue name ? name.Text : throw ScriptException.ValueError("An agent needs a name"),
+            ProviderId = map.Get("providerId") is TextValue provider ? provider.Text : throw ScriptException.ValueError("An agent needs a providerId"),
+            ModelId = map.Get("modelId") is TextValue model ? model.Text : null,
             Settings = ParseSettings(map.Get("settings")),
         };
     }

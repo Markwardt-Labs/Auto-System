@@ -9,8 +9,8 @@ application
 constant folder = Path.Expand("~/Projects/Site")
 
 state worker: Process? = null
-state output: List<String> = []
-state problems: List<String> = []
+state output: List<Text> = []
+state problems: List<Text> = []
 state changes = 0
 
 /// Runs the build watcher and reads its output. When the process ends the service throws,

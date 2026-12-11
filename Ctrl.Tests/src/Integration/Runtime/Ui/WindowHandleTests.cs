@@ -11,7 +11,7 @@ public sealed class WindowHandleTests
         await using UiHarness harness = await UiHarness.Script("""
             state handle = null
 
-            window Editor(filePath: String = "x") hidden
+            window Editor(filePath: Text = "x") hidden
               Title: "Editing {filePath}"
               Column
                 Text "editor"
@@ -25,7 +25,7 @@ public sealed class WindowHandleTests
         WindowHandle handle = Assert.IsType<WindowHandle>(harness.State("handle"));
         Assert.Equal("Window", handle.TypeName);
         Assert.True(handle.Window.IsOpen);
-        Assert.Equal("Editing Notes.txt", ((StringValue)handle.GetMember("Title")).Text);
+        Assert.Equal("Editing Notes.txt", ((TextValue)handle.GetMember("Title")).Text);
     }
 
     [Fact]
@@ -53,9 +53,9 @@ public sealed class WindowHandleTests
         await harness.Settle();
         Assert.Equal(300, ((IntegerValue)handle!.GetMember("Width")).Value);
         Assert.Equal(200, ((IntegerValue)handle.GetMember("Height")).Value);
-        Assert.True(((BooleanValue)handle.GetMember("IsOpen")).Value);
-        Assert.False(((BooleanValue)handle.GetMember("IsMaximized")).Value);
-        Assert.False(((BooleanValue)handle.GetMember("IsMinimized")).Value);
+        Assert.True(((ConditionValue)handle.GetMember("IsOpen")).Value);
+        Assert.False(((ConditionValue)handle.GetMember("IsMaximized")).Value);
+        Assert.False(((ConditionValue)handle.GetMember("IsMinimized")).Value);
     }
 
     [Fact]
@@ -119,7 +119,7 @@ public sealed class WindowHandleTests
         await using UiHarness harness = await UiHarness.Script("""
             state titles = []
 
-            window Editor(label: String) hidden
+            window Editor(label: Text) hidden
               Title: label
               Column
                 Button "Report" => titles.Add(thisWindow.Title)
@@ -213,7 +213,7 @@ public sealed class WindowHandleTests
 
         await harness.Click("CloseButton", 0);
         await harness.Click("ReadButton");
-        Assert.True(((BooleanValue)harness.State("failed")).Value);
+        Assert.True(((ConditionValue)harness.State("failed")).Value);
     }
 
     [Fact]
@@ -373,7 +373,7 @@ public sealed class WindowHandleTests
     public async Task UserInterfaceOpenOpensAWindowEntityWithArguments()
     {
         await using UiHarness harness = await UiHarness.Script("""
-            window Editor(filePath: String = "none") hidden
+            window Editor(filePath: Text = "none") hidden
               Title: "Editing {filePath}"
               Column
                 Text "x"
@@ -427,7 +427,7 @@ public sealed class WindowHandleTests
         await using UiHarness harness = await UiHarness.Script("""
             state answer = null
 
-            window Confirm(question: String) hidden
+            window Confirm(question: Text) hidden
               Kind: .Dialog
               Column
                 Text question
@@ -445,8 +445,8 @@ public sealed class WindowHandleTests
         Assert.Equal(2, harness.Runtime.Windows.Registry.Windows.Count);
         Assert.IsType<NullValue>(harness.State("answer"));
         await harness.Click("YesButton", 1);
-        await harness.Runtime.Inspector.WaitFor(() => harness.State("answer") is BooleanValue);
-        Assert.True(((BooleanValue)harness.State("answer")).Value);
+        await harness.Runtime.Inspector.WaitFor(() => harness.State("answer") is ConditionValue);
+        Assert.True(((ConditionValue)harness.State("answer")).Value);
         Assert.Single(harness.Runtime.Windows.Registry.Windows);
     }
 

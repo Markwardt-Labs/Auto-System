@@ -5,7 +5,7 @@ public sealed class ScriptMainTests
 {
     private readonly ScriptHarness harness = new();
 
-    private readonly string copy = "/// Copies a file.\n/// source: the file to copy\n/// target: where to put the copy\n/// overwrite: replace the target if it exists\nfunction Main(source: String, target: String, overwrite: Boolean = false)\n  Print(\"{source}>{target} overwrite={overwrite}\")\n";
+    private readonly string copy = "/// Copies a file.\n/// source: the file to copy\n/// target: where to put the copy\n/// overwrite: replace the target if it exists\nfunction Main(source: Text, target: Text, overwrite: Condition = false)\n  Print(\"{source}>{target} overwrite={overwrite}\")\n";
 
     private async Task<MainResult> Run(string text, params string[] arguments)
     {
@@ -69,7 +69,7 @@ public sealed class ScriptMainTests
         Assert.Contains("the file to copy", usage);
         Assert.Contains("where to put the copy", usage);
         Assert.Contains("--overwrite / --no-overwrite", usage);
-        Assert.Contains("replace the target if it exists (Boolean, default false)", usage);
+        Assert.Contains("replace the target if it exists (Condition, default false)", usage);
         Assert.Contains("--help", usage);
     }
 
@@ -79,13 +79,13 @@ public sealed class ScriptMainTests
         MainResult result = await Run("function Main(count: Integer = 3, label = \"x\")\n  Print(count)\n", "--help");
 
         Assert.Contains("--count <count>  Integer, default 3", result.UsageText);
-        Assert.Contains("--label <label>  String, default \"x\"", result.UsageText);
+        Assert.Contains("--label <label>  Text, default \"x\"", result.UsageText);
     }
 
     [Fact]
     public async Task OptionNamesAreHyphenatedFromCamelCase()
     {
-        MainResult result = await Run("function Main(maximumDepth: Integer = 1, dryRun: Boolean = false, minimumSizeInBytes: Integer = 0)\n  Print(\"{maximumDepth} {dryRun} {minimumSizeInBytes}\")\n", "--maximum-depth", "4", "--dry-run", "--minimum-size-in-bytes=9");
+        MainResult result = await Run("function Main(maximumDepth: Integer = 1, dryRun: Condition = false, minimumSizeInBytes: Integer = 0)\n  Print(\"{maximumDepth} {dryRun} {minimumSizeInBytes}\")\n", "--maximum-depth", "4", "--dry-run", "--minimum-size-in-bytes=9");
 
         Assert.Equal(MainOutcome.Completed, result.Outcome);
         Assert.Equal(["4 true 9"], harness.Printed);
@@ -94,21 +94,19 @@ public sealed class ScriptMainTests
     [Theory]
     [InlineData("count: Integer", "5", "5")]
     [InlineData("count: Integer", "-5", "-5")]
-    [InlineData("count: Float", "2.5", "2.5")]
-    [InlineData("count: Float", "2", "2.0")]
-    [InlineData("count: Number", "2", "2")]
     [InlineData("count: Number", "2.5", "2.5")]
+    [InlineData("count: Number", "2", "2.0")]
     [InlineData("count: Duration", "5Seconds", "5Seconds")]
     [InlineData("count: Duration", "250Milliseconds", "250Milliseconds")]
     [InlineData("count: Color", "#ff0000", "#ff0000")]
-    [InlineData("count: Boolean", "true", "true")]
-    [InlineData("count: String", "text", "\"text\"")]
+    [InlineData("count: Condition", "true", "true")]
+    [InlineData("count: Text", "text", "\"text\"")]
     [InlineData("count", "text", "\"text\"")]
-    [InlineData("count: String?", "text", "\"text\"")]
+    [InlineData("count: Text?", "text", "\"text\"")]
     [InlineData("count: Rounding", "down", "Rounding.Down")]
     [InlineData("count: Rounding", "NEAREST", "Rounding.Nearest")]
     [InlineData("count: Rounding", "Exact", "Rounding.Exact")]
-    [InlineData("count: Integer | String", "5", "\"5\"")]
+    [InlineData("count: Integer | Text", "5", "\"5\"")]
     public async Task TextConvertsToTheAnnotatedType(string parameter, string value, string expected)
     {
         MainResult result = await Run($"enumeration Rounding\n  Exact\n  Nearest\n  Down\nfunction Main({parameter})\n  Print(Dump(count))\n", value);
@@ -120,7 +118,7 @@ public sealed class ScriptMainTests
     [Theory]
     [InlineData("count: Integer", "x")]
     [InlineData("count: Integer", "1.5")]
-    [InlineData("count: Float", "abc")]
+    [InlineData("count: Number", "abc")]
     [InlineData("count: Duration", "soon")]
     [InlineData("count: Color", "red")]
     [InlineData("count: Rounding", "up")]
@@ -145,7 +143,7 @@ public sealed class ScriptMainTests
     [Fact]
     public async Task ARestParameterCollectsTheRemainingPositionalArguments()
     {
-        MainResult result = await Run("function Main(label: String, ...files: List<String>, count: Integer = 1)\n  Print(\"{label} {files} {count}\")\n", "tag", "a", "b", "--count", "3", "c");
+        MainResult result = await Run("function Main(label: Text, ...files: List<Text>, count: Integer = 1)\n  Print(\"{label} {files} {count}\")\n", "tag", "a", "b", "--count", "3", "c");
 
         Assert.Equal(["tag [\"a\", \"b\", \"c\"] 3"], harness.Printed);
     }
@@ -162,7 +160,7 @@ public sealed class ScriptMainTests
     [Fact]
     public async Task ARepeatedOptionFillsAListParameter()
     {
-        MainResult result = await Run("function Main(name: String, tags: List<String> = [], levels: List<Integer> = [])\n  Print(\"{name} {tags} {levels}\")\n", "n", "--tags", "a", "--tags=b", "--levels", "1", "--levels", "2");
+        MainResult result = await Run("function Main(name: Text, tags: List<Text> = [], levels: List<Integer> = [])\n  Print(\"{name} {tags} {levels}\")\n", "n", "--tags", "a", "--tags=b", "--levels", "1", "--levels", "2");
 
         Assert.Equal(MainOutcome.Completed, result.Outcome);
         Assert.Equal(["n [\"a\", \"b\"] [1, 2]"], harness.Printed);
@@ -171,7 +169,7 @@ public sealed class ScriptMainTests
     [Fact]
     public async Task AListParameterNotGivenKeepsItsDefault()
     {
-        await Run("function Main(tags: List<String> = [\"x\"])\n  Print(tags)\n");
+        await Run("function Main(tags: List<Text> = [\"x\"])\n  Print(tags)\n");
 
         Assert.Equal(["[\"x\"]"], harness.Printed);
     }
@@ -305,7 +303,7 @@ public sealed class ScriptMainTests
     [Fact]
     public async Task TheUsageLineUsesTheConfiguredProgramName()
     {
-        harness.Source.Add("/app/Main.ctrl", "function Main(file: String)\n  Print(file)\n");
+        harness.Source.Add("/app/Main.ctrl", "function Main(file: Text)\n  Print(file)\n");
         IScriptProgram program = await harness.Loader.Load("/app/Main.ctrl", harness.Options("--help") with { ProgramName = "tool" });
         await program.Initialize();
 
@@ -317,7 +315,7 @@ public sealed class ScriptMainTests
     [Fact]
     public async Task OptionalParametersAreNotInTheUsageLine()
     {
-        MainResult result = await Run("function Main(first: String, second: String = \"b\", ...rest)\n  Print(first)\n", "--help");
+        MainResult result = await Run("function Main(first: Text, second: Text = \"b\", ...rest)\n  Print(first)\n", "--help");
 
         Assert.Contains("Usage: Main <first> [rest...] [options]", result.UsageText);
     }

@@ -96,7 +96,7 @@ internal sealed class EnumerationType : TypeValue
 
     private ValueTask<ScriptValue> ParseCall(CallArguments arguments, CancellationToken cancellation = default)
     {
-        if (arguments.Positional.Count == 0 || arguments.Positional[0] is not StringValue text)
+        if (arguments.Positional.Count == 0 || arguments.Positional[0] is not TextValue text)
         {
             throw ScriptException.TypeError($"{Name}.Parse expects text");
         }

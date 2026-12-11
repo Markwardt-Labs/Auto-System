@@ -14,12 +14,12 @@ enumeration JobProblem
   TooManyRetries
 
 record Job
-  Name: String key
+  Name: Text key
   State: JobState = .Queued
   Priority: Integer = 0
 
 /// One arm per pattern kind. Arms are tried in order, and the last arm catches everything else.
-function Classify(value, limit = 100) -> String
+function Classify(value, limit = 100) -> Text
   match value
     null => "nothing"
     0 => "zero"
@@ -38,14 +38,14 @@ function Classify(value, limit = 100) -> String
     Job(Priority: 5.., Name: name) => "urgent job {name}"
     JobState.Done | JobState.Failed => "finished state"
     JobState.Running => "running state"
-    text if text is String && text.Length > 20 => "long text"
-    is String => "short text"
-    is Float | Boolean => "float or boolean"
+    text if text is Text && text.Length > 20 => "long text"
+    is Text => "short text"
+    is Number | Condition => "float or boolean"
     _ =>
       constant kind = TypeOf(value)
       "something else ({kind})"
 
-function Grade(score: Integer) -> String
+function Grade(score: Integer) -> Text
   if score >= 90 then "A" else if score >= 80 then "B" else if score >= 60 then "C" else "F"
 
 function Walk(jobs: List<Job>)
@@ -81,7 +81,7 @@ function Validate(job: Job, attempts: Integer)
       Map(attempts, job: job.Name))
 
 /// try is the last statement, so its value (or the catch value) is the result.
-function Attempt(job: Job, attempts: Integer) -> String
+function Attempt(job: Job, attempts: Integer) -> Text
   try
     Validate(job, attempts)
     "{job.Name} is fine"

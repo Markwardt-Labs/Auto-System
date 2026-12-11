@@ -9,7 +9,7 @@ application
   Permissions: [.Shell, .Environment]
 
 /// Shows the network, volume and battery state.
-function Main(...arguments: List<String>) -> ExitCode
+function Main(...arguments: List<Text>) -> ExitCode
   if arguments.Length > 0
     return Command.Misused("auto-status")
   return Command.Guard("auto-status", () => Show())

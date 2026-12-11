@@ -12,10 +12,10 @@ application
 ///
 /// auto-mode [app|overview|control|desktop]
 /// mode: app, overview, control or desktop; leave it out to show the current one
-function Main(mode: String? = null) -> ExitCode
+function Main(mode: Text? = null) -> ExitCode
   return Command.Guard("auto-mode", () => Run(mode))
 
-function Run(mode: String?)
+function Run(mode: Text?)
   if mode == null
     Print(Auto.GetMode())
   else

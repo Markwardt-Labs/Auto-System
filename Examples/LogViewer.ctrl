@@ -5,11 +5,11 @@ application
 
 /// Follows a log file in a window.
 /// target: the file to follow
-function Main(target: String = "/var/log/syslog")
+function Main(target: Text = "/var/log/syslog")
   followed = target
 
 state followed = ""
-state logLines: List<String> = []
+state logLines: List<Text> = []
 state query = ""
 state paused = false
 derive visibleLines = logLines.Where(query == "" || _.Contains(query))

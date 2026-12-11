@@ -4,17 +4,17 @@ application
   Permissions: [.Network]
 
 record Forecast
-  Place: String
-  Temperature: Float
-  WindSpeed: Float
+  Place: Text
+  Temperature: Number
+  WindSpeed: Number
 
 state city = "Berlin" persisted
 state current: Forecast? = null
-state problem: String? = null
+state problem: Text? = null
 state loading = false
 
 /// Looks up a city and returns its current weather. Throws NotFoundError for an unknown city and NetworkError when the service cannot be reached.
-function LoadForecast(name: String) -> Forecast
+function LoadForecast(name: Text) -> Forecast
   constant places = Http.GetJson(
     "https://geocoding-api.open-meteo.com/v1/search",
     query: Map(name: name, count: 1))

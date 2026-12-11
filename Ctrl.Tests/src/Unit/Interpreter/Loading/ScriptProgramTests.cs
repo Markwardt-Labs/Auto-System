@@ -21,10 +21,10 @@ public sealed class ScriptProgramTests
           Title: "Main"
           Text "Hello"
 
-        window Editor(path: String = "x") hidden
+        window Editor(path: Text = "x") hidden
           Title: "Editing {path}"
 
-        component Card(title: String)
+        component Card(title: Text)
           Column
             Text(title)
 
@@ -132,7 +132,7 @@ public sealed class ScriptProgramTests
         ScriptException exception = await Assert.ThrowsAsync<ScriptException>(async () => await user.CallFunction("Stop", CallArguments.Empty));
         EntityValue tick = (EntityValue)user.Entry.Scope.FindLocal("Tick")!.Read();
         Mock<IEntityMembers> members = new();
-        members.Setup(member => member.GetMember("IsRunning")).Returns(BooleanValue.True);
+        members.Setup(member => member.GetMember("IsRunning")).Returns(ConditionValue.True);
         tick.Members = members.Object;
 
         Assert.Equal("UnsupportedError", exception.Error.Kind.Name);
@@ -185,7 +185,7 @@ public sealed class ScriptProgramTests
     [Fact]
     public async Task TopLevelStatesAreCreatedThroughTheReactiveFactory()
     {
-        IScriptProgram program = await harness.LoadText("state count = 5\nstate names: List<String> = []\nstate ratio: Float = 1\nstate mode: String? = null\n");
+        IScriptProgram program = await harness.LoadText("state count = 5\nstate names: List<Text> = []\nstate ratio: Number = 1\nstate mode: Text? = null\n");
 
         Assert.Equal("5", harness.Reactive.States["count"].Value.Describe());
         Assert.Equal("[]", harness.Reactive.States["names"].Value.Describe());
@@ -346,7 +346,7 @@ public sealed class ScriptProgramTests
     {
         IScriptProgram program = await harness.LoadText("function Main() => 1\n");
         IScriptScope windowScope = program.Entry.Scope.CreateChild();
-        ParseResult parsed = new ISourceParser.Factory().Create().Parse(new SourceText("/app/Window.ctrl", "state draft: String = \"\"\nderive length = draft.Length\n"), ParseMode.Statements);
+        ParseResult parsed = new ISourceParser.Factory().Create().Parse(new SourceText("/app/Window.ctrl", "state draft: Text = \"\"\nderive length = draft.Length\n"), ParseMode.Statements);
         List<StatementSyntax> statements = [.. ((ModuleSyntax)parsed.Tree).Statements];
 
         Variable draft = await program.Evaluator.DeclareState((StateDeclarationSyntax)statements[0], windowScope);
@@ -354,7 +354,7 @@ public sealed class ScriptProgramTests
 
         Assert.Equal("", draft.Read().ToText());
         Assert.Equal("0", length.Read().Describe());
-        draft.Assign(new StringValue("abc"));
+        draft.Assign(new TextValue("abc"));
         Assert.Equal("3", length.Read().Describe());
         Assert.Throws<ScriptException>(() => draft.Assign(new IntegerValue(1)));
     }

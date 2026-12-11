@@ -238,7 +238,7 @@ public sealed class InstanceExampleTests
     public async Task RepeatedNodesAreIndexedByTheirKeyThroughTheNodeReference()
     {
         await using RuntimeFixture fixture = new();
-        string file = fixture.Write("Rows.ctrl", "record Entry\n  Identifier: Integer key\n  Label: String\n\nstate entries: List<Entry> = [Entry(Identifier: 1, Label: \"a\"), Entry(Identifier: 2, Label: \"b\")]\n\nwindow MainWindow\n  Title: \"Rows\"\n\n  Column\n    for entry in entries\n      Button entry.Label\n        Name: RowButton\n");
+        string file = fixture.Write("Rows.ctrl", "record Entry\n  Identifier: Integer key\n  Label: Text\n\nstate entries: List<Entry> = [Entry(Identifier: 1, Label: \"a\"), Entry(Identifier: 2, Label: \"b\")]\n\nwindow MainWindow\n  Title: \"Rows\"\n\n  Column\n    for entry in entries\n      Button entry.Label\n        Name: RowButton\n");
         IInstance instance = await fixture.Start(file);
         Assert.Equal("2", (await instance.Evaluate("MainWindow.RowButton.Length")).Describe());
         Assert.Equal("<Node RowButton>", (await instance.Evaluate("MainWindow.RowButton[2]")).Describe());

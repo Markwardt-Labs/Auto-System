@@ -254,7 +254,7 @@ public sealed class WindowHostTests
     public async Task ManyWindowsAreServedByOneLoop()
     {
         await using UiHarness harness = await UiHarness.Script("""
-            window Editor(label: String = "x") hidden
+            window Editor(label: Text = "x") hidden
               Column
                 Text label
 

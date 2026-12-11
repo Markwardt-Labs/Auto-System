@@ -13,25 +13,25 @@ internal abstract class ScriptValue
         => new IntegerValue(value);
 
     /// <summary>
-    /// Converts a float to a <see cref="FloatValue"/>.
+    /// Converts a float to a <see cref="NumberValue"/>.
     /// </summary>
     /// <param name="value">The float.</param>
     public static implicit operator ScriptValue(double value)
-        => new FloatValue(value);
+        => new NumberValue(value);
 
     /// <summary>
-    /// Converts a boolean to a <see cref="BooleanValue"/>.
+    /// Converts a boolean to a <see cref="ConditionValue"/>.
     /// </summary>
     /// <param name="value">The boolean.</param>
     public static implicit operator ScriptValue(bool value)
-        => BooleanValue.Of(value);
+        => ConditionValue.Of(value);
 
     /// <summary>
-    /// Converts a string to a <see cref="StringValue"/>, or a <see langword="null" /> string to <see cref="NullValue"/>.
+    /// Converts a string to a <see cref="TextValue"/>, or a <see langword="null" /> string to <see cref="NullValue"/>.
     /// </summary>
     /// <param name="value">The string.</param>
     public static implicit operator ScriptValue(string? value)
-        => value is null ? NullValue.Instance : new StringValue(value);
+        => value is null ? NullValue.Instance : new TextValue(value);
 
     /// <summary>
     /// Gets the type name returned by <c>TypeOf</c>.

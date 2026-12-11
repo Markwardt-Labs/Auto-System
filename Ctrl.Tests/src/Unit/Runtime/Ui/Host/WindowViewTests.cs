@@ -99,7 +99,7 @@ public sealed class WindowViewTests
     [Fact]
     public void HeightResizeKeepsTheCurrentWidthWhenUnset()
     {
-        values["Height"] = new FloatValue(321.9);
+        values["Height"] = new NumberValue(321.9);
 
         view.Apply("Height", values);
 
@@ -124,10 +124,10 @@ public sealed class WindowViewTests
     [Fact]
     public void ResizableDecoratedAndAlwaysOnTopAreForwarded()
     {
-        values["Resizable"] = BooleanValue.False;
-        values["Decorated"] = BooleanValue.False;
-        values["AlwaysOnTop"] = BooleanValue.True;
-        values["FullScreen"] = BooleanValue.True;
+        values["Resizable"] = ConditionValue.False;
+        values["Decorated"] = ConditionValue.False;
+        values["AlwaysOnTop"] = ConditionValue.True;
+        values["FullScreen"] = ConditionValue.True;
 
         view.Apply("Resizable", values);
         view.Apply("Decorated", values);
@@ -144,8 +144,8 @@ public sealed class WindowViewTests
     public void AlwaysOnTopAndFullScreenAreIgnoredWhileAnApprovalIsPending()
     {
         view.ApprovalPending = () => true;
-        values["AlwaysOnTop"] = BooleanValue.True;
-        values["FullScreen"] = BooleanValue.True;
+        values["AlwaysOnTop"] = ConditionValue.True;
+        values["FullScreen"] = ConditionValue.True;
 
         view.Apply("AlwaysOnTop", values);
         view.Apply("FullScreen", values);
@@ -157,7 +157,7 @@ public sealed class WindowViewTests
     [Fact]
     public void IconPathIsForwardedAndNonTextClearsIt()
     {
-        values["Icon"] = new StringValue("/i.png");
+        values["Icon"] = new TextValue("/i.png");
         view.Apply("Icon", values);
         values["Icon"] = NullValue.Instance;
         view.Apply("Icon", values);

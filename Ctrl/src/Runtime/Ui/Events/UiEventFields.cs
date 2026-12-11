@@ -53,10 +53,10 @@ internal sealed class UiEventFields : IUiEventFields
     public IReadOnlyList<KeyValuePair<string, ScriptValue>> Pointer(UiPointerArgs args)
         =>
         [
-            Field("X", new FloatValue(args.X)),
-            Field("Y", new FloatValue(args.Y)),
-            Field("WindowX", new FloatValue(args.WindowX)),
-            Field("WindowY", new FloatValue(args.WindowY)),
+            Field("X", new NumberValue(args.X)),
+            Field("Y", new NumberValue(args.Y)),
+            Field("WindowX", new NumberValue(args.WindowX)),
+            Field("WindowY", new NumberValue(args.WindowY)),
             Field("Button", mouseButtons.Member(args.Button.ToString())),
             Field("ClickCount", new IntegerValue(args.ClickCount)),
             Field("Modifiers", Modifiers(args.Modifiers)),
@@ -67,19 +67,19 @@ internal sealed class UiEventFields : IUiEventFields
         =>
         [
             Field("Key", BuiltinEnumerations.Key.Find(args.Key.ToString()) is EnumerationMember member ? member : NullValue.Instance),
-            Field("Text", new StringValue(text)),
+            Field("Text", new TextValue(text)),
             Field("Modifiers", Modifiers(args.Modifiers)),
-            Field("Repeat", BooleanValue.Of(args.Repeat)),
+            Field("Repeat", ConditionValue.Of(args.Repeat)),
         ];
 
     /// <inheritdoc />
     public IReadOnlyList<KeyValuePair<string, ScriptValue>> Wheel(UiWheelArgs args)
         =>
         [
-            Field("X", new FloatValue(args.X)),
-            Field("Y", new FloatValue(args.Y)),
-            Field("DeltaX", new FloatValue(args.DeltaX)),
-            Field("DeltaY", new FloatValue(args.DeltaY)),
+            Field("X", new NumberValue(args.X)),
+            Field("Y", new NumberValue(args.Y)),
+            Field("DeltaX", new NumberValue(args.DeltaX)),
+            Field("DeltaY", new NumberValue(args.DeltaY)),
             Field("Modifiers", Modifiers(args.Modifiers)),
         ];
 

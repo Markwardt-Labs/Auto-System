@@ -273,7 +273,7 @@ public sealed class EventTests
             """);
 
         await harness.Type("Box", "hello");
-        Assert.Equal("hello", ((StringValue)harness.State("query")).Text);
+        Assert.Equal("hello", ((TextValue)harness.State("query")).Text);
     }
 
     [Fact]
@@ -348,9 +348,9 @@ public sealed class EventTests
             """);
 
         await harness.Click("DoneCheckBox");
-        Assert.True(((BooleanValue)harness.State("done")).Value);
+        Assert.True(((ConditionValue)harness.State("done")).Value);
         await harness.Click("DoneCheckBox");
-        Assert.False(((BooleanValue)harness.State("done")).Value);
+        Assert.False(((ConditionValue)harness.State("done")).Value);
         Assert.Equal(["true", "false"], Log(harness));
     }
 
@@ -367,7 +367,7 @@ public sealed class EventTests
             """);
 
         await harness.Click("NotificationsSwitch");
-        Assert.True(((BooleanValue)harness.State("enabled")).Value);
+        Assert.True(((ConditionValue)harness.State("enabled")).Value);
     }
 
     [Fact]
@@ -388,7 +388,7 @@ public sealed class EventTests
             """);
 
         await harness.Input(UiInputKind.SetValue, "Level", "40");
-        Assert.Equal(40, ((FloatValue)harness.State("volume")).Value, 3);
+        Assert.Equal(40, ((NumberValue)harness.State("volume")).Value, 3);
         Assert.Equal(["40.0"], Log(harness));
     }
 
@@ -398,7 +398,7 @@ public sealed class EventTests
         await using UiHarness harness = await UiHarness.Script("""
             record Item
               Identifier: Integer key
-              Done: Boolean = false
+              Done: Condition = false
 
             state item = Item(Identifier: 1)
 
@@ -409,7 +409,7 @@ public sealed class EventTests
             """);
 
         await harness.Click("DoneCheckBox");
-        Assert.True(((BooleanValue)((RecordValue)harness.State("item")).Get("Done")).Value);
+        Assert.True(((ConditionValue)((RecordValue)harness.State("item")).Get("Done")).Value);
     }
 
     [Fact]
@@ -454,7 +454,7 @@ public sealed class EventTests
         await using UiHarness harness = await UiHarness.Script("""
             record Item
               Identifier: Integer key
-              Done: Boolean = false
+              Done: Condition = false
 
             component Row2(item: Item)
               CheckBox "Done"
@@ -468,7 +468,7 @@ public sealed class EventTests
             """);
 
         await harness.Click("DoneCheckBox");
-        Assert.True(((BooleanValue)((RecordValue)harness.State("item")).Get("Done")).Value);
+        Assert.True(((ConditionValue)((RecordValue)harness.State("item")).Get("Done")).Value);
     }
 
     [Fact]
@@ -806,7 +806,7 @@ public sealed class EventTests
 
         Assert.Equal("b", harness.Node("Picker").Text);
         await harness.Input(UiInputKind.Select, "Picker", "c");
-        Assert.Equal("c", ((StringValue)harness.State("choice")).Text);
+        Assert.Equal("c", ((TextValue)harness.State("choice")).Text);
         Assert.Equal("c", harness.Node("Picker").Text);
         Assert.Equal(["c"], Log(harness));
     }

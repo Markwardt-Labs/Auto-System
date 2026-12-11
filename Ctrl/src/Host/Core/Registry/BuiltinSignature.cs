@@ -66,7 +66,7 @@ internal static class BuiltinSignature
 
         if (text is "true" or "false")
         {
-            return BooleanValue.Of(text == "true");
+            return ConditionValue.Of(text == "true");
         }
 
         if (text == "[]")
@@ -76,7 +76,7 @@ internal static class BuiltinSignature
 
         if (text.StartsWith('"'))
         {
-            return new StringValue(text[1..^1].Replace("\\\"", "\"", StringComparison.Ordinal).Replace("\\n", "\n", StringComparison.Ordinal).Replace("\\\\", "\\", StringComparison.Ordinal));
+            return new TextValue(text[1..^1].Replace("\\\"", "\"", StringComparison.Ordinal).Replace("\\n", "\n", StringComparison.Ordinal).Replace("\\\\", "\\", StringComparison.Ordinal));
         }
 
         if (long.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out long integer))
@@ -86,7 +86,7 @@ internal static class BuiltinSignature
 
         if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double number))
         {
-            return new FloatValue(number);
+            return new NumberValue(number);
         }
 
         if (DurationValue.TryParse(text, out DurationValue? duration))

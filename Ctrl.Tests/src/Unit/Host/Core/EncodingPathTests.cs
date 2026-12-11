@@ -36,8 +36,8 @@ public sealed class EncodingPathTests
     [Fact]
     public async Task UuidIsARandomVersionFourIdentifier()
     {
-        string first = ((StringValue)await fixture.Call("Uuid", "New")).Text;
-        string second = ((StringValue)await fixture.Call("Uuid", "New")).Text;
+        string first = ((TextValue)await fixture.Call("Uuid", "New")).Text;
+        string second = ((TextValue)await fixture.Call("Uuid", "New")).Text;
         Assert.True(Guid.TryParse(first, out _));
         Assert.Equal('4', first[14]);
         Assert.Contains(first[19].ToString(), "89ab", StringComparison.Ordinal);

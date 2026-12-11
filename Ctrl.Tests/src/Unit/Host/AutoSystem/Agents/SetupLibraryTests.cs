@@ -17,7 +17,7 @@ public sealed class SetupLibraryTests : IDisposable
 
         MapValue state = (MapValue)await agents.Run("return FirstRun.State()");
 
-        Assert.Equal("Password", ((StringValue)state.Get("step")).Text);
+        Assert.Equal("Password", ((TextValue)state.Get("step")).Text);
         Assert.Equal(2, ((ListValue)state.Get("log")).Items.Count);
         Assert.Equal(40, ((IntegerValue)state.Get("percent")).Value);
         Assert.IsType<NullValue>(state.Get("progress"));
@@ -38,7 +38,7 @@ public sealed class SetupLibraryTests : IDisposable
     [Fact]
     public async Task TheFirstRunAgentFlowIsAddressedByAFixedIdentifier()
     {
-        Assert.Equal("first-run", ((StringValue)await agents.Run("return FirstRun.AgentFlow()")).Text);
+        Assert.Equal("first-run", ((TextValue)await agents.Run("return FirstRun.AgentFlow()")).Text);
     }
 
     [Fact]
@@ -47,12 +47,12 @@ public sealed class SetupLibraryTests : IDisposable
         Mock<AutoSystem.IAgentSetup> flow = new();
         agents.Setups.Setup(item => item.Create()).Returns(flow.Object);
 
-        string id = ((StringValue)await agents.Run("return Setup.Create()")).Text;
+        string id = ((TextValue)await agents.Run("return Setup.Create()")).Text;
         await agents.Run($"Setup.Close(\"{id}\")");
 
         flow.Verify(item => item.Reset(It.IsAny<CancellationToken>()), Times.Once);
         ScriptValue result = await agents.Run($"try\n  Setup.Reset(\"{id}\")\n  return \"found\"\ncatch failure\n  return failure.Message");
-        Assert.Contains(id, ((StringValue)result).Text);
+        Assert.Contains(id, ((TextValue)result).Text);
     }
 
     [Fact]

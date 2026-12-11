@@ -26,14 +26,14 @@ internal sealed class ValueCopier : IValueCopier
         ScriptException.EnsureStack();
         switch (value)
         {
-            case NullValue or BooleanValue or IntegerValue or FloatValue or StringValue:
+            case NullValue or ConditionValue or IntegerValue or NumberValue or TextValue:
                 return value;
             case EnumerationMember member:
-                return new StringValue(member.Name);
+                return new TextValue(member.Name);
             case DurationValue duration:
                 return new IntegerValue((long)duration.ToTimeSpan().TotalMilliseconds);
             case ColorValue:
-                return new StringValue(value.ToText());
+                return new TextValue(value.ToText());
             case ListValue or MapValue or RecordValue or SetValue:
                 if (!visiting.Add(value))
                 {

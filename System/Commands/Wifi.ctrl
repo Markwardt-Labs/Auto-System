@@ -12,10 +12,10 @@ application
 ///
 /// auto-wifi [list]
 /// auto-wifi connect <ssid> [password]
-function Main(...arguments: List<String>) -> ExitCode
+function Main(...arguments: List<Text>) -> ExitCode
   return Command.Guard("auto-wifi", () => Run(arguments))
 
-function Run(arguments: List<String>) -> ExitCode
+function Run(arguments: List<Text>) -> ExitCode
   constant count = arguments.Length
   if count == 0 || (count == 1 && arguments[0] == "list")
     for network in Machine.WifiNetworks()

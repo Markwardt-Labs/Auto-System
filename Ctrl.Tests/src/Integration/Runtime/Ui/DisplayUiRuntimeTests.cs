@@ -118,9 +118,9 @@ public sealed class DisplayUiRuntimeTests
         {
             await ClickNode(harness, pusher, "Box");
             pusher.Text("hello");
-            await harness.Runtime.Inspector.WaitFor(() => ((StringValue)harness.State("query")).Text == "hello");
+            await harness.Runtime.Inspector.WaitFor(() => ((TextValue)harness.State("query")).Text == "hello");
 
-            Assert.Equal("hello", ((StringValue)harness.State("query")).Text);
+            Assert.Equal("hello", ((TextValue)harness.State("query")).Text);
         }
     }
 
@@ -279,7 +279,7 @@ public sealed class DisplayUiRuntimeTests
 
         await ClickNode(harness, pusher, "DraftInput");
         pusher.Text("Buy milk");
-        await harness.Runtime.Inspector.WaitFor(() => ((StringValue)harness.State("draft")).Text == "Buy milk");
+        await harness.Runtime.Inspector.WaitFor(() => ((TextValue)harness.State("draft")).Text == "Buy milk");
         pusher.Key(SDL3.SDL.Keycode.Return);
 
         Assert.True(await harness.Runtime.Inspector.WaitFor(() => ((ListValue)harness.State("todos")).Count == 1));

@@ -8,15 +8,15 @@ internal sealed class MapLibrary : IBuiltinLibrary
     private readonly string type = "Map";
 
     private HashSet<string> Keys(BoundArguments arguments)
-        => [.. arguments.As<ListValue>(0).Items.Select(key => key is StringValue text ? text.Text : throw ScriptException.TypeError($"A map key is a String but the value is {key.TypeName}"))];
+        => [.. arguments.As<ListValue>(0).Items.Select(key => key is TextValue text ? text.Text : throw ScriptException.TypeError($"A map key is Text but the value is {key.TypeName}"))];
 
     /// <inheritdoc />
     public void Register(IBuiltinRegistry registry)
     {
         registry.Property(type, "Length", "The number of entries.", value => new IntegerValue(((MapValue)value).Count));
-        registry.Method(type, "Keys()", "The keys as a list.", arguments => ListValue.Of(arguments.Self<MapValue>().Entries.Keys.Select(key => (ScriptValue)new StringValue(key))));
+        registry.Method(type, "Keys()", "The keys as a list.", arguments => ListValue.Of(arguments.Self<MapValue>().Entries.Keys.Select(key => (ScriptValue)new TextValue(key))));
         registry.Method(type, "Values()", "The values as a list.", arguments => ListValue.Of(arguments.Self<MapValue>().Entries.Values));
-        registry.Method(type, "Entries()", "A list of [key, value] pairs.", arguments => ListValue.Of(arguments.Self<MapValue>().Entries.Select(entry => (ScriptValue)ListValue.Of([new StringValue(entry.Key), entry.Value]))));
+        registry.Method(type, "Entries()", "A list of [key, value] pairs.", arguments => ListValue.Of(arguments.Self<MapValue>().Entries.Select(entry => (ScriptValue)ListValue.Of([new TextValue(entry.Key), entry.Value]))));
         registry.Method(type, "ContainsKey(key)", "Whether the key exists.", arguments => arguments.Self<MapValue>().Entries.ContainsKey(arguments.Text(0)));
         registry.Method(type, "Get(key, default = null)", "The value of a key, or the default.", arguments => arguments.Self<MapValue>().Entries.TryGetValue(arguments.Text(0), out ScriptValue? value) ? value : arguments[1]);
         registry.Method(type, "Set(key, value)", "Sets a key in place.", arguments =>
@@ -42,7 +42,7 @@ internal sealed class MapLibrary : IBuiltinLibrary
             MapValue result = new();
             foreach (KeyValuePair<string, ScriptValue> entry in arguments.Self<MapValue>().Entries.ToList())
             {
-                result.Entries[entry.Key] = await arguments.Callable(0).Invoke(CallArguments.Callback(entry.Value, new StringValue(entry.Key)), cancellation);
+                result.Entries[entry.Key] = await arguments.Callable(0).Invoke(CallArguments.Callback(entry.Value, new TextValue(entry.Key)), cancellation);
             }
 
             return result;
@@ -52,14 +52,14 @@ internal sealed class MapLibrary : IBuiltinLibrary
             MapValue result = new();
             foreach (KeyValuePair<string, ScriptValue> entry in arguments.Self<MapValue>().Entries.ToList())
             {
-                ScriptValue verdict = await arguments.Callable(0).Invoke(CallArguments.Callback(new StringValue(entry.Key), entry.Value), cancellation);
-                if (verdict is BooleanValue { Value: true })
+                ScriptValue verdict = await arguments.Callable(0).Invoke(CallArguments.Callback(new TextValue(entry.Key), entry.Value), cancellation);
+                if (verdict is ConditionValue { Value: true })
                 {
                     result.Entries[entry.Key] = entry.Value;
                 }
-                else if (verdict is not (BooleanValue or NullValue))
+                else if (verdict is not (ConditionValue or NullValue))
                 {
-                    throw ScriptException.TypeError($"A condition must be Boolean or null but is {verdict.TypeName}");
+                    throw ScriptException.TypeError($"A condition must be a Condition or null but is {verdict.TypeName}");
                 }
             }
 
@@ -75,6 +75,6 @@ internal sealed class MapLibrary : IBuiltinLibrary
             HashSet<string> keys = Keys(arguments);
             return MapValue.Of(arguments.Self<MapValue>().Entries.Where(entry => !keys.Contains(entry.Key)));
         });
-        registry.Method(type, "Clone(deep = false)", "A copy; deep also copies nested lists, maps, sets and records.", arguments => Cloner.Clone(arguments.Receiver, arguments.Boolean(0)));
+        registry.Method(type, "Clone(deep = false)", "A copy; deep also copies nested lists, maps, sets and records.", arguments => Cloner.Clone(arguments.Receiver, arguments.Condition(0)));
     }
 }

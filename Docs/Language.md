@@ -142,9 +142,9 @@ Contextual words, special only where noted and otherwise ordinary identifiers: `
 | Kind | Forms |
 | --- | --- |
 | Integer | `42`, `1_000`, `0xFF`, `0b1010` |
-| Float | `3.14`, `1e3`, `2.5e-3` |
-| Boolean, null | `true`, `false`, `null` |
-| String | `"text"`, with escapes and interpolation |
+| Number | `3.14`, `1e3`, `2.5e-3` |
+| Condition, null | `true`, `false`, `null` |
+| Text | `"text"`, with escapes and interpolation |
 | Raw string | `r"C:\path\{not interpolated}"`, no escapes, no interpolation, cannot contain `"` |
 | Multi-line string | `"""` ... `"""`, `r"""` ... `"""` for raw |
 | Color | `#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa` (hexadecimal digits, either case) |
@@ -158,9 +158,9 @@ A `%` directly after a number, with no space, is a percent literal, so a remaind
 
 Duration units, singular or plural: `Millisecond(s)`, `Second(s)`, `Minute(s)`, `Hour(s)`, `Day(s)`. `1Second` and `1Seconds` are the same value.
 
-**String escapes:** `\n \r \t \0 \\ \" \{ \} \u{1F600}`. Any other escape is an error.
+**Text escapes:** `\n \r \t \0 \\ \" \{ \} \u{1F600}`. Any other escape is an error.
 
-**Interpolation:** `{Expression}` inside a string evaluates the expression and converts it with `ToString`. A literal brace is written `\{`. An interpolated expression may be any expression, including string literals and further interpolation (`"{name ?? "Unknown"}"`). Interpolation is the only place braces appear in the language.
+**Interpolation:** `{Expression}` inside a string evaluates the expression and converts it with `ToText`. A literal brace is written `\{`. An interpolated expression may be any expression, including string literals and further interpolation (`"{name ?? "Unknown"}"`). Interpolation is the only place braces appear in the language.
 
 **Multi-line strings:** the rest of the opening line after `"""` must be empty, the newline after it is dropped, and the closing `"""` must be the first non-blank text on its line. The indentation of the closing `"""` line is removed from every line. Escapes and interpolation apply. The lines of a multi-line string are text, so they do not take part in block indentation, and a line indented less than the closing delimiter is an error. A newline or a comment inside an `{...}` interpolation is an error, and a lone `}` in string text is written `\}`.
 
@@ -175,13 +175,13 @@ Type names are PascalCase and are used in annotations and returned by `TypeOf`.
 | Type | Notes |
 | --- | --- |
 | `Null` | The absence of a value. |
-| `Boolean` | `true` or `false`. |
+| `Condition` | `true` or `false`. |
 | `Integer` | 64-bit signed. Overflow throws `ArithmeticError`. |
-| `Float` | 64-bit IEEE 754. |
-| `String` | Immutable UTF-8 text. `Length` counts Unicode scalar values; indexing yields one-scalar strings. |
+| `Number` | 64-bit IEEE 754. |
+| `Text` | Immutable UTF-8 text. `Length` counts Unicode scalar values; indexing yields one-scalar strings. |
 | `Color` | 8-bit RGBA. |
 | `Duration` | A length of time with nanosecond resolution. |
-| `Percent` | A ratio written `50%`. It is a length when used for a size. In arithmetic it acts as its ratio: `200 * 50%` is `100`, `10% + 5%` is `15%`, percents compare with each other, and `ToFloat(50%)` is `0.5`. |
+| `Percent` | A ratio written `50%`. It is a length when used for a size. In arithmetic it acts as its ratio: `200 * 50%` is `100`, `10% + 5%` is `15%`, percents compare with each other, and `ToNumber(50%)` is `0.5`. |
 | `List` | Ordered, mutable, reference semantics. |
 | `Map` | Insertion-ordered, mutable, string keys, reference semantics. |
 | `Bytes` | Immutable sequence of bytes. `Length`, indexing yields integers from 0 to 255, `ToText()`, `ToBase64()`. A string converts with `ToBytes()`. |
@@ -203,31 +203,31 @@ Annotations are optional on `let`, `constant`, `state`, parameters, and return t
 
 ```
 let count: Integer = 0
-function Area(width: Number, height: Number = 1) -> Float
+function Area(width: Number, height: Number = 1) -> Number
   width * height
-state selected: String? = null
-state tags: List<String> = []
+state selected: Text? = null
+state tags: List<Text> = []
 ```
 
-Leave annotations out wherever the type can be inferred: `state count = 0` and `constant page = Page.Overview` need none. They are needed where the initializer says too little (`[]`, `null`, `Map()`), on record fields, and on parameters whose type the analyzer cannot see from their uses. Annotation forms: `Integer Float Number String Boolean Color Duration Percent List List<T> Map Map<T> Function Any`, a function type (below), an enumeration, record or handle name, `T?` for nullable, `T | U` for a union, and parentheses for grouping. `Number` means `Integer | Float`. `Map<T>` constrains values. An `Integer` is accepted where `Float` is annotated and is converted. A violated annotation throws `TypeError` at the point of assignment, binding, or return.
+Leave annotations out wherever the type can be inferred: `state count = 0` and `constant page = Page.Overview` need none. They are needed where the initializer says too little (`[]`, `null`, `Map()`), on record fields, and on parameters whose type the analyzer cannot see from their uses. Annotation forms: `Integer Number Text Condition Color Duration Percent List List<T> Map Map<T> Function Any`, a function type (below), an enumeration, record or handle name, `T?` for nullable, `T | U` for a union, and parentheses for grouping. `Map<T>` constrains values. An `Integer` is accepted wherever `Number` is annotated (a parameter, a binding, a record field, a return) and is converted to a `Number`; write `Integer | Number` to accept either without converting. A violated annotation throws `TypeError` at the point of assignment, binding, or return.
 
-**Function types** say how a callback is called: `Function(Item)`, `Function(String, Integer) -> Boolean`, `Function() -> String?`. Plain `Function` accepts any function.
+**Function types** say how a callback is called: `Function(Item)`, `Function(Text, Integer) -> Condition`, `Function() -> Text?`. Plain `Function` accepts any function.
 
 ```
-component ItemList(items: List<Item>, onPick: Function(Item), label: (Function(Item) -> String)? = null)
+component ItemList(items: List<Item>, onPick: Function(Item), label: (Function(Item) -> Text)? = null)
 ```
 
-- The parameter types are what a caller of the callback passes, and `->` gives what it returns. Without `->` the result is not constrained. A `?` or `|` after `->` belongs to the return type, so an optional callback that returns something is written in parentheses: `(Function(Item) -> String)?`.
+- The parameter types are what a caller of the callback passes, and `->` gives what it returns. Without `->` the result is not constrained. A `?` or `|` after `->` belongs to the return type, so an optional callback that returns something is written in parentheses: `(Function(Item) -> Text)?`.
 - The analyzer checks both sides. A call through an annotated name with the wrong number of arguments is `E0206`, and an argument of the wrong type is `E0301`. A function or lambda given where a function type is expected is `E0301` when it requires more parameters than the type passes (it may declare fewer), when an annotated parameter cannot accept the type passed to it, or when its known return type does not fit.
 - At run time, binding a value to a function type checks that it is a function requiring no more parameters than the type passes (`TypeError`). Parameter and return types are not checked again when it is called.
 
 ### Properties of built-in values
 
-`Length` is a property of `String`, `List`, `Map` and `Range`: `todos.Length`. Reading it inside a binding tracks the underlying state like any other read.
+`Length` is a property of `Text`, `List`, `Map` and `Range`: `todos.Length`. Reading it inside a binding tracks the underlying state like any other read.
 
 ### Truthiness, equality, ordering
 
-- Conditions must be `Boolean` or `null`. `null` counts as false. Any other type in a condition is a `TypeError`, so a check for presence is written `value != null`. `!`, `&&` and `||` accept the same two types, treat `null` as false, and always produce a `Boolean`.
+- Conditions must be `Condition` or `null`. `null` counts as false. Any other type in a condition is a `TypeError`, so a check for presence is written `value != null`. `!`, `&&` and `||` accept the same two types, treat `null` as false, and always produce a `Condition`.
 - `==` compares numbers by value (`1 == 1.0`), strings, lists and maps structurally, and everything else by identity. Values of different types are unequal.
 - `<`, `<=`, `>`, `>=` work on numbers, strings (by Unicode scalar order), durations, members of one enumeration (by declaration order), and lists compared element by element. Other combinations throw `TypeError`.
 
@@ -240,10 +240,10 @@ From highest precedence to lowest:
 | 1 | `A.B` `A?.B` `A[I]` `A?[I]` `F(X)` `F?.(X)` | Postfix, left to right. |
 | 2 | `**` | Right associative. `-2 ** 2` is `-4`. |
 | 3 | `-X` `!X` | Prefix. |
-| 4 | `*` `/` `%` | `/` always yields a float and throws `ArithmeticError` when the divisor is zero. `%` follows the sign of the divisor. Floor division of integers is `Math.FloorDivide(dividend, divisor)`. |
-| 5 | `+` `-` | Numbers, durations, string + string, list + list. Mixed string and non-string is a `TypeError`. An `Integer` combined with a `Float` gives a `Float`. |
+| 4 | `*` `/` `%` | `/` always yields a `Number` and throws `ArithmeticError` when the divisor is zero. `%` follows the sign of the divisor. Floor division of integers is `Math.FloorDivide(dividend, divisor)`. |
+| 5 | `+` `-` | Numbers, durations, text + text, list + list. Mixed text and non-text is a `TypeError`. An `Integer` combined with a `Number` gives a `Number`. |
 | 6 | `..` `..=` | Range construction. |
-| 7 | `<` `<=` `>` `>=` `in` `is` | `X in List`, `Key in Map`, `Part in String`. `X is Type` tests a type. |
+| 7 | `<` `<=` `>` `>=` `in` `is` | `X in List`, `Key in Map`, `Part in Text`. `X is Type` tests a type. |
 | 8 | `==` `!=` | |
 | 9 | `&&` | Short circuit. |
 | 10 | `||` | Short circuit. |
@@ -297,14 +297,14 @@ function Double(value) => value * 2
 function Report(message, ...details)
   Print(message, details)
 
-function Fetch(address: String, timeout: Duration = 5Seconds) -> Map
+function Fetch(address: Text, timeout: Duration = 5Seconds) -> Map
   ...
 
 constant sum = (first, second) => first + second
 ```
 
 - A function returns the value of its last expression, or the value of `return`. A function whose last statement is not an expression returns `null`.
-- Parameters may have defaults, which are evaluated at call time, left to right, and may refer to earlier parameters. A rest parameter `...name` collects the remaining positional arguments into a list, and parameters after it can only be passed by name. Its annotation is the type of the list (`...files: List<String>`).
+- Parameters may have defaults, which are evaluated at call time, left to right, and may refer to earlier parameters. A rest parameter `...name` collects the remaining positional arguments into a list, and parameters after it can only be passed by name. Its annotation is the type of the list (`...files: List<Text>`).
 - Calls take positional arguments first, then named arguments: `Fetch(address, timeout: 2Seconds)`. An unknown name, a duplicate, or a missing required argument is an error.
 - A lambda body is a single expression. Anything that needs statements is a named function, which can be declared inside another function or block and passed by name. A call argument that uses `_` as a value, and is not itself a lambda, is a one-parameter lambda on the item: `items.Where(!_.Done)` is `items.Where(item => !item.Done)`. There must be exactly one `_` in the argument and it may not be nested inside another such argument (`E0414`); anything more complex is a written lambda. A lambda, or any function passed as a value (`items.Select(Rank)`), may declare fewer parameters than its caller passes (`items.Where(item => ...)` ignores the index). Callbacks given to built-in methods may call suspending functions, which are awaited in turn, but inside a binding they may not.
 - Functions are values. Recursion is allowed; call depth is limited to 10,000 frames and exceeding it throws `StackError`.
@@ -365,7 +365,7 @@ match value
   [first, ...rest] => "List starting with {first}"
   Map(isDirectory: true, name) => "Directory {name}"
   amount if amount < 0 => "Negative"
-  is String => "Some text"
+  is Text => "Some text"
   == limit => "Exactly the limit"
   _ =>
     Log.Warning("Unexpected value")
@@ -374,7 +374,7 @@ match value
 
 An arm is `Pattern => Statement` on one line, or `Pattern =>` followed by an indented block.
 
-Patterns: literal, enumeration member (`Page.Overview`), range, `_`, an identifier (binds the value), `Pattern | Pattern` alternatives, list patterns with an optional `...rest`, map patterns `Map(key: Pattern, name, ...rest)` and record patterns `TodoItem(Done: true, Description: description)` (extra keys or fields are allowed). In a map pattern a bare `name` is shorthand for `name: name`, binding the camelCase key to a variable of the same name. A record pattern always writes the field and what it binds (`Description: description`), because field names are PascalCase and bindings are camelCase, so the bare form is an error there. `is Type` tests, `== Expression` equality against an existing value (a `headerExpr`, so `== limit =>` is never read as a lambda), and an `if` guard after any pattern. `is A | B` tests a union of types, so combining a type test with other patterns takes separate arms. Ranges in patterns may be open (`1..`, `..9`). Arms are tried in order. `null` is the no-op statement, so an arm that does nothing is `Pattern => null`. If no arm matches, `MatchError` is thrown, and the analyzer warns about a `match` without a catch-all arm unless it is provably exhaustive over `Boolean` or over every member of an enumeration.
+Patterns: literal, enumeration member (`Page.Overview`), range, `_`, an identifier (binds the value), `Pattern | Pattern` alternatives, list patterns with an optional `...rest`, map patterns `Map(key: Pattern, name, ...rest)` and record patterns `TodoItem(Done: true, Description: description)` (extra keys or fields are allowed). In a map pattern a bare `name` is shorthand for `name: name`, binding the camelCase key to a variable of the same name. A record pattern always writes the field and what it binds (`Description: description`), because field names are PascalCase and bindings are camelCase, so the bare form is an error there. `is Type` tests, `== Expression` equality against an existing value (a `headerExpr`, so `== limit =>` is never read as a lambda), and an `if` guard after any pattern. `is A | B` tests a union of types, so combining a type test with other patterns takes separate arms. Ranges in patterns may be open (`1..`, `..9`). Arms are tried in order. `null` is the no-op statement, so an arm that does nothing is `Pattern => null`. If no arm matches, `MatchError` is thrown, and the analyzer warns about a `match` without a catch-all arm unless it is provably exhaustive over `Condition` or over every member of an enumeration.
 
 ## Errors
 
@@ -499,9 +499,9 @@ state current: Page = Page.Overview
 
 An enumeration is a fixed set of named choices. It replaces every place a script would otherwise compare against a string.
 
-- Members are listed one per line, or separated by commas. A member may be given a literal `Value` (an integer, float or string); without one, its `Value` is its zero-based position.
+- Members are listed one per line, or separated by commas. A member may be given a literal `Value` (an integer, number or text); without one, its `Value` is its zero-based position.
 - A member is a value of the enumeration's type: `Page.Overview is Page`. Members are compared by identity, and `<` and `>` order members of one enumeration by declaration order.
-- Every member has `Name` (a string) and `Value`. `ToString` gives the name.
+- Every member has `Name` (a string) and `Value`. `ToText` gives the name.
 - The enumeration itself has `Members()` (a list in declaration order) and `Parse(text, fallback)`, which turns external text such as input read from a file into a member. `Parse` throws `ValueError` for an unknown name unless a fallback is given.
 - Members serialize to Json as their name. Reading one back is explicit, through `Parse`.
 - A string is never accepted where an enumeration member is expected. The analyzer reports it with the member to use instead (`E0301`).
@@ -514,8 +514,8 @@ An enumeration is a fixed set of named choices. It replaces every place a script
 ```
 record TodoItem
   Identifier: Integer
-  Description: String
-  Done: Boolean = false
+  Description: Text
+  Done: Condition = false
 
 constant item = TodoItem(Identifier: 1, Description: "Buy milk")
 item.Done = true
@@ -545,7 +545,7 @@ window MainWindow
   Column
     ...
 
-window Editor(filePath: String) hidden
+window Editor(filePath: Text) hidden
   Title: "Editing {filePath}"
   ...
 ```
@@ -553,7 +553,7 @@ window Editor(filePath: String) hidden
 - **Asking.** `Confirm.Ask(arguments)` on a `hidden` window opens a new window as `Open` does, suspends until it closes and returns its result, so a dialog is used like a function:
 
 ```
-window Confirm(message: String) hidden
+window Confirm(message: Text) hidden
   Title: "Please confirm"
   Kind: .Dialog
   Column
@@ -576,22 +576,22 @@ Window properties:
 
 | Property | Type | Default | Notes |
 | --- | --- | --- | --- |
-| `Title` | String | file name | |
+| `Title` | Text | file name | |
 | `Width`, `Height` | Number | 640, 480 | Size in logical pixels. Both are bindings, so changing the value resizes the window, and `MainWindow.Width` reads the current size. |
 | `MinimumWidth`, `MinimumHeight`, `MaximumWidth`, `MaximumHeight` | Number | none | |
-| `Resizable` | Boolean | true | |
-| `Decorated` | Boolean | true | False gives a borderless window. |
-| `FullScreen` | Boolean | false | |
-| `AlwaysOnTop` | Boolean | false | Honored on X11; best effort elsewhere. |
-| `Transparent` | Boolean | false | Needs a compositor. |
+| `Resizable` | Condition | true | |
+| `Decorated` | Condition | true | False gives a borderless window. |
+| `FullScreen` | Condition | false | |
+| `AlwaysOnTop` | Condition | false | Honored on X11; best effort elsewhere. |
+| `Transparent` | Condition | false | Needs a compositor. |
 | `Kind` | WindowKind | `WindowKind.Normal` | `Normal`, `Dialog`, `Popup`, `Tool`. A dialog is modal to its `Parent`. A popup is borderless and closes when it loses focus. |
 | `Parent` | Window | none | Owning window for dialogs and popups, given as a window handle or as the name of a window entity (its open window). |
-| `Icon` | String | none | Path to an image. |
+| `Icon` | Text | none | Path to an image. |
 | `Background` | Color | theme `Background` | |
 | `Style` | style or list | none | Styles applied to the window itself, see Styling windows. |
 | `Opacity`, `CornerRadius`, `Shadow`, `BorderWidth`, `BorderColor`, `Padding` | as for nodes | none | The style properties of the same names apply to the window, see Styling windows. |
 | `ResizeBorder` | Number | 6 | Width in pixels of the invisible border that resizes an undecorated window. |
-| `RememberGeometry` | Boolean | false | Keeps the size and maximized state between runs. The position cannot be restored on Wayland and is not attempted anywhere. |
+| `RememberGeometry` | Condition | false | Keeps the size and maximized state between runs. The position cannot be restored on Wayland and is not attempted anywhere. |
 
 The initial position cannot be set. On Wayland the compositor decides, and scripts get the same behavior on X11.
 
@@ -628,7 +628,7 @@ window MainWindow
 ### component
 
 ```
-component Card(title: String, subtitle = null)
+component Card(title: Text, subtitle = null)
   Column
     Padding: 12
     Background: Theme.Surface
@@ -655,7 +655,7 @@ Card("Disks", subtitle: "Mounted")
 - **Named slots.** A component may have, besides the unnamed slot, any number of named ones (`slot Header`, `slot Footer`, PascalCase). The caller fills a named slot with `slot Name` followed by an indented block, written directly in the body of the component's usage; all other child nodes go to the unnamed slot:
 
 ```
-component Page(title: String)
+component Page(title: Text)
   Column
     Row
       Text title
@@ -886,14 +886,14 @@ An optional `function Main` runs after `on Start` handlers. The global `argument
 /// source: the file to copy
 /// target: where to put the copy
 /// overwrite: replace the target if it exists
-function Main(source: String, target: String, overwrite: Boolean = false) -> Integer
+function Main(source: Text, target: Text, overwrite: Condition = false) -> Integer
   ...
 ```
 
 - Positional arguments bind to parameters in order. Any parameter can also be given by name, `--source File.txt` or `--source=File.txt`, where the option name is the parameter name in lowercase words joined by hyphens (`maximumDepth` becomes `--maximum-depth`).
-- A `Boolean` parameter is a flag: `--overwrite` sets it and `--no-overwrite` clears it.
+- A `Condition` parameter is a flag: `--overwrite` sets it and `--no-overwrite` clears it.
 - A rest parameter (`...files`) collects the remaining positional arguments, and a `List<T>` parameter collects a repeated option.
-- Text converts to the annotated type: `Integer`, `Float`, `Boolean`, `Duration` (`5Seconds`), `Color`, an enumeration member by name (ignoring case, so `--language french` selects `French`), or `String`. An unannotated parameter is a `String`.
+- Text converts to the annotated type: `Integer`, `Number`, `Condition`, `Duration` (`5Seconds`), `Color`, an enumeration member by name (ignoring case, so `--language french` selects `French`), or `Text`. An unannotated parameter is a `Text`.
 - A missing required argument, an unknown option, or a value that cannot be converted prints the usage and exits with code 64 (`ExitCode.UsageError`) without starting the script. `--help` prints the usage, which names the program as it was run (the file, or the link to it, without its extension). It is generated from the parameters, their defaults and the doc comment, in which a line that begins with a parameter name and a colon describes that parameter. Those lines are optional: a parameter without one is shown by its name and type, so only name a parameter in the comment when the name does not explain it.
 - If `Main` returns an `Integer` or an `ExitCode` member, it becomes the exit code. Any other return value becomes the instance result, unless `Exit` was called.
 - A `Main` without parameters accepts any arguments, which are then read from `arguments`.

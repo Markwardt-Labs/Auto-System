@@ -39,7 +39,7 @@ public sealed class ForwardingStateStoreTests
         ForwardingStateStore store = new() { Target = target.Object };
         List<(StateKey Key, string Reason)> announced = [];
         store.Rejected += (rejected, reason) => announced.Add((rejected, reason));
-        await store.Reject(key, new StringValue("old"), "too old");
+        await store.Reject(key, new TextValue("old"), "too old");
         target.Verify(candidate => candidate.Reject(key, It.IsAny<ScriptValue>(), "too old", It.IsAny<CancellationToken>()), Times.Once);
         Assert.Equal([(key, "too old")], announced);
     }

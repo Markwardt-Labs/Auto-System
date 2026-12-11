@@ -44,7 +44,7 @@ public sealed class BindingTests
         await using SchedulerHarness h = new();
         IStateCell count = h.Graph.CreateState("count", 1L);
         List<bool> applied = [];
-        h.Graph.CreateBinding("button.Enabled", () => BooleanValue.Of(Int(count.Value) > 0), value => applied.Add(((BooleanValue)value).Value));
+        h.Graph.CreateBinding("button.Enabled", () => ConditionValue.Of(Int(count.Value) > 0), value => applied.Add(((ConditionValue)value).Value));
 
         await h.Run(() => count.Assign(2L));
         await h.Settle();

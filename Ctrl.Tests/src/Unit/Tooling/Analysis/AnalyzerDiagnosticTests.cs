@@ -7,6 +7,20 @@ public sealed class AnalyzerDiagnosticTests
     private async Task<Diagnostic> Single(string text, string code)
         => Assert.Single(await fixture.Diagnostics(text), diagnostic => diagnostic.Code == code);
 
+    [Theory]
+    [InlineData("function Main(name: String)\n  Print(name)\n", "unknown type 'String'", "Text")]
+    [InlineData("function Main(flag: Boolean)\n  Print(flag)\n", "unknown type 'Boolean'", "Condition")]
+    [InlineData("function Main(ratio: Float)\n  Print(ratio)\n", "unknown type 'Float'", "Number")]
+    [InlineData("function Main()\n  Print(ToString(1))\n", "unknown name 'ToString'", "ToText")]
+    [InlineData("function Main()\n  Print(ToFloat(\"1\"))\n", "unknown name 'ToFloat'", "ToNumber")]
+    public async Task A_renamed_type_or_function_suggests_its_new_name(string text, string message, string replacement)
+    {
+        Diagnostic diagnostic = await Single(text, "E0201");
+        Assert.Equal(message, diagnostic.Message);
+        Assert.Equal($"did you mean '{replacement}'?", diagnostic.Hint);
+        Assert.Equal(replacement, Assert.Single(Assert.Single(diagnostic.Fixes).Edits).NewText);
+    }
+
     [Fact]
     public async Task An_unknown_property_points_at_its_name_and_suggests_the_nearest()
     {
@@ -58,14 +72,14 @@ public sealed class AnalyzerDiagnosticTests
     [Fact]
     public async Task An_unknown_string_method_suggests_the_instance_member()
     {
-        Diagnostic diagnostic = await Single("function Main(text: String)\n  Print(text.ToLower())\n", "E0204");
+        Diagnostic diagnostic = await Single("function Main(text: Text)\n  Print(text.ToLower())\n", "E0204");
         Assert.Contains("ToLowerCase", diagnostic.Hint);
     }
 
     [Fact]
     public async Task An_unknown_record_field_is_reported_with_the_nearest_field()
     {
-        Diagnostic diagnostic = await Single("record Todo\n  Description: String\nfunction Main(item: Todo)\n  Print(item.Descripton)\n", "E0205");
+        Diagnostic diagnostic = await Single("record Todo\n  Description: Text\nfunction Main(item: Todo)\n  Print(item.Descripton)\n", "E0205");
         Assert.Equal("'Descripton' is not a field of Todo", diagnostic.Message);
         Assert.Equal("did you mean 'Description'?", diagnostic.Hint);
     }
@@ -74,7 +88,7 @@ public sealed class AnalyzerDiagnosticTests
     public async Task A_string_for_an_enumeration_offers_the_member()
     {
         Diagnostic diagnostic = await Single("window Main\n  Row\n    Align: \"Center\"\n", "E0301");
-        Assert.Equal("expected Alignment, found String for the property 'Align'", diagnostic.Message);
+        Assert.Equal("expected Alignment, found Text for the property 'Align'", diagnostic.Message);
         Assert.Equal("Alignment.Center", Assert.Single(Assert.Single(diagnostic.Fixes).Edits).NewText);
     }
 
@@ -82,14 +96,14 @@ public sealed class AnalyzerDiagnosticTests
     public async Task A_wrong_widget_value_type_is_reported_with_both_types()
     {
         Diagnostic diagnostic = await Single("window Main\n  Text \"x\"\n    FontSize: \"big\"\n", "E0301");
-        Assert.Contains("found String", diagnostic.Message);
+        Assert.Contains("found Text", diagnostic.Message);
     }
 
     [Fact]
     public async Task A_condition_that_is_a_string_offers_a_presence_test()
     {
-        Diagnostic diagnostic = await Single("function Main(name: String)\n  if name\n    Print(1)\n", "E0302");
-        Assert.Equal("a condition must be Boolean or null, but this is String", diagnostic.Message);
+        Diagnostic diagnostic = await Single("function Main(name: Text)\n  if name\n    Print(1)\n", "E0302");
+        Assert.Equal("a condition must be a Condition or null, but this is Text", diagnostic.Message);
         Assert.Equal("name != null", Assert.Single(Assert.Single(diagnostic.Fixes).Edits).NewText);
     }
 
@@ -224,10 +238,10 @@ public sealed class AnalyzerDiagnosticTests
 
     [Theory]
     [InlineData("function add()\n  1\n", "function")]
-    [InlineData("record todo\n  Done: Boolean\n", "record")]
+    [InlineData("record todo\n  Done: Condition\n", "record")]
     [InlineData("enumeration page\n  Overview\n", "enumeration")]
     [InlineData("enumeration Page\n  overview\n", "enumeration member")]
-    [InlineData("record Todo\n  done: Boolean\n", "record field")]
+    [InlineData("record Todo\n  done: Condition\n", "record field")]
     [InlineData("window main\n  Text \"x\"\n", "window")]
     [InlineData("component card\n  Row\n", "component")]
     [InlineData("style primary\n  Padding: 1\n", "style")]
@@ -249,7 +263,7 @@ public sealed class AnalyzerDiagnosticTests
     }
 
     [Theory]
-    [InlineData("function Add()\n  1\nrecord Todo\n  Done: Boolean\nstate count = 0\nconstant limit = 1\nenumeration Page\n  Overview\nwindow Main\n  Text \"x\"\n")]
+    [InlineData("function Add()\n  1\nrecord Todo\n  Done: Condition\nstate count = 0\nconstant limit = 1\nenumeration Page\n  Overview\nwindow Main\n  Text \"x\"\n")]
     [InlineData("function Main(value, other)\n  for item in [value]\n    Print(item, other)\n")]
     public async Task Correct_casing_is_not_reported(string text)
         => Assert.DoesNotContain("W0101", await fixture.Codes(text));
@@ -270,7 +284,7 @@ public sealed class AnalyzerDiagnosticTests
 
     [Fact]
     public async Task A_match_over_booleans_is_exhaustive()
-        => Assert.Empty(await fixture.Codes("function Name(flag: Boolean)\n  match flag\n    true => \"y\"\n    false => \"n\"\n"));
+        => Assert.Empty(await fixture.Codes("function Name(flag: Condition)\n  match flag\n    true => \"y\"\n    false => \"n\"\n"));
 
     [Fact]
     public async Task A_guarded_arm_does_not_make_a_match_exhaustive()
@@ -286,7 +300,7 @@ public sealed class AnalyzerDiagnosticTests
 
     [Fact]
     public async Task A_function_whose_every_branch_yields_a_value_is_complete()
-        => Assert.Empty(await fixture.Codes("function Pick(flag: Boolean) -> String\n  if flag\n    \"a\"\n  else\n    \"b\"\n"));
+        => Assert.Empty(await fixture.Codes("function Pick(flag: Condition) -> Text\n  if flag\n    \"a\"\n  else\n    \"b\"\n"));
 
     [Fact]
     public async Task Diagnostics_are_sorted_by_position()

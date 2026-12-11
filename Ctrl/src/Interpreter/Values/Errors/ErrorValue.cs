@@ -48,7 +48,7 @@ internal sealed class ErrorValue(EnumerationMember kind, string message, ScriptV
     {
         builder.Append("Error(");
         Kind.DescribeInto(builder, visiting);
-        builder.Append(", ").Append(StringValue.Quote(Message));
+        builder.Append(", ").Append(TextValue.Quote(Message));
         if (Data is not NullValue)
         {
             builder.Append(", ");

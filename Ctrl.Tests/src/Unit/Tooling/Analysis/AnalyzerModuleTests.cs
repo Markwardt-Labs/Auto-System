@@ -106,7 +106,7 @@ public sealed class AnalyzerModuleTests
     [Fact]
     public async Task Imported_enumerations_and_records_are_usable_as_types()
     {
-        fixture.Source.Add("/app/Lib.ctrl", "enumeration Mode\n  Fast\n  Slow\n\nrecord Job\n  Name: String\n");
+        fixture.Source.Add("/app/Lib.ctrl", "enumeration Mode\n  Fast\n  Slow\n\nrecord Job\n  Name: Text\n");
         string text = "import \"Lib.ctrl\"\nstate mode: Mode = .Fast\nfunction Main(job: Job)\n  Print(job.Name, mode)\n";
         Assert.Empty(await fixture.Codes(text));
         Assert.Contains("E0205", await fixture.Codes("import \"Lib.ctrl\"\nfunction Main(job: Job)\n  Print(job.Nme)\n"));

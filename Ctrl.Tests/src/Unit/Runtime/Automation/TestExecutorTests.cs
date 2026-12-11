@@ -79,7 +79,7 @@ public sealed class TestExecutorTests : IAsyncLifetime
         ScriptException exception = ScriptException.Of(kind, message);
         if (frame is not null)
         {
-            exception.Error.StackTrace.Items.Add(new StringValue(frame));
+            exception.Error.StackTrace.Items.Add(new TextValue(frame));
         }
 
         return exception;
@@ -179,7 +179,7 @@ public sealed class TestExecutorTests : IAsyncLifetime
     public async Task FramesWithoutAPositionAreSkipped()
     {
         ScriptException failure = Failure("x", frame: "AssertEqual");
-        failure.Error.StackTrace.Items.Add(new StringValue("test T (/b.ctrl:3:1)"));
+        failure.Error.StackTrace.Items.Add(new TextValue("test T (/b.ctrl:3:1)"));
         Run(behavior: _ => throw failure);
 
         TestOutcome outcome = await Execute();

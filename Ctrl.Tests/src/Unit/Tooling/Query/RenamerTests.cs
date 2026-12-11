@@ -13,7 +13,7 @@ public sealed class RenamerTests
         RenameResult result = await Rename("Add", "Append");
         Assert.True(result.Success);
         Assert.Equal(["/app/Main.ctrl", "/app/Other.ctrl"], result.Files.Keys.Order());
-        Assert.Contains("function Append(description: String, done = false)", result.Files["/app/Main.ctrl"]);
+        Assert.Contains("function Append(description: Text, done = false)", result.Files["/app/Main.ctrl"]);
         Assert.Contains("Button \"Add\" => Append(draft)", result.Files["/app/Main.ctrl"]);
         Assert.Contains("import Append, TodoItem, Page from \"Main.ctrl\"", result.Files["/app/Other.ctrl"]);
         Assert.Contains("  Append(\"x\", done: true)", result.Files["/app/Other.ctrl"]);
@@ -59,7 +59,7 @@ public sealed class RenamerTests
         RenameResult result = await Rename("TodoItem.Done", "Finished");
         Assert.True(result.Success);
         string main = result.Files["/app/Main.ctrl"];
-        Assert.Contains("  Finished: Boolean = false", main);
+        Assert.Contains("  Finished: Condition = false", main);
         Assert.Contains("todos.Where(!_.Finished)", main);
         Assert.Contains("Description: description, Finished: done)", main);
         Assert.Contains("Print(item.Finished, Page.Details)", result.Files["/app/Other.ctrl"]);
@@ -97,7 +97,7 @@ public sealed class RenamerTests
     {
         RenameResult result = await Rename("Add.done", "finished");
         Assert.True(result.Success);
-        Assert.Contains("function Add(description: String, finished = false)", result.Files["/app/Main.ctrl"]);
+        Assert.Contains("function Add(description: Text, finished = false)", result.Files["/app/Main.ctrl"]);
         Assert.Contains("Done: finished)", result.Files["/app/Main.ctrl"]);
         Assert.Contains("Add(\"x\", finished: true)", result.Files["/app/Other.ctrl"]);
     }
@@ -248,8 +248,8 @@ public sealed class RenamerTests
         RenameResult result = await Rename("Add", "Append");
         Assert.Equal(QueryFixture.Main, result.Originals["/app/Main.ctrl"]);
         string output = query.Tools.Queries.Render(result, OutputFormat.Human);
-        Assert.Contains("-function Add(description: String, done = false)", output);
-        Assert.Contains("+function Append(description: String, done = false)", output);
+        Assert.Contains("-function Add(description: Text, done = false)", output);
+        Assert.Contains("+function Append(description: Text, done = false)", output);
         Assert.EndsWith("renamed 4 places in 2 files", output);
     }
 

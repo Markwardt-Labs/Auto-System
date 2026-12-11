@@ -2,23 +2,23 @@
 
 /// One tmux session.
 record TmuxSession
-  Name: String
+  Name: Text
   Windows: Integer
-  Attached: Boolean
+  Attached: Condition
   Created: Integer
 
 /// The path of the tmux configuration the image ships, used when it exists.
 constant tmuxConfiguration = "/etc/auto-system/tmux.conf"
 
 /// The tmux command line for the given arguments. tmux runs with -u because it decides from the locale whether the terminal speaks UTF-8, and the control screen's pseudo-terminal sets none, so without it every non-ASCII character would be drawn as underscores.
-function TmuxCommand(arguments: List<String>) -> List<String>
+function TmuxCommand(arguments: List<Text>) -> List<Text>
   let command = ["sudo", "-n", "tmux", "-u"]
   if FileSystem.Exists(tmuxConfiguration)
     command = command + ["-f", tmuxConfiguration]
   command + arguments
 
 /// Parses one line of the list-sessions output, `windows|attached|created|name`, or returns null when it is not one.
-function ParseTmuxSession(line: String) -> TmuxSession?
+function ParseTmuxSession(line: Text) -> TmuxSession?
   constant fields = line.Split("|", 4)
   if fields.Length < 4
     return null
@@ -41,7 +41,7 @@ function ListSessions() -> List<TmuxSession>
   result.Output.Lines().Select(ParseTmuxSession).Where(_ != null)
 
 /// Creates a detached session and returns its name. Without a name it takes the next free "terminal N".
-function CreateSession(name: String? = null) -> String
+function CreateSession(name: Text? = null) -> Text
   let chosen = name
   if chosen == null
     constant existing = ListSessions().Select(_.Name)
@@ -57,15 +57,15 @@ function CreateSession(name: String? = null) -> String
   chosen
 
 /// Renames a session and says whether it worked.
-function RenameSession(name: String, newName: String) -> Boolean
+function RenameSession(name: Text, newName: Text) -> Condition
   Process.Run(TmuxCommand(["rename-session", "-t", "={name}", newName])).Success
 
 /// Kills a session and says whether it worked.
-function DeleteSession(name: String) -> Boolean
+function DeleteSession(name: Text) -> Condition
   Process.Run(TmuxCommand(["kill-session", "-t", "={name}"])).Success
 
 /// The command that attaches to a session, creating it when it does not exist, for Terminal.Open.
-function AttachCommand(name: String) -> List<String>
+function AttachCommand(name: Text) -> List<Text>
   TmuxCommand(["new-session", "-A", "-s", name])
 
 test ParsesTheListFormat

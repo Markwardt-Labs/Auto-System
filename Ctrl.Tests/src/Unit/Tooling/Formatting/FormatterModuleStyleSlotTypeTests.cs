@@ -36,9 +36,9 @@ public sealed class FormatterModuleStyleSlotTypeTests
         => AssertFormats(input, expected);
 
     [Theory]
-    [InlineData("let a:Function(String,Integer)->Boolean=x\n", "let a: Function(String, Integer) -> Boolean = x\n")]
+    [InlineData("let a:Function(Text,Integer)->Condition=x\n", "let a: Function(Text, Integer) -> Condition = x\n")]
     [InlineData("state a : Function( )  ?  = null\n", "state a: Function()? = null\n")]
-    [InlineData("component L(items:List<Item>,onPick:Function(Item),label:( Function(Item)->String )?=null)\n  Column\n", "component L(items: List<Item>, onPick: Function(Item), label: (Function(Item) -> String)? = null)\n  Column\n")]
+    [InlineData("component L(items:List<Item>,onPick:Function(Item),label:( Function(Item)->Text )?=null)\n  Column\n", "component L(items: List<Item>, onPick: Function(Item), label: (Function(Item) -> Text)? = null)\n  Column\n")]
     [InlineData("function F(...fs:List<Function()>)->Function(A)->B|C?\n  x\n", "function F(...fs: List<Function()>) -> Function(A) -> B | C?\n  x\n")]
     [InlineData("record R\n    a:(A|B)?\n    b:List<Function(List<(A)>)->Map<B>>\n", "record R\n  a: (A | B)?\n  b: List<Function(List<(A)>) -> Map<B>>\n")]
     [InlineData("let a = x is Function(A)->B\n", "let a = x is Function(A) -> B\n")]

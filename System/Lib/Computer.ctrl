@@ -3,7 +3,7 @@
 import "Auto" as Auto
 
 /// One menu entry as "Name (command): what it is", or null for an entry that is not a program the user starts.
-function Application(lines: List<String>) -> String?
+function Application(lines: List<Text>) -> Text?
   let name = ""
   let command = ""
   let kind = ""
@@ -23,8 +23,8 @@ function Application(lines: List<String>) -> String?
   if kind == "" then "{name} ({command})" else "{name} ({command}): {kind}"
 
 /// The programs of a folder of menu entries.
-function Applications(folder: String) -> List<String>
-  constant found: List<String> = []
+function Applications(folder: Text) -> List<Text>
+  constant found: List<Text> = []
   if !FileSystem.IsDirectory(folder)
     return found
   for entry in FileSystem.ListDirectory(folder)
@@ -35,16 +35,16 @@ function Applications(folder: String) -> List<String>
   found
 
 /// A file of the agent's notes, or an empty text.
-function Note(name: String) -> String
+function Note(name: Text) -> Text
   constant data = Environment.Get("AUTOSYS_DATA", "/var/lib/auto-system")
   constant path = Path.Combine(data, "context", name)
   if FileSystem.IsFile(path) then FileSystem.ReadText(path).Trim() else ""
 
-function Section(title: String, lines: List<String>) -> String
+function Section(title: Text, lines: List<Text>) -> Text
   if lines.Length == 0 then "{title}: none" else "{title}:\n- {lines.Join("\n- ")}"
 
 /// The installed programs, the monitors, the open windows and the user's rules and preferences. A part that cannot be read is left out.
-function CurrentState() -> String
+function CurrentState() -> Text
   constant parts = [
     "This describes the computer right now. The shell added it; the user did not write it."]
   try

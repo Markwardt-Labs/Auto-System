@@ -167,9 +167,9 @@ internal sealed class DatabaseConnection : IDatabaseConnection
         {
             NullValue => DBNull.Value,
             IntegerValue integer => integer.Value,
-            FloatValue number => number.Value,
-            StringValue text => text.Text,
-            BooleanValue boolean => boolean.Value ? 1L : 0L,
+            NumberValue number => number.Value,
+            TextValue text => text.Text,
+            ConditionValue boolean => boolean.Value ? 1L : 0L,
             BytesValue bytes => bytes.Data.ToArray(),
             EnumerationMember member => member.Name,
             DurationValue duration => (long)duration.In("millisecond"),
@@ -185,7 +185,7 @@ internal sealed class DatabaseConnection : IDatabaseConnection
             double number => number,
             string text => text,
             byte[] bytes => new BytesValue(bytes),
-            _ => new StringValue(Convert.ToString(value, CultureInfo.InvariantCulture) ?? string.Empty),
+            _ => new TextValue(Convert.ToString(value, CultureInfo.InvariantCulture) ?? string.Empty),
         };
 
     private async ValueTask<TResult> Guarded<TResult>(string sql, Func<ValueTask<TResult>> work, CancellationToken cancellation = default)
