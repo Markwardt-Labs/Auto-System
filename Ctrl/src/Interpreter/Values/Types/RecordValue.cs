@@ -9,14 +9,29 @@ internal sealed class RecordValue : MutableValue
     /// Creates an instance from already checked field values.
     /// </summary>
     /// <param name="type">The record type.</param>
-    /// <param name="values">One value per field in declaration order, owned by the instance.</param>
+    /// <param name="values">One value per field in declaration order.</param>
     public RecordValue(RecordType type, ScriptValue[] values)
     {
         Type = type;
-        this.values = values;
+        slots = new Slot[values.Length];
+        for (int index = 0; index < values.Length; index++)
+        {
+            slots[index] = Slot.From(values[index]);
+        }
     }
 
-    private readonly ScriptValue[] values;
+    /// <summary>
+    /// Creates an instance from already checked field slots.
+    /// </summary>
+    /// <param name="type">The record type.</param>
+    /// <param name="slots">One slot per field in declaration order, owned by the instance.</param>
+    public RecordValue(RecordType type, Slot[] slots)
+    {
+        Type = type;
+        this.slots = slots;
+    }
+
+    private readonly Slot[] slots;
 
     /// <summary>
     /// Gets the record type.
@@ -33,7 +48,7 @@ internal sealed class RecordValue : MutableValue
     /// <returns>The value.</returns>
     /// <exception cref="ScriptException">The field does not exist.</exception>
     public ScriptValue Get(string name)
-        => values[Type.RequireIndex(name)];
+        => slots[Type.RequireIndex(name)].Value!;
 
     /// <summary>
     /// Reads a field by position.
@@ -41,21 +56,28 @@ internal sealed class RecordValue : MutableValue
     /// <param name="index">The field index.</param>
     /// <returns>The value.</returns>
     public ScriptValue GetAt(int index)
-        => values[index];
+        => slots[index].Value!;
 
     /// <summary>
-    /// Assigns a field, checking it against the field's type.
+    /// Reads a field by position without boxing it.
     /// </summary>
-    /// <param name="name">The field name.</param>
+    /// <param name="index">The field index.</param>
+    /// <returns>The value.</returns>
+    public Slot GetSlotAt(int index)
+        => slots[index];
+
+    /// <summary>
+    /// Assigns a field by position, checking it against the field's type without boxing an integer, a number or a condition that passes.
+    /// </summary>
+    /// <param name="index">The field index.</param>
     /// <param name="value">The new value.</param>
-    /// <exception cref="ScriptException">The field does not exist or the value does not fit its type.</exception>
-    public void Set(string name, ScriptValue value)
+    /// <exception cref="ScriptException">The value does not fit the field's type.</exception>
+    public void SetSlotAt(int index, Slot value)
     {
-        int index = Type.RequireIndex(name);
         RecordField field = Type.Fields[index];
         try
         {
-            values[index] = field.Type.Coerce(value);
+            slots[index] = field.Type.Coerce(value);
         }
         catch (ScriptException exception)
         {
@@ -64,6 +86,15 @@ internal sealed class RecordValue : MutableValue
 
         NotifyChanged();
     }
+
+    /// <summary>
+    /// Assigns a field, checking it against the field's type.
+    /// </summary>
+    /// <param name="name">The field name.</param>
+    /// <param name="value">The new value.</param>
+    /// <exception cref="ScriptException">The field does not exist or the value does not fit its type.</exception>
+    public void Set(string name, ScriptValue value)
+        => SetSlotAt(Type.RequireIndex(name), Slot.From(value));
 
     /// <summary>
     /// Makes a copy with some fields changed.
@@ -87,7 +118,7 @@ internal sealed class RecordValue : MutableValue
     /// </summary>
     /// <returns>The copy.</returns>
     public RecordValue Clone()
-        => new(Type, [.. values]);
+        => new(Type, [.. slots]);
 
     /// <summary>
     /// Converts to a map keyed by field names rewritten in a key style.
@@ -97,10 +128,10 @@ internal sealed class RecordValue : MutableValue
     public MapValue ToMap(EnumerationMember? keyStyle = null)
     {
         MapValue map = new();
-        for (int index = 0; index < values.Length; index++)
+        for (int index = 0; index < slots.Length; index++)
         {
             string key = keyStyle is null ? Type.Fields[index].Name : keyStyle.RewriteKey(Type.Fields[index].Name);
-            map.Entries[key] = values[index];
+            map.Entries.SetSlot(key, slots[index]);
         }
 
         return map;
@@ -120,7 +151,15 @@ internal sealed class RecordValue : MutableValue
         }
 
         ScriptException.EnsureStack();
-        return values.Zip(record.values).All(pair => pair.First.ValueEquals(pair.Second));
+        for (int index = 0; index < slots.Length; index++)
+        {
+            if (!slots[index].ValueEquals(record.slots[index]))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <inheritdoc />
@@ -128,9 +167,9 @@ internal sealed class RecordValue : MutableValue
     {
         HashCode hash = new();
         hash.Add(Type.Name);
-        foreach (ScriptValue value in values)
+        foreach (Slot slot in slots)
         {
-            hash.Add(value.ValueHash());
+            hash.Add(slot.Value!.ValueHash());
         }
 
         return hash.ToHashCode();
@@ -146,7 +185,7 @@ internal sealed class RecordValue : MutableValue
         }
 
         builder.Append(Type.Name).Append('(');
-        for (int index = 0; index < values.Length; index++)
+        for (int index = 0; index < slots.Length; index++)
         {
             if (index > 0)
             {
@@ -154,7 +193,7 @@ internal sealed class RecordValue : MutableValue
             }
 
             builder.Append(Type.Fields[index].Name).Append(": ");
-            values[index].DescribeInto(builder, visiting);
+            slots[index].Value!.DescribeInto(builder, visiting);
         }
 
         builder.Append(')');
@@ -163,5 +202,5 @@ internal sealed class RecordValue : MutableValue
 
     /// <inheritdoc />
     internal override void DumpInto(StringBuilder builder, int indent, HashSet<ScriptValue> visiting)
-        => DumpEntries(builder, indent, visiting, Type.Name + "(", ")", [.. values.Select((value, index) => new KeyValuePair<string?, ScriptValue>(Type.Fields[index].Name, value))]);
+        => DumpEntries(builder, indent, visiting, Type.Name + "(", ")", [.. slots.Select((slot, index) => new KeyValuePair<string?, ScriptValue>(Type.Fields[index].Name, slot.Value!))]);
 }

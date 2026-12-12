@@ -32,13 +32,13 @@ internal sealed class StateCell : IObservableStateCell, IReactiveSource
     {
         this.context = context;
         Name = name;
-        value = initial;
+        value = Slot.From(initial);
         context.Containers.AddRoot(this, initial);
     }
 
     private readonly IReactiveContext context;
     private readonly HashSet<IReactiveObserver> observers = [];
-    private ScriptValue value;
+    private Slot value;
     private long version;
     private bool silent;
 
@@ -57,17 +57,28 @@ internal sealed class StateCell : IObservableStateCell, IReactiveSource
         get
         {
             context.RecordRead(this);
-            return value;
+            return value.Value!;
         }
     }
 
     /// <inheritdoc />
-    public void Assign(ScriptValue newValue)
+    public Slot ReadSlot()
+    {
+        context.RecordRead(this);
+        return value;
+    }
+
+    /// <inheritdoc />
+    public void AssignSlot(Slot newValue)
         => Apply(newValue, false);
 
     /// <inheritdoc />
+    public void Assign(ScriptValue newValue)
+        => Apply(Slot.From(newValue), false);
+
+    /// <inheritdoc />
     public void Restore(ScriptValue newValue)
-        => Apply(newValue, true);
+        => Apply(Slot.From(newValue), true);
 
     /// <inheritdoc />
     public void Refresh()
@@ -96,7 +107,7 @@ internal sealed class StateCell : IObservableStateCell, IReactiveSource
         }
     }
 
-    private void Apply(ScriptValue newValue, bool isRestore)
+    private void Apply(Slot newValue, bool isRestore)
     {
         if (value.IsSamePrimitive(newValue))
         {
@@ -110,9 +121,9 @@ internal sealed class StateCell : IObservableStateCell, IReactiveSource
         }
 
         context.Containers.Sync();
-        ScriptValue old = value;
+        Slot old = value;
         value = newValue;
-        context.Containers.Replace(this, old, newValue);
+        context.Containers.Replace(this, old.Reference ?? NullValue.Instance, newValue.Reference ?? NullValue.Instance);
         silent = isRestore;
         Notify();
     }

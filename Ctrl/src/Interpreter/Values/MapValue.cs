@@ -24,7 +24,7 @@ internal sealed class MapValue : MutableValue
     /// <summary>
     /// Gets the backing entries; mutate through the map methods so <see cref="MutableValue.Changed"/> is raised.
     /// </summary>
-    public OrderedDictionary<string, ScriptValue> Entries { get; } = new(StringComparer.Ordinal);
+    public ValueMap Entries { get; } = new();
 
     /// <summary>
     /// Gets the number of entries.
@@ -41,6 +41,25 @@ internal sealed class MapValue : MutableValue
     /// <returns>The value, or <see cref="NullValue.Instance"/> when the key is missing.</returns>
     public ScriptValue Get(string key)
         => Entries.TryGetValue(key, out ScriptValue? value) ? value : NullValue.Instance;
+
+    /// <summary>
+    /// Gets the value of a key without boxing it.
+    /// </summary>
+    /// <param name="key">The key.</param>
+    /// <returns>The value, or the slot of <c>null</c> when the key is missing.</returns>
+    public Slot GetSlot(string key)
+        => Entries.TryGetSlot(key, out Slot value) ? value : Slot.Null;
+
+    /// <summary>
+    /// Sets the value of a key without boxing it, keeping its position when it exists.
+    /// </summary>
+    /// <param name="key">The key.</param>
+    /// <param name="value">The value.</param>
+    public void SetSlot(string key, Slot value)
+    {
+        Entries.SetSlot(key, value);
+        NotifyChanged();
+    }
 
     /// <summary>
     /// Sets the value of a key, keeping its position when it exists.

@@ -77,7 +77,7 @@ internal sealed class Variable(string name, VariableKind kind, ScriptType? type 
 
         if (State is not null)
         {
-            return Slot.From(State.Value);
+            return State.ReadSlot();
         }
 
         if (Derived is not null)
@@ -151,7 +151,7 @@ internal sealed class Variable(string name, VariableKind kind, ScriptType? type 
         Slot checkedValue = Type is null ? newValue : Type.Coerce(newValue);
         if (State is not null)
         {
-            State.Assign(checkedValue.Value!);
+            State.AssignSlot(checkedValue);
             return;
         }
 

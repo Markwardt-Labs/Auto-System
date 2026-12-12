@@ -18,4 +18,10 @@ internal sealed class FakeStateCell(string name, ScriptValue initial) : IStateCe
         Value = value;
         Assignments.Add(value);
     }
+
+    public Slot ReadSlot()
+        => Slot.From(Value);
+
+    public void AssignSlot(Slot value)
+        => Assign(value.Value!);
 }

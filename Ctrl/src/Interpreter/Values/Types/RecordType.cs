@@ -124,6 +124,31 @@ internal sealed class RecordType : TypeValue
     }
 
     /// <summary>
+    /// Constructs an instance from one value per field, in declaration order, without boxing an integer, a number or a condition that passes its field's type.
+    /// </summary>
+    /// <param name="values">The values.</param>
+    /// <returns>The new instance.</returns>
+    /// <exception cref="ScriptException">A <c>TypeError</c> for a mistyped field.</exception>
+    public RecordValue Create(ReadOnlySpan<Slot> values)
+    {
+        Slot[] result = new Slot[Fields.Count];
+        for (int index = 0; index < result.Length; index++)
+        {
+            RecordField field = Fields[index];
+            try
+            {
+                result[index] = field.Type.Coerce(values[index]);
+            }
+            catch (ScriptException exception)
+            {
+                throw ScriptException.TypeError($"Field {field.Name} of {Name}: {exception.Message}");
+            }
+        }
+
+        return new RecordValue(this, result);
+    }
+
+    /// <summary>
     /// Constructs an instance from call arguments.
     /// </summary>
     /// <param name="arguments">The arguments.</param>

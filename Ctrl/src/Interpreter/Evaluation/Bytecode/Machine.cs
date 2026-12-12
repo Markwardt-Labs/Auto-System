@@ -48,7 +48,7 @@ internal sealed class Machine
     /// <summary>
     /// Gets or sets the result of the outermost call.
     /// </summary>
-    public ScriptValue Result { get; set; } = NullValue.Instance;
+    public Slot Result { get; set; } = Slot.Null;
 
     /// <summary>
     /// Gets or sets whether the interpreter is running syntax for the innermost call, so that it keeps track of the position itself.
@@ -145,7 +145,7 @@ internal sealed class Machine
 
         Caller = null;
         Cancellation = default;
-        Result = NullValue.Instance;
+        Result = Slot.Null;
         IsInterpreting = false;
         PendingValue = default;
         PendingFlow = default;

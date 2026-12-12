@@ -17,6 +17,12 @@ internal sealed class ListLibrary(IValueOperations operations) : IBuiltinLibrary
     private ValueTask<ScriptValue> Call(IScriptCallable callable, ScriptValue item, int index, CancellationToken cancellation = default)
         => callable.Invoke(CallArguments.Callback(item, new IntegerValue(index)), cancellation);
 
+    private ValueTask<Slot> CallSlot(IScriptCallable callable, Slot item, int index, CancellationToken cancellation = default)
+        => callable.InvokeCallback(item, Slot.FromInteger(index), 2, cancellation);
+
+    private bool IsTrue(Slot value)
+        => value.IsCondition ? value.Condition : operations.IsTrue(value.Value!);
+
     private List<(ScriptValue Item, int Index)> Snapshot(BoundArguments arguments)
         => [.. arguments.Self<ListValue>().Items.Select((item, index) => (item, index))];
 
@@ -93,26 +99,28 @@ internal sealed class ListLibrary(IValueOperations operations) : IBuiltinLibrary
         registry.Method(type, "Slice(start, end = null)", "A new list; the same as indexing with a range.", arguments => operations.Index(arguments.Receiver, new RangeValue(arguments.Integer(0), arguments.OptionalInteger(1), false)));
         registry.MethodTask(type, "Select(transform)", "Transforms every item.", async (arguments, cancellation) =>
         {
-            List<ScriptValue> result = [];
-            foreach ((ScriptValue item, int index) in Snapshot(arguments))
+            Slot[] items = arguments.Self<ListValue>().Items.ToSlots();
+            ListValue result = new();
+            for (int index = 0; index < items.Length; index++)
             {
-                result.Add(await Call(arguments.Callable(0), item, index, cancellation));
+                result.Items.AddSlot(await CallSlot(arguments.Callable(0), items[index], index, cancellation));
             }
 
-            return ListValue.Of(result);
+            return result;
         });
         registry.MethodTask(type, "Where(predicate)", "Keeps the items the predicate accepts.", async (arguments, cancellation) =>
         {
-            List<ScriptValue> result = [];
-            foreach ((ScriptValue item, int index) in Snapshot(arguments))
+            Slot[] items = arguments.Self<ListValue>().Items.ToSlots();
+            ListValue result = new();
+            for (int index = 0; index < items.Length; index++)
             {
-                if (operations.IsTrue(await Call(arguments.Callable(0), item, index, cancellation)))
+                if (IsTrue(await CallSlot(arguments.Callable(0), items[index], index, cancellation)))
                 {
-                    result.Add(item);
+                    result.Items.AddSlot(items[index]);
                 }
             }
 
-            return ListValue.Of(result);
+            return result;
         });
         registry.MethodTask(type, "SelectMany(transform)", "Transforms every item to a list and concatenates the lists.", async (arguments, cancellation) =>
         {
@@ -127,13 +135,13 @@ internal sealed class ListLibrary(IValueOperations operations) : IBuiltinLibrary
         });
         registry.MethodTask(type, "Aggregate(combine, initial)", "Folds with combine(accumulated, item).", async (arguments, cancellation) =>
         {
-            ScriptValue accumulated = arguments[1];
-            foreach ((ScriptValue item, int _) in Snapshot(arguments))
+            Slot accumulated = Slot.From(arguments[1]);
+            foreach (Slot item in arguments.Self<ListValue>().Items.ToSlots())
             {
-                accumulated = await arguments.Callable(0).Invoke(CallArguments.Callback(accumulated, item), cancellation);
+                accumulated = await arguments.Callable(0).InvokeCallback(accumulated, item, 2, cancellation);
             }
 
-            return accumulated;
+            return accumulated.Value!;
         });
         registry.MethodTask(type, "Find(predicate)", "The first matching item, or null.", async (arguments, cancellation) =>
         {
@@ -144,9 +152,10 @@ internal sealed class ListLibrary(IValueOperations operations) : IBuiltinLibrary
         registry.MethodTask(type, "Any(predicate)", "Whether any item matches.", async (arguments, cancellation) => await FindIndex(arguments, cancellation) >= 0);
         registry.MethodTask(type, "All(predicate)", "Whether every item matches.", async (arguments, cancellation) =>
         {
-            foreach ((ScriptValue item, int index) in Snapshot(arguments))
+            Slot[] items = arguments.Self<ListValue>().Items.ToSlots();
+            for (int index = 0; index < items.Length; index++)
             {
-                if (!operations.IsTrue(await Call(arguments.Callable(0), item, index, cancellation)))
+                if (!IsTrue(await CallSlot(arguments.Callable(0), items[index], index, cancellation)))
                 {
                     return false;
                 }
@@ -156,9 +165,10 @@ internal sealed class ListLibrary(IValueOperations operations) : IBuiltinLibrary
         });
         registry.MethodTask(type, "ForEach(action)", "Calls action(item, index) for effect.", async (arguments, cancellation) =>
         {
-            foreach ((ScriptValue item, int index) in Snapshot(arguments))
+            Slot[] items = arguments.Self<ListValue>().Items.ToSlots();
+            for (int index = 0; index < items.Length; index++)
             {
-                await Call(arguments.Callable(0), item, index, cancellation);
+                await CallSlot(arguments.Callable(0), items[index], index, cancellation);
             }
 
             return NullValue.Instance;
@@ -225,9 +235,10 @@ internal sealed class ListLibrary(IValueOperations operations) : IBuiltinLibrary
 
     private async ValueTask<int> FindIndex(BoundArguments arguments, CancellationToken cancellation = default)
     {
-        foreach ((ScriptValue item, int index) in Snapshot(arguments))
+        Slot[] items = arguments.Self<ListValue>().Items.ToSlots();
+        for (int index = 0; index < items.Length; index++)
         {
-            if (operations.IsTrue(await Call(arguments.Callable(0), item, index, cancellation)))
+            if (IsTrue(await CallSlot(arguments.Callable(0), items[index], index, cancellation)))
             {
                 return index;
             }

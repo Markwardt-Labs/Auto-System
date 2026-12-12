@@ -17,6 +17,24 @@ public sealed class RecordTests
         ]);
 
     [Fact]
+    public void FieldsAreReadAndAssignedAsSlotsWithTheTypeChecked()
+    {
+        RecordType type = new("Box", [new RecordField { Name = "Count", Type = ScriptType.FromName("Number")! }, new RecordField { Name = "On", Type = ScriptType.FromName("Condition")! }]);
+        RecordValue box = type.Create([Slot.FromInteger(2), Slot.FromCondition(true)]);
+
+        Assert.True(box.GetSlotAt(0).IsNumber);
+        Assert.Equal(2.0, box.GetSlotAt(0).Number);
+        Assert.True(box.GetSlotAt(1).Condition);
+
+        box.SetSlotAt(1, Slot.FromCondition(false));
+        ScriptException error = Assert.Throws<ScriptException>(() => box.SetSlotAt(1, Slot.FromInteger(1)));
+
+        Assert.False(box.GetSlotAt(1).Condition);
+        Assert.Contains("Field On of Box", error.Message);
+        Assert.Equal(box, type.Create([Slot.FromNumber(2), Slot.FromCondition(false)]));
+    }
+
+    [Fact]
     public void ConstructionWithNamedAndDefaultedFields()
     {
         RecordValue item = Todo().Create([], [new("Identifier", V.I(1)), new("Description", V.S("Buy milk"))]);

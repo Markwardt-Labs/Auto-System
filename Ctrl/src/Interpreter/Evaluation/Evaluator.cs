@@ -424,6 +424,31 @@ internal sealed partial class Evaluator(IValueOperations operations, IBuiltinReg
     public ValueTask<ScriptValue> Run(ScriptFunction function, ScriptValue?[] values, CancellationToken cancellation = default)
         => Code(function) is { } code ? RunCompiled(function, code, values, cancellation) : Interpret(function, values, cancellation);
 
+    /// <inheritdoc />
+    public ValueTask<Slot> Run(ScriptFunction function, Slot first, Slot second, int count, CancellationToken cancellation = default)
+    {
+        if (Code(function) is { } code)
+        {
+            return RunCompiled(function, code, null, first, second, count, cancellation);
+        }
+
+        ScriptValue?[] values = new ScriptValue?[function.Parameters.Count];
+        if (count > 0)
+        {
+            values[0] = first.Value;
+        }
+
+        if (count > 1)
+        {
+            values[1] = second.Value;
+        }
+
+        return Slotted(Interpret(function, values, cancellation));
+    }
+
+    private async ValueTask<Slot> Slotted(ValueTask<ScriptValue> task)
+        => Slot.From(await task);
+
     private async ValueTask<ScriptValue> Interpret(ScriptFunction function, ScriptValue?[] values, CancellationToken cancellation = default)
     {
         ExecutionFrame? previous = callStack.Current;

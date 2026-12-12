@@ -298,6 +298,29 @@ internal sealed class ScriptFunction : IScriptCallable
         return values;
     }
 
+    /// <summary>
+    /// Calls the function as a callback with up to two positional arguments held in slots: extra ones are dropped when it declares fewer parameters. An integer, a number or a condition goes in and out unboxed
+    /// unless the function carries a policy, a stub or a rest parameter, which take the general path.
+    /// </summary>
+    /// <param name="first">The first argument.</param>
+    /// <param name="second">The second argument.</param>
+    /// <param name="count">How many arguments are passed, zero to two.</param>
+    /// <param name="cancellation">Cancels a suspended call.</param>
+    /// <returns>The result.</returns>
+    public ValueTask<Slot> InvokeCallback(Slot first, Slot second, int count, CancellationToken cancellation = default)
+    {
+        int passed = Math.Min(count, Parameters.Count);
+        if (Stub is null && !IsExclusive && !IsQueued && Debouncer is null && RestIndex < 0 && passed >= RequiredArgumentCount)
+        {
+            return runner.Run(this, first, second, passed, cancellation);
+        }
+
+        return Boxed(Invoke(CallArguments.Callback(count == 2 ? [first.Value!, second.Value!] : count == 1 ? [first.Value!] : []), cancellation));
+    }
+
+    private async ValueTask<Slot> Boxed(ValueTask<ScriptValue> task)
+        => Slot.From(await task);
+
     /// <inheritdoc />
     public ValueTask<ScriptValue> Invoke(CallArguments arguments, CancellationToken cancellation = default)
     {

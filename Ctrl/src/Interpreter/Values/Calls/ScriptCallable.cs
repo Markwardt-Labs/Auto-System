@@ -24,6 +24,9 @@ internal interface IScriptCallable
 /// </summary>
 internal static class ScriptCallableExtensions
 {
+    private static async ValueTask<Slot> Boxed(ValueTask<ScriptValue> task)
+        => Slot.From(await task);
+
     extension(IScriptCallable callable)
     {
         /// <summary>
@@ -47,6 +50,21 @@ internal static class ScriptCallableExtensions
             BuiltinCallable builtin => builtin.Function.Parameters.Any(parameter => parameter.IsRest) ? int.MaxValue : builtin.Function.Parameters.Count(parameter => !parameter.IsNamedCollector),
             _ => int.MaxValue,
         };
+
+        /// <summary>
+        /// Calls the callable as a callback with one or two arguments held in slots, which a script function takes and returns without boxing.
+        /// </summary>
+        /// <param name="first">The first argument.</param>
+        /// <param name="second">The second argument.</param>
+        /// <param name="count">How many arguments are passed, one or two.</param>
+        /// <param name="cancellation">Cancels a suspended call.</param>
+        /// <returns>The result.</returns>
+        public ValueTask<Slot> InvokeCallback(Slot first, Slot second, int count, CancellationToken cancellation = default)
+            => callable switch
+            {
+                ScriptFunction function => function.InvokeCallback(first, second, count, cancellation),
+                _ => Boxed(callable.Invoke(CallArguments.Callback(count == 2 ? [first.Value!, second.Value!] : [first.Value!]), cancellation)),
+            };
 
         /// <summary>
         /// Calls the callable as a callback: extra positional arguments are dropped when it declares fewer parameters.

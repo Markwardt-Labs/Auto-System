@@ -6,6 +6,24 @@ public sealed class StateCellTests
         => ((IntegerValue)cell.Value).Value;
 
     [Fact]
+    public async Task SlotsAreReadAndAssignedWithoutBoxingAndEqualOnesAreIgnored()
+    {
+        await using SchedulerHarness h = new();
+        StateCell cell = new(h.Graph, "count", new IntegerValue(1));
+        long before = cell.Version;
+
+        await h.Run(() => cell.AssignSlot(Slot.FromInteger(1)));
+        Assert.Equal(before, cell.Version);
+
+        await h.Run(() => cell.AssignSlot(Slot.FromInteger(2)));
+        await h.Run(() => cell.AssignSlot(Slot.FromNumber(2)));
+
+        Assert.Equal(before + 2, cell.Version);
+        Assert.True(cell.ReadSlot().IsNumber);
+        Assert.Equal(new NumberValue(2), cell.Value);
+    }
+
+    [Fact]
     public async Task EqualPrimitiveAssignmentDoesNotNotify()
     {
         await using SchedulerHarness h = new();

@@ -184,6 +184,13 @@ internal sealed class ValueList : IList<ScriptValue>, IReadOnlyList<ScriptValue>
     }
 
     /// <summary>
+    /// Copies the items as they are now, for a loop that has to be safe against changes to the list.
+    /// </summary>
+    /// <returns>The items.</returns>
+    public Slot[] ToSlots()
+        => slots[..Count];
+
+    /// <summary>
     /// Reverses the order of the items.
     /// </summary>
     public void Reverse()

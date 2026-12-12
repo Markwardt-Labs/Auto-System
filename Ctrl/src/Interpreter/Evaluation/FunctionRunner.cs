@@ -13,4 +13,15 @@ internal interface IFunctionRunner
     /// <param name="cancellation">Cancels a suspended call.</param>
     /// <returns>The result.</returns>
     ValueTask<ScriptValue> Run(ScriptFunction function, ScriptValue?[] values, CancellationToken cancellation = default);
+
+    /// <summary>
+    /// Runs a function for a callback with up to two arguments held in slots, so that an integer, a number or a condition goes in and out without being boxed.
+    /// </summary>
+    /// <param name="function">The function, which takes no rest parameter and at least <paramref name="count"/> arguments.</param>
+    /// <param name="first">The first argument, used when <paramref name="count"/> is at least one.</param>
+    /// <param name="second">The second argument, used when <paramref name="count"/> is two.</param>
+    /// <param name="count">How many arguments are passed, no more than the function has parameters.</param>
+    /// <param name="cancellation">Cancels a suspended call.</param>
+    /// <returns>The result.</returns>
+    ValueTask<Slot> Run(ScriptFunction function, Slot first, Slot second, int count, CancellationToken cancellation = default);
 }

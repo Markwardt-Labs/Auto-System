@@ -28,8 +28,17 @@ internal sealed partial class Evaluator
         return function.Code;
     }
 
-    // Not async, so that a body that never waits costs no state machine: callbacks run one for every item of a list.
     private ValueTask<ScriptValue> RunCompiled(ScriptFunction function, CompiledBody code, ScriptValue?[] values, CancellationToken cancellation = default)
+        => Boxed(RunCompiled(function, code, values, default, default, 0, cancellation));
+
+    private ValueTask<ScriptValue> Boxed(ValueTask<Slot> task)
+        => task.IsCompletedSuccessfully ? new(task.GetAwaiter().GetResult().Value!) : Await(task);
+
+    private async ValueTask<ScriptValue> Await(ValueTask<Slot> task)
+        => (await task).Value!;
+
+    // Not async, so that a body that never waits costs no state machine: callbacks run one for every item of a list.
+    private ValueTask<Slot> RunCompiled(ScriptFunction function, CompiledBody code, ScriptValue?[]? values, Slot first, Slot second, int count, CancellationToken cancellation = default)
     {
         ExecutionFrame? previous = callStack.Current;
         Machine machine = Interlocked.Exchange(ref spare, null) ?? (machines.TryTake(out Machine? kept) ? kept : new Machine());
@@ -38,34 +47,49 @@ internal sealed partial class Evaluator
         try
         {
             Activation activation = Start(machine, function, code, -1);
-            for (int index = 0; index < values.Length; index++)
+            if (values is not null)
             {
-                machine.Registers[activation.Registers + index] = Slot.From(values[index]);
+                for (int index = 0; index < values.Length; index++)
+                {
+                    machine.Registers[activation.Registers + index] = Slot.From(values[index]);
+                }
+            }
+            else
+            {
+                if (count > 0)
+                {
+                    machine.Registers[activation.Registers] = first;
+                }
+
+                if (count > 1)
+                {
+                    machine.Registers[activation.Registers + 1] = second;
+                }
             }
 
             Pause pause = Step(machine);
             if (pause != Pause.Done)
             {
                 // The rest runs with its own copy of the ambient values, so restoring them here does not disturb it.
-                ValueTask<ScriptValue> rest = Continue(machine, pause);
+                ValueTask<Slot> rest = Continue(machine, pause);
                 Restore(previous);
                 return rest;
             }
 
-            ScriptValue result = machine.Result;
+            Slot result = machine.Result;
             Restore(previous);
             Release(machine);
             return new(result);
         }
         catch (Exception exception)
         {
-            ValueTask<ScriptValue> failed = Continue(machine, Pause.Done, exception);
+            ValueTask<Slot> failed = Continue(machine, Pause.Done, exception);
             Restore(previous);
             return failed;
         }
     }
 
-    private async ValueTask<ScriptValue> Continue(Machine machine, Pause pause, Exception? failure = null)
+    private async ValueTask<Slot> Continue(Machine machine, Pause pause, Exception? failure = null)
     {
         Exception? unrecovered = null;
         while (true)
@@ -88,7 +112,7 @@ internal sealed partial class Evaluator
                 switch (pause)
                 {
                     case Pause.Done:
-                        ScriptValue result = machine.Result;
+                        Slot result = machine.Result;
                         Release(machine);
                         return result;
                     case Pause.Value:
@@ -219,7 +243,7 @@ internal sealed partial class Evaluator
     }
 
     // Gives a script error its trace, closes what was open and passes the exception on.
-    private async ValueTask<ScriptValue> Unwind(Machine machine, Exception exception)
+    private async ValueTask<Slot> Unwind(Machine machine, Exception exception)
     {
         if (exception is ScriptException error)
         {
@@ -234,7 +258,7 @@ internal sealed partial class Evaluator
         await Abandon(machine);
         Release(machine);
         ExceptionDispatchInfo.Throw(exception);
-        return NullValue.Instance;
+        return Slot.Null;
     }
 
     private void Restore(ExecutionFrame? previous)
@@ -404,6 +428,13 @@ internal sealed partial class Evaluator
         if (callee is FunctionValue { Callable: ScriptFunction function } && IsInlinable(function))
         {
             Enter(machine, function, site, first, target);
+            return true;
+        }
+
+        if (callee is RecordType complete && site.Names is null && site.Count == complete.Fields.Count)
+        {
+            Reveal(machine);
+            machine.Registers[target] = Slot.FromReference(complete.Create(machine.Registers.AsSpan(first, site.Count)));
             return true;
         }
 
@@ -908,13 +939,35 @@ internal sealed partial class Evaluator
                                 }
                             }
 
+                            if (r[instruction.B].Reference is RecordValue fielded && fielded.Type.IndexOf(member) is int field and >= 0)
+                            {
+                                r[instruction.A] = fielded.GetSlotAt(field);
+                                break;
+                            }
+
                             r[instruction.A] = Slot.From(operations.GetMember(r[instruction.B].Value!, member));
                             break;
                         }
 
                     case OpCode.SetMember:
-                        operations.SetMember(r[instruction.B].Value!, (string)instruction.Operand!, r[instruction.C].Value!);
-                        break;
+                        {
+                            string member = (string)instruction.Operand!;
+                            if (r[instruction.B].Reference is RecordValue fielded && fielded.Type.IndexOf(member) is int field and >= 0)
+                            {
+                                fielded.SetSlotAt(field, r[instruction.C]);
+                                break;
+                            }
+
+                            if (r[instruction.B].Reference is MapValue mapped)
+                            {
+                                mapped.SetSlot(member, r[instruction.C]);
+                                break;
+                            }
+
+                            operations.SetMember(r[instruction.B].Value!, member, r[instruction.C].Value!);
+                            break;
+                        }
+
                     case OpCode.GetIndex:
                         if (r[instruction.B].Reference is ListValue indexed && r[instruction.C].IsInteger)
                         {
@@ -923,6 +976,21 @@ internal sealed partial class Evaluator
                             if ((ulong)position < (ulong)indexed.Count)
                             {
                                 r[instruction.A] = indexed.GetSlot((int)position);
+                                break;
+                            }
+                        }
+
+                        if (r[instruction.C].Reference is TextValue lookup)
+                        {
+                            if (r[instruction.B].Reference is MapValue looked)
+                            {
+                                r[instruction.A] = looked.GetSlot(lookup.Text);
+                                break;
+                            }
+
+                            if (r[instruction.B].Reference is RecordValue read && read.Type.IndexOf(lookup.Text) is int column and >= 0)
+                            {
+                                r[instruction.A] = read.GetSlotAt(column);
                                 break;
                             }
                         }
@@ -937,6 +1005,21 @@ internal sealed partial class Evaluator
                             if ((ulong)position < (ulong)assigned.Count)
                             {
                                 assigned.SetSlot((int)position, r[instruction.C]);
+                                break;
+                            }
+                        }
+
+                        if (r[instruction.B].Reference is TextValue key)
+                        {
+                            if (r[instruction.A].Reference is MapValue stored)
+                            {
+                                stored.SetSlot(key.Text, r[instruction.C]);
+                                break;
+                            }
+
+                            if (r[instruction.A].Reference is RecordValue written && written.Type.IndexOf(key.Text) is int slot and >= 0)
+                            {
+                                written.SetSlotAt(slot, r[instruction.C]);
                                 break;
                             }
                         }
@@ -1063,7 +1146,7 @@ internal sealed partial class Evaluator
                             machine.Pop();
                             if (machine.Depth == 0)
                             {
-                                machine.Result = result.Value!;
+                                machine.Result = result;
                                 return Pause.Done;
                             }
 
