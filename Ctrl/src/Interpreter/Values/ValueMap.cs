@@ -128,6 +128,13 @@ internal sealed class ValueMap : IDictionary<string, ScriptValue>, IReadOnlyDict
     }
 
     /// <summary>
+    /// Copies the entries as they are now, for a loop that has to be safe against changes to the map.
+    /// </summary>
+    /// <returns>The entries in order, with their values unboxed.</returns>
+    public KeyValuePair<string, Slot>[] ToSlotEntries()
+        => [.. entries];
+
+    /// <summary>
     /// Enumerates the entries, which throws when the map changes during the loop.
     /// </summary>
     /// <returns>The enumerator.</returns>

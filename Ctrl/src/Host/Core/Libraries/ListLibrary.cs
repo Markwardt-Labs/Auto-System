@@ -59,10 +59,10 @@ internal sealed class ListLibrary(IValueOperations operations) : IBuiltinLibrary
             long position = index < 0 ? index + list.Count : index;
             return position >= 0 && position < list.Count ? list.RemoveAt((int)position) : throw ScriptException.IndexError($"Index {index} is out of range for a List of length {list.Count}");
         });
-        registry.Method(type, "Remove(item)", "Removes the first equal item and returns whether it found one.", arguments =>
+        registry.MethodSlot(type, "Remove(item)", "Removes the first equal item and returns whether it found one.", arguments =>
         {
             ListValue list = arguments.Self<ListValue>();
-            int index = list.Items.FindIndex(candidate => candidate.ValueEquals(arguments[0]));
+            int index = list.Items.IndexOf(arguments.GetSlot(0));
             if (index >= 0)
             {
                 list.RemoveAt(index);
@@ -94,8 +94,8 @@ internal sealed class ListLibrary(IValueOperations operations) : IBuiltinLibrary
         });
         registry.MethodTask(type, "Sorted(keySelector = null)", "A new sorted list; stable, so items with equal keys keep their order.", async (arguments, cancellation) => ListValue.Of(await Sort(arguments.Self<ListValue>(), arguments.OptionalCallable(0), cancellation)));
         registry.Method(type, "Reversed()", "A new reversed list.", arguments => ListValue.Of(arguments.Self<ListValue>().Items.AsEnumerable().Reverse()));
-        registry.Method(type, "IndexOf(item)", "The index of the first equal item, or -1.", arguments => arguments.Self<ListValue>().Items.FindIndex(candidate => candidate.ValueEquals(arguments[0])));
-        registry.Method(type, "Contains(item)", "Whether an equal item is present.", arguments => arguments.Self<ListValue>().Items.Contains(arguments[0]));
+        registry.MethodSlot(type, "IndexOf(item)", "The index of the first equal item, or -1.", arguments => arguments.Self<ListValue>().Items.IndexOf(arguments.GetSlot(0)));
+        registry.MethodSlot(type, "Contains(item)", "Whether an equal item is present.", arguments => arguments.Self<ListValue>().Items.IndexOf(arguments.GetSlot(0)) >= 0);
         registry.Method(type, "Slice(start, end = null)", "A new list; the same as indexing with a range.", arguments => operations.Index(arguments.Receiver, new RangeValue(arguments.Integer(0), arguments.OptionalInteger(1), false)));
         registry.MethodTask(type, "Select(transform)", "Transforms every item.", async (arguments, cancellation) =>
         {
@@ -266,32 +266,51 @@ internal sealed class ListLibrary(IValueOperations operations) : IBuiltinLibrary
 
     private async ValueTask<ScriptValue> Sum(BoundArguments arguments, CancellationToken cancellation = default)
     {
-        List<ScriptValue> values = [];
-        foreach ((ScriptValue item, int index) in Snapshot(arguments))
+        Slot[] items = arguments.Self<ListValue>().Items.ToSlots();
+        Slot[] values = new Slot[items.Length];
+        for (int index = 0; index < items.Length; index++)
         {
-            values.Add(arguments.IsNull(0) ? item : await Call(arguments.Callable(0), item, index, cancellation));
+            values[index] = arguments.IsNull(0) ? items[index] : await CallSlot(arguments.Callable(0), items[index], index, cancellation);
         }
 
-        if (values.Count == 0)
+        if (values.Length == 0)
         {
             return new IntegerValue(0);
         }
 
-        ScriptValue total = values[0];
-        foreach (ScriptValue value in values)
+        foreach (Slot value in values)
         {
-            if (value is not (IntegerValue or NumberValue or DurationValue or PercentValue))
+            if (!value.IsInteger && !value.IsNumber && value.Reference is not (DurationValue or PercentValue))
             {
-                throw ScriptException.TypeError($"Sum needs numbers or durations but found {value.TypeName}");
+                throw ScriptException.TypeError($"Sum needs numbers or durations but found {(value.Value ?? NullValue.Instance).TypeName}");
             }
         }
 
-        foreach (ScriptValue value in values.Skip(1))
+        Slot total = values[0];
+        foreach (Slot value in values.Skip(1))
         {
-            total = operations.Add(total, value);
+            if (total.IsInteger && value.IsInteger)
+            {
+                try
+                {
+                    total = checked(total.Integer + value.Integer);
+                }
+                catch (OverflowException)
+                {
+                    throw ScriptException.ArithmeticError("Integer overflow");
+                }
+            }
+            else if ((total.IsInteger || total.IsNumber) && (value.IsInteger || value.IsNumber))
+            {
+                total = (total.IsInteger ? total.Integer : total.Number) + (value.IsInteger ? value.Integer : value.Number);
+            }
+            else
+            {
+                total = operations.Add(total.Value!, value.Value!);
+            }
         }
 
-        return total;
+        return total.Value!;
     }
 
     private ScriptValue Pick(IReadOnlyList<ScriptValue> items, int direction)

@@ -26,7 +26,7 @@ The registry holds functions, methods, properties, constants, enumerations and r
 
 Each function is registered with a signature string in the language's own notation, for example `Split(separator = null, limit = null)`, `Serialize(value, indentation = null, keyStyle: KeyStyle = KeyStyle.AsWritten)` or `Start(action, ...arguments)`. The signature parser extracts the name and parameters: a type annotation after a colon, a literal default (null, booleans, numbers, strings, durations, `[]`, enumeration members), a trailing `?` for optional, `...` for rest, parameters after a rest becoming named-only, and `**name` for a named collector. One string therefore drives argument binding, default values, expected types for enumeration shorthand, usage and error messages, and generated documentation, so these cannot drift apart. Functions also carry a summary, whether they suspend, and the permission they need, which the analyzer reads for its permission report.
 
-Binding a call produces a bound-arguments view with typed accessors; a wrong type becomes a `TypeError` naming the function and parameter. Async functions return a `ValueTask`, and sync functions are wrapped.
+Binding a call produces a bound-arguments view with typed accessors; a wrong type becomes a `TypeError` naming the function and parameter. The view holds the arguments as slots, so reading an integer, number or condition does not box it, and a function can be registered with a body that returns a slot for the same reason. Async functions return a `ValueTask`, and sync functions are wrapped.
 
 ## Calling
 

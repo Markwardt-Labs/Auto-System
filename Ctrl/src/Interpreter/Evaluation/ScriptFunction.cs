@@ -45,6 +45,7 @@ internal sealed class ScriptFunction : IScriptCallable
     }
 
     private readonly IFunctionRunner runner;
+    private int? requiredArguments;
     private readonly ITypeResolver types;
     private readonly TypeSyntax? returnTypeSyntax;
     private SemaphoreSlim? queue;
@@ -91,8 +92,14 @@ internal sealed class ScriptFunction : IScriptCallable
     {
         get
         {
+            if (requiredArguments is int known)
+            {
+                return known;
+            }
+
             int required = ParameterSyntaxes.Count(parameter => !parameter.IsRest && parameter.Default is null);
-            return ParameterSyntaxes.SkipWhile(parameter => !parameter.IsRest).Any(parameter => !parameter.IsRest && parameter.Default is null) ? int.MaxValue : required;
+            requiredArguments = ParameterSyntaxes.SkipWhile(parameter => !parameter.IsRest).Any(parameter => !parameter.IsRest && parameter.Default is null) ? int.MaxValue : required;
+            return requiredArguments.Value;
         }
     }
 

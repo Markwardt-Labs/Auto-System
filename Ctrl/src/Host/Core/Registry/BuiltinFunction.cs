@@ -26,6 +26,12 @@ internal sealed record BuiltinFunction
     public required Func<BoundArguments, CancellationToken, ValueTask<ScriptValue>> Implementation { get; init; }
 
     /// <summary>
+    /// Gets the synchronous implementation that returns its result in a slot, or <see langword="null" /> when the function suspends or is written against <see cref="Implementation"/> only. The bytecode machine
+    /// calls it with the arguments still in slots, so an integer, a number or a condition goes in and out without being boxed.
+    /// </summary>
+    public Func<BoundArguments, Slot>? Direct { get; init; }
+
+    /// <summary>
     /// Gets the documentation summary.
     /// </summary>
     public string Summary { get; init; } = string.Empty;
@@ -74,8 +80,28 @@ internal sealed record BuiltinFunction
     /// <exception cref="ScriptException">A <c>TypeError</c> for an unknown, repeated or missing argument or too many positional arguments.</exception>
     public BoundArguments Bind(ScriptValue? receiver, CallArguments arguments)
     {
-        ScriptValue?[] values = new ScriptValue?[Parameters.Count];
-        bool[] provided = new bool[Parameters.Count];
+        Slot[] positional = new Slot[arguments.Positional.Count];
+        for (int index = 0; index < positional.Length; index++)
+        {
+            positional[index] = Slot.From(arguments.Positional[index]);
+        }
+
+        return Bind(receiver, positional, arguments.Named, arguments.TrimExcess);
+    }
+
+    /// <summary>
+    /// Matches positional arguments held in slots to parameters, applying defaults.
+    /// </summary>
+    /// <param name="receiver">The receiver of a method call, or <see langword="null" />.</param>
+    /// <param name="positional">The positional arguments.</param>
+    /// <param name="named">The named arguments.</param>
+    /// <param name="trimExcess">Whether positional arguments beyond the parameters are dropped rather than an error.</param>
+    /// <returns>The bound arguments.</returns>
+    /// <exception cref="ScriptException">A <c>TypeError</c> for an unknown, repeated or missing argument or too many positional arguments.</exception>
+    public BoundArguments Bind(ScriptValue? receiver, ReadOnlySpan<Slot> positional, IReadOnlyList<KeyValuePair<string, ScriptValue>>? named = null, bool trimExcess = false)
+    {
+        Slot[] values = new Slot[Parameters.Count];
+        ulong provided = 0;
         int restIndex = -1;
         int positionalCount = 0;
         for (int index = 0; index < Parameters.Count; index++)
@@ -89,71 +115,71 @@ internal sealed record BuiltinFunction
             positionalCount++;
         }
 
-        ListValue rest = new();
-        for (int index = 0; index < arguments.Positional.Count; index++)
+        ListValue? rest = restIndex >= 0 ? new() : null;
+        for (int index = 0; index < positional.Length; index++)
         {
             if (index < positionalCount)
             {
-                values[index] = arguments.Positional[index];
-                provided[index] = true;
+                values[index] = positional[index];
+                provided |= 1UL << index;
             }
-            else if (restIndex >= 0)
+            else if (rest is not null)
             {
-                rest.Items.Add(arguments.Positional[index]);
+                rest.Items.AddSlot(positional[index]);
             }
-            else if (!arguments.TrimExcess)
+            else if (!trimExcess)
             {
-                throw ScriptException.TypeError($"{QualifiedName} takes at most {positionalCount} arguments but {arguments.Positional.Count} were given");
+                throw ScriptException.TypeError($"{QualifiedName} takes at most {positionalCount} arguments but {positional.Length} were given");
             }
         }
 
-        List<KeyValuePair<string, ScriptValue>> extra = [];
-        foreach (KeyValuePair<string, ScriptValue> named in arguments.Named)
+        List<KeyValuePair<string, ScriptValue>>? extra = null;
+        foreach (KeyValuePair<string, ScriptValue> pair in named ?? [])
         {
-            int index = Parameters.ToList().FindIndex(parameter => parameter.Name == named.Key && !parameter.IsRest && !parameter.IsNamedCollector);
+            int index = Parameters.ToList().FindIndex(parameter => parameter.Name == pair.Key && !parameter.IsRest && !parameter.IsNamedCollector);
             if (index < 0)
             {
                 if (!AcceptsAnyNamed)
                 {
-                    throw ScriptException.TypeError($"{QualifiedName} has no parameter '{named.Key}'.{Parameters.Select(parameter => parameter.Name).DidYouMean(named.Key)}");
+                    throw ScriptException.TypeError($"{QualifiedName} has no parameter '{pair.Key}'.{Parameters.Select(parameter => parameter.Name).DidYouMean(pair.Key)}");
                 }
 
-                extra.Add(named);
+                (extra ??= []).Add(pair);
                 continue;
             }
 
-            if (provided[index])
+            if ((provided & (1UL << index)) != 0)
             {
-                throw ScriptException.TypeError($"{QualifiedName} received argument '{named.Key}' twice");
+                throw ScriptException.TypeError($"{QualifiedName} received argument '{pair.Key}' twice");
             }
 
-            values[index] = named.Value;
-            provided[index] = true;
+            values[index] = Slot.From(pair.Value);
+            provided |= 1UL << index;
         }
 
         for (int index = 0; index < Parameters.Count; index++)
         {
             BuiltinParameter parameter = Parameters[index];
-            if (provided[index])
+            if ((provided & (1UL << index)) != 0)
             {
                 continue;
             }
 
             if (parameter.IsRest)
             {
-                values[index] = rest;
+                values[index] = Slot.FromReference(rest!);
             }
             else if (parameter.IsNamedCollector)
             {
-                values[index] = NullValue.Instance;
+                values[index] = Slot.Null;
             }
             else if (parameter.Default is not null)
             {
-                values[index] = parameter.Default is ListValue ? new ListValue() : parameter.Default;
+                values[index] = Slot.From(parameter.Default is ListValue ? new ListValue() : parameter.Default);
             }
             else if (parameter.IsOptional)
             {
-                values[index] = NullValue.Instance;
+                values[index] = Slot.Null;
             }
             else
             {
@@ -161,7 +187,7 @@ internal sealed record BuiltinFunction
             }
         }
 
-        return new BoundArguments(this, receiver, [.. values.Select(value => value!)], provided, extra);
+        return new BoundArguments(this, receiver, values, provided, extra ?? []);
     }
 
     /// <summary>

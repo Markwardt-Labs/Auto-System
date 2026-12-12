@@ -12,7 +12,7 @@ internal sealed class SetLibrary(IValueOperations operations) : IBuiltinLibrary
     public void Register(IBuiltinRegistry registry)
     {
         registry.Property(type, "Length", "The number of items.", value => new IntegerValue(((SetValue)value).Count));
-        registry.Method(type, "Add(...items)", "Adds items and returns whether the set changed.", arguments =>
+        registry.MethodSlot(type, "Add(...items)", "Adds items and returns whether the set changed.", arguments =>
         {
             SetValue set = arguments.Self<SetValue>();
             bool changed = false;
@@ -23,13 +23,13 @@ internal sealed class SetLibrary(IValueOperations operations) : IBuiltinLibrary
 
             return changed;
         });
-        registry.Method(type, "Remove(item)", "Removes an item and returns whether the set changed.", arguments => arguments.Self<SetValue>().Remove(arguments[0]));
+        registry.MethodSlot(type, "Remove(item)", "Removes an item and returns whether the set changed.", arguments => arguments.Self<SetValue>().Remove(arguments[0]));
         registry.Method(type, "Clear()", "Removes every item.", arguments =>
         {
             arguments.Self<SetValue>().Clear();
             return NullValue.Instance;
         });
-        registry.Method(type, "Contains(item)", "Membership test.", arguments => arguments.Self<SetValue>().Contains(arguments[0]));
+        registry.MethodSlot(type, "Contains(item)", "Membership test.", arguments => arguments.Self<SetValue>().Contains(arguments[0]));
         registry.Method(type, "Union(other)", "A new set of the items of both.", arguments => SetValue.Of(arguments.Self<SetValue>().Items.Concat(Other(arguments))));
         registry.Method(type, "Intersect(other)", "A new set of the items in both.", arguments =>
         {

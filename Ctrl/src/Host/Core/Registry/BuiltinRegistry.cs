@@ -166,10 +166,10 @@ internal sealed class BuiltinRegistry : IBuiltinRegistry
     private readonly List<BuiltinProperty> properties = [];
     private readonly List<EnumerationType> enumerations = [];
     private readonly List<RecordType> records = [];
-    private readonly Dictionary<string, BuiltinFunction> functionIndex = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, BuiltinFunction> methodIndex = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, BuiltinProperty> propertyIndex = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, BuiltinProperty> instancePropertyIndex = new(StringComparer.Ordinal);
+    private readonly Dictionary<(string Owner, string Name), BuiltinFunction> functionIndex = new();
+    private readonly Dictionary<(string Owner, string Name), BuiltinFunction> methodIndex = new();
+    private readonly Dictionary<(string Owner, string Name), BuiltinProperty> propertyIndex = new();
+    private readonly Dictionary<(string Owner, string Name), BuiltinProperty> instancePropertyIndex = new();
 
     private IReadOnlyList<string>? namespaces;
 
@@ -199,8 +199,8 @@ internal sealed class BuiltinRegistry : IBuiltinRegistry
     /// <inheritdoc />
     public void Register(BuiltinFunction function)
     {
-        Dictionary<string, BuiltinFunction> index = function.IsMethod ? methodIndex : functionIndex;
-        if (!index.TryAdd(function.QualifiedName, function))
+        Dictionary<(string Owner, string Name), BuiltinFunction> index = function.IsMethod ? methodIndex : functionIndex;
+        if (!index.TryAdd((function.Owner, function.Name), function))
         {
             throw new InvalidOperationException($"The built-in {function.QualifiedName} is registered twice");
         }
@@ -212,8 +212,8 @@ internal sealed class BuiltinRegistry : IBuiltinRegistry
     /// <inheritdoc />
     public void Register(BuiltinProperty property)
     {
-        Dictionary<string, BuiltinProperty> index = property.IsStatic ? propertyIndex : instancePropertyIndex;
-        if (!index.TryAdd(property.QualifiedName, property))
+        Dictionary<(string Owner, string Name), BuiltinProperty> index = property.IsStatic ? propertyIndex : instancePropertyIndex;
+        if (!index.TryAdd((property.Owner, property.Name), property))
         {
             throw new InvalidOperationException($"The built-in {property.QualifiedName} is registered twice");
         }
@@ -246,19 +246,19 @@ internal sealed class BuiltinRegistry : IBuiltinRegistry
 
     /// <inheritdoc />
     public BuiltinFunction? FindFunction(string owner, string name)
-        => functionIndex.GetValueOrDefault(owner.Length == 0 ? name : $"{owner}.{name}");
+        => functionIndex.GetValueOrDefault((owner, name));
 
     /// <inheritdoc />
     public BuiltinFunction? FindMethod(string typeName, string name)
-        => methodIndex.GetValueOrDefault($"{typeName}.{name}");
+        => methodIndex.GetValueOrDefault((typeName, name));
 
     /// <inheritdoc />
     public BuiltinProperty? FindProperty(string owner, string name)
-        => propertyIndex.GetValueOrDefault($"{owner}.{name}");
+        => propertyIndex.GetValueOrDefault((owner, name));
 
     /// <inheritdoc />
     public BuiltinProperty? FindInstanceProperty(string typeName, string name)
-        => instancePropertyIndex.GetValueOrDefault($"{typeName}.{name}");
+        => instancePropertyIndex.GetValueOrDefault((typeName, name));
 
     /// <inheritdoc />
     public EnumerationType? FindEnumeration(string name)
@@ -284,7 +284,7 @@ internal sealed class BuiltinRegistry : IBuiltinRegistry
 /// </summary>
 internal static class BuiltinRegistryExtensions
 {
-    private static BuiltinFunction Create(string owner, string signature, string summary, Func<BoundArguments, CancellationToken, ValueTask<ScriptValue>> body, bool isMethod, bool suspends, string? permission)
+    private static BuiltinFunction Create(string owner, string signature, string summary, Func<BoundArguments, CancellationToken, ValueTask<ScriptValue>> body, bool isMethod, bool suspends, string? permission, Func<BoundArguments, Slot>? direct = null)
     {
         (string name, IReadOnlyList<BuiltinParameter> parameters) = signature.ParseSignature();
         return new BuiltinFunction
@@ -294,6 +294,7 @@ internal static class BuiltinRegistryExtensions
             Parameters = parameters,
             Summary = summary,
             Implementation = body,
+            Direct = direct,
             IsMethod = isMethod,
             Suspends = suspends,
             Permission = permission,
@@ -311,7 +312,18 @@ internal static class BuiltinRegistryExtensions
         /// <param name="body">The implementation.</param>
         /// <param name="permission">The permission it needs, if any.</param>
         public void Function(string owner, string signature, string summary, Func<BoundArguments, ScriptValue> body, string? permission = null)
-            => registry.Register(Create(owner, signature, summary, (arguments, _) => ValueTask.FromResult(body(arguments)), false, false, permission));
+            => registry.Register(Create(owner, signature, summary, (arguments, _) => ValueTask.FromResult(body(arguments)), false, false, permission, arguments => body(arguments)));
+
+        /// <summary>
+        /// Registers a synchronous global or namespace function that returns its result in a slot, so an integer, a number or a condition is never boxed.
+        /// </summary>
+        /// <param name="owner">The namespace, or an empty string for a global.</param>
+        /// <param name="signature">The signature.</param>
+        /// <param name="summary">The documentation summary.</param>
+        /// <param name="body">The implementation.</param>
+        /// <param name="permission">The permission it needs, if any.</param>
+        public void FunctionSlot(string owner, string signature, string summary, Func<BoundArguments, Slot> body, string? permission = null)
+            => registry.Register(Create(owner, signature, summary, (arguments, _) => ValueTask.FromResult(body(arguments).Value!), false, false, permission, body));
 
         /// <summary>
         /// Registers an asynchronous global or namespace function.
@@ -333,7 +345,17 @@ internal static class BuiltinRegistryExtensions
         /// <param name="summary">The documentation summary.</param>
         /// <param name="body">The implementation; the receiver is <see cref="BoundArguments.Receiver"/>.</param>
         public void Method(string type, string signature, string summary, Func<BoundArguments, ScriptValue> body)
-            => registry.Register(Create(type, signature, summary, (arguments, _) => ValueTask.FromResult(body(arguments)), true, false, null));
+            => registry.Register(Create(type, signature, summary, (arguments, _) => ValueTask.FromResult(body(arguments)), true, false, null, arguments => body(arguments)));
+
+        /// <summary>
+        /// Registers a synchronous method that returns its result in a slot, so an integer, a number or a condition is never boxed.
+        /// </summary>
+        /// <param name="type">The receiver's type name.</param>
+        /// <param name="signature">The signature.</param>
+        /// <param name="summary">The documentation summary.</param>
+        /// <param name="body">The implementation; the receiver is <see cref="BoundArguments.Receiver"/>.</param>
+        public void MethodSlot(string type, string signature, string summary, Func<BoundArguments, Slot> body)
+            => registry.Register(Create(type, signature, summary, (arguments, _) => ValueTask.FromResult(body(arguments).Value!), true, false, null, body));
 
         /// <summary>
         /// Registers an asynchronous method (one that calls callbacks, which may suspend).

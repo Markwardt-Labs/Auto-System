@@ -67,6 +67,34 @@ internal readonly struct Slot
             _ => new(value, 0),
         };
 
+    /// <summary>
+    /// Converts an integer to its slot.
+    /// </summary>
+    /// <param name="value">The integer.</param>
+    public static implicit operator Slot(long value)
+        => FromInteger(value);
+
+    /// <summary>
+    /// Converts a number to its slot.
+    /// </summary>
+    /// <param name="value">The number.</param>
+    public static implicit operator Slot(double value)
+        => FromNumber(value);
+
+    /// <summary>
+    /// Converts a condition to its slot.
+    /// </summary>
+    /// <param name="value">The condition.</param>
+    public static implicit operator Slot(bool value)
+        => FromCondition(value);
+
+    /// <summary>
+    /// Converts a value to its slot, unboxing an integer, a number or a condition.
+    /// </summary>
+    /// <param name="value">The value.</param>
+    public static implicit operator Slot(ScriptValue value)
+        => From(value);
+
     private Slot(object? reference, long bits)
     {
         this.reference = reference;

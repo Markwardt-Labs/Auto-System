@@ -17,8 +17,8 @@ internal sealed class MapLibrary : IBuiltinLibrary
         registry.Method(type, "Keys()", "The keys as a list.", arguments => ListValue.Of(arguments.Self<MapValue>().Entries.Keys.Select(key => (ScriptValue)new TextValue(key))));
         registry.Method(type, "Values()", "The values as a list.", arguments => ListValue.Of(arguments.Self<MapValue>().Entries.Values));
         registry.Method(type, "Entries()", "A list of [key, value] pairs.", arguments => ListValue.Of(arguments.Self<MapValue>().Entries.Select(entry => (ScriptValue)ListValue.Of([new TextValue(entry.Key), entry.Value]))));
-        registry.Method(type, "ContainsKey(key)", "Whether the key exists.", arguments => arguments.Self<MapValue>().Entries.ContainsKey(arguments.Text(0)));
-        registry.Method(type, "Get(key, default = null)", "The value of a key, or the default.", arguments => arguments.Self<MapValue>().Entries.TryGetValue(arguments.Text(0), out ScriptValue? value) ? value : arguments[1]);
+        registry.MethodSlot(type, "ContainsKey(key)", "Whether the key exists.", arguments => arguments.Self<MapValue>().Entries.ContainsKey(arguments.Text(0)));
+        registry.MethodSlot(type, "Get(key, default = null)", "The value of a key, or the default.", arguments => arguments.Self<MapValue>().Entries.TryGetSlot(arguments.Text(0), out Slot value) ? value : arguments.GetSlot(1));
         registry.Method(type, "Set(key, value)", "Sets a key in place.", arguments =>
         {
             arguments.Self<MapValue>().Set(arguments.Text(0), arguments[1]);
@@ -40,9 +40,9 @@ internal sealed class MapLibrary : IBuiltinLibrary
         registry.MethodTask(type, "SelectValues(transform)", "A new map with every value transformed by transform(value, key).", async (arguments, cancellation) =>
         {
             MapValue result = new();
-            foreach (KeyValuePair<string, ScriptValue> entry in arguments.Self<MapValue>().Entries.ToList())
+            foreach (KeyValuePair<string, Slot> entry in arguments.Self<MapValue>().Entries.ToSlotEntries())
             {
-                result.Entries[entry.Key] = await arguments.Callable(0).Invoke(CallArguments.Callback(entry.Value, new TextValue(entry.Key)), cancellation);
+                result.Entries.SetSlot(entry.Key, await arguments.Callable(0).InvokeCallback(entry.Value, Slot.FromReference(new TextValue(entry.Key)), 2, cancellation));
             }
 
             return result;
@@ -50,16 +50,16 @@ internal sealed class MapLibrary : IBuiltinLibrary
         registry.MethodTask(type, "Where(predicate)", "A new map of the entries accepted by predicate(key, value).", async (arguments, cancellation) =>
         {
             MapValue result = new();
-            foreach (KeyValuePair<string, ScriptValue> entry in arguments.Self<MapValue>().Entries.ToList())
+            foreach (KeyValuePair<string, Slot> entry in arguments.Self<MapValue>().Entries.ToSlotEntries())
             {
-                ScriptValue verdict = await arguments.Callable(0).Invoke(CallArguments.Callback(new TextValue(entry.Key), entry.Value), cancellation);
-                if (verdict is ConditionValue { Value: true })
+                Slot verdict = await arguments.Callable(0).InvokeCallback(Slot.FromReference(new TextValue(entry.Key)), entry.Value, 2, cancellation);
+                if (verdict.IsCondition && verdict.Condition)
                 {
-                    result.Entries[entry.Key] = entry.Value;
+                    result.Entries.SetSlot(entry.Key, entry.Value);
                 }
-                else if (verdict is not (ConditionValue or NullValue))
+                else if (!verdict.IsCondition && !verdict.IsNull)
                 {
-                    throw ScriptException.TypeError($"A condition must be a Condition or null but is {verdict.TypeName}");
+                    throw ScriptException.TypeError($"A condition must be a Condition or null but is {verdict.Value!.TypeName}");
                 }
             }
 

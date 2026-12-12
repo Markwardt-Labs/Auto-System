@@ -6,9 +6,9 @@ namespace Markwardt.ControlScript;
 /// <param name="function">The called function.</param>
 /// <param name="receiver">The receiver of a method call, or <see langword="null" />.</param>
 /// <param name="values">One value per parameter, defaults applied.</param>
-/// <param name="provided">Whether each parameter was given by the caller.</param>
+/// <param name="provided">A bit for each parameter that was given by the caller.</param>
 /// <param name="extraNamed">The named arguments no parameter took, for functions that accept any.</param>
-internal sealed class BoundArguments(BuiltinFunction function, ScriptValue? receiver, ScriptValue[] values, bool[] provided, IReadOnlyList<KeyValuePair<string, ScriptValue>> extraNamed)
+internal sealed class BoundArguments(BuiltinFunction function, ScriptValue? receiver, Slot[] values, ulong provided, IReadOnlyList<KeyValuePair<string, ScriptValue>> extraNamed)
 {
     /// <summary>
     /// Gets the called function.
@@ -29,7 +29,15 @@ internal sealed class BoundArguments(BuiltinFunction function, ScriptValue? rece
     /// Gets the value of a parameter.
     /// </summary>
     /// <param name="index">The parameter index.</param>
-    public ScriptValue this[int index] => values[index];
+    public ScriptValue this[int index] => values[index].Value!;
+
+    /// <summary>
+    /// Gets the value of a parameter without boxing an integer, a number or a condition.
+    /// </summary>
+    /// <param name="index">The parameter index.</param>
+    /// <returns>The value.</returns>
+    public Slot GetSlot(int index)
+        => values[index];
 
     private string Describe<TValue>()
         where TValue : ScriptValue
@@ -44,7 +52,7 @@ internal sealed class BoundArguments(BuiltinFunction function, ScriptValue? rece
     /// <param name="index">The parameter index.</param>
     /// <returns>Whether it was given.</returns>
     public bool IsProvided(int index)
-        => provided[index];
+        => (provided & (1UL << index)) != 0;
 
     /// <summary>
     /// Tells whether a parameter is null.
@@ -52,7 +60,7 @@ internal sealed class BoundArguments(BuiltinFunction function, ScriptValue? rece
     /// <param name="index">The parameter index.</param>
     /// <returns>Whether the value is null.</returns>
     public bool IsNull(int index)
-        => values[index] is NullValue;
+        => values[index].IsNull;
 
     /// <summary>
     /// Gets the receiver as a given type.
@@ -71,7 +79,7 @@ internal sealed class BoundArguments(BuiltinFunction function, ScriptValue? rece
     /// <returns>The value.</returns>
     public TValue As<TValue>(int index)
         where TValue : ScriptValue
-        => values[index] as TValue ?? throw Mismatch(index, Describe<TValue>());
+        => values[index].Value as TValue ?? throw Mismatch(index, Describe<TValue>());
 
     /// <summary>
     /// Gets a parameter as text.
@@ -95,7 +103,7 @@ internal sealed class BoundArguments(BuiltinFunction function, ScriptValue? rece
     /// <param name="index">The parameter index.</param>
     /// <returns>The integer.</returns>
     public long Integer(int index)
-        => As<IntegerValue>(index).Value;
+        => values[index].IsInteger ? values[index].Integer : throw Mismatch(index, "Integer");
 
     /// <summary>
     /// Gets a parameter as an integer, or <see langword="null" /> when it is null.
@@ -111,12 +119,7 @@ internal sealed class BoundArguments(BuiltinFunction function, ScriptValue? rece
     /// <param name="index">The parameter index.</param>
     /// <returns>The number.</returns>
     public double Number(int index)
-        => values[index] switch
-        {
-            IntegerValue integer => integer.Value,
-            NumberValue number => number.Value,
-            _ => throw Mismatch(index, "Number"),
-        };
+        => values[index].IsNumber ? values[index].Number : values[index].IsInteger ? values[index].Integer : throw Mismatch(index, "Number");
 
     /// <summary>
     /// Gets a parameter as a boolean.
@@ -124,7 +127,7 @@ internal sealed class BoundArguments(BuiltinFunction function, ScriptValue? rece
     /// <param name="index">The parameter index.</param>
     /// <returns>The boolean.</returns>
     public bool Condition(int index)
-        => As<ConditionValue>(index).Value;
+        => values[index].IsCondition ? values[index].Condition : throw Mismatch(index, "Condition");
 
     /// <summary>
     /// Gets a parameter as a callable.
@@ -149,7 +152,7 @@ internal sealed class BoundArguments(BuiltinFunction function, ScriptValue? rece
     /// <param name="type">The enumeration.</param>
     /// <returns>The member.</returns>
     public EnumerationMember Member(int index, EnumerationType type)
-        => values[index] is EnumerationMember member && ReferenceEquals(member.Type, type) ? member : throw Mismatch(index, type.Name);
+        => values[index].Reference is EnumerationMember member && ReferenceEquals(member.Type, type) ? member : throw Mismatch(index, type.Name);
 
     /// <summary>
     /// Creates the <c>TypeError</c> for a wrongly typed parameter.
@@ -158,5 +161,5 @@ internal sealed class BoundArguments(BuiltinFunction function, ScriptValue? rece
     /// <param name="expected">The expected type name.</param>
     /// <returns>The exception.</returns>
     public ScriptException Mismatch(int index, string expected)
-        => ScriptException.TypeError($"{Function.QualifiedName}: '{Function.Parameters[index].Name}' must be {expected} but is {values[index].TypeName}");
+        => ScriptException.TypeError($"{Function.QualifiedName}: '{Function.Parameters[index].Name}' must be {expected} but is {values[index].Value!.TypeName}");
 }

@@ -21,10 +21,10 @@ internal sealed class TextLibrary(IValueOperations operations) : IBuiltinLibrary
         registry.Method(type, "SplitArguments()", "Splits like a shell would, honoring quotes and backslashes.", arguments => ListValue.Of(SplitArguments(Text(arguments)).Select(item => (ScriptValue)new TextValue(item))));
         registry.Method(type, "Lines()", "Splits on line endings, dropping one trailing empty line.", Lines);
         registry.Method(type, "Characters()", "List of one-scalar texts.", arguments => ListValue.Of(arguments.Self<TextValue>().Scalars().Select(item => (ScriptValue)new TextValue(item))));
-        registry.Method(type, "StartsWith(part)", "Tests the start.", arguments => Text(arguments).StartsWith(arguments.Text(0), StringComparison.Ordinal));
-        registry.Method(type, "EndsWith(part)", "Tests the end.", arguments => Text(arguments).EndsWith(arguments.Text(0), StringComparison.Ordinal));
-        registry.Method(type, "Contains(part)", "Tests for a part.", arguments => Text(arguments).Contains(arguments.Text(0), StringComparison.Ordinal));
-        registry.Method(type, "IndexOf(part, start = 0)", "Index of the first occurrence at or after start, or -1.", IndexOf);
+        registry.MethodSlot(type, "StartsWith(part)", "Tests the start.", arguments => Text(arguments).StartsWith(arguments.Text(0), StringComparison.Ordinal));
+        registry.MethodSlot(type, "EndsWith(part)", "Tests the end.", arguments => Text(arguments).EndsWith(arguments.Text(0), StringComparison.Ordinal));
+        registry.MethodSlot(type, "Contains(part)", "Tests for a part.", arguments => Text(arguments).Contains(arguments.Text(0), StringComparison.Ordinal));
+        registry.MethodSlot(type, "IndexOf(part, start = 0)", "Index of the first occurrence at or after start, or -1.", IndexOf);
         registry.Method(type, "Replace(old, new, count = null)", "Replaces all occurrences, or the first count.", Replace);
         registry.Method(type, "Repeat(count)", "Repeats the text.", Repeat);
         registry.Method(type, "PadStart(width, character = \" \")", "Pads at the start to the width in scalar values.", arguments => Pad(arguments, true));
@@ -77,12 +77,12 @@ internal sealed class TextLibrary(IValueOperations operations) : IBuiltinLibrary
         return ListValue.Of(lines.Select(line => (ScriptValue)new TextValue(line)));
     }
 
-    private ScriptValue IndexOf(BoundArguments arguments)
+    private Slot IndexOf(BoundArguments arguments)
     {
         TextValue self = arguments.Self<TextValue>();
         long start = Math.Clamp(arguments.Integer(1), 0, self.Length);
         int found = self.Text.IndexOf(arguments.Text(0), self.ToOffset((int)start), StringComparison.Ordinal);
-        return new IntegerValue(found < 0 ? -1 : self.ToScalarIndex(found));
+        return found < 0 ? -1 : self.ToScalarIndex(found);
     }
 
     private ScriptValue Replace(BoundArguments arguments)

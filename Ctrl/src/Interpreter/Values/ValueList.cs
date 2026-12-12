@@ -148,8 +148,15 @@ internal sealed class ValueList : IList<ScriptValue>, IReadOnlyList<ScriptValue>
 
     /// <inheritdoc />
     public int IndexOf(ScriptValue item)
+        => IndexOf(Slot.From(item));
+
+    /// <summary>
+    /// Finds the first item equal to a value without boxing it.
+    /// </summary>
+    /// <param name="wanted">The value.</param>
+    /// <returns>The position, or -1.</returns>
+    public int IndexOf(Slot wanted)
     {
-        Slot wanted = Slot.From(item);
         for (int index = 0; index < Count; index++)
         {
             if (slots[index].ValueEquals(wanted))

@@ -12,10 +12,15 @@ internal sealed class BuiltinCallable(BuiltinFunction function, ScriptValue? rec
     /// </summary>
     public BuiltinFunction Function { get; } = function;
 
+    /// <summary>
+    /// Gets the receiver of a method, or <see langword="null" />.
+    /// </summary>
+    public ScriptValue? Receiver { get; } = receiver;
+
     /// <inheritdoc />
     public string Name => Function.QualifiedName;
 
     /// <inheritdoc />
     public ValueTask<ScriptValue> Invoke(CallArguments arguments, CancellationToken cancellation = default)
-        => Function.Invoke(receiver, arguments, cancellation);
+        => Function.Invoke(Receiver, arguments, cancellation);
 }

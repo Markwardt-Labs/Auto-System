@@ -387,6 +387,46 @@ internal sealed partial class Evaluator
         return new CallArguments { Positional = positional, Named = named };
     }
 
+    private int ParameterIndex(IReadOnlyList<ScriptParameter> parameters, string name)
+    {
+        for (int index = 0; index < parameters.Count; index++)
+        {
+            if (parameters[index].Name == name)
+            {
+                return index;
+            }
+        }
+
+        return -1;
+    }
+
+    private bool MatchesNames(ScriptFunction function, CallSite site)
+    {
+        IReadOnlyList<ScriptParameter> parameters = function.Parameters;
+        ulong filled = 0;
+        int position = 0;
+        for (int index = 0; index < site.Count; index++)
+        {
+            int parameter = site.Names![index] is string name ? ParameterIndex(parameters, name) : position++;
+            if (parameter < 0 || parameter >= parameters.Count || (filled & (1UL << parameter)) != 0)
+            {
+                return false;
+            }
+
+            filled |= 1UL << parameter;
+        }
+
+        for (int index = 0; index < parameters.Count; index++)
+        {
+            if ((filled & (1UL << index)) == 0 && parameters[index].Default is null)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     private bool IsInlinable(ScriptFunction function)
         => ReferenceEquals(function.Runner, this) && function.Stub is null && !function.IsExclusive && !function.IsQueued && (function.DebounceDelay is null || function.Policies is null) && Code(function) is not null;
 
@@ -394,10 +434,23 @@ internal sealed partial class Evaluator
     {
         CompiledBody code = function.Code!;
         IReadOnlyList<ScriptParameter> parameters = function.Parameters;
-        if (site.Names is null && site.Count == parameters.Count && function.RestIndex < 0)
+        if (site.Names is null && site.Count <= parameters.Count && function.RestIndex < 0 && site.Count >= function.RequiredArgumentCount)
         {
             Activation direct = Start(machine, function, code, result);
             Array.Copy(machine.Registers, first, machine.Registers, direct.Registers, site.Count);
+            return;
+        }
+
+        if (site.Names is not null && function.RestIndex < 0 && parameters.Count <= 64 && MatchesNames(function, site))
+        {
+            Activation named = Start(machine, function, code, result);
+            int position = 0;
+            for (int index = 0; index < site.Count; index++)
+            {
+                int parameter = site.Names[index] is string name ? ParameterIndex(parameters, name) : position++;
+                machine.Registers[named.Registers + parameter] = machine.Registers[first + index];
+            }
+
             return;
         }
 
@@ -422,8 +475,27 @@ internal sealed partial class Evaluator
         return false;
     }
 
+    private bool TryCallDirect(Machine machine, BuiltinFunction? function, ScriptValue? receiver, CallSite site, int first, int target)
+    {
+        if (function?.Direct is not { } direct || function.Stub is not null || site.Names is not null)
+        {
+            return false;
+        }
+
+        ThrowIfCancelled(machine);
+        Reveal(machine);
+        Slot result = direct(function.Bind(receiver, machine.Registers.AsSpan(first, site.Count)));
+        machine.Registers[target] = result.IsEmpty ? Slot.Null : result;
+        return true;
+    }
+
     private bool CallValue(Machine machine, ScriptValue callee, CallSite site, int first, int target)
     {
+        if (callee is FunctionValue { Callable: BuiltinCallable builtin } && TryCallDirect(machine, builtin.Function, builtin.Receiver, site, first, target))
+        {
+            return true;
+        }
+
         ThrowIfCancelled(machine);
         if (callee is FunctionValue { Callable: ScriptFunction function } && IsInlinable(function))
         {
@@ -945,6 +1017,12 @@ internal sealed partial class Evaluator
                                 break;
                             }
 
+                            if (r[instruction.B].Reference is MapValue keyed && registry.FindInstanceProperty("Map", member) is null && registry.FindMethod("Map", member) is null)
+                            {
+                                r[instruction.A] = keyed.GetSlot(member);
+                                break;
+                            }
+
                             r[instruction.A] = Slot.From(operations.GetMember(r[instruction.B].Value!, member));
                             break;
                         }
@@ -1123,6 +1201,11 @@ internal sealed partial class Evaluator
                             }
 
                             ScriptValue receiver = r[instruction.B].Value!;
+                            if (TryCallDirect(machine, receiver is NamespaceValue space ? registry.FindFunction(space.Name, site.Name) : operations.FindMethod(receiver, site.Name), receiver is NamespaceValue ? null : receiver, site, activation.Registers + instruction.C, activation.Registers + instruction.A))
+                            {
+                                break;
+                            }
+
                             CallArguments arguments = Arguments(site, machine.Registers, activation.Registers + instruction.C);
                             ThrowIfCancelled(machine);
                             Reveal(machine);
