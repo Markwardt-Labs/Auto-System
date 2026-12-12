@@ -1,10 +1,10 @@
 # Bytecode
 
-Function and lambda bodies run as bytecode on a register machine. The tree walking evaluator stays the definition of the language: it runs the module top level and everything the compiler leaves to it, and both have to behave the same, which the parity tests check by running scripts both ways.
+Function, lambda and module bodies run as bytecode on a register machine. The tree walking evaluator stays the definition of the language: it runs what the compiler leaves to it and everything when compiling is switched off, and both have to behave the same, which the parity tests check by running scripts both ways.
 
 ## Compiling
 
-A body is compiled the first time its function is called, and the result depends on the syntax only, so every closure of a declaration shares it. Nothing is cached between runs, in memory or on disk: compiling is a small part of loading a program, and cached files would need invalidation and trust checks of their own.
+A body is compiled the first time its function is called (a module top level, when it runs), and the result depends on the syntax only, so every closure of a declaration shares it. Nothing is cached between runs, in memory or on disk: compiling is a small part of loading a program, and cached files would need invalidation and trust checks of their own.
 
 A local lives in a register unless something outside the bytecode has to see it by name (a lambda, a nested function or an interpreted statement). Such a name is captured: it becomes a variable in a real scope, kept at hand in a cell. A name found to be captured after it was given a register makes the compiler start over with a cell for it, until the set stops growing.
 
@@ -14,9 +14,15 @@ A register is a 16 byte slot. An integer, a number or a condition is held in the
 
 The instructions work on slots directly where both sides are the same kind (integer with integer, number with number, mixed integer and number as numbers, condition with condition) and box the operands for the operations service otherwise, so every error, overflow check and rarer combination has the one definition. A `for` over a closed range counts with a counter instead of making an object for each integer, and a `for` over a list walks it live with a cursor that hands out slots, so both give the loop variable unboxed. List indexing, index assignment, `.Length` on lists and text, and `Add` with one argument on a list are handled by the machine itself, without argument objects or a method lookup. Annotations are checked on the slot as well: an integer passes `Integer`, becomes a number for `Number`, and the text of a failure is only made when there is one.
 
-## What stays interpreted
+## What is compiled
 
-Rare constructs are handed to the interpreter one statement or expression at a time (`match`, `try`, effects, destructuring `for` patterns, spreads, optional chains, pipes, command literals and most uses of `.Member` shorthand). A `return`, `break` or `continue` inside such a statement comes back to a jump target in the bytecode. A function that declares `state` or `derive`, destructures in `let` or declares a name twice in one block is not compiled at all.
+Everything a body can contain is compiled, including `match` and destructuring (`let`, `for`, parameters), `try` with `catch` and `finally`, optional chains, pipes, spreads, command literals, default parameter values and `.Member` enumeration shorthand. The module top level is compiled the same way, with its names held in cells of the module scope and its function declarations left to the loader.
+
+A `try` is a region of instructions with a catch target and a finally target. A failure inside a region is recovered by the machine: it finds the innermost covering region, drops the activations of the callees that were running, closes the iterators the region opened, restores the scope and stores the error for the handler. A `finally` body is written out again at every exit (fall through, `return`, `break`, `continue`, a failure), and a `return`, `break` or `continue` inside a finally body ends that body.
+
+A pattern is a list of steps run by one instruction, with the plan made at compile time; a mismatch or a destructuring failure reports through the same error text as the interpreter, frames and columns included. Enumeration shorthand does not know its type until run time, so the instruction carries an expectation (a type, a result, a list element, a counterpart in an equality, a parameter, a variable or a field) that the machine resolves when it runs.
+
+A few things are still handed to the interpreter one statement at a time: `state`, `derive` and `effect` declarations (the name is bound to a cell afterwards), patterns that bind a name twice or bind different names in their alternatives, a rest pattern outside a list, assignments to targets that can only be an error, and an implicit lambda whose `_` is bound at run time. A `return`, `break` or `continue` inside such a statement comes back to a jump target in the bytecode.
 
 ## Running
 

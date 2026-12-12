@@ -21,7 +21,7 @@ internal sealed partial class Evaluator
         if (!function.IsCompilationTried)
         {
             compiler ??= new BytecodeCompiler(this, new SyntaxWalker());
-            function.Code = compiler.Compile(function.ParameterSyntaxes, function.Body, function.ExpressionBody);
+            function.Code = compiler.Compile(function.ParameterSyntaxes, function.Body, function.ExpressionBody, function.IsModuleLevel);
             function.IsCompilationTried = true;
         }
 
@@ -59,18 +59,32 @@ internal sealed partial class Evaluator
         }
         catch (Exception exception)
         {
-            ValueTask<ScriptValue> failed = Unwind(machine, exception);
+            ValueTask<ScriptValue> failed = Continue(machine, Pause.Done, exception);
             Restore(previous);
             return failed;
         }
     }
 
-    private async ValueTask<ScriptValue> Continue(Machine machine, Pause pause)
+    private async ValueTask<ScriptValue> Continue(Machine machine, Pause pause, Exception? failure = null)
     {
-        try
+        Exception? unrecovered = null;
+        while (true)
         {
-            while (true)
+            try
             {
+                if (failure is not null)
+                {
+                    Exception caught = failure;
+                    failure = null;
+                    if (!await Recover(machine, caught))
+                    {
+                        unrecovered = caught;
+                        break;
+                    }
+
+                    pause = Step(machine);
+                }
+
                 switch (pause)
                 {
                     case Pause.Done:
@@ -112,10 +126,95 @@ internal sealed partial class Evaluator
 
                 pause = Step(machine);
             }
+            catch (Exception exception)
+            {
+                failure = exception;
+            }
         }
-        catch (Exception exception)
+
+        return await Unwind(machine, unrecovered!);
+    }
+
+    private TryRegion? FindRegion(CompiledBody code, int instruction, bool catchable)
+    {
+        foreach (TryRegion region in code.Regions)
         {
-            return await Unwind(machine, exception);
+            if (region.Covers(instruction) && (region.FinallyTarget >= 0 || (catchable && region.CatchTarget >= 0)))
+            {
+                return region;
+            }
+        }
+
+        return null;
+    }
+
+    // Looks for the innermost region that covers what was running, drops the calls inside it and goes on at its handler.
+    private async ValueTask<bool> Recover(Machine machine, Exception exception)
+    {
+        bool catchable = exception is ScriptException or OperationCanceledException;
+        int level = machine.Depth - 1;
+        TryRegion? region = null;
+        while (level >= 0)
+        {
+            Activation candidate = machine.At(level);
+            region = FindRegion(candidate.Code, candidate.Next - 1, catchable);
+            if (region is not null)
+            {
+                break;
+            }
+
+            level--;
+        }
+
+        if (region is null)
+        {
+            return false;
+        }
+
+        if (exception is ScriptException script)
+        {
+            FillTrace(script.Error, Materialize(machine));
+        }
+
+        while (machine.Depth - 1 > level)
+        {
+            await CloseIterators(machine, machine.Top, 0);
+            machine.Pop();
+        }
+
+        Activation handler = machine.Top;
+        await CloseIterators(machine, handler, region.IteratorBase);
+        handler.Scope = (IScriptScope)machine.Iterators[handler.Iterators + region.ScopeSlot]!;
+        bool caught = catchable && region.CatchTarget >= 0;
+        Exception stored = exception;
+        if (caught && exception is not ScriptException)
+        {
+            ScriptException converted = ScriptException.CancelledError("The task was cancelled");
+            FillTrace(converted.Error, Materialize(machine));
+            stored = converted;
+        }
+
+        machine.Iterators[handler.Iterators + region.ErrorSlot] = stored;
+        handler.Next = caught ? region.CatchTarget : region.FinallyTarget;
+        machine.IsInterpreting = false;
+        return true;
+    }
+
+    private async ValueTask CloseIterators(Machine machine, Activation activation, int from)
+    {
+        for (int index = activation.Code.Iterators - 1; index >= from; index--)
+        {
+            object? open = machine.Iterators[activation.Iterators + index];
+            machine.Iterators[activation.Iterators + index] = null;
+            switch (open)
+            {
+                case IScriptStream stream:
+                    await stream.Close();
+                    break;
+                case IDisposable enumerator:
+                    enumerator.Dispose();
+                    break;
+            }
         }
     }
 
@@ -160,21 +259,7 @@ internal sealed partial class Evaluator
     {
         while (machine.Depth > 0)
         {
-            Activation activation = machine.Top;
-            for (int index = activation.Code.Iterators - 1; index >= 0; index--)
-            {
-                switch (machine.Iterators[activation.Iterators + index])
-                {
-                    case IScriptStream stream:
-                        machine.Iterators[activation.Iterators + index] = null;
-                        await stream.Close();
-                        break;
-                    case IDisposable enumerator:
-                        enumerator.Dispose();
-                        break;
-                }
-            }
-
+            await CloseIterators(machine, machine.Top, 0);
             machine.Pop();
         }
     }
@@ -244,6 +329,22 @@ internal sealed partial class Evaluator
 
     private CallArguments Arguments(CallSite site, Slot[] registers, int first)
     {
+        if (site.Names is null)
+        {
+            if (site.Count == 0)
+            {
+                return CallArguments.Empty;
+            }
+
+            ScriptValue[] values = new ScriptValue[site.Count];
+            for (int index = 0; index < values.Length; index++)
+            {
+                values[index] = registers[first + index].Value!;
+            }
+
+            return new CallArguments { Positional = values };
+        }
+
         List<ScriptValue> positional = new(site.Count);
         List<KeyValuePair<string, ScriptValue>> named = [];
         for (int index = 0; index < site.Count; index++)
@@ -313,6 +414,30 @@ internal sealed partial class Evaluator
             callee is RecordType record ? CreateRecord(record, arguments, machine.Cancellation) : ResolveValue(callee, site.Name).Invoke(arguments, machine.Cancellation),
             target);
     }
+
+    private bool CallBound(Machine machine, ScriptValue callee, string name, CallArguments arguments, int target)
+    {
+        ThrowIfCancelled(machine);
+        if (callee is FunctionValue { Callable: ScriptFunction function } && IsInlinable(function))
+        {
+            ScriptValue?[] values = function.Bind(arguments);
+            Activation activation = Start(machine, function, function.Code!, target);
+            for (int index = 0; index < values.Length; index++)
+            {
+                machine.Registers[activation.Registers + index] = Slot.From(values[index]);
+            }
+
+            return true;
+        }
+
+        Reveal(machine);
+        return Invoke(machine, callee is RecordType record ? CreateRecord(record, arguments, machine.Cancellation) : ResolveValue(callee, name).Invoke(arguments, machine.Cancellation), target);
+    }
+
+    private ValueTask<ScriptValue> CallReceiver(Machine machine, ScriptValue receiver, string name, CallArguments arguments)
+        => receiver is NamespaceValue space
+            ? registry.FindFunction(space.Name, name)!.Invoke(null, arguments, machine.Cancellation)
+            : operations.FindMethod(receiver, name) is { } method ? method.Invoke(receiver, arguments, machine.Cancellation) : operations.CallMethod(receiver, name, arguments, machine.Cancellation);
 
     private bool IsNamespaceFunction(string owner, string name)
         => registry.FindProperty(owner, name) is null && registry.FindFunction(owner, name) is not null;
@@ -566,7 +691,7 @@ internal sealed partial class Evaluator
             {
                 CoercionKind.Parameter => $"Parameter '{name}' of {function}",
                 CoercionKind.Result => $"The result of {function}",
-                _ => $"Annotation of '{name}'",
+                _ => name.Length == 0 ? "Annotation of the declaration" : $"Annotation of '{name}'",
             };
             throw ScriptException.TypeError($"{context}: {exception.Message}");
         }
@@ -608,7 +733,17 @@ internal sealed partial class Evaluator
                     case OpCode.DeclareCell:
                         {
                             CompiledLocal local = (CompiledLocal)instruction.Operand!;
-                            Variable variable = new(local.Name, local.Kind, local.Type is null ? null : ResolveType(local.Type, activation.Scope));
+                            ScriptType? declared = local.Type is null ? null : ResolveType(local.Type, activation.Scope);
+                            Variable? forward = activation.Scope.FindLocal(local.Name);
+                            if (forward is { IsInitialized: false } && forward.Kind == local.Kind)
+                            {
+                                forward.Type = declared;
+                                forward.Initialize(r[instruction.A]);
+                                machine.Cells[activation.Cells + instruction.B] = forward;
+                                break;
+                            }
+
+                            Variable variable = new(local.Name, local.Kind, declared) { IsPrivate = local.IsPrivate };
                             variable.Initialize(r[instruction.A]);
                             machine.Cells[activation.Cells + instruction.B] = activation.Scope.Add(variable);
                             break;
@@ -623,33 +758,12 @@ internal sealed partial class Evaluator
                     case OpCode.CoerceDeclared:
                         {
                             VariableDeclarationSyntax declaration = (VariableDeclarationSyntax)instruction.Operand!;
-                            r[instruction.A] = Coerce(ResolveType(declaration.Type!, activation.Scope), r[instruction.A], CoercionKind.Declaration, ((BindingPatternSyntax)declaration.Pattern).Name, activation.Function.Name);
+                            r[instruction.A] = Coerce(ResolveType(declaration.Type!, activation.Scope), r[instruction.A], CoercionKind.Declaration, declaration.Pattern is BindingPatternSyntax binding ? binding.Name : string.Empty, activation.Function.Name);
                             break;
                         }
 
                     case OpCode.CoerceAssigned:
                         r[instruction.A] = Coerce(ResolveType((TypeSyntax)instruction.Operand!, activation.Scope), r[instruction.A], CoercionKind.Assignment, string.Empty, string.Empty);
-                        break;
-                    case OpCode.Default:
-                        if (r[instruction.A].IsEmpty)
-                        {
-                            ScriptParameter parameter = activation.Function.Parameters[instruction.B];
-                            if (parameter.Default is null)
-                            {
-                                r[instruction.A] = Slot.Null;
-                                break;
-                            }
-
-                            ExecutionFrame frame = Reveal(machine);
-                            machine.IsInterpreting = true;
-                            if (!Invoke(machine, Eval(parameter.Default, activation.Scope, frame, parameter.Type), activation.Registers + instruction.A))
-                            {
-                                return Pause.Value;
-                            }
-
-                            machine.IsInterpreting = false;
-                        }
-
                         break;
                     case OpCode.CoerceParameter:
                         {
@@ -715,6 +829,20 @@ internal sealed partial class Evaluator
                         break;
                     case OpCode.JumpIfFalse:
                         if (!Truth(r[instruction.B]))
+                        {
+                            activation.Next = instruction.A;
+                        }
+
+                        break;
+                    case OpCode.JumpIfNull:
+                        if (r[instruction.B].IsNull)
+                        {
+                            activation.Next = instruction.A;
+                        }
+
+                        break;
+                    case OpCode.JumpIfFilled:
+                        if (!r[instruction.B].IsEmpty)
                         {
                             activation.Next = instruction.A;
                         }
@@ -822,6 +950,21 @@ internal sealed partial class Evaluator
                             break;
                         }
 
+                    case OpCode.TypedLambda:
+                        {
+                            LambdaSite site = (LambdaSite)instruction.Operand!;
+                            ScriptType? expected = Expected(site.Expected, machine, activation, r);
+                            r[instruction.A] = Slot.FromReference(new FunctionValue(new ScriptFunction("lambda", site.Lambda.Parameters, null, site.Lambda.Body, null, activation.Scope, this, types, site.Lambda.Span) { ExpectedResult = expected?.CallbackSignature?.ReturnType }));
+                            break;
+                        }
+
+                    case OpCode.Shorthand:
+                        {
+                            ShorthandSite site = (ShorthandSite)instruction.Operand!;
+                            r[instruction.A] = Slot.From(ResolveShorthand(Expected(site.Expected, machine, activation, r), site.Name));
+                            break;
+                        }
+
                     case OpCode.ImplicitLambda:
                         {
                             ExpressionSyntax body = (ExpressionSyntax)instruction.Operand!;
@@ -900,10 +1043,7 @@ internal sealed partial class Evaluator
                             CallArguments arguments = Arguments(site, machine.Registers, activation.Registers + instruction.C);
                             ThrowIfCancelled(machine);
                             Reveal(machine);
-                            ValueTask<ScriptValue> called = receiver is NamespaceValue space
-                                ? registry.FindFunction(space.Name, site.Name)!.Invoke(null, arguments, machine.Cancellation)
-                                : operations.FindMethod(receiver, site.Name) is { } method ? method.Invoke(receiver, arguments, machine.Cancellation) : operations.CallMethod(receiver, site.Name, arguments, machine.Cancellation);
-                            if (!Invoke(machine, called, activation.Registers + instruction.A))
+                            if (!Invoke(machine, CallReceiver(machine, receiver, site.Name, arguments), activation.Registers + instruction.A))
                             {
                                 return Pause.Value;
                             }
@@ -1009,40 +1149,129 @@ internal sealed partial class Evaluator
                             break;
                         }
 
+                    case OpCode.BindCell:
+                        machine.Cells[activation.Cells + instruction.B] = activation.Scope.FindLocal((string)instruction.Operand!) ?? new Variable((string)instruction.Operand!, VariableKind.Let);
+                        break;
+                    case OpCode.ListSpread:
+                        ((ListValue)r[instruction.A].Reference!).Items.AddRange(operations.Iterate(r[instruction.B].Value!));
+                        break;
+                    case OpCode.NewArguments:
+                        machine.Iterators[activation.Iterators + instruction.A] = new ArgumentBuilder();
+                        break;
+                    case OpCode.AddArgument:
+                        {
+                            ArgumentBuilder builder = (ArgumentBuilder)machine.Iterators[activation.Iterators + instruction.A]!;
+                            if (instruction.Operand is string argumentName)
+                            {
+                                builder.Named.Add(new(argumentName, r[instruction.B].Value!));
+                            }
+                            else
+                            {
+                                builder.Positional.Add(r[instruction.B].Value!);
+                            }
+
+                            break;
+                        }
+
+                    case OpCode.SpreadArgument:
+                        {
+                            ArgumentBuilder builder = (ArgumentBuilder)machine.Iterators[activation.Iterators + instruction.A]!;
+                            ScriptValue spread = r[instruction.B].Value!;
+                            if (spread is MapValue or RecordValue)
+                            {
+                                builder.Named.AddRange(operations.SpreadMap(spread));
+                            }
+                            else
+                            {
+                                builder.Positional.AddRange(operations.Iterate(spread));
+                            }
+
+                            break;
+                        }
+
+                    case OpCode.CallSpread:
+                        {
+                            ArgumentBuilder builder = (ArgumentBuilder)machine.Iterators[activation.Iterators + instruction.C]!;
+                            machine.Iterators[activation.Iterators + instruction.C] = null;
+                            if (!CallBound(machine, r[instruction.B].Value!, ((CallSite)instruction.Operand!).Name, builder.ToArguments(), activation.Registers + instruction.A))
+                            {
+                                return Pause.Value;
+                            }
+
+                            break;
+                        }
+
+                    case OpCode.CallMethodSpread:
+                        {
+                            CallSite site = (CallSite)instruction.Operand!;
+                            ArgumentBuilder builder = (ArgumentBuilder)machine.Iterators[activation.Iterators + instruction.C]!;
+                            machine.Iterators[activation.Iterators + instruction.C] = null;
+                            CallArguments arguments = builder.ToArguments();
+                            if (r[site.Member].Reference is ScriptValue prepared)
+                            {
+                                if (!CallBound(machine, prepared, site.Name, arguments, activation.Registers + instruction.A))
+                                {
+                                    return Pause.Value;
+                                }
+
+                                break;
+                            }
+
+                            ScriptValue receiver = r[instruction.B].Value!;
+                            ThrowIfCancelled(machine);
+                            Reveal(machine);
+                            if (!Invoke(machine, CallReceiver(machine, receiver, site.Name, arguments), activation.Registers + instruction.A))
+                            {
+                                return Pause.Value;
+                            }
+
+                            break;
+                        }
+
+                    case OpCode.Quote:
+                        r[instruction.A] = Slot.FromReference(new TextValue(QuoteForShell(r[instruction.B].Value!)));
+                        break;
+                    case OpCode.Command:
+                        {
+                            StringBuilder builder = new();
+                            string?[] parts = (string?[])instruction.Operand!;
+                            int register = instruction.B;
+                            foreach (string? part in parts)
+                            {
+                                builder.Append(part ?? ((TextValue)r[register++].Reference!).Text);
+                            }
+
+                            r[instruction.A] = Slot.FromReference(new CommandValue(builder.ToString()));
+                            break;
+                        }
+
+                    case OpCode.SaveScope:
+                        machine.Iterators[activation.Iterators + instruction.A] = activation.Scope;
+                        break;
+                    case OpCode.CatchError:
+                        r[instruction.A] = Slot.From(((ScriptException)machine.Iterators[activation.Iterators + instruction.B]!).Error);
+                        break;
+                    case OpCode.Rethrow:
+                        ExceptionDispatchInfo.Capture((Exception)machine.Iterators[activation.Iterators + instruction.A]!).Throw();
+                        break;
+                    case OpCode.Pattern:
+                        r[instruction.A] = MatchStep(machine, activation, r[instruction.B], (PatternStep)instruction.Operand!);
+                        break;
+                    case OpCode.NoMatch:
+                        throw NoMatch(machine, r[instruction.A].Value!, (string)instruction.Operand!);
                     case OpCode.Throw:
                         throw ScriptException.FromThrown(r[instruction.A].Value!);
                     case OpCode.Fail:
                         throw ((Func<string, ScriptException>)instruction.Operand!)(activation.Function.Name);
-                    case OpCode.Evaluate:
-                        {
-                            FlowSite site = (FlowSite)instruction.Operand!;
-                            ExecutionFrame frame = Reveal(machine);
-                            ScriptType? expected = site.Expected is null ? null : ResolveType(site.Expected, activation.Scope);
-                            machine.IsInterpreting = true;
-                            try
-                            {
-                                if (!Invoke(machine, Eval(site.Expression!, activation.Scope, frame, expected), activation.Registers + instruction.A))
-                                {
-                                    return Pause.Value;
-                                }
-                            }
-                            catch (FlowSignalException signal)
-                            {
-                                Follow(machine, signal.Flow);
-                            }
-
-                            machine.IsInterpreting = false;
-                            break;
-                        }
-
                     case OpCode.Execute:
                         {
                             FlowSite site = (FlowSite)instruction.Operand!;
                             ExecutionFrame frame = Reveal(machine);
+                            ScriptType? expected = Expected(site.Expected, machine, activation, r);
                             machine.IsInterpreting = true;
                             try
                             {
-                                ValueTask<Flow> executing = Exec(site.Statement!, activation.Scope, frame, site.IsResult ? activation.ReturnType : null);
+                                ValueTask<Flow> executing = Exec(site.Statement!, activation.Scope, frame, expected);
                                 if (!executing.IsCompleted)
                                 {
                                     machine.PendingFlow = executing;

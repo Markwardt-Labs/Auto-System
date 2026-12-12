@@ -6,24 +6,14 @@ namespace Markwardt.ControlScript;
 internal sealed class FlowSite
 {
     /// <summary>
-    /// Gets the statement to execute, or <see langword="null" /> when <see cref="Expression"/> is evaluated.
+    /// Gets the statement to execute.
     /// </summary>
-    public StatementSyntax? Statement { get; init; }
+    public required StatementSyntax Statement { get; init; }
 
     /// <summary>
-    /// Gets the expression to evaluate.
+    /// Gets where the type the value is expected to have comes from.
     /// </summary>
-    public ExpressionSyntax? Expression { get; init; }
-
-    /// <summary>
-    /// Gets the annotation the expression's value is expected to have.
-    /// </summary>
-    public TypeSyntax? Expected { get; init; }
-
-    /// <summary>
-    /// Gets whether the statement gives the function's result, so the return type is expected of it.
-    /// </summary>
-    public bool IsResult { get; init; }
+    public Expectation? Expected { get; init; }
 
     /// <summary>
     /// Gets or sets where a <c>return</c> goes on.

@@ -274,7 +274,10 @@ internal sealed partial class Evaluator
 
     /// <inheritdoc />
     public IDisposable CreateEffect(EffectSyntax effect, IScriptScope scope, string? name = null)
-        => reactive.CreateEffect(name, async () => await Run(effect.Body, scope, name is null ? "effect" : $"effect {name}"));
+    {
+        ScriptFunction handler = CreateHandler(name is null ? "effect" : $"effect {name}", [], effect.Body, scope);
+        return reactive.CreateEffect(name, async () => await Run(handler, []));
+    }
 
     private async ValueTask<Flow> ExecIf(IfStatementSyntax statement, IScriptScope scope, ExecutionFrame frame, ScriptType? expected)
     {

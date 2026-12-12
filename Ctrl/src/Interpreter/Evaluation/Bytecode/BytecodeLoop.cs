@@ -11,6 +11,11 @@ internal sealed class BytecodeLoop
     public required int Scopes { get; init; }
 
     /// <summary>
+    /// Gets where the loop sits among the loops and <c>try</c> statements being compiled, so that leaving them can go from the innermost out.
+    /// </summary>
+    public required int Order { get; init; }
+
+    /// <summary>
     /// Gets the iterator of a <c>for</c> loop, or -1.
     /// </summary>
     public required int Iterator { get; init; }

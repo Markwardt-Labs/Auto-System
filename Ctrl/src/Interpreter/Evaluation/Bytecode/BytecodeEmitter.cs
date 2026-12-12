@@ -21,14 +21,20 @@ internal interface IBytecodeEmitter
 /// <param name="evaluator">Gives the values of literals.</param>
 /// <param name="walker">Looks through the syntax.</param>
 /// <param name="captured">The names that need a variable cell, which the pass adds to.</param>
-internal sealed class BytecodeEmitter(IEvaluator evaluator, ISyntaxWalker walker, HashSet<string> captured) : IBytecodeEmitter
+/// <param name="isModule">Whether the body is statements run in an existing scope, whose top level names are variables of it.</param>
+internal sealed partial class BytecodeEmitter(IEvaluator evaluator, ISyntaxWalker walker, HashSet<string> captured, bool isModule = false) : IBytecodeEmitter
 {
     private readonly IImplicitParameters implicits = new ImplicitParameters();
     private readonly List<Instruction> instructions = [];
     private readonly List<SourceSpan?> spans = [];
     private readonly List<BytecodeBlock> blocks = [];
     private readonly List<BytecodeLoop> loops = [];
-    private readonly Dictionary<SyntaxNode, bool> shorthands = new(ReferenceEqualityComparer.Instance);
+    private readonly List<BytecodeTry> tries = [];
+    private readonly List<BytecodeLoop> finallyBodies = [];
+    private readonly List<TryRegion> regions = [];
+    private int nesting;
+    private readonly Expectation resultExpectation = new() { Kind = ExpectationKind.Result };
+    private readonly Expectation callbackExpectation = new() { Kind = ExpectationKind.Result, IncludesCallback = true };
     private SourceSpan? span;
     private bool unsupported;
     private bool needsScope;
@@ -45,21 +51,17 @@ internal sealed class BytecodeEmitter(IEvaluator evaluator, ISyntaxWalker walker
     /// <inheritdoc />
     public CompiledBody? Emit(IReadOnlyList<ParameterSyntax> parameters, BodySyntax? body, ExpressionSyntax? expression)
     {
-        needsScope = parameters.Any(parameter => captured.Contains(parameter.Name)) || (body is not null && Declares(body.Statements));
+        needsScope = !isModule && (parameters.Any(parameter => captured.Contains(parameter.Name)) || (body is not null && Declares(body.Statements)));
         blocks.Add(new BytecodeBlock { HasScope = false, Registers = 0, Cells = 0 });
         EmitParameters(parameters);
         int result = Allocate();
         if (body is not null)
         {
-            Block(body.Statements, result, true);
-        }
-        else if (HasShorthand(expression!))
-        {
-            unsupported = true;
+            Block(body.Statements, result, resultExpectation);
         }
         else
         {
-            Into(expression!, result);
+            Into(expression!, result, callbackExpectation);
         }
 
         Write(OpCode.Return, result);
@@ -73,6 +75,7 @@ internal sealed class BytecodeEmitter(IEvaluator evaluator, ISyntaxWalker walker
                 Registers = maximumRegisters,
                 Cells = maximumCells,
                 Iterators = maximumIterators,
+                Regions = [.. regions],
                 NeedsScope = needsScope,
             };
     }
@@ -87,21 +90,22 @@ internal sealed class BytecodeEmitter(IEvaluator evaluator, ISyntaxWalker walker
         for (int index = 0; index < parameters.Count; index++)
         {
             ParameterSyntax parameter = parameters[index];
-            if (blocks[^1].Locals.ContainsKey(parameter.Name))
-            {
-                unsupported = true;
-                return;
-            }
-
             if (parameter.Default is not null)
             {
-                Capture(parameter.Default);
-                Write(OpCode.Default, index, index);
+                int given = Write(OpCode.JumpIfFilled, 0, index);
+                Into(parameter.Default, index, parameter.Type is null ? null : TypeExpectation(parameter.Type));
+                Aim(given, Next);
             }
 
             if (parameter.Type is not null)
             {
                 Write(OpCode.CoerceParameter, index, index);
+            }
+
+            if (blocks[^1].Locals.ContainsKey(parameter.Name))
+            {
+                AlreadyDeclared(parameter.Name);
+                return;
             }
 
             Declare(parameter.Name, index, VariableKind.Let, parameter.Type);
@@ -146,11 +150,11 @@ internal sealed class BytecodeEmitter(IEvaluator evaluator, ISyntaxWalker walker
         return null;
     }
 
-    private void Declare(string name, int register, VariableKind kind, TypeSyntax? type)
+    private void Declare(string name, int register, VariableKind kind, TypeSyntax? type, bool isPrivate = false)
     {
-        if (captured.Contains(name))
+        if (IsCaptured(name))
         {
-            CompiledLocal local = new(name, AllocateCell(), true, kind, type);
+            CompiledLocal local = new(name, AllocateCell(), true, kind, type, isPrivate);
             Write(OpCode.DeclareCell, register, local.Slot, 0, local);
             blocks[^1].Locals[name] = local;
         }
@@ -161,7 +165,11 @@ internal sealed class BytecodeEmitter(IEvaluator evaluator, ISyntaxWalker walker
     }
 
     private bool Declares(IReadOnlyList<StatementSyntax> statements)
-        => statements.Any(statement => statement is FunctionDeclarationSyntax || (statement is VariableDeclarationSyntax { Pattern: BindingPatternSyntax binding } && captured.Contains(binding.Name)));
+        => statements.Any(statement => statement is FunctionDeclarationSyntax or StateDeclarationSyntax or DeriveDeclarationSyntax || (statement is VariableDeclarationSyntax { Pattern: BindingPatternSyntax binding } && captured.Contains(binding.Name)));
+
+    // The names a module declares at its top are variables of its scope, which everything else sees.
+    private bool IsCaptured(string name)
+        => captured.Contains(name) || (isModule && blocks.Count == 1);
 
     private void EnterBlock(bool hasScope)
     {
@@ -187,21 +195,21 @@ internal sealed class BytecodeEmitter(IEvaluator evaluator, ISyntaxWalker walker
         blocks.RemoveAt(blocks.Count - 1);
     }
 
-    private void Body(BodySyntax body, int target, bool isResult)
+    private void Body(BodySyntax body, int target, Expectation? expected)
     {
         EnterBlock(Declares(body.Statements));
-        Block(body.Statements, target, isResult);
+        Block(body.Statements, target, expected);
         LeaveBlock();
     }
 
-    private void Block(IReadOnlyList<StatementSyntax> statements, int target, bool isResult)
+    private void Block(IReadOnlyList<StatementSyntax> statements, int target, Expectation? expected)
     {
-        foreach (FunctionDeclarationSyntax declaration in statements.OfType<FunctionDeclarationSyntax>())
+        foreach (FunctionDeclarationSyntax declaration in statements.OfType<FunctionDeclarationSyntax>().Where(_ => !(isModule && blocks.Count == 1)))
         {
             if (blocks[^1].Locals.ContainsKey(declaration.Name))
             {
-                unsupported = true;
-                return;
+                AlreadyDeclared(declaration.Name);
+                continue;
             }
 
             // The function closes over the scope, so every name it uses has to be found there.
@@ -220,27 +228,19 @@ internal sealed class BytecodeEmitter(IEvaluator evaluator, ISyntaxWalker walker
         for (int index = 0; index < statements.Count; index++)
         {
             bool last = index == statements.Count - 1;
-            Statement(statements[index], last ? target : -1, isResult && last);
+            Statement(statements[index], last ? target : -1, last ? expected : null);
         }
     }
 
-    private void Statement(StatementSyntax statement, int target, bool isResult)
+    private void Statement(StatementSyntax statement, int target, Expectation? expected)
     {
         span = statement.Span;
         switch (statement)
         {
             case ExpressionStatementSyntax expression:
-                if (isResult && NeedsContext(expression.Expression))
-                {
-                    Execute(statement, target, isResult);
-                }
-                else
-                {
-                    int mark = registers;
-                    Into(expression.Expression, target >= 0 ? target : Allocate());
-                    registers = mark;
-                }
-
+                int before = registers;
+                Into(expression.Expression, target >= 0 ? target : Allocate(), expected);
+                registers = before;
                 return;
             case VariableDeclarationSyntax declaration:
                 Variable(declaration);
@@ -249,19 +249,19 @@ internal sealed class BytecodeEmitter(IEvaluator evaluator, ISyntaxWalker walker
                 Assignment(assignment);
                 break;
             case IfStatementSyntax conditional:
-                If(conditional, target, isResult);
+                If(conditional, target, expected);
                 return;
             case WhileStatementSyntax loop:
                 While(loop);
                 break;
             case ForStatementSyntax loop:
-                if (loop.Pattern is BindingPatternSyntax binding)
+                if (loop.Pattern is BindingPatternSyntax || CanCompile(loop.Pattern, out _))
                 {
-                    For(loop, binding.Name);
+                    For(loop);
                     break;
                 }
 
-                Execute(statement, target, false);
+                Execute(statement, target, null);
                 return;
             case ReturnStatementSyntax result:
                 Return(result);
@@ -279,12 +279,21 @@ internal sealed class BytecodeEmitter(IEvaluator evaluator, ISyntaxWalker walker
                 Write(OpCode.Throw, value);
                 registers = held;
                 return;
-            case MatchStatementSyntax or TryStatementSyntax or EffectSyntax:
-                Execute(statement, target, isResult);
+            case MatchStatementSyntax match:
+                Match(match, target, expected);
                 return;
-            case StateDeclarationSyntax or DeriveDeclarationSyntax:
-                unsupported = true;
+            case TryStatementSyntax attempt:
+                Try(attempt, target, expected);
                 return;
+            case EffectSyntax:
+                Execute(statement, target, expected);
+                return;
+            case StateDeclarationSyntax state:
+                Reactive(statement, state.Name, VariableKind.State);
+                break;
+            case DeriveDeclarationSyntax derive:
+                Reactive(statement, derive.Name, VariableKind.Derive);
+                break;
         }
 
         if (target >= 0)
@@ -295,32 +304,31 @@ internal sealed class BytecodeEmitter(IEvaluator evaluator, ISyntaxWalker walker
 
     private void Variable(VariableDeclarationSyntax declaration)
     {
-        if (declaration.Pattern is not BindingPatternSyntax binding || blocks[^1].Locals.ContainsKey(binding.Name))
+        if (declaration.Pattern is not BindingPatternSyntax binding)
         {
-            unsupported = true;
+            Destructure(declaration);
             return;
         }
 
         int mark = registers;
         int value = Allocate();
-        if (NeedsContext(declaration.Value))
-        {
-            Evaluate(declaration.Value, value, declaration.Type);
-        }
-        else
-        {
-            Into(declaration.Value, value);
-        }
-
+        Into(declaration.Value, value, declaration.Type is null ? null : TypeExpectation(declaration.Type));
         if (declaration.Type is not null)
         {
             Write(OpCode.CoerceDeclared, value, 0, 0, declaration);
         }
 
-        Declare(binding.Name, value, declaration.IsConstant ? VariableKind.Constant : VariableKind.Let, declaration.Type);
+        if (blocks[^1].Locals.ContainsKey(binding.Name))
+        {
+            AlreadyDeclared(binding.Name);
+            registers = mark;
+            return;
+        }
+
+        Declare(binding.Name, value, declaration.IsConstant ? VariableKind.Constant : VariableKind.Let, declaration.Type, declaration.IsPrivate);
 
         // A register local keeps its register until its block ends.
-        registers = captured.Contains(binding.Name) ? mark : value + 1;
+        registers = IsCaptured(binding.Name) ? mark : value + 1;
     }
 
     private void Assignment(AssignmentSyntax assignment)
@@ -328,13 +336,13 @@ internal sealed class BytecodeEmitter(IEvaluator evaluator, ISyntaxWalker walker
         bool plain = assignment.Target switch
         {
             NameExpressionSyntax => true,
-            MemberExpressionSyntax member => !IsOptionalChain(member),
-            IndexExpressionSyntax index => !IsOptionalChain(index),
+            MemberExpressionSyntax => true,
+            IndexExpressionSyntax => true,
             _ => false,
         };
-        if (!plain || HasShorthand(assignment.Value))
+        if (!plain)
         {
-            Execute(assignment, -1, false);
+            Execute(assignment, -1, null);
             return;
         }
 
@@ -356,16 +364,16 @@ internal sealed class BytecodeEmitter(IEvaluator evaluator, ISyntaxWalker walker
                     Write(OpCode.FindName, 0, cell, 0, Site(name.Name, false));
                 }
 
-                Assign(assignment, into => Write(OpCode.LoadCell, into, cell), value => Write(OpCode.StoreCell, value, cell));
+                Assign(assignment, into => Write(OpCode.LoadCell, into, cell), value => Write(OpCode.StoreCell, value, cell), new Expectation { Kind = ExpectationKind.Variable, Register = cell });
                 break;
             case MemberExpressionSyntax member:
                 int owner = Operand(member.Target);
-                Assign(assignment, into => Write(OpCode.GetMember, into, owner, 0, member.Name), value => Write(OpCode.SetMember, 0, owner, value, member.Name));
+                Assign(assignment, into => Write(OpCode.GetMember, into, owner, 0, member.Name), value => Write(OpCode.SetMember, 0, owner, value, member.Name), new Expectation { Kind = ExpectationKind.Field, Register = owner, Name = member.Name });
                 break;
             case IndexExpressionSyntax index:
                 int container = Operand(index.Target);
                 int key = Operand(index.Index);
-                Assign(assignment, into => Write(OpCode.GetIndex, into, container, key), value => Write(OpCode.SetIndex, container, key, value));
+                Assign(assignment, into => Write(OpCode.GetIndex, into, container, key), value => Write(OpCode.SetIndex, container, key, value), null);
                 break;
         }
 
@@ -373,18 +381,18 @@ internal sealed class BytecodeEmitter(IEvaluator evaluator, ISyntaxWalker walker
         cells = cellMark;
     }
 
-    private void Assign(AssignmentSyntax assignment, Func<int, int> read, Func<int, int> write)
+    private void Assign(AssignmentSyntax assignment, Func<int, int> read, Func<int, int> write, Expectation? expected)
     {
         switch (assignment.Operator)
         {
             case AssignmentOperator.Assign:
-                write(Operand(assignment.Value));
+                write(Operand(assignment.Value, expected));
                 break;
             case AssignmentOperator.CoalesceAssign:
                 int current = Allocate();
                 read(current);
                 int skip = Write(OpCode.JumpIfNotNull, 0, current);
-                write(Operand(assignment.Value));
+                write(Operand(assignment.Value, expected));
                 Aim(skip, Next);
                 break;
             default:
@@ -421,13 +429,13 @@ internal sealed class BytecodeEmitter(IEvaluator evaluator, ISyntaxWalker walker
         {
             case AssignmentOperator.Assign:
                 int assigned = Allocate();
-                Into(assignment.Value, assigned);
+                Into(assignment.Value, assigned, local.Type is null ? null : TypeExpectation(local.Type));
                 Store(assigned);
                 break;
             case AssignmentOperator.CoalesceAssign:
                 int skip = Write(OpCode.JumpIfNotNull, 0, local.Slot);
                 int fallback = Allocate();
-                Into(assignment.Value, fallback);
+                Into(assignment.Value, fallback, local.Type is null ? null : TypeExpectation(local.Type));
                 Store(fallback);
                 Aim(skip, Next);
                 break;
@@ -458,20 +466,20 @@ internal sealed class BytecodeEmitter(IEvaluator evaluator, ISyntaxWalker walker
             _ => OpCode.Power,
         };
 
-    private void If(IfStatementSyntax statement, int target, bool isResult)
+    private void If(IfStatementSyntax statement, int target, Expectation? expected)
     {
         List<int> ends = [];
         foreach (IfBranchSyntax branch in statement.Branches)
         {
             int skip = Condition(branch.Condition);
-            Body(branch.Body, target, isResult);
+            Body(branch.Body, target, expected);
             ends.Add(Write(OpCode.Jump));
             Aim(skip, Next);
         }
 
         if (statement.ElseBody is not null)
         {
-            Body(statement.ElseBody, target, isResult);
+            Body(statement.ElseBody, target, expected);
         }
         else if (target >= 0)
         {
@@ -498,9 +506,9 @@ internal sealed class BytecodeEmitter(IEvaluator evaluator, ISyntaxWalker walker
         int head = Next;
         int exit = Condition(statement.Condition);
         Write(OpCode.CheckCancellation);
-        BytecodeLoop loop = new() { Scopes = scopes, Iterator = -1 };
+        BytecodeLoop loop = new() { Scopes = scopes, Iterator = -1, Order = nesting++ };
         loops.Add(loop);
-        Body(statement.Body, -1, false);
+        Body(statement.Body, -1, null);
         Write(OpCode.Jump, head);
         loops.RemoveAt(loops.Count - 1);
         Aim(exit, Next);
@@ -515,7 +523,7 @@ internal sealed class BytecodeEmitter(IEvaluator evaluator, ISyntaxWalker walker
         }
     }
 
-    private void For(ForStatementSyntax statement, string name)
+    private void For(ForStatementSyntax statement)
     {
         int mark = registers;
         int iterable = Operand(statement.Iterable);
@@ -525,11 +533,21 @@ internal sealed class BytecodeEmitter(IEvaluator evaluator, ISyntaxWalker walker
         Write(OpCode.Iterate, iterator, iterable);
         int item = Allocate();
         int head = Write(OpCode.Next, iterator, item);
-        BytecodeLoop loop = new() { Scopes = scopes, Iterator = iterator };
+        BytecodeLoop loop = new() { Scopes = scopes, Iterator = iterator, Order = nesting++ };
         loops.Add(loop);
-        EnterBlock(captured.Contains(name) || Declares(statement.Body.Statements));
-        Declare(name, item, VariableKind.Let, null);
-        Block(statement.Body.Statements, -1, false);
+        if (statement.Pattern is BindingPatternSyntax binding)
+        {
+            EnterBlock(captured.Contains(binding.Name) || Declares(statement.Body.Statements));
+            Declare(binding.Name, item, VariableKind.Let, null);
+        }
+        else
+        {
+            Dictionary<string, int> bindings = ForPattern(statement.Pattern, item)!;
+            EnterBlock(bindings.Keys.Any(captured.Contains) || Declares(statement.Body.Statements));
+            DeclareAll(bindings);
+        }
+
+        Block(statement.Body.Statements, -1, null);
         LeaveBlock();
         Write(OpCode.Jump, head);
         loops.RemoveAt(loops.Count - 1);
@@ -551,12 +569,6 @@ internal sealed class BytecodeEmitter(IEvaluator evaluator, ISyntaxWalker walker
 
     private void Return(ReturnStatementSyntax statement)
     {
-        if (statement.Value is not null && NeedsContext(statement.Value))
-        {
-            Execute(statement, -1, true);
-            return;
-        }
-
         int mark = registers;
         int value;
         if (statement.Value is null)
@@ -566,23 +578,33 @@ internal sealed class BytecodeEmitter(IEvaluator evaluator, ISyntaxWalker walker
         }
         else
         {
-            value = Operand(statement.Value);
+            value = Operand(statement.Value, resultExpectation);
         }
 
-        CloseLoops();
-        Write(OpCode.Return, value);
+        if (finallyBodies.Count == 0 && tries.Exists(open => open.Finally is not null))
+        {
+            int held = Allocate();
+            Write(OpCode.Move, held, value);
+            value = held;
+        }
+
+        ReturnFrom(value);
         registers = mark;
     }
 
-    private void CloseLoops()
+    private void ReturnFrom(int value)
     {
-        for (int index = loops.Count - 1; index >= 0; index--)
+        if (finallyBodies.Count > 0)
         {
-            if (loops[index].Iterator >= 0)
-            {
-                Write(OpCode.Close, loops[index].Iterator);
-            }
+            BytecodeLoop body = finallyBodies[^1];
+            RunExits(body.Order, true);
+            Leave(body);
+            body.Breaks.Add(Write(OpCode.Jump));
+            return;
         }
+
+        RunExits(-1, true);
+        Write(OpCode.Return, value);
     }
 
     private void Break()
@@ -594,6 +616,7 @@ internal sealed class BytecodeEmitter(IEvaluator evaluator, ISyntaxWalker walker
         }
 
         BytecodeLoop loop = loops[^1];
+        RunExits(loop.Order, false);
         Leave(loop);
         if (loop.Iterator >= 0)
         {
@@ -611,6 +634,7 @@ internal sealed class BytecodeEmitter(IEvaluator evaluator, ISyntaxWalker walker
             return;
         }
 
+        RunExits(loops[^1].Order, false);
         Leave(loops[^1]);
         loops[^1].Continues.Add(Write(OpCode.Jump));
     }
@@ -642,23 +666,15 @@ internal sealed class BytecodeEmitter(IEvaluator evaluator, ISyntaxWalker walker
         }
     }
 
-    private void Execute(StatementSyntax statement, int target, bool isResult)
+    private void Execute(StatementSyntax statement, int target, Expectation? expected)
     {
         Capture(statement);
         int mark = registers;
         int result = target >= 0 ? target : Allocate();
-        FlowSite site = new() { Statement = statement, IsResult = isResult };
+        FlowSite site = new() { Statement = statement, Expected = expected };
         Write(OpCode.Execute, result, 0, 0, site);
         Land(statement, site, result);
         registers = mark;
-    }
-
-    private void Evaluate(ExpressionSyntax expression, int target, TypeSyntax? expected = null)
-    {
-        Capture(expression);
-        FlowSite site = new() { Expression = expression, Expected = expected };
-        Write(OpCode.Evaluate, target, 0, 0, site);
-        Land(expression, site, target);
     }
 
     // Writes the places compiled code goes on at when what the interpreter ran ended in return, break or continue.
@@ -683,8 +699,7 @@ internal sealed class BytecodeEmitter(IEvaluator evaluator, ISyntaxWalker walker
         if (returns)
         {
             site.Return = Next;
-            CloseLoops();
-            Write(OpCode.Return, result);
+            ReturnFrom(result);
         }
 
         if (breaks)
@@ -702,21 +717,6 @@ internal sealed class BytecodeEmitter(IEvaluator evaluator, ISyntaxWalker walker
         Aim(over, Next);
     }
 
-    private bool HasShorthand(ExpressionSyntax expression)
-    {
-        if (!shorthands.TryGetValue(expression, out bool found))
-        {
-            found = walker.Descendants(expression).Any(node => node is EnumerationShorthandSyntax);
-            shorthands[expression] = found;
-        }
-
-        return found;
-    }
-
-    // Calls and comparisons find the types of their shorthands themselves; elsewhere the type comes from the position.
-    private bool NeedsContext(ExpressionSyntax expression)
-        => HasShorthand(expression) && expression is not (CallExpressionSyntax or BinaryExpressionSyntax { Operator: BinaryOperator.Equal or BinaryOperator.NotEqual });
-
     private bool IsOptionalChain(ExpressionSyntax expression)
         => expression switch
         {
@@ -730,40 +730,37 @@ internal sealed class BytecodeEmitter(IEvaluator evaluator, ISyntaxWalker walker
     private NameSite Site(string name, bool isImplicit)
         => new(name, [.. blocks.SelectMany(block => block.Locals.Keys)], isImplicit);
 
-    private int Operand(ExpressionSyntax expression)
+    private int Operand(ExpressionSyntax expression, Expectation? expected = null)
     {
         switch (expression)
         {
-            case GroupExpressionSyntax group when !HasShorthand(group):
-                return Operand(group.Inner);
+            case GroupExpressionSyntax group:
+                return Operand(group.Inner, expected);
             case NameExpressionSyntax name when Resolve(name.Name) is { IsCell: false } local:
                 return local.Slot;
             case ImplicitParameterSyntax when Resolve("_") is { IsCell: false } local:
                 return local.Slot;
             default:
                 int register = Allocate();
-                Into(expression, register);
+                Into(expression, register, expected);
                 return register;
         }
     }
 
     // The target is never a visible local, so it may be written before the whole expression has been evaluated.
-    private void Into(ExpressionSyntax expression, int target)
+    private void Into(ExpressionSyntax expression, int target, Expectation? expected = null)
     {
         int mark = registers;
-        if (HasShorthand(expression))
-        {
-            Evaluate(expression, target);
-            return;
-        }
-
         switch (expression)
         {
+            case EnumerationShorthandSyntax shorthand:
+                Write(OpCode.Shorthand, target, 0, 0, new ShorthandSite(shorthand.Name, expected));
+                break;
             case StringLiteralSyntax text when text.Parts.Any(part => part is InterpolationPartSyntax):
                 Interpolation(text, target);
                 break;
-            case CommandLiteralSyntax:
-                Evaluate(expression, target);
+            case CommandLiteralSyntax command:
+                Command(command, target);
                 break;
             case LiteralSyntax literal:
                 Write(OpCode.Constant, target, 0, 0, Slot.From(evaluator.EvaluateLiteral(literal)));
@@ -775,7 +772,7 @@ internal sealed class BytecodeEmitter(IEvaluator evaluator, ISyntaxWalker walker
                 Load("_", target, true);
                 break;
             case GroupExpressionSyntax group:
-                Into(group.Inner, target);
+                Into(group.Inner, target, expected);
                 break;
             case UnaryExpressionSyntax unary:
                 int operand = Operand(unary.Operand);
@@ -783,11 +780,11 @@ internal sealed class BytecodeEmitter(IEvaluator evaluator, ISyntaxWalker walker
                 Write(unary.Operator == UnaryOperator.Negate ? OpCode.Negate : OpCode.Not, target, operand);
                 break;
             case BinaryExpressionSyntax binary:
-                Binary(binary, target);
+                Binary(binary, target, expected);
                 break;
             case InlineIfExpressionSyntax conditional:
                 int skip = Condition(conditional.Condition);
-                Into(conditional.Then, target);
+                Into(conditional.Then, target, expected);
                 int end = Write(OpCode.Jump);
                 Aim(skip, Next);
                 if (conditional.Else is null)
@@ -796,7 +793,7 @@ internal sealed class BytecodeEmitter(IEvaluator evaluator, ISyntaxWalker walker
                 }
                 else
                 {
-                    Into(conditional.Else, target);
+                    Into(conditional.Else, target, expected);
                 }
 
                 Aim(end, Next);
@@ -806,13 +803,29 @@ internal sealed class BytecodeEmitter(IEvaluator evaluator, ISyntaxWalker walker
                 break;
             case LambdaExpressionSyntax lambda:
                 Capture(lambda);
-                Write(OpCode.Lambda, target, 0, 0, lambda);
+                if (expected is null)
+                {
+                    Write(OpCode.Lambda, target, 0, 0, lambda);
+                }
+                else
+                {
+                    Write(OpCode.TypedLambda, target, 0, 0, new LambdaSite(lambda, expected));
+                }
+
                 break;
-            case ListExpressionSyntax list when !list.Elements.Any(element => element is SpreadSyntax):
+            case ListExpressionSyntax list:
                 Write(OpCode.NewList, target);
                 foreach (ExpressionSyntax element in list.Elements)
                 {
-                    Write(OpCode.ListAdd, target, Operand(element));
+                    if (element is SpreadSyntax spread)
+                    {
+                        Write(OpCode.ListSpread, target, Operand(spread.Operand));
+                    }
+                    else
+                    {
+                        Write(OpCode.ListAdd, target, Operand(element, expected is null ? null : new Expectation { Kind = ExpectationKind.Element, Parent = expected }));
+                    }
+
                     registers = mark;
                 }
 
@@ -822,22 +835,16 @@ internal sealed class BytecodeEmitter(IEvaluator evaluator, ISyntaxWalker walker
                 int stop = range.End is null ? -1 : Operand(range.End);
                 Write(OpCode.Range, target, start, stop, range.IsInclusive);
                 break;
-            case MemberExpressionSyntax member when !IsOptionalChain(member):
-                int owner = Operand(member.Target);
-                span = member.Span;
-                Write(OpCode.GetMember, target, owner, 0, member.Name);
+            case MemberExpressionSyntax or IndexExpressionSyntax or SliceExpressionSyntax or CallExpressionSyntax:
+                Postfix(expression, target);
                 break;
-            case IndexExpressionSyntax index when !IsOptionalChain(index):
-                int container = Operand(index.Target);
-                int key = Operand(index.Index);
-                span = index.Span;
-                Write(OpCode.GetIndex, target, container, key);
-                break;
-            case CallExpressionSyntax call when !IsOptionalChain(call) && !call.Arguments.Any(argument => argument.Value is SpreadSyntax):
-                Call(call, target);
+            case BlockExpressionSyntax block:
+                EnterBlock(Declares(block.Statements));
+                Block(block.Statements, target, expected);
+                LeaveBlock();
                 break;
             default:
-                Evaluate(expression, target);
+                Write(OpCode.Fail, 0, 0, 0, (Func<string, ScriptException>)(_ => ScriptException.UnsupportedError($"Cannot evaluate {expression.GetType().Name}")));
                 break;
         }
 
@@ -888,7 +895,7 @@ internal sealed class BytecodeEmitter(IEvaluator evaluator, ISyntaxWalker walker
         Write(OpCode.Interpolate, target, first, parts.Count, parts.ToArray());
     }
 
-    private void Binary(BinaryExpressionSyntax binary, int target)
+    private void Binary(BinaryExpressionSyntax binary, int target, Expectation? expected)
     {
         switch (binary.Operator)
         {
@@ -907,17 +914,28 @@ internal sealed class BytecodeEmitter(IEvaluator evaluator, ISyntaxWalker walker
                 Aim(done >= 0 ? done : test, Next);
                 break;
             case BinaryOperator.Coalesce:
-                Into(binary.Left, target);
+                Into(binary.Left, target, expected);
                 int skip = Write(OpCode.JumpIfNotNull, 0, target);
-                Into(binary.Right, target);
+                Into(binary.Right, target, expected);
                 Aim(skip, Next);
                 break;
             case BinaryOperator.Pipe:
-                Evaluate(binary, target);
+                Pipe(binary, target);
                 break;
             default:
-                int left = Operand(binary.Left);
-                int right = Operand(binary.Right);
+                int left;
+                int right;
+                if (binary.Operator is BinaryOperator.Equal or BinaryOperator.NotEqual && IsShorthand(binary.Left) && !IsShorthand(binary.Right))
+                {
+                    right = Operand(binary.Right);
+                    left = Operand(binary.Left, new Expectation { Kind = ExpectationKind.Like, Register = right });
+                }
+                else
+                {
+                    left = Operand(binary.Left);
+                    right = Operand(binary.Right, binary.Operator is BinaryOperator.Equal or BinaryOperator.NotEqual ? new Expectation { Kind = ExpectationKind.Like, Register = left } : null);
+                }
+
                 if (binary.Operator is not (BinaryOperator.Equal or BinaryOperator.NotEqual))
                 {
                     span = binary.Span;
@@ -964,6 +982,12 @@ internal sealed class BytecodeEmitter(IEvaluator evaluator, ISyntaxWalker walker
         }
     }
 
+    private bool IsShorthand(ExpressionSyntax expression)
+        => expression is EnumerationShorthandSyntax || (expression is GroupExpressionSyntax group && IsShorthand(group.Inner));
+
+    private Expectation TypeExpectation(TypeSyntax type)
+        => new() { Kind = ExpectationKind.Type, Type = type };
+
     private string Describe(ExpressionSyntax callee)
         => callee switch
         {
@@ -971,51 +995,4 @@ internal sealed class BytecodeEmitter(IEvaluator evaluator, ISyntaxWalker walker
             MemberExpressionSyntax member => $"{Describe(member.Target)}.{member.Name}",
             _ => "value",
         };
-
-    private void Call(CallExpressionSyntax call, int target)
-    {
-        int callee;
-        int member = -1;
-        if (call.Callee is MemberExpressionSyntax access)
-        {
-            callee = Operand(access.Target);
-            member = Allocate();
-            span = access.Span;
-            Write(OpCode.PrepareMethod, member, callee, 0, access.Name);
-        }
-        else
-        {
-            callee = Operand(call.Callee);
-            Write(OpCode.CheckCallable, 0, callee, 0, Describe(call.Callee));
-        }
-
-        int first = registers;
-        List<string?> names = [];
-        foreach (ArgumentSyntax argument in call.Arguments)
-        {
-            int register = Allocate();
-            if (IsImplicitLambda(argument.Value))
-            {
-                Capture(argument.Value);
-                Write(OpCode.ImplicitLambda, register, 0, 0, argument.Value);
-            }
-            else
-            {
-                Into(argument.Value, register);
-            }
-
-            registers = register + 1;
-            names.Add(argument.Name);
-        }
-
-        span = call.Span;
-        CallSite site = new()
-        {
-            Count = names.Count,
-            Names = names.Any(name => name is not null) ? names : null,
-            Name = call.Callee is MemberExpressionSyntax method ? method.Name : Describe(call.Callee),
-            Member = member,
-        };
-        Write(member < 0 ? OpCode.Call : OpCode.CallMethod, target, callee, first, site);
-    }
 }

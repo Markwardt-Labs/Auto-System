@@ -47,8 +47,8 @@ internal sealed class ScriptFunction : IScriptCallable
     private readonly IFunctionRunner runner;
     private readonly ITypeResolver types;
     private readonly TypeSyntax? returnTypeSyntax;
-    private readonly SemaphoreSlim queue = new(1, 1);
-    private readonly Lock debounceGate = new();
+    private SemaphoreSlim? queue;
+    private Lock? debounceGate;
     private IScriptCallable? debounced;
     private int running;
     private IReadOnlyList<ScriptParameter>? resolved;
@@ -100,6 +100,11 @@ internal sealed class ScriptFunction : IScriptCallable
     /// Gets how many positional arguments the function takes, or <see cref="int.MaxValue" /> with a rest parameter.
     /// </summary>
     public int PositionalCapacity => ParameterSyntaxes.Any(parameter => parameter.IsRest) ? int.MaxValue : ParameterSyntaxes.Count;
+
+    /// <summary>
+    /// Gets whether the body is a list of statements run in the scope itself, such as the statements of a module, instead of a function body with a scope of its own.
+    /// </summary>
+    public bool IsModuleLevel { get; init; }
 
     /// <summary>
     /// Gets the type a lambda's body is expected to give, from the function type it was written for. It guides enumeration shorthand and is not checked.
@@ -199,7 +204,7 @@ internal sealed class ScriptFunction : IScriptCallable
                 return null;
             }
 
-            lock (debounceGate)
+            lock (LazyInitializer.EnsureInitialized(ref debounceGate, () => new Lock()))
             {
                 return debounced ??= Policies.Debounced(new BoundCallable(this), DebounceDelay.ToTimeSpan());
             }
@@ -333,14 +338,15 @@ internal sealed class ScriptFunction : IScriptCallable
             }
         }
 
-        await queue.WaitAsync(cancellation);
+        SemaphoreSlim line = LazyInitializer.EnsureInitialized(ref queue, () => new SemaphoreSlim(1, 1));
+        await line.WaitAsync(cancellation);
         try
         {
             return await runner.Run(this, values, cancellation);
         }
         finally
         {
-            queue.Release();
+            line.Release();
         }
     }
 }

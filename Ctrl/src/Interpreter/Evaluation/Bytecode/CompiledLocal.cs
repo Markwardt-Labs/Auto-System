@@ -8,4 +8,5 @@ namespace Markwardt.ControlScript;
 /// <param name="IsCell">Whether it is a cell.</param>
 /// <param name="Kind">What it is declared as.</param>
 /// <param name="Type">Its annotation.</param>
-internal sealed record CompiledLocal(string Name, int Slot, bool IsCell, VariableKind Kind, TypeSyntax? Type);
+/// <param name="IsPrivate">Whether it is private to its module.</param>
+internal sealed record CompiledLocal(string Name, int Slot, bool IsCell, VariableKind Kind, TypeSyntax? Type, bool IsPrivate = false);

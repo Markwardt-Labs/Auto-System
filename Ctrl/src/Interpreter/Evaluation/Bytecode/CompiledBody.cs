@@ -36,6 +36,11 @@ internal sealed record CompiledBody
     public required int Iterators { get; init; }
 
     /// <summary>
+    /// Gets the regions an error is caught in, the innermost first.
+    /// </summary>
+    public required IReadOnlyList<TryRegion> Regions { get; init; }
+
+    /// <summary>
     /// Gets whether the body declares variables that closures or the interpreter see, so an activation needs a scope of its own.
     /// </summary>
     public required bool NeedsScope { get; init; }

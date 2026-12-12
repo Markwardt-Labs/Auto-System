@@ -169,6 +169,7 @@ internal sealed partial class Evaluator(IValueOperations operations, IBuiltinReg
     private readonly ConcurrentDictionary<SyntaxNode, ParameterSyntax[]> implicitParameters = new(ReferenceEqualityComparer.Instance);
     private readonly ConcurrentDictionary<TypeSyntax, ScriptType> typeCache = new(ReferenceEqualityComparer.Instance);
     private readonly ConcurrentDictionary<RecordType, (RecordSyntax Syntax, IScriptScope Scope)> records = new(ReferenceEqualityComparer.Instance);
+    private readonly ConditionalWeakTable<StatementSyntax, BodySyntax> modules = [];
 
     /// <inheritdoc />
     public int MaximumCallDepth => 10_000;
@@ -237,7 +238,21 @@ internal sealed partial class Evaluator(IValueOperations operations, IBuiltinReg
     }
 
     /// <inheritdoc />
-    public async ValueTask<ScriptValue> Evaluate(ExpressionSyntax expression, IScriptScope scope, ScriptType? expected = null, string name = "<expression>", CancellationToken cancellation = default)
+    public ValueTask<ScriptValue> Evaluate(ExpressionSyntax expression, IScriptScope scope, ScriptType? expected = null, string name = "<expression>", CancellationToken cancellation = default)
+    {
+        if (Compiles)
+        {
+            ScriptFunction function = new(name, [], null, expression, null, scope, this, types, expression.Span) { ExpectedResult = expected };
+            if (Code(function) is { } code)
+            {
+                return RunCompiled(function, code, [], cancellation);
+            }
+        }
+
+        return EvaluateInterpreted(expression, scope, expected, name, cancellation);
+    }
+
+    private async ValueTask<ScriptValue> EvaluateInterpreted(ExpressionSyntax expression, IScriptScope scope, ScriptType? expected, string name, CancellationToken cancellation)
     {
         ExecutionFrame? previous = callStack.Current;
         ExecutionFrame frame = Enter(name, cancellation: cancellation);
@@ -270,7 +285,27 @@ internal sealed partial class Evaluator(IValueOperations operations, IBuiltinReg
     }
 
     /// <inheritdoc />
-    public async ValueTask<ScriptValue> Execute(IReadOnlyList<StatementSyntax> statements, IScriptScope scope, string name = "<statements>", CancellationToken cancellation = default)
+    public ValueTask<ScriptValue> Execute(IReadOnlyList<StatementSyntax> statements, IScriptScope scope, string name = "<statements>", CancellationToken cancellation = default)
+    {
+        if (Compiles && statements.Count > 0)
+        {
+            BodySyntax body = modules.GetValue(statements[0], first => new BodySyntax { Statements = statements, Span = first.Span });
+            if (!ReferenceEquals(body.Statements, statements) && !body.Statements.SequenceEqual(statements, ReferenceEqualityComparer.Instance))
+            {
+                body = new BodySyntax { Statements = statements, Span = statements[0].Span };
+            }
+
+            ScriptFunction function = new(name, [], body, null, null, scope, this, types, body.Span) { IsModuleLevel = true };
+            if (Code(function) is { } code)
+            {
+                return RunCompiled(function, code, [], cancellation);
+            }
+        }
+
+        return ExecuteInterpreted(statements, scope, name, cancellation);
+    }
+
+    private async ValueTask<ScriptValue> ExecuteInterpreted(IReadOnlyList<StatementSyntax> statements, IScriptScope scope, string name, CancellationToken cancellation)
     {
         ExecutionFrame? previous = callStack.Current;
         ExecutionFrame frame = Enter(name, cancellation: cancellation);
@@ -294,7 +329,21 @@ internal sealed partial class Evaluator(IValueOperations operations, IBuiltinReg
     }
 
     /// <inheritdoc />
-    public async ValueTask<ScriptValue> Run(BodySyntax body, IScriptScope scope, string name = "<body>", CancellationToken cancellation = default)
+    public ValueTask<ScriptValue> Run(BodySyntax body, IScriptScope scope, string name = "<body>", CancellationToken cancellation = default)
+    {
+        if (Compiles)
+        {
+            ScriptFunction function = CreateHandler(name, [], body, scope);
+            if (Code(function) is { } code)
+            {
+                return RunCompiled(function, code, [], cancellation);
+            }
+        }
+
+        return RunInterpreted(body, scope, name, cancellation);
+    }
+
+    private async ValueTask<ScriptValue> RunInterpreted(BodySyntax body, IScriptScope scope, string name, CancellationToken cancellation)
     {
         ExecutionFrame? previous = callStack.Current;
         ExecutionFrame frame = Enter(name, cancellation: cancellation);

@@ -18,7 +18,7 @@ public sealed class BytecodeCompilerTests
 
         Assert.False(body.NeedsScope);
         Assert.Equal(0, body.Cells);
-        Assert.DoesNotContain(body.Instructions, instruction => instruction.Code is OpCode.Evaluate or OpCode.Execute);
+        Assert.DoesNotContain(body.Instructions, instruction => instruction.Code is OpCode.Execute);
     }
 
     [Fact]
@@ -31,15 +31,32 @@ public sealed class BytecodeCompilerTests
     }
 
     [Fact]
-    public async Task RareConstructsAreLeftToTheInterpreterOneAtATime()
+    public async Task ErrorHandlingMatchingAndSpreadsAreCompiled()
     {
-        CompiledBody body = (await Compile("function Read(value)\n  let twice = value * 2\n  try\n    twice\n  catch\n    null"))!;
+        CompiledBody body = (await Compile("function Read(value, others)\n  let [first, ...rest] = [1, 2, 3]\n  try\n    match value\n      [a, b] => Add(a, ...others)\n      _ => value?.Length |> Double\n  catch error\n    null\n  finally\n    Print(first)"))!;
 
-        Assert.Single(body.Instructions, instruction => instruction.Code == OpCode.Execute);
-        Assert.Contains(body.Instructions, instruction => instruction.Code == OpCode.Multiply);
+        Assert.DoesNotContain(body.Instructions, instruction => instruction.Code is OpCode.Execute);
+        Assert.Equal(2, body.Regions.Count);
+        Assert.Contains(body.Instructions, instruction => instruction.Code == OpCode.Pattern);
+        Assert.Contains(body.Instructions, instruction => instruction.Code == OpCode.CallSpread);
     }
 
     [Fact]
-    public async Task ABodyThatDeclaresStateIsInterpreted()
-        => Assert.Null(await Compile("function Hold()\n  state held = 1\n  held"));
+    public async Task AReturnInAFinallyBodyIsCompiledToEndThatBody()
+    {
+        CompiledBody body = (await Compile("function Read(value)\n  try\n    value\n  finally\n    return 1"))!;
+
+        Assert.DoesNotContain(body.Instructions, instruction => instruction.Code == OpCode.Execute);
+        Assert.NotEmpty(body.Regions);
+    }
+
+    [Fact]
+    public async Task AStateDeclarationRunsInterpretedAndItsNameLivesInACell()
+    {
+        CompiledBody body = (await Compile("function Hold()\n  state held = 1\n  held"))!;
+
+        Assert.Single(body.Instructions, instruction => instruction.Code == OpCode.Execute);
+        Assert.Contains(body.Instructions, instruction => instruction.Code == OpCode.BindCell);
+        Assert.True(body.NeedsScope);
+    }
 }

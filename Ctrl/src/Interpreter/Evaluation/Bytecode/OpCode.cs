@@ -35,9 +35,6 @@ internal enum OpCode
     /// <summary>Register <c>A</c> is checked against the annotation of the local it is about to be assigned to.</summary>
     CoerceAssigned,
 
-    /// <summary>Parameter <c>B</c>, in register <c>A</c>, takes its default when no argument was passed.</summary>
-    Default,
-
     /// <summary>Parameter <c>B</c>, in register <c>A</c>, is checked against its annotation.</summary>
     CoerceParameter,
 
@@ -176,8 +173,59 @@ internal enum OpCode
     /// <summary>An error that is known when compiling is thrown.</summary>
     Fail,
 
-    /// <summary>Register <c>A</c> takes the value of an expression the interpreter evaluates.</summary>
-    Evaluate,
+    /// <summary>Execution continues at <c>A</c> when register <c>B</c> holds <c>null</c>.</summary>
+    JumpIfNull,
+
+    /// <summary>Cell <c>B</c> is bound to the variable the operand names, which interpreted syntax has just declared in the scope.</summary>
+    BindCell,
+
+    /// <summary>The items of register <c>B</c> are appended to the list in <c>A</c>.</summary>
+    ListSpread,
+
+    /// <summary>Hidden slot <c>A</c> starts the arguments of a call that has a spread.</summary>
+    NewArguments,
+
+    /// <summary>Register <c>B</c> is added to the arguments in hidden slot <c>A</c>, with the name in the operand when it has one.</summary>
+    AddArgument,
+
+    /// <summary>The items of register <c>B</c> (the entries, for a map or record) are added to the arguments in hidden slot <c>A</c>.</summary>
+    SpreadArgument,
+
+    /// <summary>Register <c>A</c> takes the result of calling <c>B</c> with the arguments in hidden slot <c>C</c>.</summary>
+    CallSpread,
+
+    /// <summary>Register <c>A</c> takes the result of calling a method of <c>B</c> with the arguments in hidden slot <c>C</c>.</summary>
+    CallMethodSpread,
+
+    /// <summary>Register <c>A</c> takes register <c>B</c> as quoted shell words.</summary>
+    Quote,
+
+    /// <summary>Register <c>A</c> takes the command made of the texts in the registers from <c>B</c> and the literal parts in the operand.</summary>
+    Command,
+
+    /// <summary>Register <c>A</c> takes the result of the pattern step in the operand on register <c>B</c>.</summary>
+    Pattern,
+
+    /// <summary>Register <c>A</c> held a value that no pattern matched, which is an error worded as the operand says.</summary>
+    NoMatch,
+
+    /// <summary>Hidden slot <c>A</c> takes the scope in use, which an error caught in the region goes back to.</summary>
+    SaveScope,
+
+    /// <summary>Register <c>A</c> takes the error that hidden slot <c>B</c> holds.</summary>
+    CatchError,
+
+    /// <summary>The failure that hidden slot <c>A</c> holds is thrown again.</summary>
+    Rethrow,
+
+    /// <summary>Register <c>A</c> takes the enumeration member a shorthand names, resolved against the type that is expected.</summary>
+    Shorthand,
+
+    /// <summary>Register <c>A</c> takes a lambda made where a callback type is expected.</summary>
+    TypedLambda,
+
+    /// <summary>Execution continues at <c>A</c> when register <c>B</c> holds a value, which a parameter that was passed does.</summary>
+    JumpIfFilled,
 
     /// <summary>Register <c>A</c> takes the value of a statement the interpreter executes.</summary>
     Execute,
