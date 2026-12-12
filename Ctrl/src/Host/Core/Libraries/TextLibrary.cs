@@ -11,27 +11,27 @@ internal sealed class TextLibrary(IValueOperations operations) : IBuiltinLibrary
     /// <inheritdoc />
     public void Register(IBuiltinRegistry registry)
     {
-        registry.Property(type, "Length", "The number of Unicode scalar values.", value => new IntegerValue(((TextValue)value).Length));
-        registry.Method(type, "ToUpperCase()", "Case conversion (invariant culture).", arguments => new TextValue(Text(arguments).ToUpperInvariant()));
-        registry.Method(type, "ToLowerCase()", "Case conversion (invariant culture).", arguments => new TextValue(Text(arguments).ToLowerInvariant()));
-        registry.Method(type, "Trim()", "Removes leading and trailing whitespace.", arguments => new TextValue(Text(arguments).Trim()));
-        registry.Method(type, "TrimStart()", "Removes leading whitespace.", arguments => new TextValue(Text(arguments).TrimStart()));
-        registry.Method(type, "TrimEnd()", "Removes trailing whitespace.", arguments => new TextValue(Text(arguments).TrimEnd()));
+        registry.Property(type, "Length", "The number of Unicode scalar values.", value => ((TextValue)value).Length);
+        registry.MethodSlot(type, "ToUpperCase()", "Case conversion (invariant culture).", arguments => new TextValue(Text(arguments).ToUpperInvariant()));
+        registry.MethodSlot(type, "ToLowerCase()", "Case conversion (invariant culture).", arguments => new TextValue(Text(arguments).ToLowerInvariant()));
+        registry.MethodSlot(type, "Trim()", "Removes leading and trailing whitespace.", arguments => new TextValue(Text(arguments).Trim()));
+        registry.MethodSlot(type, "TrimStart()", "Removes leading whitespace.", arguments => new TextValue(Text(arguments).TrimStart()));
+        registry.MethodSlot(type, "TrimEnd()", "Removes trailing whitespace.", arguments => new TextValue(Text(arguments).TrimEnd()));
         registry.Method(type, "Split(separator = null, limit = null)", "Splits into a list; a null separator splits on runs of whitespace without empty parts.", Split);
-        registry.Method(type, "SplitArguments()", "Splits like a shell would, honoring quotes and backslashes.", arguments => ListValue.Of(SplitArguments(Text(arguments)).Select(item => (ScriptValue)new TextValue(item))));
+        registry.MethodSlot(type, "SplitArguments()", "Splits like a shell would, honoring quotes and backslashes.", arguments => ListValue.Of(SplitArguments(Text(arguments)).Select(item => (ScriptValue)new TextValue(item))));
         registry.Method(type, "Lines()", "Splits on line endings, dropping one trailing empty line.", Lines);
-        registry.Method(type, "Characters()", "List of one-scalar texts.", arguments => ListValue.Of(arguments.Self<TextValue>().Scalars().Select(item => (ScriptValue)new TextValue(item))));
+        registry.MethodSlot(type, "Characters()", "List of one-scalar texts.", arguments => ListValue.Of(arguments.Self<TextValue>().Scalars().Select(item => (ScriptValue)new TextValue(item))));
         registry.MethodSlot(type, "StartsWith(part)", "Tests the start.", arguments => Text(arguments).StartsWith(arguments.Text(0), StringComparison.Ordinal));
         registry.MethodSlot(type, "EndsWith(part)", "Tests the end.", arguments => Text(arguments).EndsWith(arguments.Text(0), StringComparison.Ordinal));
         registry.MethodSlot(type, "Contains(part)", "Tests for a part.", arguments => Text(arguments).Contains(arguments.Text(0), StringComparison.Ordinal));
         registry.MethodSlot(type, "IndexOf(part, start = 0)", "Index of the first occurrence at or after start, or -1.", IndexOf);
         registry.Method(type, "Replace(old, new, count = null)", "Replaces all occurrences, or the first count.", Replace);
         registry.Method(type, "Repeat(count)", "Repeats the text.", Repeat);
-        registry.Method(type, "PadStart(width, character = \" \")", "Pads at the start to the width in scalar values.", arguments => Pad(arguments, true));
-        registry.Method(type, "PadEnd(width, character = \" \")", "Pads at the end to the width in scalar values.", arguments => Pad(arguments, false));
-        registry.Method(type, "ToInteger(fallback?)", "Converts to an integer.", arguments => operations.ToInteger(arguments.Receiver, arguments.IsProvided(0) ? arguments[0] : null));
-        registry.Method(type, "ToNumber(fallback?)", "Converts to a number.", arguments => operations.ToNumber(arguments.Receiver, arguments.IsProvided(0) ? arguments[0] : null));
-        registry.Method(type, "ToBytes()", "The UTF-8 encoding as Bytes.", arguments => new BytesValue(Encoding.UTF8.GetBytes(Text(arguments))));
+        registry.MethodSlot(type, "PadStart(width, character = \" \")", "Pads at the start to the width in scalar values.", arguments => Pad(arguments, true));
+        registry.MethodSlot(type, "PadEnd(width, character = \" \")", "Pads at the end to the width in scalar values.", arguments => Pad(arguments, false));
+        registry.MethodSlot(type, "ToInteger(fallback?)", "Converts to an integer.", arguments => operations.ToInteger(arguments.Receiver, arguments.IsProvided(0) ? arguments[0] : null));
+        registry.MethodSlot(type, "ToNumber(fallback?)", "Converts to a number.", arguments => operations.ToNumber(arguments.Receiver, arguments.IsProvided(0) ? arguments[0] : null));
+        registry.MethodSlot(type, "ToBytes()", "The UTF-8 encoding as Bytes.", arguments => new BytesValue(Encoding.UTF8.GetBytes(Text(arguments))));
     }
 
     private string Text(BoundArguments arguments)

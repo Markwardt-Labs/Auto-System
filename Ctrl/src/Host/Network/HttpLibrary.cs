@@ -180,11 +180,11 @@ internal sealed class HttpLibrary(IInstanceContextAccessor accessor, IHttpFetche
         string owner = "Http";
         registry.Register(HostRecords.HttpResponse);
         registry.FunctionTask(owner, "Get(url, headers = null, query = null, timeout = 30Seconds, throwOnFailure = false, allowLocal = false, maximumBytes = 64000000)", "Gets a URL and returns an HttpResponse.", ExecuteGet, true, "Network");
-        registry.FunctionTask(owner, $"Post(url, {bodyOptions})", "Posts to a URL and returns an HttpResponse.", async (arguments, cancellation) =>
+        registry.FunctionTaskSlot(owner, $"Post(url, {bodyOptions})", "Posts to a URL and returns an HttpResponse.", async (arguments, cancellation) =>
             await Execute("POST", arguments, 0, 1, cancellation), true, "Network");
-        registry.FunctionTask(owner, $"Send(method, url, {bodyOptions})", "Sends a request with any HttpMethod and returns an HttpResponse.", async (arguments, cancellation) =>
+        registry.FunctionTaskSlot(owner, $"Send(method, url, {bodyOptions})", "Sends a request with any HttpMethod and returns an HttpResponse.", async (arguments, cancellation) =>
             await Execute(arguments.Member(0, BuiltinEnumerations.Find("HttpMethod")!).Name.ToUpperInvariant(), arguments, 1, 2, cancellation), true, "Network");
-        registry.FunctionTask(owner, "GetJson(url, headers = null, query = null, timeout = 30Seconds, allowLocal = false, maximumBytes = 64000000)", "Gets a URL and parses its Json body; any non-success status is a NetworkError.", async (arguments, cancellation) =>
+        registry.FunctionTaskSlot(owner, "GetJson(url, headers = null, query = null, timeout = 30Seconds, allowLocal = false, maximumBytes = 64000000)", "Gets a URL and parses its Json body; any non-success status is a NetworkError.", async (arguments, cancellation) =>
         {
             accessor.Current.Permissions.Require("Network", "Making an HTTP request");
             HttpRequestSpec spec = new()

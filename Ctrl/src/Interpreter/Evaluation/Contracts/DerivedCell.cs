@@ -14,4 +14,10 @@ internal interface IDerivedCell
     /// Gets the current value, recomputing it first when a dependency changed.
     /// </summary>
     ScriptValue Value { get; }
+
+    /// <summary>
+    /// Gets the current value without boxing an integer, a number or a condition, recomputing it first when a dependency changed.
+    /// </summary>
+    /// <returns>The value.</returns>
+    Slot ReadSlot();
 }

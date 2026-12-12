@@ -8,10 +8,10 @@ internal sealed class InterpreterLibrary : IBuiltinLibrary
     /// <inheritdoc />
     public void Register(IBuiltinRegistry registry)
     {
-        registry.Function(string.Empty, "Exit(code = ExitCode.Success)", "Stops the instance immediately with an exit code.", arguments => throw new ExitRequestedException(ToCode(arguments[0])));
-        registry.Function(string.Empty, "LinearGradient(angle, ...stops)", "A linear gradient. Stops are colors, or [position, color] with position from 0 to 1.", arguments => CreateGradient(arguments));
-        registry.Function(string.Empty, "Untrack(action)", "Runs the function without recording state dependencies and returns its value.", _ => throw ScriptException.UnsupportedError("Untrack is provided by the running program"));
-        registry.Function(string.Empty, "OnCleanup(action)", "Inside an effect, registers a function to run before the next run and on teardown.", _ => throw ScriptException.UnsupportedError("OnCleanup is provided by the running program"));
+        registry.FunctionSlot(string.Empty, "Exit(code = ExitCode.Success)", "Stops the instance immediately with an exit code.", arguments => throw new ExitRequestedException(ToCode(arguments[0])));
+        registry.FunctionSlot(string.Empty, "LinearGradient(angle, ...stops)", "A linear gradient. Stops are colors, or [position, color] with position from 0 to 1.", arguments => CreateGradient(arguments));
+        registry.FunctionSlot(string.Empty, "Untrack(action)", "Runs the function without recording state dependencies and returns its value.", _ => throw ScriptException.UnsupportedError("Untrack is provided by the running program"));
+        registry.FunctionSlot(string.Empty, "OnCleanup(action)", "Inside an effect, registers a function to run before the next run and on teardown.", _ => throw ScriptException.UnsupportedError("OnCleanup is provided by the running program"));
     }
 
     private int ToCode(ScriptValue value)

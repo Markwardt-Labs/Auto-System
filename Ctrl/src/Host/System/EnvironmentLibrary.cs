@@ -10,13 +10,13 @@ internal sealed class EnvironmentLibrary(IInstanceContextAccessor accessor) : IB
     public void Register(IBuiltinRegistry registry)
     {
         string owner = "Environment";
-        registry.Function(owner, "Get(name, default = null)", "An environment variable, or the default.", arguments =>
+        registry.FunctionSlot(owner, "Get(name, default = null)", "An environment variable, or the default.", arguments =>
         {
             IInstanceContext context = accessor.Current;
             context.Permissions.Require("Environment", "Reading the environment");
             return context.Environment.Get(arguments.Text(0)) is string value ? new TextValue(value) : arguments[1];
         }, "Environment");
-        registry.Function(owner, "Set(name, value)", "Sets a variable for processes this instance starts later.", arguments =>
+        registry.FunctionSlot(owner, "Set(name, value)", "Sets a variable for processes this instance starts later.", arguments =>
         {
             IInstanceContext context = accessor.Current;
             context.Permissions.Require("Environment", "Changing the environment");
@@ -28,7 +28,7 @@ internal sealed class EnvironmentLibrary(IInstanceContextAccessor accessor) : IB
             context.Environment.Set(arguments.Text(0), arguments.Text(1));
             return NullValue.Instance;
         }, "Environment");
-        registry.Function(owner, "GetAll()", "A map of the instance's environment without secret-looking names.", arguments =>
+        registry.FunctionSlot(owner, "GetAll()", "A map of the instance's environment without secret-looking names.", arguments =>
         {
             IInstanceContext context = accessor.Current;
             context.Permissions.Require("Environment", "Reading the environment");

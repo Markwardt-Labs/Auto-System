@@ -284,6 +284,27 @@ internal sealed partial class Evaluator(IValueOperations operations, IBuiltinReg
         }
     }
 
+    private Slot EvaluateSlotSynchronously(ExpressionSyntax expression, IScriptScope scope, ScriptType? expected, string name)
+    {
+        if (!Compiles)
+        {
+            return Slot.From(EvaluateSynchronously(expression, scope, expected, name));
+        }
+
+        ExecutionFrame? previous = callStack.Current;
+        try
+        {
+            ScriptFunction function = new(name, [], null, expression, null, scope, this, types, expression.Span) { ExpectedResult = expected };
+            return Code(function) is { } code
+                ? RunCompiled(function, code, null, default, default, 0, default).CompleteSynchronously()
+                : Slot.From(EvaluateInterpreted(expression, scope, expected, name, default).CompleteSynchronously());
+        }
+        finally
+        {
+            callStack.Current = previous;
+        }
+    }
+
     /// <inheritdoc />
     public ValueTask<ScriptValue> Execute(IReadOnlyList<StatementSyntax> statements, IScriptScope scope, string name = "<statements>", CancellationToken cancellation = default)
     {

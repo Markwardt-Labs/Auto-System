@@ -63,46 +63,46 @@ internal sealed class DataStoreLibrary(IInstanceContextAccessor accessor, IStore
         string owner = "DataStore";
         registry.Register(HostRecords.StoreChangeKind);
         registry.Register(HostRecords.StoreChange);
-        registry.FunctionTask(owner, "Get(key, default = null)", "The stored value, or the default.", async (arguments, cancellation) => await Read(arguments.Text(0), arguments[1], cancellation), true, "ReadStore");
-        registry.FunctionTask(owner, "Set(key, value)", "Stores a value; the last writer wins.", async (arguments, cancellation) =>
+        registry.FunctionTaskSlot(owner, "Get(key, default = null)", "The stored value, or the default.", async (arguments, cancellation) => await Read(arguments.Text(0), arguments[1], cancellation), true, "ReadStore");
+        registry.FunctionTaskSlot(owner, "Set(key, value)", "Stores a value; the last writer wins.", async (arguments, cancellation) =>
         {
             Gate.RequireStoreKey(arguments.Text(0), true);
             await access.Set(arguments.Text(0), arguments[1], Writer, cancellation);
             return NullValue.Instance;
         }, true, "WriteStore");
-        registry.FunctionTask(owner, "Remove(key)", "Deletes a key and returns whether it existed.", async (arguments, cancellation) =>
+        registry.FunctionTaskSlot(owner, "Remove(key)", "Deletes a key and returns whether it existed.", async (arguments, cancellation) =>
         {
             Gate.RequireStoreKey(arguments.Text(0), true);
             return await access.Remove(arguments.Text(0), Writer, cancellation);
         }, true, "WriteStore");
-        registry.FunctionTask(owner, "Exists(key)", "Whether the key has a value.", async (arguments, cancellation) =>
+        registry.FunctionTaskSlot(owner, "Exists(key)", "Whether the key has a value.", async (arguments, cancellation) =>
         {
             Gate.RequireStoreKey(arguments.Text(0), false);
             return await access.Exists(arguments.Text(0), cancellation);
         }, true, "ReadStore");
-        registry.FunctionTask(owner, "Keys(prefix = \"\")", "The keys that start with the prefix, sorted.", async (arguments, cancellation) =>
+        registry.FunctionTaskSlot(owner, "Keys(prefix = \"\")", "The keys that start with the prefix, sorted.", async (arguments, cancellation) =>
             ListValue.Of((await KeysOf(arguments.Text(0), cancellation)).Select(key => (ScriptValue)key)), true, "ReadStore");
-        registry.FunctionTask(owner, "Update(key, transform, default = null)", "Atomically replaces a value with transform(current), retrying when another script wrote the key in between; returns the new value.", async (arguments, cancellation) =>
+        registry.FunctionTaskSlot(owner, "Update(key, transform, default = null)", "Atomically replaces a value with transform(current), retrying when another script wrote the key in between; returns the new value.", async (arguments, cancellation) =>
         {
             Gate.RequireStoreKey(arguments.Text(0), true);
             IScriptCallable transform = arguments.Callable(1);
             return await access.Update(arguments.Text(0), async current => await transform.Invoke(CallArguments.Of(current), cancellation), arguments[2], Writer, cancellation);
         }, true, "WriteStore");
-        registry.FunctionTask(owner, "Transaction(action)", "Runs the function with its store reads and writes applied together or not at all.", async (arguments, cancellation) =>
+        registry.FunctionTaskSlot(owner, "Transaction(action)", "Runs the function with its store reads and writes applied together or not at all.", async (arguments, cancellation) =>
         {
             Gate.Require("WriteStore", "Running a data store transaction");
             IScriptCallable action = arguments.Callable(0);
             return await access.Transaction(async () => await action.Invoke(CallArguments.Empty, cancellation), Writer, cancellation);
         }, true, "WriteStore");
-        registry.Function(owner, "Watch(prefix = \"\")", "A Stream of StoreChange records for the keys under the prefix.", arguments => Watch(arguments.Text(0)), "ReadStore");
-        registry.Function(owner, "Collection(name)", "A StoreCollection for values kept under name/.", arguments =>
+        registry.FunctionSlot(owner, "Watch(prefix = \"\")", "A Stream of StoreChange records for the keys under the prefix.", arguments => Watch(arguments.Text(0)), "ReadStore");
+        registry.FunctionSlot(owner, "Collection(name)", "A StoreCollection for values kept under name/.", arguments =>
         {
             keys.ValidateKey(arguments.Text(0));
             return new StoreCollectionValue(arguments.Text(0));
         });
 
         string type = "StoreCollection";
-        registry.MethodTask(type, "Add(value)", "Stores a value under a new generated key and returns the key.", async (arguments, cancellation) =>
+        registry.MethodTaskSlot(type, "Add(value)", "Stores a value under a new generated key and returns the key.", async (arguments, cancellation) =>
         {
             StoreCollectionValue collection = arguments.Self<StoreCollectionValue>();
             string full = NewMember(collection);
@@ -110,13 +110,13 @@ internal sealed class DataStoreLibrary(IInstanceContextAccessor accessor, IStore
             await access.Set(full, arguments[0], Writer, cancellation);
             return collection.MemberKey(full);
         });
-        registry.MethodTask(type, "Get(key)", "The value under the key, or null.", async (arguments, cancellation) =>
+        registry.MethodTaskSlot(type, "Get(key)", "The value under the key, or null.", async (arguments, cancellation) =>
         {
             StoreCollectionValue collection = arguments.Self<StoreCollectionValue>();
             Validate(collection, arguments.Text(0));
             return await Read(collection.FullKey(arguments.Text(0)), NullValue.Instance, cancellation);
         });
-        registry.MethodTask(type, "Set(key, value)", "Stores a value under the key.", async (arguments, cancellation) =>
+        registry.MethodTaskSlot(type, "Set(key, value)", "Stores a value under the key.", async (arguments, cancellation) =>
         {
             StoreCollectionValue collection = arguments.Self<StoreCollectionValue>();
             Validate(collection, arguments.Text(0));
@@ -125,7 +125,7 @@ internal sealed class DataStoreLibrary(IInstanceContextAccessor accessor, IStore
             await access.Set(full, arguments[1], Writer, cancellation);
             return NullValue.Instance;
         });
-        registry.MethodTask(type, "Remove(key)", "Removes the key and returns whether it existed.", async (arguments, cancellation) =>
+        registry.MethodTaskSlot(type, "Remove(key)", "Removes the key and returns whether it existed.", async (arguments, cancellation) =>
         {
             StoreCollectionValue collection = arguments.Self<StoreCollectionValue>();
             Validate(collection, arguments.Text(0));
@@ -133,14 +133,14 @@ internal sealed class DataStoreLibrary(IInstanceContextAccessor accessor, IStore
             Gate.RequireStoreKey(full, true);
             return await access.Remove(full, Writer, cancellation);
         });
-        registry.MethodTask(type, "All()", "A list of [key, value] pairs in the order added.", async (arguments, cancellation) =>
+        registry.MethodTaskSlot(type, "All()", "A list of [key, value] pairs in the order added.", async (arguments, cancellation) =>
         {
             StoreCollectionValue collection = arguments.Self<StoreCollectionValue>();
             Gate.RequireStorePrefix(collection.Prefix, false);
             IPermissionGate gate = Gate;
             return ListValue.Of((await access.Entries(collection.Prefix, true, cancellation)).Where(entry => gate.IsStoreKeyInScope(entry.Key)).Select(entry => Pair(collection.MemberKey(entry.Key), entry.Value)));
         });
-        registry.MethodTask(type, "Find(predicate)", "The first [key, value] pair whose value matches, or null.", async (arguments, cancellation) =>
+        registry.MethodTaskSlot(type, "Find(predicate)", "The first [key, value] pair whose value matches, or null.", async (arguments, cancellation) =>
         {
             StoreCollectionValue collection = arguments.Self<StoreCollectionValue>();
             Gate.RequireStorePrefix(collection.Prefix, false);
@@ -156,11 +156,11 @@ internal sealed class DataStoreLibrary(IInstanceContextAccessor accessor, IStore
 
             return NullValue.Instance;
         });
-        registry.MethodTask(type, "Count()", "The number of values in the collection.", async (arguments, cancellation) =>
+        registry.MethodTaskSlot(type, "Count()", "The number of values in the collection.", async (arguments, cancellation) =>
         {
             StoreCollectionValue collection = arguments.Self<StoreCollectionValue>();
             return (await KeysOf(collection.Prefix, cancellation)).Count;
         });
-        registry.Method(type, "Watch()", "A Stream of StoreChange records for the collection.", arguments => Watch(arguments.Self<StoreCollectionValue>().Prefix));
+        registry.MethodSlot(type, "Watch()", "A Stream of StoreChange records for the collection.", arguments => Watch(arguments.Self<StoreCollectionValue>().Prefix));
     }
 }

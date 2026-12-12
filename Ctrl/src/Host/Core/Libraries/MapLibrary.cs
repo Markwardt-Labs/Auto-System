@@ -13,31 +13,31 @@ internal sealed class MapLibrary : IBuiltinLibrary
     /// <inheritdoc />
     public void Register(IBuiltinRegistry registry)
     {
-        registry.Property(type, "Length", "The number of entries.", value => new IntegerValue(((MapValue)value).Count));
-        registry.Method(type, "Keys()", "The keys as a list.", arguments => ListValue.Of(arguments.Self<MapValue>().Entries.Keys.Select(key => (ScriptValue)new TextValue(key))));
-        registry.Method(type, "Values()", "The values as a list.", arguments => ListValue.Of(arguments.Self<MapValue>().Entries.Values));
-        registry.Method(type, "Entries()", "A list of [key, value] pairs.", arguments => ListValue.Of(arguments.Self<MapValue>().Entries.Select(entry => (ScriptValue)ListValue.Of([new TextValue(entry.Key), entry.Value]))));
+        registry.Property(type, "Length", "The number of entries.", value => ((MapValue)value).Count);
+        registry.MethodSlot(type, "Keys()", "The keys as a list.", arguments => ListValue.Of(arguments.Self<MapValue>().Entries.Keys.Select(key => (ScriptValue)new TextValue(key))));
+        registry.MethodSlot(type, "Values()", "The values as a list.", arguments => ListValue.Of(arguments.Self<MapValue>().Entries.Values));
+        registry.MethodSlot(type, "Entries()", "A list of [key, value] pairs.", arguments => ListValue.Of(arguments.Self<MapValue>().Entries.Select(entry => (ScriptValue)ListValue.Of([new TextValue(entry.Key), entry.Value]))));
         registry.MethodSlot(type, "ContainsKey(key)", "Whether the key exists.", arguments => arguments.Self<MapValue>().Entries.ContainsKey(arguments.Text(0)));
         registry.MethodSlot(type, "Get(key, default = null)", "The value of a key, or the default.", arguments => arguments.Self<MapValue>().Entries.TryGetSlot(arguments.Text(0), out Slot value) ? value : arguments.GetSlot(1));
-        registry.Method(type, "Set(key, value)", "Sets a key in place.", arguments =>
+        registry.MethodSlot(type, "Set(key, value)", "Sets a key in place.", arguments =>
         {
             arguments.Self<MapValue>().Set(arguments.Text(0), arguments[1]);
             return NullValue.Instance;
         });
-        registry.Method(type, "Remove(key)", "Removes a key and returns the old value or null.", arguments => arguments.Self<MapValue>().Remove(arguments.Text(0)));
-        registry.Method(type, "Clear()", "Removes every entry.", arguments =>
+        registry.MethodSlot(type, "Remove(key)", "Removes a key and returns the old value or null.", arguments => arguments.Self<MapValue>().Remove(arguments.Text(0)));
+        registry.MethodSlot(type, "Clear()", "Removes every entry.", arguments =>
         {
             arguments.Self<MapValue>().Clear();
             return NullValue.Instance;
         });
-        registry.Method(type, "Update(other)", "Merges the other map into this one in place.", arguments =>
+        registry.MethodSlot(type, "Update(other)", "Merges the other map into this one in place.", arguments =>
         {
             arguments.Self<MapValue>().Update(arguments.As<MapValue>(0));
             return NullValue.Instance;
         });
-        registry.Method(type, "Merge(other)", "A new map with the entries of both; the other map wins.", arguments =>
+        registry.MethodSlot(type, "Merge(other)", "A new map with the entries of both; the other map wins.", arguments =>
             MapValue.Of(arguments.Self<MapValue>().Entries.Concat(arguments.As<MapValue>(0).Entries)));
-        registry.MethodTask(type, "SelectValues(transform)", "A new map with every value transformed by transform(value, key).", async (arguments, cancellation) =>
+        registry.MethodTaskSlot(type, "SelectValues(transform)", "A new map with every value transformed by transform(value, key).", async (arguments, cancellation) =>
         {
             MapValue result = new();
             foreach (KeyValuePair<string, Slot> entry in arguments.Self<MapValue>().Entries.ToSlotEntries())
@@ -47,7 +47,7 @@ internal sealed class MapLibrary : IBuiltinLibrary
 
             return result;
         });
-        registry.MethodTask(type, "Where(predicate)", "A new map of the entries accepted by predicate(key, value).", async (arguments, cancellation) =>
+        registry.MethodTaskSlot(type, "Where(predicate)", "A new map of the entries accepted by predicate(key, value).", async (arguments, cancellation) =>
         {
             MapValue result = new();
             foreach (KeyValuePair<string, Slot> entry in arguments.Self<MapValue>().Entries.ToSlotEntries())
@@ -65,16 +65,16 @@ internal sealed class MapLibrary : IBuiltinLibrary
 
             return result;
         });
-        registry.Method(type, "PickKeys(keys)", "A new map with only the listed keys.", arguments =>
+        registry.MethodSlot(type, "PickKeys(keys)", "A new map with only the listed keys.", arguments =>
         {
             HashSet<string> keys = Keys(arguments);
             return MapValue.Of(arguments.Self<MapValue>().Entries.Where(entry => keys.Contains(entry.Key)));
         });
-        registry.Method(type, "OmitKeys(keys)", "A new map without the listed keys.", arguments =>
+        registry.MethodSlot(type, "OmitKeys(keys)", "A new map without the listed keys.", arguments =>
         {
             HashSet<string> keys = Keys(arguments);
             return MapValue.Of(arguments.Self<MapValue>().Entries.Where(entry => !keys.Contains(entry.Key)));
         });
-        registry.Method(type, "Clone(deep = false)", "A copy; deep also copies nested lists, maps, sets and records.", arguments => Cloner.Clone(arguments.Receiver, arguments.Condition(0)));
+        registry.MethodSlot(type, "Clone(deep = false)", "A copy; deep also copies nested lists, maps, sets and records.", arguments => Cloner.Clone(arguments.Receiver, arguments.Condition(0)));
     }
 }

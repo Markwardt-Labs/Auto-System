@@ -8,17 +8,17 @@ internal sealed class ArgumentBuilder
     /// <summary>
     /// Gets the positional arguments.
     /// </summary>
-    public List<ScriptValue> Positional { get; } = [];
+    public List<Slot> Positional { get; } = [];
 
     /// <summary>
     /// Gets the named arguments.
     /// </summary>
-    public List<KeyValuePair<string, ScriptValue>> Named { get; } = [];
+    public List<KeyValuePair<string, Slot>> Named { get; } = [];
 
     /// <summary>
     /// Gets the gathered arguments as a call receives them.
     /// </summary>
     /// <returns>The arguments.</returns>
     public CallArguments ToArguments()
-        => new() { Positional = Positional, Named = Named };
+        => new() { PositionalSlots = [.. Positional], NamedSlots = [.. Named] };
 }

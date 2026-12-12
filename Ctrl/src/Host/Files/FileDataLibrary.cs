@@ -54,23 +54,23 @@ internal sealed class FileDataLibrary(IInstanceContextAccessor accessor, IFileOp
     /// <inheritdoc />
     public void Register(IBuiltinRegistry registry)
     {
-        registry.FunctionTask("Json", "ReadFile(path)", "Reads and parses a Json file.", async (arguments, cancellation) => Parse(json.Parse, await Read(arguments, cancellation), arguments.Text(0)), true, "ReadFiles");
-        registry.FunctionTask("Json", "WriteFile(path, value, indentation = 2, keyStyle = KeyStyle.AsWritten)", "Writes a value as a Json file.", async (arguments, cancellation) =>
+        registry.FunctionTaskSlot("Json", "ReadFile(path)", "Reads and parses a Json file.", async (arguments, cancellation) => Parse(json.Parse, await Read(arguments, cancellation), arguments.Text(0)), true, "ReadFiles");
+        registry.FunctionTaskSlot("Json", "WriteFile(path, value, indentation = 2, keyStyle = KeyStyle.AsWritten)", "Writes a value as a Json file.", async (arguments, cancellation) =>
             await Write(arguments, json.Serialize(arguments[1], Indentation(arguments, 2), arguments.Member(3, BuiltinEnumerations.KeyStyle)) + "\n", cancellation), true, "WriteFiles");
-        registry.FunctionTask("Yaml", "ReadFile(path)", "Reads and parses a Yaml file.", async (arguments, cancellation) => Parse(yaml.Parse, await Read(arguments, cancellation), arguments.Text(0)), true, "ReadFiles");
-        registry.FunctionTask("Yaml", "WriteFile(path, value, keyStyle = KeyStyle.AsWritten)", "Writes a value as a Yaml file.", async (arguments, cancellation) =>
+        registry.FunctionTaskSlot("Yaml", "ReadFile(path)", "Reads and parses a Yaml file.", async (arguments, cancellation) => Parse(yaml.Parse, await Read(arguments, cancellation), arguments.Text(0)), true, "ReadFiles");
+        registry.FunctionTaskSlot("Yaml", "WriteFile(path, value, keyStyle = KeyStyle.AsWritten)", "Writes a value as a Yaml file.", async (arguments, cancellation) =>
             await Write(arguments, yaml.Serialize(arguments[1], arguments.Member(2, BuiltinEnumerations.KeyStyle)), cancellation), true, "WriteFiles");
-        registry.FunctionTask("Toml", "ReadFile(path)", "Reads and parses a Toml file.", async (arguments, cancellation) => Parse(toml.Parse, await Read(arguments, cancellation), arguments.Text(0)), true, "ReadFiles");
-        registry.FunctionTask("Toml", "WriteFile(path, value, keyStyle = KeyStyle.AsWritten)", "Writes a map as a Toml file.", async (arguments, cancellation) =>
+        registry.FunctionTaskSlot("Toml", "ReadFile(path)", "Reads and parses a Toml file.", async (arguments, cancellation) => Parse(toml.Parse, await Read(arguments, cancellation), arguments.Text(0)), true, "ReadFiles");
+        registry.FunctionTaskSlot("Toml", "WriteFile(path, value, keyStyle = KeyStyle.AsWritten)", "Writes a map as a Toml file.", async (arguments, cancellation) =>
             await Write(arguments, toml.Serialize(arguments[1], arguments.Member(2, BuiltinEnumerations.KeyStyle)), cancellation), true, "WriteFiles");
-        registry.FunctionTask("Csv", "ReadFile(path, delimiter = \",\", hasHeader = true)", "Reads and parses a Csv file.", async (arguments, cancellation) =>
+        registry.FunctionTaskSlot("Csv", "ReadFile(path, delimiter = \",\", hasHeader = true)", "Reads and parses a Csv file.", async (arguments, cancellation) =>
             Parse(text => csv.Parse(text, arguments.Text(1), arguments.Condition(2)), await Read(arguments, cancellation), arguments.Text(0)), true, "ReadFiles");
-        registry.FunctionTask("Csv", "WriteFile(path, rows, delimiter = \",\", columns = null)", "Writes a list of maps or lists as a Csv file.", async (arguments, cancellation) =>
+        registry.FunctionTaskSlot("Csv", "WriteFile(path, rows, delimiter = \",\", columns = null)", "Writes a list of maps or lists as a Csv file.", async (arguments, cancellation) =>
             await Write(arguments, csv.Serialize(arguments[1], arguments.Text(2), arguments.IsNull(3) ? null : [.. arguments.As<ListValue>(3).Items.Select(column => column.ToText())]), cancellation), true, "WriteFiles");
-        registry.FunctionTask("Xml", "ReadFile(path)", "Reads and parses an Xml file.", async (arguments, cancellation) => Parse(xml.Parse, await Read(arguments, cancellation), arguments.Text(0)), true, "ReadFiles");
-        registry.FunctionTask("Xml", "WriteFile(path, element)", "Writes an XmlElement as an Xml file.", async (arguments, cancellation) =>
+        registry.FunctionTaskSlot("Xml", "ReadFile(path)", "Reads and parses an Xml file.", async (arguments, cancellation) => Parse(xml.Parse, await Read(arguments, cancellation), arguments.Text(0)), true, "ReadFiles");
+        registry.FunctionTaskSlot("Xml", "WriteFile(path, element)", "Writes an XmlElement as an Xml file.", async (arguments, cancellation) =>
             await Write(arguments, xml.Serialize(arguments[1], null), cancellation), true, "WriteFiles");
-        registry.FunctionTask("Hash", "ComputeFile(path, algorithm = HashAlgorithm.Sha256)", "The lowercase hexadecimal digest of a file.", async (arguments, cancellation) =>
+        registry.FunctionTaskSlot("Hash", "ComputeFile(path, algorithm = HashAlgorithm.Sha256)", "The lowercase hexadecimal digest of a file.", async (arguments, cancellation) =>
         {
             string path = Resolve(arguments.Text(0));
             accessor.Current.Permissions.RequireRead(path, "Hashing");

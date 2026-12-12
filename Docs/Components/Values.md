@@ -30,7 +30,7 @@ Binding a call produces a bound-arguments view with typed accessors; a wrong typ
 
 ## Calling
 
-Callables share one small interface (a name and an invoke method taking arguments and a cancellation token), whether they are script functions, built-ins bound to a receiver, or native callbacks. Arguments are a list of positional values plus named ones, and a callback flag lets library code pass more arguments than the function declares (an item and its index to a callback that takes only the item), with the extras dropped. Event handlers are different: the dispatcher matches event fields to the handler's parameter names, so a handler declares only the fields it needs. Function values wrap a callable, which is what makes built-ins, methods and lambdas interchangeable when passed to `Select`, `Where` and `Task.Start`.
+Callables share one small interface (a name and an invoke method taking arguments and a cancellation token), whether they are script functions, built-ins bound to a receiver, or native callbacks. Arguments are a list of positional values plus named ones (held as slots, and read as objects only on demand), and a callback flag lets library code pass more arguments than the function declares (an item and its index to a callback that takes only the item), with the extras dropped. Event handlers are different: the dispatcher matches event fields to the handler's parameter names, so a handler declares only the fields it needs. Function values wrap a callable, which is what makes built-ins, methods and lambdas interchangeable when passed to `Select`, `Where` and `Task.Start`.
 
 ## Pure libraries
 

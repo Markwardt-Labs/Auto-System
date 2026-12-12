@@ -187,51 +187,51 @@ internal sealed class DbusLibrary(IInstanceContextAccessor accessor, IDbusTransp
         }
 
         string owner = "Dbus";
-        registry.FunctionTask(owner, "Call(bus: MessageBus, service, objectPath, interface, member, arguments = [], signature = null)", "Calls a method and returns its result.", async (arguments, cancellation) =>
+        registry.FunctionTaskSlot(owner, "Call(bus: MessageBus, service, objectPath, interface, member, arguments = [], signature = null)", "Calls a method and returns its result.", async (arguments, cancellation) =>
             await Guard(async () => await Call(Bus(arguments, 0), arguments.Text(1), arguments.Text(2), arguments.Text(3), arguments.Text(4), Items(arguments, 5).Items, arguments.OptionalText(6), cancellation)), true, "Dbus");
-        registry.FunctionTask(owner, "GetProperty(bus: MessageBus, service, objectPath, interface, property)", "Reads a property.", async (arguments, cancellation) =>
+        registry.FunctionTaskSlot(owner, "GetProperty(bus: MessageBus, service, objectPath, interface, property)", "Reads a property.", async (arguments, cancellation) =>
             await Guard(async () => await GetProperty(Bus(arguments, 0), arguments.Text(1), arguments.Text(2), arguments.Text(3), arguments.Text(4), cancellation)), true, "Dbus");
-        registry.FunctionTask(owner, "SetProperty(bus: MessageBus, service, objectPath, interface, property, value)", "Writes a property.", async (arguments, cancellation) =>
+        registry.FunctionTaskSlot(owner, "SetProperty(bus: MessageBus, service, objectPath, interface, property, value)", "Writes a property.", async (arguments, cancellation) =>
             await Guard(async () => await SetProperty(Bus(arguments, 0), arguments.Text(1), arguments.Text(2), arguments.Text(3), arguments.Text(4), arguments[5], cancellation)), true, "Dbus");
-        registry.FunctionTask(owner, "Subscribe(bus: MessageBus, service = null, objectPath = null, interface = null, member = null)", "A Stream of DbusSignal records.", async (arguments, cancellation) =>
+        registry.FunctionTaskSlot(owner, "Subscribe(bus: MessageBus, service = null, objectPath = null, interface = null, member = null)", "A Stream of DbusSignal records.", async (arguments, cancellation) =>
             await Guard(async () => await Subscribe(accessor.Current, Bus(arguments, 0), arguments.OptionalText(1), arguments.OptionalText(2), arguments.OptionalText(3), arguments.OptionalText(4), cancellation)), true, "Dbus");
-        registry.FunctionTask(owner, "ListServices(bus: MessageBus)", "Names of the services on the bus.", async (arguments, cancellation) =>
+        registry.FunctionTaskSlot(owner, "ListServices(bus: MessageBus)", "Names of the services on the bus.", async (arguments, cancellation) =>
             await Guard(async () => await ListServices(Bus(arguments, 0), cancellation)), true, "Dbus");
-        registry.FunctionTask(owner, "Describe(bus: MessageBus, service, objectPath)", "The interfaces of an object as DbusInterface records.", async (arguments, cancellation) =>
+        registry.FunctionTaskSlot(owner, "Describe(bus: MessageBus, service, objectPath)", "The interfaces of an object as DbusInterface records.", async (arguments, cancellation) =>
             await Guard(async () =>
             {
                 string bus = Bus(arguments, 0);
                 await Authorize(bus, arguments.Text(1), null, null, "Describing a D-Bus object", cancellation);
                 return Describe(await introspector.Describe(bus, arguments.Text(1), ValidPath(arguments.Text(2)), cancellation));
             }), true, "Dbus");
-        registry.FunctionTask(owner, "Introspect(bus: MessageBus, service, objectPath)", "The introspection XML of an object.", async (arguments, cancellation) =>
+        registry.FunctionTaskSlot(owner, "Introspect(bus: MessageBus, service, objectPath)", "The introspection XML of an object.", async (arguments, cancellation) =>
             await Guard(async () =>
             {
                 string bus = Bus(arguments, 0);
                 await Authorize(bus, arguments.Text(1), null, null, "Introspecting a D-Bus object", cancellation);
                 return new TextValue(await introspector.Xml(bus, arguments.Text(1), ValidPath(arguments.Text(2)), cancellation));
             }), true, "Dbus");
-        registry.Function(owner, "Proxy(bus: MessageBus, service, objectPath, interface)", "A DbusProxy that remembers the four coordinates.", arguments =>
+        registry.FunctionSlot(owner, "Proxy(bus: MessageBus, service, objectPath, interface)", "A DbusProxy that remembers the four coordinates.", arguments =>
         {
             accessor.Current.Permissions.Require("Dbus", "Creating a D-Bus proxy");
             return new DbusProxyValue(Bus(arguments, 0), ValidName(arguments.Text(1), "service"), ValidPath(arguments.Text(2)), ValidName(arguments.Text(3), "interface"));
         }, "Dbus");
-        registry.MethodTask("DbusProxy", "Call(member, arguments = [])", "Calls a method of the proxy's interface.", async (arguments, cancellation) =>
+        registry.MethodTaskSlot("DbusProxy", "Call(member, arguments = [])", "Calls a method of the proxy's interface.", async (arguments, cancellation) =>
         {
             DbusProxyValue proxy = arguments.Self<DbusProxyValue>();
             return await Guard(async () => await Call(proxy.Bus, proxy.Service, proxy.ObjectPath, proxy.Interface, arguments.Text(0), Items(arguments, 1).Items, null, cancellation));
         });
-        registry.MethodTask("DbusProxy", "GetProperty(property)", "Reads a property of the proxy's interface.", async (arguments, cancellation) =>
+        registry.MethodTaskSlot("DbusProxy", "GetProperty(property)", "Reads a property of the proxy's interface.", async (arguments, cancellation) =>
         {
             DbusProxyValue proxy = arguments.Self<DbusProxyValue>();
             return await Guard(async () => await GetProperty(proxy.Bus, proxy.Service, proxy.ObjectPath, proxy.Interface, arguments.Text(0), cancellation));
         });
-        registry.MethodTask("DbusProxy", "SetProperty(property, value)", "Writes a property of the proxy's interface.", async (arguments, cancellation) =>
+        registry.MethodTaskSlot("DbusProxy", "SetProperty(property, value)", "Writes a property of the proxy's interface.", async (arguments, cancellation) =>
         {
             DbusProxyValue proxy = arguments.Self<DbusProxyValue>();
             return await Guard(async () => await SetProperty(proxy.Bus, proxy.Service, proxy.ObjectPath, proxy.Interface, arguments.Text(0), arguments[1], cancellation));
         });
-        registry.MethodTask("DbusProxy", "Subscribe(member = null)", "A Stream of the DbusSignal records of the proxy's object and interface.", async (arguments, cancellation) =>
+        registry.MethodTaskSlot("DbusProxy", "Subscribe(member = null)", "A Stream of the DbusSignal records of the proxy's object and interface.", async (arguments, cancellation) =>
         {
             DbusProxyValue proxy = arguments.Self<DbusProxyValue>();
             return await Guard(async () => await Subscribe(accessor.Current, proxy.Bus, proxy.Service, proxy.ObjectPath, proxy.Interface, arguments.OptionalText(0), cancellation));

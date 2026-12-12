@@ -8,8 +8,8 @@ internal sealed class StreamLibrary : IBuiltinLibrary
     /// <inheritdoc />
     public void Register(IBuiltinRegistry registry)
     {
-        registry.MethodTask("Stream", "Next()", "The next item, or null at the end of the stream.", async (arguments, cancellation) => await arguments.Self<StreamHandle>().Next(cancellation) ?? NullValue.Instance);
-        registry.MethodTask("Stream", "Close()", "Closes the stream.", async (arguments, _) =>
+        registry.MethodTaskSlot("Stream", "Next()", "The next item, or null at the end of the stream.", async (arguments, cancellation) => await arguments.Self<StreamHandle>().Next(cancellation) ?? NullValue.Instance);
+        registry.MethodTaskSlot("Stream", "Close()", "Closes the stream.", async (arguments, _) =>
         {
             await arguments.Self<StreamHandle>().Close();
             return NullValue.Instance;

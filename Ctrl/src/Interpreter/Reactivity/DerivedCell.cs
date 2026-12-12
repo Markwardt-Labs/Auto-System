@@ -7,11 +7,11 @@ namespace Markwardt.ControlScript;
 /// <param name="context">The reactive context.</param>
 /// <param name="name">The derived name.</param>
 /// <param name="compute">Computes the value from states and other derived values.</param>
-internal sealed class DerivedCell(IReactiveContext context, string name, Func<ScriptValue> compute) : IDerivedCell, IReactiveSource, IReactiveObserver
+internal sealed class DerivedCell(IReactiveContext context, string name, Func<Slot> compute) : IDerivedCell, IReactiveSource, IReactiveObserver
 {
     private readonly HashSet<IReactiveObserver> observers = [];
     private readonly DependencySet dependencies = new();
-    private ScriptValue? value;
+    private Slot value;
     private Exception? error;
     private bool hasValue;
     private bool dirty;
@@ -32,8 +32,16 @@ internal sealed class DerivedCell(IReactiveContext context, string name, Func<Sc
         {
             Refresh();
             context.RecordRead(this);
-            return error is null ? value! : throw error;
+            return error is null ? value.Value! : throw error;
         }
+    }
+
+    /// <inheritdoc />
+    public Slot ReadSlot()
+    {
+        Refresh();
+        context.RecordRead(this);
+        return error is null ? value : throw error;
     }
 
     /// <inheritdoc />
@@ -124,7 +132,7 @@ internal sealed class DerivedCell(IReactiveContext context, string name, Func<Sc
     {
         context.Containers.Sync();
         TrackingFrame frame = new(Name, true, true, null);
-        ScriptValue? next = null;
+        Slot next = default;
         Exception? failure = null;
         using (context.BeginCompute(this))
         {

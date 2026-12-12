@@ -40,13 +40,13 @@ internal sealed class CompositorLibrary(IInstanceContextAccessor accessor, IComp
     public void Register(IBuiltinRegistry registry)
     {
         string owner = "Compositor";
-        registry.FunctionTask(owner, "Call(command, arguments = null)", "Sends one command of the compositor's control protocol with its other fields as a Map, and returns the reply as a Map without the id. A refused command throws a ProcessError carrying the compositor's reason.", async (arguments, cancellation) =>
+        registry.FunctionTaskSlot(owner, "Call(command, arguments = null)", "Sends one command of the compositor's control protocol with its other fields as a Map, and returns the reply as a Map without the id. A refused command throws a ProcessError carrying the compositor's reason.", async (arguments, cancellation) =>
         {
             Permitted("Talking to the compositor");
             Dictionary<string, object?> fields = arguments.IsNull(1) ? [] : Arguments(arguments[1]);
             return Reply(await link.Call(arguments.Text(0), fields, cancellation));
         }, true, "Compositor");
-        registry.FunctionTask(owner, "Events()", "A Stream of the compositor's pushed events as Maps: each has an event name and its fields, such as window_opened, window_changed, window_closed, focus_changed, mode_changed, outputs_changed, lock_changed and thumbnail.", async (_, cancellation) =>
+        registry.FunctionTaskSlot(owner, "Events()", "A Stream of the compositor's pushed events as Maps: each has an event name and its fields, such as window_opened, window_changed, window_closed, focus_changed, mode_changed, outputs_changed, lock_changed and thumbnail.", async (_, cancellation) =>
         {
             IInstanceContext context = Permitted("Receiving compositor events");
             ICompositorSubscription subscription = await link.Subscribe(cancellation);
@@ -62,7 +62,7 @@ internal sealed class CompositorLibrary(IInstanceContextAccessor accessor, IComp
             });
             return stream;
         }, true, "Compositor");
-        registry.FunctionTask(owner, "Thumbnail(window)", "The path of a PNG with the current thumbnail of a window, made fresh by the compositor. The file name carries the thumbnail's sequence number, so a changed thumbnail has a new path.", async (arguments, cancellation) =>
+        registry.FunctionTaskSlot(owner, "Thumbnail(window)", "The path of a PNG with the current thumbnail of a window, made fresh by the compositor. The file name carries the thumbnail's sequence number, so a changed thumbnail has a new path.", async (arguments, cancellation) =>
         {
             Permitted("Reading a window thumbnail");
             long window = arguments.Integer(0);
@@ -70,6 +70,6 @@ internal sealed class CompositorLibrary(IInstanceContextAccessor accessor, IComp
             string source = reply["path"]?.GetValue<string>() ?? throw ScriptException.ProcessError("The compositor returned no thumbnail path");
             return await thumbnails.Convert(window, reply["seq"]?.GetValue<long>() ?? 0, source, cancellation);
         }, true, "Compositor");
-        registry.Function(owner, "SocketPath()", "The path of the compositor's control socket.", _ => new TextValue(link.SocketPath), "Compositor");
+        registry.FunctionSlot(owner, "SocketPath()", "The path of the compositor's control socket.", _ => new TextValue(link.SocketPath), "Compositor");
     }
 }

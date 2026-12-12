@@ -21,14 +21,14 @@ internal sealed class FormatLibrary(IClock clock) : IBuiltinLibrary
     public void Register(IBuiltinRegistry registry)
     {
         string owner = "Format";
-        registry.Function(owner, "Bytes(count, decimals = 1)", "A size in 1024-based units, such as 1.5 GB.", arguments => Bytes(arguments.Number(0), Decimals(arguments, 1)));
-        registry.Function(owner, "Duration(span)", "The two largest non-zero units, such as 2m 5s.", arguments => FormatDuration(arguments.As<DurationValue>(0)));
-        registry.Function(owner, "Clock(span)", "A countdown or stopwatch face, such as 25:00 or 1:02:03.", arguments => FormatClock(arguments.As<DurationValue>(0)));
-        registry.Function(owner, "Number(value, decimals = 0)", "A number with digit grouping.", arguments => arguments.Number(0).ToString("N" + Decimals(arguments, 1), CultureInfo.CurrentCulture));
-        registry.Function(owner, "Percent(ratio, decimals = 0)", "A ratio as a percentage, such as 42%.", arguments =>
+        registry.FunctionSlot(owner, "Bytes(count, decimals = 1)", "A size in 1024-based units, such as 1.5 GB.", arguments => Bytes(arguments.Number(0), Decimals(arguments, 1)));
+        registry.FunctionSlot(owner, "Duration(span)", "The two largest non-zero units, such as 2m 5s.", arguments => FormatDuration(arguments.As<DurationValue>(0)));
+        registry.FunctionSlot(owner, "Clock(span)", "A countdown or stopwatch face, such as 25:00 or 1:02:03.", arguments => FormatClock(arguments.As<DurationValue>(0)));
+        registry.FunctionSlot(owner, "Number(value, decimals = 0)", "A number with digit grouping.", arguments => arguments.Number(0).ToString("N" + Decimals(arguments, 1), CultureInfo.CurrentCulture));
+        registry.FunctionSlot(owner, "Percent(ratio, decimals = 0)", "A ratio as a percentage, such as 42%.", arguments =>
             ((arguments[0] is PercentValue percent ? percent.Value : arguments.Number(0) * 100).ToString("N" + Decimals(arguments, 1), CultureInfo.CurrentCulture)) + "%");
-        registry.Function(owner, "Relative(unixMilliseconds)", "The time since or until an instant, such as 3 minutes ago.", arguments => Relative(arguments.Number(0)));
-        registry.Function(owner, "Currency(amount, code = null)", "An amount with the symbol and separators of a currency code or of the user's locale.", arguments => Currency(arguments.Number(0), arguments.OptionalText(1)));
+        registry.FunctionSlot(owner, "Relative(unixMilliseconds)", "The time since or until an instant, such as 3 minutes ago.", arguments => Relative(arguments.Number(0)));
+        registry.FunctionSlot(owner, "Currency(amount, code = null)", "An amount with the symbol and separators of a currency code or of the user's locale.", arguments => Currency(arguments.Number(0), arguments.OptionalText(1)));
     }
 
     private string Bytes(double count, int decimals)

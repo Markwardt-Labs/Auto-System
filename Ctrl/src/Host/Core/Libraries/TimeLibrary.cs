@@ -35,29 +35,29 @@ internal sealed class TimeLibrary(IClock clock) : IBuiltinLibrary
     public void Register(IBuiltinRegistry registry)
     {
         string owner = "Time";
-        registry.Function(owner, "Now(useUtc = false)", "The current time as a TimeParts record.", arguments => Parts(clock.Now.ToUnixTimeMilliseconds(), arguments.Condition(0)));
-        registry.Function(owner, "Parts(unixMilliseconds, useUtc = false)", "The breakdown of an instant.", arguments => Parts(Milliseconds(arguments, 0), arguments.Condition(1)));
-        registry.Function(owner, "FromParts(year, month, day, hour = 0, minute = 0, second = 0, useUtc = false)", "Unix milliseconds from calendar parts; months and days start at 1.", arguments =>
+        registry.FunctionSlot(owner, "Now(useUtc = false)", "The current time as a TimeParts record.", arguments => Parts(clock.Now.ToUnixTimeMilliseconds(), arguments.Condition(0)));
+        registry.FunctionSlot(owner, "Parts(unixMilliseconds, useUtc = false)", "The breakdown of an instant.", arguments => Parts(Milliseconds(arguments, 0), arguments.Condition(1)));
+        registry.FunctionSlot(owner, "FromParts(year, month, day, hour = 0, minute = 0, second = 0, useUtc = false)", "Unix milliseconds from calendar parts; months and days start at 1.", arguments =>
             FromParts(arguments.Integer(0), arguments.Integer(1), arguments.Integer(2), arguments.Integer(3), arguments.Integer(4), arguments.Integer(5), 0, arguments.Condition(6)));
-        registry.Function(owner, "UnixMilliseconds()", "The current Unix time in milliseconds.", _ => clock.Now.ToUnixTimeMilliseconds());
-        registry.Function(owner, "Today()", "The first instant of the current local day.", _ => StartOfDay(clock.Now.ToUnixTimeMilliseconds()));
-        registry.FunctionTask(owner, "Sleep(duration)", "Suspends for the duration.", async (arguments, cancellation) =>
+        registry.FunctionSlot(owner, "UnixMilliseconds()", "The current Unix time in milliseconds.", _ => clock.Now.ToUnixTimeMilliseconds());
+        registry.FunctionSlot(owner, "Today()", "The first instant of the current local day.", _ => StartOfDay(clock.Now.ToUnixTimeMilliseconds()));
+        registry.FunctionTaskSlot(owner, "Sleep(duration)", "Suspends for the duration.", async (arguments, cancellation) =>
         {
             await clock.Sleep(arguments.As<DurationValue>(0).ToTimeSpan(), cancellation);
             return NullValue.Instance;
         }, true);
-        registry.Function(owner, "Monotonic()", "A duration since an arbitrary start, for measuring elapsed time.", _ => DurationValue.FromTimeSpan(clock.Monotonic));
-        registry.Function(owner, "Add(unixMilliseconds, span)", "The instant moved by a duration.", arguments => Checked(() => checked(Milliseconds(arguments, 0) + (arguments.As<DurationValue>(1).Nanoseconds / 1_000_000))));
-        registry.Function(owner, "Difference(start, end)", "The duration from start to end.", arguments => Checked(() => DurationValue.FromNanoseconds((double)(Milliseconds(arguments, 1) - Milliseconds(arguments, 0)) * 1_000_000)));
+        registry.FunctionSlot(owner, "Monotonic()", "A duration since an arbitrary start, for measuring elapsed time.", _ => DurationValue.FromTimeSpan(clock.Monotonic));
+        registry.FunctionSlot(owner, "Add(unixMilliseconds, span)", "The instant moved by a duration.", arguments => Checked(() => checked(Milliseconds(arguments, 0) + (arguments.As<DurationValue>(1).Nanoseconds / 1_000_000))));
+        registry.FunctionSlot(owner, "Difference(start, end)", "The duration from start to end.", arguments => Checked(() => DurationValue.FromNanoseconds((double)(Milliseconds(arguments, 1) - Milliseconds(arguments, 0)) * 1_000_000)));
         registry.Function(owner, "Format(unixMilliseconds, format: TimeFormat = TimeFormat.DateTime, pattern = null, useUtc = false)", "Formats an instant with a TimeFormat or a .NET custom date pattern.", Format);
         registry.Function(owner, "Parse(text, format: TimeFormat = TimeFormat.Iso8601, pattern = null, useUtc = false)", "Parses text to Unix milliseconds; throws ParseError for invalid dates.", Parse);
-        registry.Function(owner, "StartOfDay(unixMilliseconds)", "The first instant of the local day.", arguments => StartOfDay(Milliseconds(arguments, 0)));
-        registry.Function(owner, "StartOfMonth(unixMilliseconds)", "The first instant of the local month.", arguments =>
+        registry.FunctionSlot(owner, "StartOfDay(unixMilliseconds)", "The first instant of the local day.", arguments => StartOfDay(Milliseconds(arguments, 0)));
+        registry.FunctionSlot(owner, "StartOfMonth(unixMilliseconds)", "The first instant of the local month.", arguments =>
         {
             DateTime local = Local(Milliseconds(arguments, 0)).DateTime;
             return FromLocal(new DateTime(local.Year, local.Month, 1, 0, 0, 0, DateTimeKind.Unspecified));
         });
-        registry.Function(owner, "AddMonths(unixMilliseconds, months)", "Moves by whole calendar months, clamping the day.", arguments =>
+        registry.FunctionSlot(owner, "AddMonths(unixMilliseconds, months)", "Moves by whole calendar months, clamping the day.", arguments =>
         {
             DateTime local = Local(Milliseconds(arguments, 0)).DateTime;
             try
@@ -69,7 +69,7 @@ internal sealed class TimeLibrary(IClock clock) : IBuiltinLibrary
                 throw ScriptException.ValueError("The date is out of range");
             }
         });
-        registry.Function(owner, "Duration(milliseconds)", "A duration from milliseconds.", arguments => Checked(() => DurationValue.FromNanoseconds(arguments.Number(0) * 1_000_000)));
+        registry.FunctionSlot(owner, "Duration(milliseconds)", "A duration from milliseconds.", arguments => Checked(() => DurationValue.FromNanoseconds(arguments.Number(0) * 1_000_000)));
     }
 
     private long Milliseconds(BoundArguments arguments, int index)

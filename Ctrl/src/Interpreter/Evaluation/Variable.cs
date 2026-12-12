@@ -82,7 +82,7 @@ internal sealed class Variable(string name, VariableKind kind, ScriptType? type 
 
         if (Derived is not null)
         {
-            return Slot.From(Derived.Value);
+            return Derived.ReadSlot();
         }
 
         return slot.IsEmpty ? throw ScriptException.ReferenceError($"'{Name}' is read before its declaration has run") : slot;

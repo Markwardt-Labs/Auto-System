@@ -32,6 +32,11 @@ internal sealed record BuiltinFunction
     public Func<BoundArguments, Slot>? Direct { get; init; }
 
     /// <summary>
+    /// Gets the asynchronous implementation that returns its result in a slot, or <see langword="null" /> when the function is written against <see cref="Implementation"/> only.
+    /// </summary>
+    public Func<BoundArguments, CancellationToken, ValueTask<Slot>>? DirectTask { get; init; }
+
+    /// <summary>
     /// Gets the documentation summary.
     /// </summary>
     public string Summary { get; init; } = string.Empty;
@@ -80,13 +85,7 @@ internal sealed record BuiltinFunction
     /// <exception cref="ScriptException">A <c>TypeError</c> for an unknown, repeated or missing argument or too many positional arguments.</exception>
     public BoundArguments Bind(ScriptValue? receiver, CallArguments arguments)
     {
-        Slot[] positional = new Slot[arguments.Positional.Count];
-        for (int index = 0; index < positional.Length; index++)
-        {
-            positional[index] = Slot.From(arguments.Positional[index]);
-        }
-
-        return Bind(receiver, positional, arguments.Named, arguments.TrimExcess);
+        return Bind(receiver, arguments.PositionalSlots, arguments.NamedSlots, arguments.TrimExcess);
     }
 
     /// <summary>
@@ -98,7 +97,7 @@ internal sealed record BuiltinFunction
     /// <param name="trimExcess">Whether positional arguments beyond the parameters are dropped rather than an error.</param>
     /// <returns>The bound arguments.</returns>
     /// <exception cref="ScriptException">A <c>TypeError</c> for an unknown, repeated or missing argument or too many positional arguments.</exception>
-    public BoundArguments Bind(ScriptValue? receiver, ReadOnlySpan<Slot> positional, IReadOnlyList<KeyValuePair<string, ScriptValue>>? named = null, bool trimExcess = false)
+    public BoundArguments Bind(ScriptValue? receiver, ReadOnlySpan<Slot> positional, IReadOnlyList<KeyValuePair<string, Slot>>? named = null, bool trimExcess = false)
     {
         Slot[] values = new Slot[Parameters.Count];
         ulong provided = 0;
@@ -134,7 +133,7 @@ internal sealed record BuiltinFunction
         }
 
         List<KeyValuePair<string, ScriptValue>>? extra = null;
-        foreach (KeyValuePair<string, ScriptValue> pair in named ?? [])
+        foreach (KeyValuePair<string, Slot> pair in named ?? [])
         {
             int index = Parameters.ToList().FindIndex(parameter => parameter.Name == pair.Key && !parameter.IsRest && !parameter.IsNamedCollector);
             if (index < 0)
@@ -144,7 +143,7 @@ internal sealed record BuiltinFunction
                     throw ScriptException.TypeError($"{QualifiedName} has no parameter '{pair.Key}'.{Parameters.Select(parameter => parameter.Name).DidYouMean(pair.Key)}");
                 }
 
-                (extra ??= []).Add(pair);
+                (extra ??= []).Add(new(pair.Key, pair.Value.Value!));
                 continue;
             }
 
@@ -153,7 +152,7 @@ internal sealed record BuiltinFunction
                 throw ScriptException.TypeError($"{QualifiedName} received argument '{pair.Key}' twice");
             }
 
-            values[index] = Slot.From(pair.Value);
+            values[index] = pair.Value;
             provided |= 1UL << index;
         }
 

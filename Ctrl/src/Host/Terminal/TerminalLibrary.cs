@@ -139,35 +139,35 @@ internal sealed class TerminalLibrary(IInstanceContextAccessor accessor, IProces
         registry.Property(type, "Title", "The window title the program set.", value => ((TerminalSessionValue)value).Session.Title);
         registry.Property(type, "Columns", "The number of columns.", value => ((TerminalSessionValue)value).Session.Columns);
         registry.Property(type, "Rows", "The number of rows.", value => ((TerminalSessionValue)value).Session.Rows);
-        registry.Method(type, "Write(text)", "Writes text to the program as typed, without translating anything.", arguments =>
+        registry.MethodSlot(type, "Write(text)", "Writes text to the program as typed, without translating anything.", arguments =>
         {
             SessionOf(arguments).Write(Encoding.UTF8.GetBytes(arguments.Text(0)));
             return NullValue.Instance;
         });
-        registry.Method(type, "SendKey(key, modifiers = [], text = null)", "Sends a key press as the byte sequence an xterm sends, following the program's cursor key mode, and scrolls to the bottom. Text is what the press typed; key may be null to send only text.", arguments =>
+        registry.MethodSlot(type, "SendKey(key, modifiers = [], text = null)", "Sends a key press as the byte sequence an xterm sends, following the program's cursor key mode, and scrolls to the bottom. Text is what the press typed; key may be null to send only text.", arguments =>
         {
             SessionOf(arguments).SendKey(KeyOf(arguments), ModifiersOf(arguments), arguments.OptionalText(2));
             return NullValue.Instance;
         });
-        registry.Method(type, "Paste(text)", "Sends pasted text, inside bracketed paste markers when the program enabled that mode.", arguments =>
+        registry.MethodSlot(type, "Paste(text)", "Sends pasted text, inside bracketed paste markers when the program enabled that mode.", arguments =>
         {
             SessionOf(arguments).Paste(arguments.Text(0));
             return NullValue.Instance;
         });
-        registry.Method(type, "Resize(columns, rows)", "Changes the size of the terminal and tells the program.", arguments =>
+        registry.MethodSlot(type, "Resize(columns, rows)", "Changes the size of the terminal and tells the program.", arguments =>
         {
             SessionOf(arguments).Resize(Size(arguments, 0, "columns"), Size(arguments, 1, "rows"));
             return NullValue.Instance;
         });
-        registry.Method(type, "ScrollBack(lines)", "Scrolls the view back through the history by that many lines, or forward when negative. At least 5000 lines are kept.", arguments =>
+        registry.MethodSlot(type, "ScrollBack(lines)", "Scrolls the view back through the history by that many lines, or forward when negative. At least 5000 lines are kept.", arguments =>
         {
             SessionOf(arguments).ScrollBack((int)Math.Clamp(arguments.Integer(0), int.MinValue, int.MaxValue));
             return NullValue.Instance;
         });
-        registry.Method(type, "Snapshot()", "The visible rows as a TerminalSnapshot record.", arguments => converter.Convert(SessionOf(arguments).Snapshot()));
-        registry.MethodTask(type, "Wait(timeout = null)", "Suspends until the screen changed since the previous Wait or the program exited. Returns true when something changed, and false on timeout or when the program exited without further change.", async (arguments, cancellation) =>
+        registry.MethodSlot(type, "Snapshot()", "The visible rows as a TerminalSnapshot record.", arguments => converter.Convert(SessionOf(arguments).Snapshot()));
+        registry.MethodTaskSlot(type, "Wait(timeout = null)", "Suspends until the screen changed since the previous Wait or the program exited. Returns true when something changed, and false on timeout or when the program exited without further change.", async (arguments, cancellation) =>
             ConditionValue.Of(await SessionOf(arguments).Wait(arguments.IsNull(0) ? null : arguments.As<DurationValue>(0).ToTimeSpan(), cancellation)));
-        registry.MethodTask(type, "Close()", "Ends the program and releases the terminal.", async (arguments, _) =>
+        registry.MethodTaskSlot(type, "Close()", "Ends the program and releases the terminal.", async (arguments, _) =>
         {
             await arguments.Self<TerminalSessionValue>().DisposeAsync();
             return NullValue.Instance;

@@ -18,9 +18,9 @@ internal sealed class ConcurrencyLibrary(IInstanceScheduler scheduler, IReactive
         registry.FunctionTask(owner, "Select(items, action, maximumConcurrency = 4)", "Suspends. Calls the function for every item, with at most that many running at once, and returns the results in order. The first failure cancels the rest and is rethrown.", Select, true);
         registry.FunctionTask(owner, "First(tasks)", "Suspends until the first task finishes successfully, cancels the rest and returns its result. If every task fails the last error is rethrown.", First, true);
         registry.FunctionTask(owner, "WithTimeout(limit, action)", "Runs the action as a task. After the limit it cancels that task and every task it started, and throws TimeoutError.", WithTimeout, true);
-        registry.Property(owner, "IsCompleted", "Whether the task has finished, successfully or not.", value => ConditionValue.Of(((TaskHandle)value).IsCompleted));
+        registry.Property(owner, "IsCompleted", "Whether the task has finished, successfully or not.", value => ((TaskHandle)value).IsCompleted);
         registry.Property(owner, "Result", "The result of a finished task; rethrows its error, or throws CancelledError if it was cancelled.", value => ((TaskHandle)value).Result);
-        registry.Method(owner, "Cancel()", "Cancels the task and every task it started.", arguments =>
+        registry.MethodSlot(owner, "Cancel()", "Cancels the task and every task it started.", arguments =>
         {
             arguments.Self<TaskHandle>().Cancel();
             return NullValue.Instance;

@@ -89,6 +89,13 @@ internal readonly struct Slot
         => FromCondition(value);
 
     /// <summary>
+    /// Converts text to its slot, or a <see langword="null" /> string to the slot of <c>null</c>.
+    /// </summary>
+    /// <param name="value">The string.</param>
+    public static implicit operator Slot(string? value)
+        => value is null ? Null : new(new TextValue(value), 0);
+
+    /// <summary>
     /// Converts a value to its slot, unboxing an integer, a number or a condition.
     /// </summary>
     /// <param name="value">The value.</param>

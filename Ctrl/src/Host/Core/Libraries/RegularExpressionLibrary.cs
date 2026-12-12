@@ -27,21 +27,21 @@ internal sealed class RegularExpressionLibrary : IBuiltinLibrary
     public void Register(IBuiltinRegistry registry)
     {
         string owner = "RegularExpression";
-        registry.Function(owner, "Test(pattern, text)", "True when the pattern matches anywhere.", arguments => Wrap(() => Compile(arguments.Text(0)).IsMatch(arguments.Text(1))));
-        registry.Function(owner, "Find(pattern, text)", "First match as a RegularExpressionMatch, or null.", arguments => Wrap(() =>
+        registry.FunctionSlot(owner, "Test(pattern, text)", "True when the pattern matches anywhere.", arguments => Wrap(() => Compile(arguments.Text(0)).IsMatch(arguments.Text(1))));
+        registry.FunctionSlot(owner, "Find(pattern, text)", "First match as a RegularExpressionMatch, or null.", arguments => Wrap(() =>
         {
             Regex regex = Compile(arguments.Text(0));
             Match match = regex.Match(arguments.Text(1));
             return match.Success ? ToRecord(regex, match, arguments.As<TextValue>(1)) : NullValue.Instance;
         }));
-        registry.Function(owner, "FindAll(pattern, text)", "List of matches.", arguments => Wrap(() =>
+        registry.FunctionSlot(owner, "FindAll(pattern, text)", "List of matches.", arguments => Wrap(() =>
         {
             Regex regex = Compile(arguments.Text(0));
             TextValue text = arguments.As<TextValue>(1);
             return ListValue.Of(regex.Matches(text.Text).Select(match => (ScriptValue)ToRecord(regex, match, text)));
         }));
-        registry.Function(owner, "Replace(pattern, text, replacement)", "Replaces every match; the replacement can use $1 and ${Name}.", arguments => Wrap(() => new TextValue(Compile(arguments.Text(0)).Replace(arguments.Text(1), arguments.Text(2)))));
-        registry.Function(owner, "Split(pattern, text)", "Splits on matches.", arguments => Wrap(() => ListValue.Of(Compile(arguments.Text(0)).Split(arguments.Text(1)).Select(part => (ScriptValue)new TextValue(part)))));
+        registry.FunctionSlot(owner, "Replace(pattern, text, replacement)", "Replaces every match; the replacement can use $1 and ${Name}.", arguments => Wrap(() => new TextValue(Compile(arguments.Text(0)).Replace(arguments.Text(1), arguments.Text(2)))));
+        registry.FunctionSlot(owner, "Split(pattern, text)", "Splits on matches.", arguments => Wrap(() => ListValue.Of(Compile(arguments.Text(0)).Split(arguments.Text(1)).Select(part => (ScriptValue)new TextValue(part)))));
     }
 
     private Regex Compile(string pattern)

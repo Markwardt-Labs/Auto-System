@@ -284,7 +284,7 @@ internal sealed class BuiltinRegistry : IBuiltinRegistry
 /// </summary>
 internal static class BuiltinRegistryExtensions
 {
-    private static BuiltinFunction Create(string owner, string signature, string summary, Func<BoundArguments, CancellationToken, ValueTask<ScriptValue>> body, bool isMethod, bool suspends, string? permission, Func<BoundArguments, Slot>? direct = null)
+    private static BuiltinFunction Create(string owner, string signature, string summary, Func<BoundArguments, CancellationToken, ValueTask<ScriptValue>> body, bool isMethod, bool suspends, string? permission, Func<BoundArguments, Slot>? direct = null, Func<BoundArguments, CancellationToken, ValueTask<Slot>>? directTask = null)
     {
         (string name, IReadOnlyList<BuiltinParameter> parameters) = signature.ParseSignature();
         return new BuiltinFunction
@@ -295,11 +295,18 @@ internal static class BuiltinRegistryExtensions
             Summary = summary,
             Implementation = body,
             Direct = direct,
+            DirectTask = directTask,
             IsMethod = isMethod,
             Suspends = suspends,
             Permission = permission,
         };
     }
+
+    private static ValueTask<ScriptValue> Boxed(ValueTask<Slot> task)
+        => task.IsCompletedSuccessfully ? new(task.GetAwaiter().GetResult().Value!) : Await(task);
+
+    private static async ValueTask<ScriptValue> Await(ValueTask<Slot> task)
+        => (await task).Value!;
 
     extension(IBuiltinRegistry registry)
     {
@@ -338,6 +345,18 @@ internal static class BuiltinRegistryExtensions
             => registry.Register(Create(owner, signature, summary, body, false, suspends, permission));
 
         /// <summary>
+        /// Registers an asynchronous global or namespace function that returns its result in a slot.
+        /// </summary>
+        /// <param name="owner">The namespace, or an empty string for a global.</param>
+        /// <param name="signature">The signature.</param>
+        /// <param name="summary">The documentation summary.</param>
+        /// <param name="body">The implementation.</param>
+        /// <param name="suspends">Whether a call is a suspension point.</param>
+        /// <param name="permission">The permission it needs, if any.</param>
+        public void FunctionTaskSlot(string owner, string signature, string summary, Func<BoundArguments, CancellationToken, ValueTask<Slot>> body, bool suspends = false, string? permission = null)
+            => registry.Register(Create(owner, signature, summary, (arguments, cancellation) => Boxed(body(arguments, cancellation)), false, suspends, permission, null, body));
+
+        /// <summary>
         /// Registers a synchronous method.
         /// </summary>
         /// <param name="type">The receiver's type name.</param>
@@ -368,14 +387,24 @@ internal static class BuiltinRegistryExtensions
             => registry.Register(Create(type, signature, summary, body, true, false, null));
 
         /// <summary>
+        /// Registers an asynchronous method that returns its result in a slot.
+        /// </summary>
+        /// <param name="type">The receiver's type name.</param>
+        /// <param name="signature">The signature.</param>
+        /// <param name="summary">The documentation summary.</param>
+        /// <param name="body">The implementation.</param>
+        public void MethodTaskSlot(string type, string signature, string summary, Func<BoundArguments, CancellationToken, ValueTask<Slot>> body)
+            => registry.Register(Create(type, signature, summary, (arguments, cancellation) => Boxed(body(arguments, cancellation)), true, false, null, null, body));
+
+        /// <summary>
         /// Registers a property of the values of a type.
         /// </summary>
         /// <param name="type">The receiver's type name.</param>
         /// <param name="name">The property name.</param>
         /// <param name="summary">The documentation summary.</param>
         /// <param name="getter">Reads the property from the value.</param>
-        public void Property(string type, string name, string summary, Func<ScriptValue, ScriptValue> getter)
-            => registry.Register(new BuiltinProperty { Owner = type, Name = name, Summary = summary, Getter = value => getter(value!) });
+        public void Property(string type, string name, string summary, Func<ScriptValue, Slot> getter)
+            => registry.Register(new BuiltinProperty { Owner = type, Name = name, Summary = summary, Getter = value => getter(value!).Value!, SlotGetter = value => getter(value!) });
 
         /// <summary>
         /// Registers a constant of a namespace.
@@ -385,6 +414,6 @@ internal static class BuiltinRegistryExtensions
         /// <param name="summary">The documentation summary.</param>
         /// <param name="value">The value.</param>
         public void Constant(string owner, string name, string summary, ScriptValue value)
-            => registry.Register(new BuiltinProperty { Owner = owner, Name = name, Summary = summary, IsStatic = true, Getter = _ => value });
+            => registry.Register(new BuiltinProperty { Owner = owner, Name = name, Summary = summary, IsStatic = true, Getter = _ => value, SlotGetter = _ => Slot.From(value) });
     }
 }

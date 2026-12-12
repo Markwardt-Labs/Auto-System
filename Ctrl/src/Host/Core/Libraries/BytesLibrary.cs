@@ -11,9 +11,9 @@ internal sealed class BytesLibrary(IValueOperations operations) : IBuiltinLibrar
     /// <inheritdoc />
     public void Register(IBuiltinRegistry registry)
     {
-        registry.Property(type, "Length", "The number of bytes.", value => new IntegerValue(((BytesValue)value).Length));
-        registry.Method(type, "Slice(start, end = null)", "A new Bytes; the same as indexing with a range.", arguments => operations.Index(arguments.Receiver, new RangeValue(arguments.Integer(0), arguments.OptionalInteger(1), false)));
-        registry.Method(type, "ToText()", "Decodes as UTF-8; invalid data throws ValueError.", arguments =>
+        registry.Property(type, "Length", "The number of bytes.", value => ((BytesValue)value).Length);
+        registry.MethodSlot(type, "Slice(start, end = null)", "A new Bytes; the same as indexing with a range.", arguments => operations.Index(arguments.Receiver, new RangeValue(arguments.Integer(0), arguments.OptionalInteger(1), false)));
+        registry.MethodSlot(type, "ToText()", "Decodes as UTF-8; invalid data throws ValueError.", arguments =>
         {
             try
             {
@@ -24,6 +24,6 @@ internal sealed class BytesLibrary(IValueOperations operations) : IBuiltinLibrar
                 throw ScriptException.ValueError("The bytes are not valid UTF-8");
             }
         });
-        registry.Method(type, "ToBase64()", "Encodes as Base64.", arguments => Convert.ToBase64String(arguments.Self<BytesValue>().Data.Span));
+        registry.MethodSlot(type, "ToBase64()", "Encodes as Base64.", arguments => Convert.ToBase64String(arguments.Self<BytesValue>().Data.Span));
     }
 }

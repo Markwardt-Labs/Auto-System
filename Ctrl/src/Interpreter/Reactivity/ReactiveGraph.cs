@@ -116,6 +116,10 @@ internal sealed class ReactiveGraph : IReactiveGraph, IReactiveContext
 
     /// <inheritdoc />
     public IDerivedCell CreateDerived(string name, Func<ScriptValue> compute)
+        => new DerivedCell(this, name, () => Slot.From(compute()));
+
+    /// <inheritdoc />
+    public IDerivedCell CreateDerivedSlot(string name, Func<Slot> compute)
         => new DerivedCell(this, name, compute);
 
     /// <inheritdoc />

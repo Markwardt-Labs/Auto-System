@@ -351,6 +351,14 @@ public sealed class BytecodeParityTests
     [InlineData("function F(a: Number, b: Integer = 2) => [a, b]\nfunction Main()\n  [F(b: 5, a: 1), F(a: 2.5)]")]
     [InlineData("function F(a: Number, b: Integer = 2) => [a, b]\nfunction Main()\n  F(b: 1.5, a: 1)")]
     [InlineData("function Main()\n  let map = Map(a: 1, b: 2.5, Length: 7, Keys: 3)\n  [map.a, map.b, map.c, map.Length, map.Keys]")]
+    [InlineData("function Main()\n  [Math.Round(2.567, digits: 1), \"a,b\".Split(separator: \",\"), Map(a: 1, b: 2.5), [3, 1, 2].Sum(selector: x => x * 2)]")]
+    [InlineData("function Main()\n  Math.Round(2.5, digits: 1, digits: 2)")]
+    [InlineData("function Main()\n  Math.Round(2.5, bogus: 1)")]
+    [InlineData("function Main()\n  let args = [2.567]\n  let named = Map(digits: 2)\n  [Math.Round(...args, ...named), Math.Maximum(...[3, 9])]")]
+    [InlineData("state count = 1\nderive doubled = count * 2\nderive big = doubled > 5\nfunction Main()\n  let seen = [doubled, big]\n  count = 4\n  seen.Add(doubled)\n  seen.Add(big)\n  seen")]
+    [InlineData("function Main()\n  let t = Task.Start(() => Later(5))\n  let items = [1, 2, 3]\n  [items.Select(x => Later(x)), t.Wait(), items.Any(x => Later(x) == 2), items.FindIndex(x => x == 3)]")]
+    [InlineData("function Fail(x)\n  throw \"no\"\nfunction Main()\n  let items = [1, 2, 3]\n  items.Any(x => Fail(x))")]
+    [InlineData("function Main()\n  let text = \"héllo\"\n  let bytes = text.ToBytes()\n  let range = 1..5\n  [text.Length, bytes.Length, range.Length, Color.Red.Red, 50%.Ratio, Set([1, 2]).Length, Map(a: 1).Length]")]
     public async Task CompiledAndInterpretedCodeBehaveTheSame(string script)
         => Assert.Equal(await Outcome(script + "\n", false), await Outcome(script + "\n", true));
 

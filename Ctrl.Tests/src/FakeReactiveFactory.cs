@@ -24,6 +24,9 @@ internal sealed class FakeReactiveFactory : IReactiveFactory
     public IDerivedCell CreateDerived(string name, Func<ScriptValue> compute)
         => new FakeDerivedCell(name, compute);
 
+    public IDerivedCell CreateDerivedSlot(string name, Func<Slot> compute)
+        => new FakeDerivedCell(name, () => compute().Value!);
+
     public IDisposable CreateEffect(string? name, Func<ValueTask> body)
     {
         EffectNames.Add(name);

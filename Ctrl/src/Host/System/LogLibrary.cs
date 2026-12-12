@@ -27,7 +27,7 @@ internal sealed class LogLibrary(IInstanceContextAccessor accessor, ILogSink sin
         registry.Register(HostRecords.LogEntryRecord);
         foreach (string level in new[] { "Debug", "Information", "Warning", "Error" })
         {
-            registry.FunctionTask("Log", $"{level}(message, data = null)", $"Writes a {level.ToLowerInvariant()} entry to the instance log.", async (arguments, cancellation) => await Write(level, arguments, cancellation));
+            registry.FunctionTaskSlot("Log", $"{level}(message, data = null)", $"Writes a {level.ToLowerInvariant()} entry to the instance log.", async (arguments, cancellation) => await Write(level, arguments, cancellation));
         }
     }
 }

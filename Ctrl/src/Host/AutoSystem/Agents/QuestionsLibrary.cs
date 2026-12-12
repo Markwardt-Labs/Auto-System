@@ -13,17 +13,17 @@ internal sealed class QuestionsLibrary(IAgentRuntime runtime) : IBuiltinLibrary
     public void Register(IBuiltinRegistry registry)
     {
         string owner = "Questions";
-        registry.Function(owner, "Pending()", "The questions waiting for an answer, oldest first, as Maps with id, text and asked (an Iso8601 text).", _ =>
+        registry.FunctionSlot(owner, "Pending()", "The questions waiting for an answer, oldest first, as Maps with id, text and asked (an Iso8601 text).", _ =>
         {
             runtime.Require("Reading the agent's questions");
             return runtime.Values.Script(Pending());
         }, "Agents");
-        registry.Function(owner, "Answer(question, answer)", "Answers a pending question by its identifier and returns whether there was such a question.", arguments =>
+        registry.FunctionSlot(owner, "Answer(question, answer)", "Answers a pending question by its identifier and returns whether there was such a question.", arguments =>
         {
             runtime.Require("Answering the agent");
-            return ConditionValue.Of(runtime.Services.Questions.Answer((int)arguments.Integer(0), arguments.Text(1)));
+            return runtime.Services.Questions.Answer((int)arguments.Integer(0), arguments.Text(1));
         }, "Agents");
-        registry.Function(owner, "Changes()", "A Stream of Maps, the first at once and then one whenever a question was added or answered: pending is the list of questions and asked is the newest question when one was added, otherwise null.", _ =>
+        registry.FunctionSlot(owner, "Changes()", "A Stream of Maps, the first at once and then one whenever a question was added or answered: pending is the list of questions and asked is the newest question when one was added, otherwise null.", _ =>
         {
             IInstanceContext context = runtime.Require("Following the agent's questions");
             AutoSystem.IQuestionQueue queue = runtime.Services.Questions;

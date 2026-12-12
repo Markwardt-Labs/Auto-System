@@ -68,17 +68,17 @@ internal sealed class SystemLibrary(IInstanceContextAccessor accessor, ISystemPr
         registry.Constant(owner, "UserName", "The user's login name.", Environment.UserName);
         registry.Constant(owner, "HostName", "The machine's host name.", Environment.MachineName);
         registry.Constant(owner, "ProcessorCount", "The number of logical processors.", Environment.ProcessorCount);
-        registry.Function(owner, "WorkingDirectory()", "The instance's working directory.", _ => accessor.Current.WorkingDirectory);
-        registry.FunctionTask(owner, "Information()", "A SystemInformation record.", async (_, cancellation) => await probe.Information(cancellation), true);
-        registry.FunctionTask(owner, "Memory()", "A MemoryInformation record.", async (_, cancellation) => await probe.Memory(cancellation), true);
-        registry.FunctionTask(owner, "ProcessorUsage()", "The fraction of processor time used since the previous call.", async (_, cancellation) => await probe.ProcessorUsage(cancellation), true);
-        registry.FunctionTask(owner, "Disks()", "A list of DiskInformation records.", async (_, cancellation) => await probe.Disks(cancellation), true);
-        registry.FunctionTask(owner, "Processes()", "A list of ProcessInformation records.", async (_, cancellation) =>
+        registry.FunctionSlot(owner, "WorkingDirectory()", "The instance's working directory.", _ => accessor.Current.WorkingDirectory);
+        registry.FunctionTaskSlot(owner, "Information()", "A SystemInformation record.", async (_, cancellation) => await probe.Information(cancellation), true);
+        registry.FunctionTaskSlot(owner, "Memory()", "A MemoryInformation record.", async (_, cancellation) => await probe.Memory(cancellation), true);
+        registry.FunctionTaskSlot(owner, "ProcessorUsage()", "The fraction of processor time used since the previous call.", async (_, cancellation) => await probe.ProcessorUsage(cancellation), true);
+        registry.FunctionTaskSlot(owner, "Disks()", "A list of DiskInformation records.", async (_, cancellation) => await probe.Disks(cancellation), true);
+        registry.FunctionTaskSlot(owner, "Processes()", "A list of ProcessInformation records.", async (_, cancellation) =>
         {
             accessor.Current.Permissions.Require("ReadProcesses", "Listing processes");
             return await probe.Processes(cancellation);
         }, true, "ReadProcesses");
-        registry.Function(owner, "SendSignal(processId, signalToSend = Signal.Terminate)", "Sends a signal to a process the user may signal.", arguments =>
+        registry.FunctionSlot(owner, "SendSignal(processId, signalToSend = Signal.Terminate)", "Sends a signal to a process the user may signal.", arguments =>
         {
             accessor.Current.Permissions.Require("Shell", "Sending a signal");
             int processId = checked((int)arguments.Integer(0));
@@ -89,34 +89,34 @@ internal sealed class SystemLibrary(IInstanceContextAccessor accessor, ISystemPr
 
             return signals.Send(processId, signals.Number(arguments.Member(1, BuiltinEnumerations.Find("Signal")!))) ? NullValue.Instance : throw ScriptException.ProcessError($"Cannot signal process {processId}: it does not exist or belongs to another user");
         }, "Shell");
-        registry.FunctionTask(owner, "Battery()", "A BatteryInformation record, or null when there is no battery.", async (_, cancellation) => await probe.Battery(cancellation), true);
-        registry.FunctionTask(owner, "NetworkInterfaces()", "A list of NetworkInterfaceInformation records.", async (_, cancellation) => await probe.NetworkInterfaces(cancellation), true);
-        registry.Function(owner, "BatteryChanges()", "A Stream of BatteryInformation records, one whenever it changes.", _ => BatteryChanges());
-        registry.FunctionTask(owner, "Lock()", "Locks the session.", async (_, cancellation) =>
+        registry.FunctionTaskSlot(owner, "Battery()", "A BatteryInformation record, or null when there is no battery.", async (_, cancellation) => await probe.Battery(cancellation), true);
+        registry.FunctionTaskSlot(owner, "NetworkInterfaces()", "A list of NetworkInterfaceInformation records.", async (_, cancellation) => await probe.NetworkInterfaces(cancellation), true);
+        registry.FunctionSlot(owner, "BatteryChanges()", "A Stream of BatteryInformation records, one whenever it changes.", _ => BatteryChanges());
+        registry.FunctionTaskSlot(owner, "Lock()", "Locks the session.", async (_, cancellation) =>
         {
             accessor.Current.Permissions.Require("Power", "Locking the session");
             await session.Lock(cancellation);
             return NullValue.Instance;
         }, true, "Power");
-        registry.FunctionTask(owner, "Suspend()", "Suspends the machine.", async (_, cancellation) =>
+        registry.FunctionTaskSlot(owner, "Suspend()", "Suspends the machine.", async (_, cancellation) =>
         {
             accessor.Current.Permissions.Require("Power", "Suspending the machine");
             await session.Suspend(cancellation);
             return NullValue.Instance;
         }, true, "Power");
-        registry.FunctionTask(owner, "PowerOff()", "Powers the machine off.", async (_, cancellation) =>
+        registry.FunctionTaskSlot(owner, "PowerOff()", "Powers the machine off.", async (_, cancellation) =>
         {
             accessor.Current.Permissions.Require("Power", "Powering off the machine");
             await session.PowerOff(cancellation);
             return NullValue.Instance;
         }, true, "Power");
-        registry.FunctionTask(owner, "Reboot()", "Reboots the machine.", async (_, cancellation) =>
+        registry.FunctionTaskSlot(owner, "Reboot()", "Reboots the machine.", async (_, cancellation) =>
         {
             accessor.Current.Permissions.Require("Power", "Rebooting the machine");
             await session.Reboot(cancellation);
             return NullValue.Instance;
         }, true, "Power");
-        registry.FunctionTask(owner, "Open(target)", "Opens a file or URL with the default application.", async (arguments, cancellation) =>
+        registry.FunctionTaskSlot(owner, "Open(target)", "Opens a file or URL with the default application.", async (arguments, cancellation) =>
         {
             IInstanceContext context = accessor.Current;
             context.Permissions.Require("Shell", "Opening a target");

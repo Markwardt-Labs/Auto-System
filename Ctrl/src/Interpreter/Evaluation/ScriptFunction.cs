@@ -248,36 +248,56 @@ internal sealed class ScriptFunction : IScriptCallable
     /// <exception cref="ScriptException">A <c>TypeError</c> for too many, unknown, repeated or missing arguments.</exception>
     public ScriptValue?[] Bind(CallArguments arguments)
     {
+        Slot[] slots = BindSlots(arguments);
+        ScriptValue?[] values = new ScriptValue?[slots.Length];
+        for (int index = 0; index < values.Length; index++)
+        {
+            values[index] = slots[index].Value;
+        }
+
+        return values;
+    }
+
+    /// <summary>
+    /// Matches call arguments to the parameters, keeping an integer, a number or a condition unboxed.
+    /// </summary>
+    /// <param name="arguments">The call arguments.</param>
+    /// <returns>One entry per parameter, empty where the default applies.</returns>
+    /// <exception cref="ScriptException">A <c>TypeError</c> for too many, unknown, repeated or missing arguments.</exception>
+    public Slot[] BindSlots(CallArguments arguments)
+    {
         IReadOnlyList<ScriptParameter> parameters = Parameters;
-        ScriptValue?[] values = new ScriptValue?[parameters.Count];
+        Slot[] values = new Slot[parameters.Count];
         int positionalCount = RestIndex >= 0 ? RestIndex : parameters.Count;
         ListValue? rest = RestIndex >= 0 ? new() : null;
-        for (int index = 0; index < arguments.Positional.Count; index++)
+        Slot[] positional = arguments.PositionalSlots;
+        for (int index = 0; index < positional.Length; index++)
         {
             if (index < positionalCount)
             {
-                values[index] = arguments.Positional[index];
+                values[index] = positional[index];
             }
             else if (rest is not null)
             {
-                rest.Items.Add(arguments.Positional[index]);
+                rest.Items.AddSlot(positional[index]);
             }
             else if (!arguments.TrimExcess)
             {
-                throw ScriptException.TypeError($"{Name} takes at most {positionalCount} arguments but {arguments.Positional.Count} were given");
+                throw ScriptException.TypeError($"{Name} takes at most {positionalCount} arguments but {positional.Length} were given");
             }
         }
 
-        for (int position = 0; position < arguments.Named.Count; position++)
+        KeyValuePair<string, Slot>[] namedSlots = arguments.NamedSlots;
+        for (int position = 0; position < namedSlots.Length; position++)
         {
-            KeyValuePair<string, ScriptValue> named = arguments.Named[position];
+            KeyValuePair<string, Slot> named = namedSlots[position];
             int index = parameters.ToList().FindIndex(parameter => parameter.Name == named.Key && !parameter.IsRest);
             if (index < 0)
             {
                 throw ScriptException.TypeError($"{Name} has no parameter '{named.Key}'.{parameters.Where(parameter => !parameter.IsRest).Select(parameter => parameter.Name).DidYouMean(named.Key)}");
             }
 
-            if (values[index] is not null)
+            if (!values[index].IsEmpty)
             {
                 throw ScriptException.TypeError($"{Name} received argument '{named.Key}' twice");
             }
@@ -287,14 +307,14 @@ internal sealed class ScriptFunction : IScriptCallable
 
         for (int index = 0; index < parameters.Count; index++)
         {
-            if (values[index] is not null)
+            if (!values[index].IsEmpty)
             {
                 continue;
             }
 
             if (parameters[index].IsRest)
             {
-                values[index] = rest;
+                values[index] = Slot.FromReference(rest!);
             }
             else if (parameters[index].IsRequired)
             {

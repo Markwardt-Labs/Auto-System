@@ -29,18 +29,18 @@ internal sealed class ListLibrary(IValueOperations operations) : IBuiltinLibrary
     /// <inheritdoc />
     public void Register(IBuiltinRegistry registry)
     {
-        registry.Property(type, "Length", "The number of items.", value => new IntegerValue(((ListValue)value).Count));
-        registry.Method(type, "Add(...items)", "Appends items.", arguments =>
+        registry.Property(type, "Length", "The number of items.", value => ((ListValue)value).Count);
+        registry.MethodSlot(type, "Add(...items)", "Appends items.", arguments =>
         {
             arguments.Self<ListValue>().AddRange(arguments.As<ListValue>(0).Items);
             return NullValue.Instance;
         });
-        registry.Method(type, "RemoveLast()", "Removes and returns the last item, or null when empty.", arguments =>
+        registry.MethodSlot(type, "RemoveLast()", "Removes and returns the last item, or null when empty.", arguments =>
         {
             ListValue list = arguments.Self<ListValue>();
             return list.Count == 0 ? NullValue.Instance : list.RemoveAt(list.Count - 1);
         });
-        registry.Method(type, "Insert(index, item)", "Inserts at an index.", arguments =>
+        registry.MethodSlot(type, "Insert(index, item)", "Inserts at an index.", arguments =>
         {
             ListValue list = arguments.Self<ListValue>();
             long index = arguments.Integer(0);
@@ -52,7 +52,7 @@ internal sealed class ListLibrary(IValueOperations operations) : IBuiltinLibrary
             list.Insert((int)index, arguments[1]);
             return NullValue.Instance;
         });
-        registry.Method(type, "RemoveAt(index)", "Removes and returns the item at an index.", arguments =>
+        registry.MethodSlot(type, "RemoveAt(index)", "Removes and returns the item at an index.", arguments =>
         {
             ListValue list = arguments.Self<ListValue>();
             long index = arguments.Integer(0);
@@ -70,34 +70,34 @@ internal sealed class ListLibrary(IValueOperations operations) : IBuiltinLibrary
 
             return index >= 0;
         });
-        registry.Method(type, "Clear()", "Empties the list.", arguments =>
+        registry.MethodSlot(type, "Clear()", "Empties the list.", arguments =>
         {
             arguments.Self<ListValue>().Clear();
             return NullValue.Instance;
         });
-        registry.Method(type, "AddRange(other)", "Appends the items of another list.", arguments =>
+        registry.MethodSlot(type, "AddRange(other)", "Appends the items of another list.", arguments =>
         {
             arguments.Self<ListValue>().AddRange(operations.Iterate(arguments[0]).ToList());
             return NullValue.Instance;
         });
-        registry.MethodTask(type, "Sort(keySelector = null)", "Sorts in place, stably.", async (arguments, cancellation) =>
+        registry.MethodTaskSlot(type, "Sort(keySelector = null)", "Sorts in place, stably.", async (arguments, cancellation) =>
         {
             ListValue list = arguments.Self<ListValue>();
             list.Replace(await Sort(list, arguments.OptionalCallable(0), cancellation));
             return NullValue.Instance;
         });
-        registry.Method(type, "Reverse()", "Reverses in place.", arguments =>
+        registry.MethodSlot(type, "Reverse()", "Reverses in place.", arguments =>
         {
             ListValue list = arguments.Self<ListValue>();
             list.Replace(list.Items.AsEnumerable().Reverse().ToList());
             return NullValue.Instance;
         });
-        registry.MethodTask(type, "Sorted(keySelector = null)", "A new sorted list; stable, so items with equal keys keep their order.", async (arguments, cancellation) => ListValue.Of(await Sort(arguments.Self<ListValue>(), arguments.OptionalCallable(0), cancellation)));
-        registry.Method(type, "Reversed()", "A new reversed list.", arguments => ListValue.Of(arguments.Self<ListValue>().Items.AsEnumerable().Reverse()));
+        registry.MethodTaskSlot(type, "Sorted(keySelector = null)", "A new sorted list; stable, so items with equal keys keep their order.", async (arguments, cancellation) => ListValue.Of(await Sort(arguments.Self<ListValue>(), arguments.OptionalCallable(0), cancellation)));
+        registry.MethodSlot(type, "Reversed()", "A new reversed list.", arguments => ListValue.Of(arguments.Self<ListValue>().Items.AsEnumerable().Reverse()));
         registry.MethodSlot(type, "IndexOf(item)", "The index of the first equal item, or -1.", arguments => arguments.Self<ListValue>().Items.IndexOf(arguments.GetSlot(0)));
         registry.MethodSlot(type, "Contains(item)", "Whether an equal item is present.", arguments => arguments.Self<ListValue>().Items.IndexOf(arguments.GetSlot(0)) >= 0);
-        registry.Method(type, "Slice(start, end = null)", "A new list; the same as indexing with a range.", arguments => operations.Index(arguments.Receiver, new RangeValue(arguments.Integer(0), arguments.OptionalInteger(1), false)));
-        registry.MethodTask(type, "Select(transform)", "Transforms every item.", async (arguments, cancellation) =>
+        registry.MethodSlot(type, "Slice(start, end = null)", "A new list; the same as indexing with a range.", arguments => operations.Index(arguments.Receiver, new RangeValue(arguments.Integer(0), arguments.OptionalInteger(1), false)));
+        registry.MethodTaskSlot(type, "Select(transform)", "Transforms every item.", async (arguments, cancellation) =>
         {
             Slot[] items = arguments.Self<ListValue>().Items.ToSlots();
             ListValue result = new();
@@ -108,7 +108,7 @@ internal sealed class ListLibrary(IValueOperations operations) : IBuiltinLibrary
 
             return result;
         });
-        registry.MethodTask(type, "Where(predicate)", "Keeps the items the predicate accepts.", async (arguments, cancellation) =>
+        registry.MethodTaskSlot(type, "Where(predicate)", "Keeps the items the predicate accepts.", async (arguments, cancellation) =>
         {
             Slot[] items = arguments.Self<ListValue>().Items.ToSlots();
             ListValue result = new();
@@ -122,7 +122,7 @@ internal sealed class ListLibrary(IValueOperations operations) : IBuiltinLibrary
 
             return result;
         });
-        registry.MethodTask(type, "SelectMany(transform)", "Transforms every item to a list and concatenates the lists.", async (arguments, cancellation) =>
+        registry.MethodTaskSlot(type, "SelectMany(transform)", "Transforms every item to a list and concatenates the lists.", async (arguments, cancellation) =>
         {
             List<ScriptValue> result = [];
             foreach ((ScriptValue item, int index) in Snapshot(arguments))
@@ -133,7 +133,7 @@ internal sealed class ListLibrary(IValueOperations operations) : IBuiltinLibrary
 
             return ListValue.Of(result);
         });
-        registry.MethodTask(type, "Aggregate(combine, initial)", "Folds with combine(accumulated, item).", async (arguments, cancellation) =>
+        registry.MethodTaskSlot(type, "Aggregate(combine, initial)", "Folds with combine(accumulated, item).", async (arguments, cancellation) =>
         {
             Slot accumulated = Slot.From(arguments[1]);
             foreach (Slot item in arguments.Self<ListValue>().Items.ToSlots())
@@ -143,14 +143,14 @@ internal sealed class ListLibrary(IValueOperations operations) : IBuiltinLibrary
 
             return accumulated.Value!;
         });
-        registry.MethodTask(type, "Find(predicate)", "The first matching item, or null.", async (arguments, cancellation) =>
+        registry.MethodTaskSlot(type, "Find(predicate)", "The first matching item, or null.", async (arguments, cancellation) =>
         {
             int index = await FindIndex(arguments, cancellation);
             return index < 0 ? NullValue.Instance : arguments.Self<ListValue>()[index];
         });
-        registry.MethodTask(type, "FindIndex(predicate)", "The index of the first matching item, or -1.", async (arguments, cancellation) => new IntegerValue(await FindIndex(arguments, cancellation)));
-        registry.MethodTask(type, "Any(predicate)", "Whether any item matches.", async (arguments, cancellation) => await FindIndex(arguments, cancellation) >= 0);
-        registry.MethodTask(type, "All(predicate)", "Whether every item matches.", async (arguments, cancellation) =>
+        registry.MethodTaskSlot(type, "FindIndex(predicate)", "The index of the first matching item, or -1.", async (arguments, cancellation) => await FindIndex(arguments, cancellation));
+        registry.MethodTaskSlot(type, "Any(predicate)", "Whether any item matches.", async (arguments, cancellation) => await FindIndex(arguments, cancellation) >= 0);
+        registry.MethodTaskSlot(type, "All(predicate)", "Whether every item matches.", async (arguments, cancellation) =>
         {
             Slot[] items = arguments.Self<ListValue>().Items.ToSlots();
             for (int index = 0; index < items.Length; index++)
@@ -163,7 +163,7 @@ internal sealed class ListLibrary(IValueOperations operations) : IBuiltinLibrary
 
             return true;
         });
-        registry.MethodTask(type, "ForEach(action)", "Calls action(item, index) for effect.", async (arguments, cancellation) =>
+        registry.MethodTaskSlot(type, "ForEach(action)", "Calls action(item, index) for effect.", async (arguments, cancellation) =>
         {
             Slot[] items = arguments.Self<ListValue>().Items.ToSlots();
             for (int index = 0; index < items.Length; index++)
@@ -173,17 +173,17 @@ internal sealed class ListLibrary(IValueOperations operations) : IBuiltinLibrary
 
             return NullValue.Instance;
         });
-        registry.Method(type, "Join(separator = \"\")", "Joins the items converted with ToString.", arguments => string.Join(arguments.Text(0), arguments.Self<ListValue>().Items.Select(item => item.ToText())));
-        registry.Method(type, "First()", "The first item, or null when empty.", arguments => arguments.Self<ListValue>().Items.FirstOrDefault() ?? NullValue.Instance);
-        registry.Method(type, "Last()", "The last item, or null when empty.", arguments => arguments.Self<ListValue>().Items.LastOrDefault() ?? NullValue.Instance);
-        registry.MethodTask(type, "MaximumBy(keySelector)", "The item with the largest key, or null when empty; the first wins a tie.", (arguments, cancellation) => Extreme(arguments, 1, cancellation));
-        registry.MethodTask(type, "MinimumBy(keySelector)", "The item with the smallest key, or null when empty; the first wins a tie.", (arguments, cancellation) => Extreme(arguments, -1, cancellation));
-        registry.MethodTask(type, "Sum(selector = null)", "The sum of numbers or durations (of the selector's results); 0 when empty.", Sum);
-        registry.Method(type, "Minimum()", "The smallest item, or null when empty.", arguments => Pick(arguments.Self<ListValue>().Items, -1));
-        registry.Method(type, "Maximum()", "The largest item, or null when empty.", arguments => Pick(arguments.Self<ListValue>().Items, 1));
-        registry.Method(type, "Distinct()", "Removes duplicates, keeping first occurrences.", arguments => ListValue.Of(SetValue.Of(arguments.Self<ListValue>().Items).Items));
-        registry.Method(type, "ToSet()", "A Set of the distinct items.", arguments => SetValue.Of(arguments.Self<ListValue>().Items));
-        registry.MethodTask(type, "GroupBy(keySelector)", "Map from ToString(keySelector(item)) to a list of items.", async (arguments, cancellation) =>
+        registry.MethodSlot(type, "Join(separator = \"\")", "Joins the items converted with ToString.", arguments => string.Join(arguments.Text(0), arguments.Self<ListValue>().Items.Select(item => item.ToText())));
+        registry.MethodSlot(type, "First()", "The first item, or null when empty.", arguments => arguments.Self<ListValue>().Items.FirstOrDefault() ?? NullValue.Instance);
+        registry.MethodSlot(type, "Last()", "The last item, or null when empty.", arguments => arguments.Self<ListValue>().Items.LastOrDefault() ?? NullValue.Instance);
+        registry.MethodTaskSlot(type, "MaximumBy(keySelector)", "The item with the largest key, or null when empty; the first wins a tie.", (arguments, cancellation) => Extreme(arguments, 1, cancellation));
+        registry.MethodTaskSlot(type, "MinimumBy(keySelector)", "The item with the smallest key, or null when empty; the first wins a tie.", (arguments, cancellation) => Extreme(arguments, -1, cancellation));
+        registry.MethodTaskSlot(type, "Sum(selector = null)", "The sum of numbers or durations (of the selector's results); 0 when empty.", Sum);
+        registry.MethodSlot(type, "Minimum()", "The smallest item, or null when empty.", arguments => Pick(arguments.Self<ListValue>().Items, -1));
+        registry.MethodSlot(type, "Maximum()", "The largest item, or null when empty.", arguments => Pick(arguments.Self<ListValue>().Items, 1));
+        registry.MethodSlot(type, "Distinct()", "Removes duplicates, keeping first occurrences.", arguments => ListValue.Of(SetValue.Of(arguments.Self<ListValue>().Items).Items));
+        registry.MethodSlot(type, "ToSet()", "A Set of the distinct items.", arguments => SetValue.Of(arguments.Self<ListValue>().Items));
+        registry.MethodTaskSlot(type, "GroupBy(keySelector)", "Map from ToString(keySelector(item)) to a list of items.", async (arguments, cancellation) =>
         {
             MapValue groups = new();
             foreach ((ScriptValue item, int index) in Snapshot(arguments))
@@ -200,18 +200,18 @@ internal sealed class ListLibrary(IValueOperations operations) : IBuiltinLibrary
 
             return groups;
         });
-        registry.Method(type, "Zip(other)", "List of [first, second] pairs, as long as the shorter list.", arguments => ListValue.Of(arguments.Self<ListValue>().Items.Zip(arguments.As<ListValue>(0).Items, (first, second) => (ScriptValue)ListValue.Of([first, second]))));
-        registry.Method(type, "Take(count)", "The first count items.", arguments => ListValue.Of(arguments.Self<ListValue>().Items.Take(Count(arguments))));
-        registry.Method(type, "Skip(count)", "All but the first count items.", arguments => ListValue.Of(arguments.Self<ListValue>().Items.Skip(Count(arguments))));
-        registry.Method(type, "TakeLast(count)", "The last count items.", arguments => ListValue.Of(arguments.Self<ListValue>().Items.TakeLast(Count(arguments))));
-        registry.Method(type, "SkipLast(count)", "All but the last count items.", arguments => ListValue.Of(arguments.Self<ListValue>().Items.SkipLast(Count(arguments))));
-        registry.Method(type, "Chunk(size)", "Splits into lists of at most size items.", arguments =>
+        registry.MethodSlot(type, "Zip(other)", "List of [first, second] pairs, as long as the shorter list.", arguments => ListValue.Of(arguments.Self<ListValue>().Items.Zip(arguments.As<ListValue>(0).Items, (first, second) => (ScriptValue)ListValue.Of([first, second]))));
+        registry.MethodSlot(type, "Take(count)", "The first count items.", arguments => ListValue.Of(arguments.Self<ListValue>().Items.Take(Count(arguments))));
+        registry.MethodSlot(type, "Skip(count)", "All but the first count items.", arguments => ListValue.Of(arguments.Self<ListValue>().Items.Skip(Count(arguments))));
+        registry.MethodSlot(type, "TakeLast(count)", "The last count items.", arguments => ListValue.Of(arguments.Self<ListValue>().Items.TakeLast(Count(arguments))));
+        registry.MethodSlot(type, "SkipLast(count)", "All but the last count items.", arguments => ListValue.Of(arguments.Self<ListValue>().Items.SkipLast(Count(arguments))));
+        registry.MethodSlot(type, "Chunk(size)", "Splits into lists of at most size items.", arguments =>
         {
             int size = Count(arguments);
             return size == 0 ? throw ScriptException.ValueError("A chunk size must be at least 1") : ListValue.Of(arguments.Self<ListValue>().Items.Chunk(size).Select(chunk => (ScriptValue)ListValue.Of(chunk)));
         });
-        registry.Method(type, "Flatten()", "Expands the items that are lists by one level.", arguments => ListValue.Of(arguments.Self<ListValue>().Items.SelectMany(item => item is ListValue inner ? inner.Items : [item])));
-        registry.Method(type, "Clone(deep = false)", "A copy; deep also copies nested lists, maps, sets and records.", arguments => Cloner.Clone(arguments.Receiver, arguments.Condition(0)));
+        registry.MethodSlot(type, "Flatten()", "Expands the items that are lists by one level.", arguments => ListValue.Of(arguments.Self<ListValue>().Items.SelectMany(item => item is ListValue inner ? inner.Items : [item])));
+        registry.MethodSlot(type, "Clone(deep = false)", "A copy; deep also copies nested lists, maps, sets and records.", arguments => Cloner.Clone(arguments.Receiver, arguments.Condition(0)));
     }
 
     private async ValueTask<List<ScriptValue>> Sort(ListValue list, IScriptCallable? keySelector, CancellationToken cancellation = default)
@@ -247,7 +247,7 @@ internal sealed class ListLibrary(IValueOperations operations) : IBuiltinLibrary
         return -1;
     }
 
-    private async ValueTask<ScriptValue> Extreme(BoundArguments arguments, int direction, CancellationToken cancellation = default)
+    private async ValueTask<Slot> Extreme(BoundArguments arguments, int direction, CancellationToken cancellation = default)
     {
         ScriptValue? best = null;
         ScriptValue? bestKey = null;
@@ -264,7 +264,7 @@ internal sealed class ListLibrary(IValueOperations operations) : IBuiltinLibrary
         return best ?? NullValue.Instance;
     }
 
-    private async ValueTask<ScriptValue> Sum(BoundArguments arguments, CancellationToken cancellation = default)
+    private async ValueTask<Slot> Sum(BoundArguments arguments, CancellationToken cancellation = default)
     {
         Slot[] items = arguments.Self<ListValue>().Items.ToSlots();
         Slot[] values = new Slot[items.Length];
@@ -275,7 +275,7 @@ internal sealed class ListLibrary(IValueOperations operations) : IBuiltinLibrary
 
         if (values.Length == 0)
         {
-            return new IntegerValue(0);
+            return 0;
         }
 
         foreach (Slot value in values)

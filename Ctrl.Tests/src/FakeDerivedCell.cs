@@ -10,4 +10,7 @@ internal sealed class FakeDerivedCell(string name, Func<ScriptValue> compute) : 
     public string Name { get; } = name;
 
     public ScriptValue Value => compute();
+
+    public Slot ReadSlot()
+        => Slot.From(compute());
 }

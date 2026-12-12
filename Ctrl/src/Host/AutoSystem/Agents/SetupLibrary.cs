@@ -7,7 +7,7 @@ namespace Markwardt.ControlScript;
 internal sealed class SetupLibrary(IAgentRuntime runtime) : IBuiltinLibrary
 {
     private void Command(IBuiltinRegistry registry, string signature, string summary, Func<AutoSystem.IAgentSetup, BoundArguments, CancellationToken, Task> body)
-        => registry.FunctionTask("Setup", signature, summary, async (arguments, cancellation) =>
+        => registry.FunctionTaskSlot("Setup", signature, summary, async (arguments, cancellation) =>
         {
             runtime.Require("Changing an agent setup");
             return await runtime.Guard(async () =>
@@ -21,23 +21,23 @@ internal sealed class SetupLibrary(IAgentRuntime runtime) : IBuiltinLibrary
     public void Register(IBuiltinRegistry registry)
     {
         string owner = "Setup";
-        registry.Function(owner, "Create()", "Starts a flow at the choice of providers and returns its identifier.", _ =>
+        registry.FunctionSlot(owner, "Create()", "Starts a flow at the choice of providers and returns its identifier.", _ =>
         {
             runtime.Require("Starting an agent setup");
             return new TextValue(runtime.Flows.Create());
         }, "Agents");
-        registry.FunctionTask(owner, "Close(setup)", "Abandons a flow, which stops what it was running, and forgets it.", async (arguments, cancellation) =>
+        registry.FunctionTaskSlot(owner, "Close(setup)", "Abandons a flow, which stops what it was running, and forgets it.", async (arguments, cancellation) =>
         {
             runtime.Require("Closing an agent setup");
             await runtime.Flows.Close(arguments.Text(0), cancellation);
             return NullValue.Instance;
         }, true, "Agents");
-        registry.Function(owner, "State(setup)", "Everything the pages of a flow show, as a Map: step (ChooseProvider, Install, SignIn, ChooseModel or Done), error, busy, providerId, providerName, apiKeyHint, log (the newest lines), preparation (Maps with name, state as Pending, Working, Done or Failed, and detail), signInStatus, percent, currentTask, editing (the agent being edited, or null), created (the agent once the step is Done) and login (null, or a Map with url, output, status and isAutomatic).", arguments =>
+        registry.FunctionSlot(owner, "State(setup)", "Everything the pages of a flow show, as a Map: step (ChooseProvider, Install, SignIn, ChooseModel or Done), error, busy, providerId, providerName, apiKeyHint, log (the newest lines), preparation (Maps with name, state as Pending, Working, Done or Failed, and detail), signInStatus, percent, currentTask, editing (the agent being edited, or null), created (the agent once the step is Done) and login (null, or a Map with url, output, status and isAutomatic).", arguments =>
         {
             runtime.Require("Reading an agent setup");
             return runtime.Values.Script(runtime.Values.Setup(runtime.Flows.Find(arguments.Text(0))));
         }, "Agents");
-        registry.Function(owner, "Events(setup)", "A Stream of the state Maps of a flow, the first at once and then one whenever anything the pages show changed.", arguments =>
+        registry.FunctionSlot(owner, "Events(setup)", "A Stream of the state Maps of a flow, the first at once and then one whenever anything the pages show changed.", arguments =>
         {
             IInstanceContext context = runtime.Require("Following an agent setup");
             AutoSystem.IAgentSetup flow = runtime.Flows.Find(arguments.Text(0));
@@ -52,13 +52,13 @@ internal sealed class SetupLibrary(IAgentRuntime runtime) : IBuiltinLibrary
         Command(registry, "OpenBrowser(setup)", "Shows the sign-in window again.", (flow, _, cancellation) => flow.OpenBrowser(cancellation));
         Command(registry, "UseApiKey(setup, apiKey)", "Tries an API key and signs in with it when it works; otherwise the state's error says why.", (flow, arguments, cancellation) => flow.UseApiKey(arguments.Text(1), cancellation));
         Command(registry, "Finish(setup, name, model = null, settings = null)", "Creates the agent, or saves the one being edited, after downloading its model when that is not there yet. The step becomes Done.", (flow, arguments, cancellation) => flow.Finish(arguments.Text(1), arguments.OptionalText(2), runtime.Values.ParseSettings(arguments[3]), cancellation));
-        registry.Function(owner, "SubmitCode(setup, code)", "Gives the sign-in the code the page showed, for a sign-in that does not take it from the browser by itself.", arguments =>
+        registry.FunctionSlot(owner, "SubmitCode(setup, code)", "Gives the sign-in the code the page showed, for a sign-in that does not take it from the browser by itself.", arguments =>
         {
             runtime.Require("Signing in");
             runtime.Flows.Find(arguments.Text(0)).Login?.SubmitCode(arguments.Text(1));
             return NullValue.Instance;
         }, "Agents");
-        registry.Function(owner, "ClearError(setup)", "Clears the error of the state.", arguments =>
+        registry.FunctionSlot(owner, "ClearError(setup)", "Clears the error of the state.", arguments =>
         {
             runtime.Require("Changing an agent setup");
             runtime.Flows.Find(arguments.Text(0)).ClearError();

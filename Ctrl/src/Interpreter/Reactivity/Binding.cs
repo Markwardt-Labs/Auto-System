@@ -38,7 +38,7 @@ internal sealed class Binding : IBinding, IReactiveObserver, IScheduledWork
         this.failed = failed;
         Name = name;
         Order = context.NextOrder();
-        derived = new DerivedCell(context, name, compute);
+        derived = new DerivedCell(context, name, () => Slot.From(compute()));
         derived.AddObserver(this);
         applied = derived.Version;
     }

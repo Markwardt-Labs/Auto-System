@@ -213,30 +213,30 @@ internal sealed class DesktopLibrary(IInstanceContextAccessor accessor, IDesktop
 
         string owner = "Desktop";
         EnumerationType capability = BuiltinEnumerations.Find("DesktopCapability")!;
-        registry.Function(owner, "Supports(capability: DesktopCapability)", "Tells whether the session offers a DesktopCapability.", arguments => ConditionValue.Of(provider.Profile.Capabilities.Contains(arguments.Member(0, capability).Name)));
-        registry.Function(owner, "Capabilities()", "The DesktopCapability members available now.", _ => Capabilities());
+        registry.FunctionSlot(owner, "Supports(capability: DesktopCapability)", "Tells whether the session offers a DesktopCapability.", arguments => ConditionValue.Of(provider.Profile.Capabilities.Contains(arguments.Member(0, capability).Name)));
+        registry.FunctionSlot(owner, "Capabilities()", "The DesktopCapability members available now.", _ => Capabilities());
         registry.Register(new BuiltinProperty { Owner = owner, Name = "SessionKind", Summary = "The kind of desktop session.", IsStatic = true, Getter = _ => BuiltinEnumerations.Find("SessionKind")!.Member(provider.Profile.Session.Kind) });
         registry.Register(new BuiltinProperty { Owner = owner, Name = "Environment", Summary = "The desktop environment.", IsStatic = true, Getter = _ => BuiltinEnumerations.Find("DesktopEnvironment")!.Member(provider.Profile.Session.Environment) });
-        registry.FunctionTask(owner, "Displays()", "A list of DisplayInformation records.", async (_, cancellation) => ListValue.Of((await provider.Profile.Backend.Displays(cancellation)).Select(display => (ScriptValue)DesktopRecords.DisplayInformation.Create(
+        registry.FunctionTaskSlot(owner, "Displays()", "A list of DisplayInformation records.", async (_, cancellation) => ListValue.Of((await provider.Profile.Backend.Displays(cancellation)).Select(display => (ScriptValue)DesktopRecords.DisplayInformation.Create(
             [new TextValue(display.Name), new IntegerValue(display.X), new IntegerValue(display.Y), new IntegerValue(display.Width), new IntegerValue(display.Height), new NumberValue(display.Scale), ConditionValue.Of(display.IsPrimary)], []))), true);
-        registry.FunctionTask(owner, "Applications()", "A list of ApplicationInformation records.", async (_, cancellation) => ListValue.Of((await Task.Run(() => applications.List(), cancellation)).Select(Record)), true);
-        registry.FunctionTask(owner, "Launch(application)", "Starts an application by its Identifier or ApplicationInformation record.", async (arguments, cancellation) =>
+        registry.FunctionTaskSlot(owner, "Applications()", "A list of ApplicationInformation records.", async (_, cancellation) => ListValue.Of((await Task.Run(() => applications.List(), cancellation)).Select(Record)), true);
+        registry.FunctionTaskSlot(owner, "Launch(application)", "Starts an application by its Identifier or ApplicationInformation record.", async (arguments, cancellation) =>
         {
             Permitted("ControlWindows", "Launching an application");
             return await Launch(arguments[0], cancellation);
         }, true, "ControlWindows");
-        registry.FunctionTask(owner, "Windows(includeOwn = false)", "A list of DesktopWindow records.", async (arguments, cancellation) =>
+        registry.FunctionTaskSlot(owner, "Windows(includeOwn = false)", "A list of DesktopWindow records.", async (arguments, cancellation) =>
         {
             Permitted("ReadWindows", "Listing windows");
             IDesktopBackend backend = Backend("ListWindows");
             return ListValue.Of((await Foreign(backend, arguments.Condition(0), cancellation)).Select(window => Record(window, window.ProcessId == processes.OwnProcessId)));
         }, true, "ReadWindows");
-        registry.FunctionTask(owner, "FindApplication(window)", "The ApplicationInformation of a window's application, or null.", async (arguments, cancellation) =>
+        registry.FunctionTaskSlot(owner, "FindApplication(window)", "The ApplicationInformation of a window's application, or null.", async (arguments, cancellation) =>
         {
             Permitted("ReadWindows", "Finding the application of a window");
             return await FindApplication(arguments[0], cancellation);
         }, true, "ReadWindows");
-        registry.FunctionTask(owner, "FindWindow(title = null, applicationName = null)", "The first matching DesktopWindow, or null.", async (arguments, cancellation) =>
+        registry.FunctionTaskSlot(owner, "FindWindow(title = null, applicationName = null)", "The first matching DesktopWindow, or null.", async (arguments, cancellation) =>
         {
             Permitted("ReadWindows", "Finding a window");
             IDesktopBackend backend = Backend("ListWindows");
@@ -259,35 +259,35 @@ internal sealed class DesktopLibrary(IInstanceContextAccessor accessor, IDesktop
         RegisterWindowControl(registry, owner, "MinimizeWindow", "Minimizes a window.", (backend, window, cancellation) => backend.Minimize(window, cancellation));
         RegisterWindowControl(registry, owner, "MaximizeWindow", "Maximizes a window.", (backend, window, cancellation) => backend.Maximize(window, cancellation));
         RegisterWindowControl(registry, owner, "RestoreWindow", "Restores a minimized or maximized window.", (backend, window, cancellation) => backend.Restore(window, cancellation));
-        registry.FunctionTask(owner, "MoveWindow(window, x, y, width = null, height = null)", "Moves and optionally resizes a window.", async (arguments, cancellation) =>
+        registry.FunctionTaskSlot(owner, "MoveWindow(window, x, y, width = null, height = null)", "Moves and optionally resizes a window.", async (arguments, cancellation) =>
         {
             Permitted("ControlWindows", "Moving a window");
             IDesktopBackend backend = Backend("ControlWindows");
             await backend.Move(WindowId(arguments[0]), Integer(arguments, 1), Integer(arguments, 2), OptionalInteger(arguments, 3), OptionalInteger(arguments, 4), cancellation);
             return NullValue.Instance;
         }, true, "ControlWindows");
-        registry.FunctionTask(owner, "SendKey(key: Key, modifiers: List<ModifierKey> = [])", "Presses and releases a key in the focused application.", async (arguments, cancellation) =>
+        registry.FunctionTaskSlot(owner, "SendKey(key: Key, modifiers: List<ModifierKey> = [])", "Presses and releases a key in the focused application.", async (arguments, cancellation) =>
         {
             Permitted("ControlInput", "Sending a key");
             IDesktopBackend backend = Backend("SendInput");
             await backend.SendKey(arguments.Member(0, BuiltinEnumerations.Key).Name, Modifiers(arguments, 1), cancellation);
             return NullValue.Instance;
         }, true, "ControlInput");
-        registry.FunctionTask(owner, "TypeText(text)", "Types text in the focused application.", async (arguments, cancellation) =>
+        registry.FunctionTaskSlot(owner, "TypeText(text)", "Types text in the focused application.", async (arguments, cancellation) =>
         {
             Permitted("ControlInput", "Typing text");
             IDesktopBackend backend = Backend("SendInput");
             await backend.TypeText(arguments.Text(0), cancellation);
             return NullValue.Instance;
         }, true, "ControlInput");
-        registry.FunctionTask(owner, "MovePointer(x, y)", "Moves the pointer to a position in desktop space.", async (arguments, cancellation) =>
+        registry.FunctionTaskSlot(owner, "MovePointer(x, y)", "Moves the pointer to a position in desktop space.", async (arguments, cancellation) =>
         {
             Permitted("ControlInput", "Moving the pointer");
             IDesktopBackend backend = Backend("SendInput");
             await backend.MovePointer(Integer(arguments, 0), Integer(arguments, 1), cancellation);
             return NullValue.Instance;
         }, true, "ControlInput");
-        registry.FunctionTask(owner, "ClickPointer(button = MouseButton.Left, count = 1)", "Clicks a pointer button at the pointer position.", async (arguments, cancellation) =>
+        registry.FunctionTaskSlot(owner, "ClickPointer(button = MouseButton.Left, count = 1)", "Clicks a pointer button at the pointer position.", async (arguments, cancellation) =>
         {
             Permitted("ControlInput", "Clicking the pointer");
             IDesktopBackend backend = Backend("SendInput");
@@ -295,34 +295,34 @@ internal sealed class DesktopLibrary(IInstanceContextAccessor accessor, IDesktop
             await backend.ClickPointer(arguments.Member(0, BuiltinEnumerations.Find("MouseButton")!).Name, count >= 1 ? count : throw ScriptException.ValueError("The click count must be at least 1"), cancellation);
             return NullValue.Instance;
         }, true, "ControlInput");
-        registry.FunctionTask(owner, "ScrollPointer(deltaX = 0, deltaY = 0)", "Scrolls at the pointer position.", async (arguments, cancellation) =>
+        registry.FunctionTaskSlot(owner, "ScrollPointer(deltaX = 0, deltaY = 0)", "Scrolls at the pointer position.", async (arguments, cancellation) =>
         {
             Permitted("ControlInput", "Scrolling");
             IDesktopBackend backend = Backend("SendInput");
             await backend.ScrollPointer(Integer(arguments, 0), Integer(arguments, 1), cancellation);
             return NullValue.Instance;
         }, true, "ControlInput");
-        registry.FunctionTask(owner, "PointerPosition()", "The pointer position as a Point record.", async (_, cancellation) =>
+        registry.FunctionTaskSlot(owner, "PointerPosition()", "The pointer position as a Point record.", async (_, cancellation) =>
         {
             Permitted("ReadWindows", "Reading the pointer position");
             IDesktopBackend backend = Backend("SendInput");
             DesktopPoint point = await backend.PointerPosition(cancellation);
             return DesktopRecords.Point.Create([new IntegerValue(point.X), new IntegerValue(point.Y)], []);
         }, true, "ReadWindows");
-        registry.FunctionTask(owner, "Screenshot(window = null, x = null, y = null, width = null, height = null, path = null)", "Saves a PNG of a window, a region or the desktop and returns its path.", async (arguments, cancellation) => new TextValue(await Screenshot(arguments, cancellation)), true, "CaptureScreen");
-        registry.FunctionTask(owner, "RegisterHotkey(key: Key, modifiers: List<ModifierKey>, action)", "Calls the function when the key combination is pressed anywhere; returns a Hotkey handle.", async (arguments, cancellation) => await RegisterHotkey(arguments, cancellation), true, "GlobalHotkeys");
-        registry.FunctionTask(owner, "GetDoNotDisturb()", "Whether the desktop's do-not-disturb mode is on.", async (_, cancellation) =>
+        registry.FunctionTaskSlot(owner, "Screenshot(window = null, x = null, y = null, width = null, height = null, path = null)", "Saves a PNG of a window, a region or the desktop and returns its path.", async (arguments, cancellation) => new TextValue(await Screenshot(arguments, cancellation)), true, "CaptureScreen");
+        registry.FunctionTaskSlot(owner, "RegisterHotkey(key: Key, modifiers: List<ModifierKey>, action)", "Calls the function when the key combination is pressed anywhere; returns a Hotkey handle.", async (arguments, cancellation) => await RegisterHotkey(arguments, cancellation), true, "GlobalHotkeys");
+        registry.FunctionTaskSlot(owner, "GetDoNotDisturb()", "Whether the desktop's do-not-disturb mode is on.", async (_, cancellation) =>
         {
             provider.Profile.Require("DoNotDisturb");
-            return ConditionValue.Of(await doNotDisturb.Get(cancellation));
+            return await doNotDisturb.Get(cancellation);
         }, true);
-        registry.FunctionTask(owner, "SetDoNotDisturb(enabled)", "Turns the desktop's do-not-disturb mode on or off.", async (arguments, cancellation) =>
+        registry.FunctionTaskSlot(owner, "SetDoNotDisturb(enabled)", "Turns the desktop's do-not-disturb mode on or off.", async (arguments, cancellation) =>
         {
             provider.Profile.Require("DoNotDisturb");
             await doNotDisturb.Set(arguments.Condition(0), cancellation);
             return NullValue.Instance;
         }, true);
-        registry.MethodTask("Hotkey", "Unregister()", "Releases the hotkey.", async (arguments, _) =>
+        registry.MethodTaskSlot("Hotkey", "Unregister()", "Releases the hotkey.", async (arguments, _) =>
         {
             await arguments.Self<HotkeyValue>().Unregister();
             return NullValue.Instance;
@@ -330,7 +330,7 @@ internal sealed class DesktopLibrary(IInstanceContextAccessor accessor, IDesktop
     }
 
     private void RegisterWindowControl(IBuiltinRegistry registry, string owner, string name, string summary, Func<IDesktopBackend, string, CancellationToken, ValueTask> action)
-        => registry.FunctionTask(owner, $"{name}(window)", summary, async (arguments, cancellation) =>
+        => registry.FunctionTaskSlot(owner, $"{name}(window)", summary, async (arguments, cancellation) =>
         {
             Permitted("ControlWindows", summary);
             IDesktopBackend backend = Backend("ControlWindows");

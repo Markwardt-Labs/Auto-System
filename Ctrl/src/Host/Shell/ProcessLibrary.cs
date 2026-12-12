@@ -117,32 +117,32 @@ internal sealed class ProcessLibrary(IInstanceContextAccessor accessor, IProcess
     {
         string owner = "Process";
         registry.Register(HostRecords.ProcessResult);
-        registry.FunctionTask(owner, $"Run(command, {options})", "Runs a command to its end and returns a ProcessResult.", async (arguments, cancellation) => ResultOf(await Execute(arguments, cancellation)), true, "Shell");
-        registry.FunctionTask(owner, $"Output(command, {options})", "Runs a command and returns its trimmed standard output; a non-zero exit is a ProcessError.", async (arguments, cancellation) =>
+        registry.FunctionTaskSlot(owner, $"Run(command, {options})", "Runs a command to its end and returns a ProcessResult.", async (arguments, cancellation) => ResultOf(await Execute(arguments, cancellation)), true, "Shell");
+        registry.FunctionTaskSlot(owner, $"Output(command, {options})", "Runs a command and returns its trimmed standard output; a non-zero exit is a ProcessError.", async (arguments, cancellation) =>
         {
             ProcessOutcome outcome = await Execute(arguments, cancellation);
             return outcome.ExitCode != 0 || outcome.Signal is not null ? throw Failure(outcome) : outcome.Output.Trim();
         }, true, "Shell");
         registry.Function(owner, $"Start(command, {options})", "Starts a command without waiting and returns a Process handle.", Start, "Shell");
-        registry.Function(owner, "FindExecutable(name)", "The absolute path of an executable on PATH, or null.", arguments => runner.FindExecutable(arguments.Text(0), accessor.Current.Environment.Get("PATH")));
+        registry.FunctionSlot(owner, "FindExecutable(name)", "The absolute path of an executable on PATH, or null.", arguments => runner.FindExecutable(arguments.Text(0), accessor.Current.Environment.Get("PATH")));
 
         registry.Property("Process", "ProcessId", "The operating system process id.", value => ((ProcessValue)value).Process.ProcessId);
         registry.Property("Process", "IsRunning", "Whether the process has not exited yet.", value => ((ProcessValue)value).Process.IsRunning);
         registry.Property("Process", "ExitCode", "The exit code, or null while it runs.", value => ((ProcessValue)value).Process.ExitCode is int code ? (ScriptValue)code : NullValue.Instance);
         registry.Property("Process", "Lines", "A Stream of output lines.", value => ((ProcessValue)value).Lines);
         registry.Property("Process", "ErrorLines", "A Stream of error output lines.", value => ((ProcessValue)value).ErrorLines);
-        registry.MethodTask("Process", "Write(text)", "Writes text to standard input.", async (arguments, cancellation) =>
+        registry.MethodTaskSlot("Process", "Write(text)", "Writes text to standard input.", async (arguments, cancellation) =>
         {
             await arguments.Self<ProcessValue>().Process.Write(arguments.Text(0), cancellation);
             return NullValue.Instance;
         });
-        registry.Method("Process", "CloseInput()", "Closes standard input.", arguments =>
+        registry.MethodSlot("Process", "CloseInput()", "Closes standard input.", arguments =>
         {
             arguments.Self<ProcessValue>().Process.CloseInput();
             return NullValue.Instance;
         });
-        registry.MethodTask("Process", "Wait()", "Waits for the process to exit and returns its ProcessResult without collected output.", async (arguments, cancellation) => await arguments.Self<ProcessValue>().Wait(cancellation));
-        registry.Method("Process", "Kill(signalToSend = Signal.Terminate)", "Sends a signal to the process.", arguments =>
+        registry.MethodTaskSlot("Process", "Wait()", "Waits for the process to exit and returns its ProcessResult without collected output.", async (arguments, cancellation) => await arguments.Self<ProcessValue>().Wait(cancellation));
+        registry.MethodSlot("Process", "Kill(signalToSend = Signal.Terminate)", "Sends a signal to the process.", arguments =>
         {
             arguments.Self<ProcessValue>().Process.Kill(arguments.Member(0, BuiltinEnumerations.Find("Signal")!).Name);
             return NullValue.Instance;

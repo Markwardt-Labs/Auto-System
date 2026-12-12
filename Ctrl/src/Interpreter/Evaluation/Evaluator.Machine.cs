@@ -360,31 +360,50 @@ internal sealed partial class Evaluator
                 return CallArguments.Empty;
             }
 
-            ScriptValue[] values = new ScriptValue[site.Count];
-            for (int index = 0; index < values.Length; index++)
-            {
-                values[index] = registers[first + index].Value!;
-            }
-
-            return new CallArguments { Positional = values };
+            return new CallArguments { PositionalSlots = registers.AsSpan(first, site.Count).ToArray() };
         }
 
-        List<ScriptValue> positional = new(site.Count);
-        List<KeyValuePair<string, ScriptValue>> named = [];
+        List<Slot> positional = new(site.Count);
+        List<KeyValuePair<string, Slot>> named = [];
         for (int index = 0; index < site.Count; index++)
         {
-            ScriptValue value = registers[first + index].Value!;
             if (site.Names?[index] is string name)
             {
-                named.Add(new(name, value));
+                named.Add(new(name, registers[first + index]));
             }
             else
             {
-                positional.Add(value);
+                positional.Add(registers[first + index]);
             }
         }
 
-        return new CallArguments { Positional = positional, Named = named };
+        return new CallArguments { PositionalSlots = [.. positional], NamedSlots = [.. named] };
+    }
+
+    private bool TryGetProperty(Slot target, string member, out Slot value)
+    {
+        value = default;
+        switch (target.Reference)
+        {
+            case NamespaceValue space:
+                if (registry.FindProperty(space.Name, member)?.SlotGetter is { } constant)
+                {
+                    value = constant(null);
+                    return true;
+                }
+
+                return false;
+            case ScriptValue instance and not (RecordValue or TypeValue or ErrorValue or EnumerationMember):
+                if (registry.FindInstanceProperty(instance.TypeName, member)?.SlotGetter is { } getter)
+                {
+                    value = getter(instance);
+                    return true;
+                }
+
+                return false;
+            default:
+                return false;
+        }
     }
 
     private int ParameterIndex(IReadOnlyList<ScriptParameter> parameters, string name)
@@ -454,12 +473,9 @@ internal sealed partial class Evaluator
             return;
         }
 
-        ScriptValue?[] values = function.Bind(Arguments(site, machine.Registers, first));
+        Slot[] values = function.BindSlots(Arguments(site, machine.Registers, first));
         Activation activation = Start(machine, function, code, result);
-        for (int index = 0; index < values.Length; index++)
-        {
-            machine.Registers[activation.Registers + index] = Slot.From(values[index]);
-        }
+        values.CopyTo(machine.Registers, activation.Registers);
     }
 
     private bool Invoke(Machine machine, ValueTask<ScriptValue> task, int target)
@@ -475,25 +491,43 @@ internal sealed partial class Evaluator
         return false;
     }
 
-    private bool TryCallDirect(Machine machine, BuiltinFunction? function, ScriptValue? receiver, CallSite site, int first, int target)
+    private bool TryCallDirect(Machine machine, BuiltinFunction? function, ScriptValue? receiver, CallSite site, int first, int target, out bool completed)
     {
-        if (function?.Direct is not { } direct || function.Stub is not null || site.Names is not null)
+        completed = true;
+        if (function is null || function.Stub is not null || (function.Direct is null && function.DirectTask is null))
         {
             return false;
         }
 
         ThrowIfCancelled(machine);
         Reveal(machine);
-        Slot result = direct(function.Bind(receiver, machine.Registers.AsSpan(first, site.Count)));
-        machine.Registers[target] = result.IsEmpty ? Slot.Null : result;
+        BoundArguments bound = site.Names is null ? function.Bind(receiver, machine.Registers.AsSpan(first, site.Count)) : function.Bind(receiver, Arguments(site, machine.Registers, first));
+        if (function.Direct is { } direct)
+        {
+            Slot result = direct(bound);
+            machine.Registers[target] = result.IsEmpty ? Slot.Null : result;
+            return true;
+        }
+
+        ValueTask<Slot> task = function.DirectTask!(bound, machine.Cancellation);
+        if (task.IsCompleted)
+        {
+            Slot result = task.GetAwaiter().GetResult();
+            machine.Registers[target] = result.IsEmpty ? Slot.Null : result;
+            return true;
+        }
+
+        machine.Target = target;
+        machine.PendingValue = Boxed(task);
+        completed = false;
         return true;
     }
 
     private bool CallValue(Machine machine, ScriptValue callee, CallSite site, int first, int target)
     {
-        if (callee is FunctionValue { Callable: BuiltinCallable builtin } && TryCallDirect(machine, builtin.Function, builtin.Receiver, site, first, target))
+        if (callee is FunctionValue { Callable: BuiltinCallable builtin } && TryCallDirect(machine, builtin.Function, builtin.Receiver, site, first, target, out bool done))
         {
-            return true;
+            return done;
         }
 
         ThrowIfCancelled(machine);
@@ -523,12 +557,9 @@ internal sealed partial class Evaluator
         ThrowIfCancelled(machine);
         if (callee is FunctionValue { Callable: ScriptFunction function } && IsInlinable(function))
         {
-            ScriptValue?[] values = function.Bind(arguments);
+            Slot[] values = function.BindSlots(arguments);
             Activation activation = Start(machine, function, function.Code!, target);
-            for (int index = 0; index < values.Length; index++)
-            {
-                machine.Registers[activation.Registers + index] = Slot.From(values[index]);
-            }
+            values.CopyTo(machine.Registers, activation.Registers);
 
             return true;
         }
@@ -1017,6 +1048,12 @@ internal sealed partial class Evaluator
                                 break;
                             }
 
+                            if (TryGetProperty(r[instruction.B], member, out Slot property))
+                            {
+                                r[instruction.A] = property;
+                                break;
+                            }
+
                             if (r[instruction.B].Reference is MapValue keyed && registry.FindInstanceProperty("Map", member) is null && registry.FindMethod("Map", member) is null)
                             {
                                 r[instruction.A] = keyed.GetSlot(member);
@@ -1201,8 +1238,13 @@ internal sealed partial class Evaluator
                             }
 
                             ScriptValue receiver = r[instruction.B].Value!;
-                            if (TryCallDirect(machine, receiver is NamespaceValue space ? registry.FindFunction(space.Name, site.Name) : operations.FindMethod(receiver, site.Name), receiver is NamespaceValue ? null : receiver, site, activation.Registers + instruction.C, activation.Registers + instruction.A))
+                            if (TryCallDirect(machine, receiver is NamespaceValue space ? registry.FindFunction(space.Name, site.Name) : operations.FindMethod(receiver, site.Name), receiver is NamespaceValue ? null : receiver, site, activation.Registers + instruction.C, activation.Registers + instruction.A, out bool finished))
                             {
+                                if (!finished)
+                                {
+                                    return Pause.Value;
+                                }
+
                                 break;
                             }
 
@@ -1329,11 +1371,11 @@ internal sealed partial class Evaluator
                             ArgumentBuilder builder = (ArgumentBuilder)machine.Iterators[activation.Iterators + instruction.A]!;
                             if (instruction.Operand is string argumentName)
                             {
-                                builder.Named.Add(new(argumentName, r[instruction.B].Value!));
+                                builder.Named.Add(new(argumentName, r[instruction.B]));
                             }
                             else
                             {
-                                builder.Positional.Add(r[instruction.B].Value!);
+                                builder.Positional.Add(r[instruction.B]);
                             }
 
                             break;
@@ -1345,11 +1387,18 @@ internal sealed partial class Evaluator
                             ScriptValue spread = r[instruction.B].Value!;
                             if (spread is MapValue or RecordValue)
                             {
-                                builder.Named.AddRange(operations.SpreadMap(spread));
+                                builder.Named.AddRange(operations.SpreadMap(spread).Select(pair => new KeyValuePair<string, Slot>(pair.Key, Slot.From(pair.Value))));
+                            }
+                            else if (spread is ListValue spreadList)
+                            {
+                                builder.Positional.AddRange(spreadList.Items.ToSlots());
                             }
                             else
                             {
-                                builder.Positional.AddRange(operations.Iterate(spread));
+                                foreach (ScriptValue item in operations.Iterate(spread))
+                                {
+                                    builder.Positional.Add(Slot.From(item));
+                                }
                             }
 
                             break;

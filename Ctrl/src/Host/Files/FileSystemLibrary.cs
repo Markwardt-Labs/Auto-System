@@ -54,75 +54,75 @@ internal sealed class FileSystemLibrary(IInstanceContextAccessor accessor, IFile
         string owner = "FileSystem";
         registry.Register(HostRecords.DirectoryEntry);
         registry.Register(HostRecords.FileChange);
-        registry.FunctionTask(owner, "ReadText(path)", "Reads a file as UTF-8 text.", async (arguments, cancellation) => await files.ReadText(ForRead(arguments, 0, "Reading"), cancellation), true, "ReadFiles");
-        registry.FunctionTask(owner, "ReadLines(path)", "Reads a file as a list of lines.", async (arguments, cancellation) => ListValue.Of(Lines(await files.ReadText(ForRead(arguments, 0, "Reading"), cancellation)).Select(line => (ScriptValue)line)), true, "ReadFiles");
-        registry.FunctionTask(owner, "ReadBytes(path)", "Reads a file as Bytes.", async (arguments, cancellation) => new BytesValue((await files.ReadBytes(ForRead(arguments, 0, "Reading"), cancellation)).Span), true, "ReadFiles");
-        registry.FunctionTask(owner, "WriteText(path, text)", "Atomically replaces a file with text, creating parent folders.", async (arguments, cancellation) =>
+        registry.FunctionTaskSlot(owner, "ReadText(path)", "Reads a file as UTF-8 text.", async (arguments, cancellation) => await files.ReadText(ForRead(arguments, 0, "Reading"), cancellation), true, "ReadFiles");
+        registry.FunctionTaskSlot(owner, "ReadLines(path)", "Reads a file as a list of lines.", async (arguments, cancellation) => ListValue.Of(Lines(await files.ReadText(ForRead(arguments, 0, "Reading"), cancellation)).Select(line => (ScriptValue)line)), true, "ReadFiles");
+        registry.FunctionTaskSlot(owner, "ReadBytes(path)", "Reads a file as Bytes.", async (arguments, cancellation) => new BytesValue((await files.ReadBytes(ForRead(arguments, 0, "Reading"), cancellation)).Span), true, "ReadFiles");
+        registry.FunctionTaskSlot(owner, "WriteText(path, text)", "Atomically replaces a file with text, creating parent folders.", async (arguments, cancellation) =>
         {
             await files.WriteBytes(ForWrite(arguments, 0, "Writing"), Encoding.UTF8.GetBytes(arguments.Text(1)), cancellation);
             return NullValue.Instance;
         }, true, "WriteFiles");
-        registry.FunctionTask(owner, "AppendText(path, text)", "Appends text to a file, creating it and parent folders.", async (arguments, cancellation) =>
+        registry.FunctionTaskSlot(owner, "AppendText(path, text)", "Appends text to a file, creating it and parent folders.", async (arguments, cancellation) =>
         {
             await files.AppendBytes(ForWrite(arguments, 0, "Appending to"), Encoding.UTF8.GetBytes(arguments.Text(1)), cancellation);
             return NullValue.Instance;
         }, true, "WriteFiles");
-        registry.FunctionTask(owner, "WriteBytes(path, data)", "Atomically replaces a file with bytes (or text), creating parent folders.", async (arguments, cancellation) =>
+        registry.FunctionTaskSlot(owner, "WriteBytes(path, data)", "Atomically replaces a file with bytes (or text), creating parent folders.", async (arguments, cancellation) =>
         {
             await files.WriteBytes(ForWrite(arguments, 0, "Writing"), Payload(arguments, 1), cancellation);
             return NullValue.Instance;
         }, true, "WriteFiles");
-        registry.FunctionTask(owner, "Exists(path)", "Whether the path exists.", async (arguments, _) => await files.Exists(ForRead(arguments, 0, "Inspecting")), true, "ReadFiles");
-        registry.FunctionTask(owner, "IsFile(path)", "Whether the path is a file.", async (arguments, _) => await files.IsFile(ForRead(arguments, 0, "Inspecting")), true, "ReadFiles");
-        registry.FunctionTask(owner, "IsDirectory(path)", "Whether the path is a directory.", async (arguments, _) => await files.IsDirectory(ForRead(arguments, 0, "Inspecting")), true, "ReadFiles");
-        registry.FunctionTask(owner, "ListDirectory(path, recursive = false)", "Lists a directory as DirectoryEntry records sorted by path.", async (arguments, cancellation) =>
+        registry.FunctionTaskSlot(owner, "Exists(path)", "Whether the path exists.", async (arguments, _) => await files.Exists(ForRead(arguments, 0, "Inspecting")), true, "ReadFiles");
+        registry.FunctionTaskSlot(owner, "IsFile(path)", "Whether the path is a file.", async (arguments, _) => await files.IsFile(ForRead(arguments, 0, "Inspecting")), true, "ReadFiles");
+        registry.FunctionTaskSlot(owner, "IsDirectory(path)", "Whether the path is a directory.", async (arguments, _) => await files.IsDirectory(ForRead(arguments, 0, "Inspecting")), true, "ReadFiles");
+        registry.FunctionTaskSlot(owner, "ListDirectory(path, recursive = false)", "Lists a directory as DirectoryEntry records sorted by path.", async (arguments, cancellation) =>
             ListValue.Of((await files.List(ForRead(arguments, 0, "Listing"), arguments.Condition(1), cancellation)).Select(Entry)), true, "ReadFiles");
-        registry.FunctionTask(owner, "Glob(pattern, baseDirectory = null, includeDirectories = false)", "Absolute paths matching a glob pattern relative to a base folder.", async (arguments, cancellation) =>
+        registry.FunctionTaskSlot(owner, "Glob(pattern, baseDirectory = null, includeDirectories = false)", "Absolute paths matching a glob pattern relative to a base folder.", async (arguments, cancellation) =>
         {
             string baseDirectory = arguments.IsNull(1) ? accessor.Current.WorkingDirectory : Resolve(arguments.Text(1));
             accessor.Current.Permissions.RequireRead(baseDirectory, "Searching");
             IReadOnlyList<string> matches = await files.Glob(arguments.Text(0), baseDirectory, arguments.Condition(2), cancellation);
             return ListValue.Of(matches.Select(path => (ScriptValue)path));
         }, true, "ReadFiles");
-        registry.FunctionTask(owner, "GetInformation(path)", "One DirectoryEntry, or null when the path does not exist.", async (arguments, _) =>
+        registry.FunctionTaskSlot(owner, "GetInformation(path)", "One DirectoryEntry, or null when the path does not exist.", async (arguments, _) =>
             await files.Describe(ForRead(arguments, 0, "Inspecting")) is FileEntry entry ? Entry(entry) : NullValue.Instance, true, "ReadFiles");
-        registry.FunctionTask(owner, "CreateDirectory(path)", "Creates a directory and its parents.", async (arguments, _) =>
+        registry.FunctionTaskSlot(owner, "CreateDirectory(path)", "Creates a directory and its parents.", async (arguments, _) =>
         {
             await files.CreateDirectory(ForWrite(arguments, 0, "Creating"));
             return NullValue.Instance;
         }, true, "WriteFiles");
-        registry.FunctionTask(owner, "Remove(path, recursive = false)", "Removes a file or directory.", async (arguments, _) =>
+        registry.FunctionTaskSlot(owner, "Remove(path, recursive = false)", "Removes a file or directory.", async (arguments, _) =>
         {
             await files.Remove(ForWrite(arguments, 0, "Removing", false), arguments.Condition(1));
             return NullValue.Instance;
         }, true, "WriteFiles");
-        registry.FunctionTask(owner, "MoveToTrash(path)", "Moves a file or directory to the desktop trash.", async (arguments, _) =>
+        registry.FunctionTaskSlot(owner, "MoveToTrash(path)", "Moves a file or directory to the desktop trash.", async (arguments, _) =>
         {
             await files.MoveToTrash(ForWrite(arguments, 0, "Trashing", false));
             return NullValue.Instance;
         }, true, "WriteFiles");
-        registry.FunctionTask(owner, "Copy(source, destination, overwrite = false, exclude = [])", "Copies a file or folder.", async (arguments, cancellation) =>
+        registry.FunctionTaskSlot(owner, "Copy(source, destination, overwrite = false, exclude = [])", "Copies a file or folder.", async (arguments, cancellation) =>
         {
             string source = ForRead(arguments, 0, "Copying");
             string destination = ForWrite(arguments, 1, "Copying to");
             await files.Copy(source, destination, arguments.Condition(2), Excludes(arguments, 3), cancellation);
             return NullValue.Instance;
         }, true, "WriteFiles");
-        registry.FunctionTask(owner, "Move(source, destination)", "Moves a file or folder.", async (arguments, _) =>
+        registry.FunctionTaskSlot(owner, "Move(source, destination)", "Moves a file or folder.", async (arguments, _) =>
         {
             string source = ForWrite(arguments, 0, "Moving", false);
             string destination = ForWrite(arguments, 1, "Moving to");
             await files.Move(source, destination);
             return NullValue.Instance;
         }, true, "WriteFiles");
-        registry.FunctionTask(owner, "CreateTemporaryDirectory()", "A new temporary directory, removed when the instance ends.", async (_, _) =>
+        registry.FunctionTaskSlot(owner, "CreateTemporaryDirectory()", "A new temporary directory, removed when the instance ends.", async (_, _) =>
         {
             accessor.Current.Permissions.Require("WriteFiles", "Creating a temporary directory");
             string path = await files.CreateTemporaryDirectory();
             accessor.Current.Resources.Track(new TemporaryDirectory(path));
             return path;
         }, true, "WriteFiles");
-        registry.FunctionTask(owner, "Watch(path, recursive = false)", "A Stream of FileChange records, coalesced over 50 milliseconds.", (arguments, _) =>
+        registry.FunctionTaskSlot(owner, "Watch(path, recursive = false)", "A Stream of FileChange records, coalesced over 50 milliseconds.", (arguments, _) =>
         {
             IInstanceContext context = accessor.Current;
             string path = ForRead(arguments, 0, "Watching");
@@ -137,7 +137,7 @@ internal sealed class FileSystemLibrary(IInstanceContextAccessor accessor, IFile
                 context.Resources.Release(watcher);
                 await watcher.DisposeAsync();
             });
-            return ValueTask.FromResult<ScriptValue>(stream);
+            return ValueTask.FromResult<Slot>(stream);
         }, false, "ReadFiles");
     }
 }

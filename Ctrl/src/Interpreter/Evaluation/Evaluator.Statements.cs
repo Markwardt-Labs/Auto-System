@@ -265,7 +265,7 @@ internal sealed partial class Evaluator
     /// <inheritdoc />
     public Variable DeclareDerive(DeriveDeclarationSyntax declaration, IScriptScope scope)
     {
-        IDerivedCell cell = reactive.CreateDerived(declaration.Name, () => EvaluateSynchronously(declaration.Value, scope, null, $"derive {declaration.Name}"));
+        IDerivedCell cell = reactive.CreateDerivedSlot(declaration.Name, () => EvaluateSlotSynchronously(declaration.Value, scope, null, $"derive {declaration.Name}"));
         Variable? existing = scope.FindLocal(declaration.Name);
         Variable variable = existing is { IsInitialized: false, Kind: VariableKind.Derive } ? existing : scope.Add(new Variable(declaration.Name, VariableKind.Derive) { IsPrivate = declaration.IsPrivate });
         variable.Attach(cell);

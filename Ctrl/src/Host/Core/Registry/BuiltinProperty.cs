@@ -21,6 +21,11 @@ internal sealed record BuiltinProperty
     public required Func<ScriptValue?, ScriptValue> Getter { get; init; }
 
     /// <summary>
+    /// Gets the reader that returns its value in a slot, or <see langword="null" /> when only <see cref="Getter"/> exists. The bytecode machine uses it so that an integer, a number or a condition is never boxed.
+    /// </summary>
+    public Func<ScriptValue?, Slot>? SlotGetter { get; init; }
+
+    /// <summary>
     /// Gets whether it belongs to the namespace rather than to the values of a type.
     /// </summary>
     public bool IsStatic { get; init; }

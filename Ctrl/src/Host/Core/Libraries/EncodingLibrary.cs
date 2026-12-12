@@ -18,8 +18,8 @@ internal sealed class EncodingLibrary : IBuiltinLibrary
     /// <inheritdoc />
     public void Register(IBuiltinRegistry registry)
     {
-        registry.Function("Base64", "Encode(value)", "Encodes text (as UTF-8) or Bytes to Base64 text.", arguments => Convert.ToBase64String(DataOf(arguments, 0)));
-        registry.Function("Base64", "Decode(text)", "Decodes Base64 text to Bytes.", arguments =>
+        registry.FunctionSlot("Base64", "Encode(value)", "Encodes text (as UTF-8) or Bytes to Base64 text.", arguments => Convert.ToBase64String(DataOf(arguments, 0)));
+        registry.FunctionSlot("Base64", "Decode(text)", "Decodes Base64 text to Bytes.", arguments =>
         {
             try
             {
@@ -30,7 +30,7 @@ internal sealed class EncodingLibrary : IBuiltinLibrary
                 throw ScriptException.ValueError("The text is not valid Base64");
             }
         });
-        registry.Function("Hash", "Compute(value, algorithm: HashAlgorithm = HashAlgorithm.Sha256)", "The lowercase hexadecimal digest of text or Bytes.", arguments =>
+        registry.FunctionSlot("Hash", "Compute(value, algorithm: HashAlgorithm = HashAlgorithm.Sha256)", "The lowercase hexadecimal digest of text or Bytes.", arguments =>
         {
             byte[] data = DataOf(arguments, 0);
             byte[] digest = arguments.Member(1, BuiltinEnumerations.HashAlgorithm).Name switch
@@ -43,11 +43,11 @@ internal sealed class EncodingLibrary : IBuiltinLibrary
 
             return Convert.ToHexString(digest).ToLowerInvariant();
         });
-        registry.Function("Uuid", "New()", "A random version 4 identifier as text.", _ => Guid.NewGuid().ToString());
-        registry.Function("Url", "Parse(text)", "Splits a URL into a UrlParts record.", arguments => ParseUrl(arguments.Text(0)));
-        registry.Function("Url", "Build(parts)", "Builds URL text from a UrlParts record.", arguments => BuildUrl(arguments.As<RecordValue>(0)));
-        registry.Function("Url", "Encode(text)", "Percent-encodes a component.", arguments => Uri.EscapeDataString(arguments.Text(0)));
-        registry.Function("Url", "Decode(text)", "Decodes a percent-encoded component.", arguments => Uri.UnescapeDataString(arguments.Text(0)));
+        registry.FunctionSlot("Uuid", "New()", "A random version 4 identifier as text.", _ => Guid.NewGuid().ToString());
+        registry.FunctionSlot("Url", "Parse(text)", "Splits a URL into a UrlParts record.", arguments => ParseUrl(arguments.Text(0)));
+        registry.FunctionSlot("Url", "Build(parts)", "Builds URL text from a UrlParts record.", arguments => BuildUrl(arguments.As<RecordValue>(0)));
+        registry.FunctionSlot("Url", "Encode(text)", "Percent-encodes a component.", arguments => Uri.EscapeDataString(arguments.Text(0)));
+        registry.FunctionSlot("Url", "Decode(text)", "Decodes a percent-encoded component.", arguments => Uri.UnescapeDataString(arguments.Text(0)));
     }
 
     private ScriptValue ParseUrl(string text)
