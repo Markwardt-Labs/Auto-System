@@ -501,6 +501,16 @@ internal sealed partial class Evaluator
 
         ThrowIfCancelled(machine);
         Reveal(machine);
+        if (function.IsTransient && site.Names is null && function.Direct is { } transient)
+        {
+            BoundArguments shared = machine.Arguments ??= new BoundArguments(function, null, [], 0, []);
+            function.Rebind(shared, receiver, machine.Registers.AsSpan(first, site.Count));
+            Slot answer = transient(shared);
+            shared.Release();
+            machine.Registers[target] = answer.IsEmpty ? Slot.Null : answer;
+            return true;
+        }
+
         BoundArguments bound = site.Names is null ? function.Bind(receiver, machine.Registers.AsSpan(first, site.Count)) : function.Bind(receiver, Arguments(site, machine.Registers, first));
         if (function.Direct is { } direct)
         {
@@ -521,6 +531,31 @@ internal sealed partial class Evaluator
         machine.PendingValue = Boxed(task);
         completed = false;
         return true;
+    }
+
+    // The built-in a method call reaches, remembered at the call site for the next receiver of the same kind.
+    private BuiltinFunction? FindBuiltin(CallSite site, ScriptValue receiver)
+    {
+        bool isMethod = receiver is not NamespaceValue;
+        string owner = receiver switch
+        {
+            NamespaceValue space => space.Name,
+            RecordValue => "Record",
+            EnumerationMember => "EnumerationMember",
+            _ => receiver.TypeName,
+        };
+        if (site.Builtin is { } known && known.IsMethod == isMethod && known.Owner == owner)
+        {
+            return known;
+        }
+
+        BuiltinFunction? found = isMethod ? operations.FindMethod(receiver, site.Name) : registry.FindFunction(owner, site.Name);
+        if (found is not null)
+        {
+            site.Builtin = found;
+        }
+
+        return found;
     }
 
     private bool CallValue(Machine machine, ScriptValue callee, CallSite site, int first, int target)
@@ -916,6 +951,12 @@ internal sealed partial class Evaluator
                     case OpCode.Subtract:
                         r[instruction.A] = Subtract(r[instruction.B], r[instruction.C]);
                         break;
+                    case OpCode.AddInteger:
+                        r[instruction.A] = Add(r[instruction.B], Slot.FromInteger(instruction.C));
+                        break;
+                    case OpCode.SubtractInteger:
+                        r[instruction.A] = Subtract(r[instruction.B], Slot.FromInteger(instruction.C));
+                        break;
                     case OpCode.Multiply:
                         r[instruction.A] = Multiply(r[instruction.B], r[instruction.C]);
                         break;
@@ -963,6 +1004,48 @@ internal sealed partial class Evaluator
                         break;
                     case OpCode.JumpIfFalse:
                         if (!Truth(r[instruction.B]))
+                        {
+                            activation.Next = instruction.A;
+                        }
+
+                        break;
+                    case OpCode.JumpUnlessLess:
+                        if (!Less(r[instruction.B], r[instruction.C]))
+                        {
+                            activation.Next = instruction.A;
+                        }
+
+                        break;
+                    case OpCode.JumpUnlessLessOrEqual:
+                        if (!LessOrEqual(r[instruction.B], r[instruction.C]))
+                        {
+                            activation.Next = instruction.A;
+                        }
+
+                        break;
+                    case OpCode.JumpUnlessGreater:
+                        if (!Greater(r[instruction.B], r[instruction.C]))
+                        {
+                            activation.Next = instruction.A;
+                        }
+
+                        break;
+                    case OpCode.JumpUnlessGreaterOrEqual:
+                        if (!GreaterOrEqual(r[instruction.B], r[instruction.C]))
+                        {
+                            activation.Next = instruction.A;
+                        }
+
+                        break;
+                    case OpCode.JumpUnlessEqual:
+                        if (!Equal(r[instruction.B], r[instruction.C]))
+                        {
+                            activation.Next = instruction.A;
+                        }
+
+                        break;
+                    case OpCode.JumpUnlessNotEqual:
+                        if (Equal(r[instruction.B], r[instruction.C]))
                         {
                             activation.Next = instruction.A;
                         }
@@ -1143,16 +1226,16 @@ internal sealed partial class Evaluator
                         break;
                     case OpCode.Lambda:
                         {
-                            LambdaExpressionSyntax lambda = (LambdaExpressionSyntax)instruction.Operand!;
-                            r[instruction.A] = Slot.FromReference(new FunctionValue(new ScriptFunction("lambda", lambda.Parameters, null, lambda.Body, null, activation.Scope, this, types, lambda.Span)));
+                            LambdaSite site = (LambdaSite)instruction.Operand!;
+                            r[instruction.A] = Slot.FromReference(new FunctionValue(new ScriptFunction("lambda", site.Lambda.Parameters, null, site.Lambda.Body, null, activation.Scope, this, types, site.Lambda.Span) { Layout = site.Layout }));
                             break;
                         }
 
                     case OpCode.TypedLambda:
                         {
                             LambdaSite site = (LambdaSite)instruction.Operand!;
-                            ScriptType? expected = Expected(site.Expected, machine, activation, r);
-                            r[instruction.A] = Slot.FromReference(new FunctionValue(new ScriptFunction("lambda", site.Lambda.Parameters, null, site.Lambda.Body, null, activation.Scope, this, types, site.Lambda.Span) { ExpectedResult = expected?.CallbackSignature?.ReturnType }));
+                            ScriptType? expected = Expected(site.Expected!, machine, activation, r);
+                            r[instruction.A] = Slot.FromReference(new FunctionValue(new ScriptFunction("lambda", site.Lambda.Parameters, null, site.Lambda.Body, null, activation.Scope, this, types, site.Lambda.Span) { ExpectedResult = expected?.CallbackSignature?.ReturnType, Layout = site.Layout }));
                             break;
                         }
 
@@ -1197,18 +1280,22 @@ internal sealed partial class Evaluator
                         RequireCallable(r[instruction.B].Value!, (string)instruction.Operand!);
                         break;
                     case OpCode.PrepareMethod:
-                        if (r[instruction.B].Reference is TypeValue type && !(type is NamespaceValue && IsNamespaceFunction(type.Name, (string)instruction.Operand!)))
                         {
-                            ScriptValue member = operations.GetMember(type, (string)instruction.Operand!);
-                            RequireCallable(member, $"{type.Name}.{instruction.Operand}");
-                            r[instruction.A] = Slot.From(member);
-                        }
-                        else
-                        {
-                            r[instruction.A] = Slot.Empty;
+                            CallSite site = (CallSite)instruction.Operand!;
+                            if (r[instruction.B].Reference is TypeValue type && !(type is NamespaceValue && (site.Builtin is { IsMethod: false } known && known.Owner == type.Name || IsNamespaceFunction(type.Name, site.Name))))
+                            {
+                                ScriptValue member = operations.GetMember(type, site.Name);
+                                RequireCallable(member, $"{type.Name}.{site.Name}");
+                                r[instruction.A] = Slot.From(member);
+                            }
+                            else
+                            {
+                                r[instruction.A] = Slot.Empty;
+                            }
+
+                            break;
                         }
 
-                        break;
                     case OpCode.Call:
                         if (!CallValue(machine, r[instruction.B].Value!, (CallSite)instruction.Operand!, activation.Registers + instruction.C, activation.Registers + instruction.A))
                         {
@@ -1238,7 +1325,7 @@ internal sealed partial class Evaluator
                             }
 
                             ScriptValue receiver = r[instruction.B].Value!;
-                            if (TryCallDirect(machine, receiver is NamespaceValue space ? registry.FindFunction(space.Name, site.Name) : operations.FindMethod(receiver, site.Name), receiver is NamespaceValue ? null : receiver, site, activation.Registers + instruction.C, activation.Registers + instruction.A, out bool finished))
+                            if (TryCallDirect(machine, FindBuiltin(site, receiver), receiver is NamespaceValue ? null : receiver, site, activation.Registers + instruction.C, activation.Registers + instruction.A, out bool finished))
                             {
                                 if (!finished)
                                 {

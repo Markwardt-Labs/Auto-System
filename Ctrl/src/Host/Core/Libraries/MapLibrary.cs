@@ -76,5 +76,6 @@ internal sealed class MapLibrary : IBuiltinLibrary
             return MapValue.Of(arguments.Self<MapValue>().Entries.Where(entry => !keys.Contains(entry.Key)));
         });
         registry.MethodSlot(type, "Clone(deep = false)", "A copy; deep also copies nested lists, maps, sets and records.", arguments => Cloner.Clone(arguments.Receiver, arguments.Condition(0)));
+        registry.TransientMethods(type, ["ContainsKey", "Get", "Set", "Remove"]);
     }
 }

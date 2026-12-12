@@ -398,10 +398,10 @@ internal sealed partial class BytecodeEmitter(IEvaluator evaluator, ISyntaxWalke
             default:
                 int before = Allocate();
                 read(before);
-                int operand = Operand(assignment.Value);
+                (OpCode code, int operand) = Calculation(assignment);
                 int result = Allocate();
                 span = assignment.Span;
-                Write(Compound(assignment.Operator), result, before, operand);
+                Write(code, result, before, operand);
                 write(result);
                 break;
         }
@@ -440,20 +440,37 @@ internal sealed partial class BytecodeEmitter(IEvaluator evaluator, ISyntaxWalke
                 Aim(skip, Next);
                 break;
             default:
-                int operand = Operand(assignment.Value);
+                (OpCode code, int operand) = Calculation(assignment);
                 span = assignment.Span;
                 if (local.Type is null && local.Kind != VariableKind.Constant)
                 {
-                    Write(Compound(assignment.Operator), local.Slot, local.Slot, operand);
+                    Write(code, local.Slot, local.Slot, operand);
                     break;
                 }
 
                 int result = Allocate();
-                Write(Compound(assignment.Operator), result, local.Slot, operand);
+                Write(code, result, local.Slot, operand);
                 Store(result);
                 break;
         }
     }
+
+    // The instruction of a compound assignment and its last operand, which for adding a literal is the number itself.
+    private (OpCode Code, int Operand) Calculation(AssignmentSyntax assignment)
+        => assignment.Operator switch
+        {
+            AssignmentOperator.AddAssign when Immediate(assignment.Value) is int amount => (OpCode.AddInteger, amount),
+            AssignmentOperator.SubtractAssign when Immediate(assignment.Value) is int amount => (OpCode.SubtractInteger, amount),
+            _ => (Compound(assignment.Operator), Operand(assignment.Value)),
+        };
+
+    private int? Immediate(ExpressionSyntax expression)
+        => expression switch
+        {
+            GroupExpressionSyntax group => Immediate(group.Inner),
+            IntegerLiteralSyntax { Value: >= int.MinValue and <= int.MaxValue } integer => (int)integer.Value,
+            _ => null,
+        };
 
     private OpCode Compound(AssignmentOperator op)
         => op switch
@@ -492,14 +509,41 @@ internal sealed partial class BytecodeEmitter(IEvaluator evaluator, ISyntaxWalke
         }
     }
 
+    // Writes the jump taken when the condition is false, and returns it to be aimed. A comparison does it in one instruction.
     private int Condition(ExpressionSyntax condition)
     {
+        if (condition is GroupExpressionSyntax group)
+        {
+            return Condition(group.Inner);
+        }
+
         int mark = registers;
-        int value = Operand(condition);
-        int jump = Write(OpCode.JumpIfFalse, 0, value);
+        int jump;
+        if (condition is BinaryExpressionSyntax binary && Branch(binary.Operator) is OpCode branch)
+        {
+            (int left, int right) = Operands(binary);
+            jump = Write(branch, 0, left, right);
+        }
+        else
+        {
+            jump = Write(OpCode.JumpIfFalse, 0, Operand(condition));
+        }
+
         registers = mark;
         return jump;
     }
+
+    private OpCode? Branch(BinaryOperator op)
+        => op switch
+        {
+            BinaryOperator.Less => OpCode.JumpUnlessLess,
+            BinaryOperator.LessOrEqual => OpCode.JumpUnlessLessOrEqual,
+            BinaryOperator.Greater => OpCode.JumpUnlessGreater,
+            BinaryOperator.GreaterOrEqual => OpCode.JumpUnlessGreaterOrEqual,
+            BinaryOperator.Equal => OpCode.JumpUnlessEqual,
+            BinaryOperator.NotEqual => OpCode.JumpUnlessNotEqual,
+            _ => null,
+        };
 
     private void While(WhileStatementSyntax statement)
     {
@@ -803,14 +847,7 @@ internal sealed partial class BytecodeEmitter(IEvaluator evaluator, ISyntaxWalke
                 break;
             case LambdaExpressionSyntax lambda:
                 Capture(lambda);
-                if (expected is null)
-                {
-                    Write(OpCode.Lambda, target, 0, 0, lambda);
-                }
-                else
-                {
-                    Write(OpCode.TypedLambda, target, 0, 0, new LambdaSite(lambda, expected));
-                }
+                Write(expected is null ? OpCode.Lambda : OpCode.TypedLambda, target, 0, 0, new LambdaSite(lambda, expected));
 
                 break;
             case ListExpressionSyntax list:
@@ -922,28 +959,40 @@ internal sealed partial class BytecodeEmitter(IEvaluator evaluator, ISyntaxWalke
             case BinaryOperator.Pipe:
                 Pipe(binary, target);
                 break;
+            case BinaryOperator.Add or BinaryOperator.Subtract when Immediate(binary.Right) is int amount:
+                int source = Operand(binary.Left);
+                span = binary.Span;
+                Write(binary.Operator == BinaryOperator.Add ? OpCode.AddInteger : OpCode.SubtractInteger, target, source, amount);
+                break;
             default:
-                int left;
-                int right;
-                if (binary.Operator is BinaryOperator.Equal or BinaryOperator.NotEqual && IsShorthand(binary.Left) && !IsShorthand(binary.Right))
-                {
-                    right = Operand(binary.Right);
-                    left = Operand(binary.Left, new Expectation { Kind = ExpectationKind.Like, Register = right });
-                }
-                else
-                {
-                    left = Operand(binary.Left);
-                    right = Operand(binary.Right, binary.Operator is BinaryOperator.Equal or BinaryOperator.NotEqual ? new Expectation { Kind = ExpectationKind.Like, Register = left } : null);
-                }
-
-                if (binary.Operator is not (BinaryOperator.Equal or BinaryOperator.NotEqual))
-                {
-                    span = binary.Span;
-                }
-
+                (int left, int right) = Operands(binary);
                 Write(Operation(binary.Operator), target, left, right);
                 break;
         }
+    }
+
+    // Evaluates both sides of a binary operator, and notes where the operator is for the errors it can raise.
+    private (int Left, int Right) Operands(BinaryExpressionSyntax binary)
+    {
+        int left;
+        int right;
+        if (binary.Operator is BinaryOperator.Equal or BinaryOperator.NotEqual && IsShorthand(binary.Left) && !IsShorthand(binary.Right))
+        {
+            right = Operand(binary.Right);
+            left = Operand(binary.Left, new Expectation { Kind = ExpectationKind.Like, Register = right });
+        }
+        else
+        {
+            left = Operand(binary.Left);
+            right = Operand(binary.Right, binary.Operator is BinaryOperator.Equal or BinaryOperator.NotEqual ? new Expectation { Kind = ExpectationKind.Like, Register = left } : null);
+        }
+
+        if (binary.Operator is not (BinaryOperator.Equal or BinaryOperator.NotEqual))
+        {
+            span = binary.Span;
+        }
+
+        return (left, right);
     }
 
     private OpCode Operation(BinaryOperator op)

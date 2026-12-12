@@ -146,6 +146,46 @@ public sealed class BuiltinRegistryTests
     }
 
     [Fact]
+    public void ReusedArgumentsKeepNothingOfTheCallBefore()
+    {
+        BuiltinFunction first = Define("F(a, b = 2, c?)");
+        BuiltinFunction second = Define("G(a)");
+        BoundArguments shared = new(first, null, [], 0, []);
+
+        first.Rebind(shared, V.S("on"), [V.I(1), V.I(5), V.I(6)]);
+        V.Eq(V.I(5), shared[1]);
+        Assert.True(shared.IsProvided(2));
+        shared.Release();
+
+        first.Rebind(shared, null, [V.I(1)]);
+        V.Eq(V.I(2), shared[1]);
+        V.Eq(V.Null, shared[2]);
+        V.Eq(V.Null, shared.Receiver);
+        Assert.False(shared.IsProvided(2));
+        shared.Release();
+
+        second.Rebind(shared, null, [V.I(9)]);
+        Assert.Same(second, shared.Function);
+        V.Eq(V.I(9), shared[0]);
+    }
+
+    [Fact]
+    public void OnlyRegisteredBuiltinsCanBeDeclaredTransient()
+    {
+        BuiltinRegistry registry = new();
+        registry.Function("Test", "F()", "s", _ => V.Null);
+        registry.Method("Test", "M()", "s", _ => V.Null);
+
+        registry.TransientFunctions("Test", ["F"]);
+        registry.TransientMethods("Test", ["M"]);
+
+        Assert.True(registry.FindFunction("Test", "F")!.IsTransient);
+        Assert.True(registry.FindMethod("Test", "M")!.IsTransient);
+        Assert.Throws<InvalidOperationException>(() => registry.TransientFunctions("Test", ["M"]));
+        Assert.Throws<InvalidOperationException>(() => registry.TransientMethods("Test", ["F"]));
+    }
+
+    [Fact]
     public void DuplicateRegistrationsAreRejected()
     {
         BuiltinRegistry registry = new();

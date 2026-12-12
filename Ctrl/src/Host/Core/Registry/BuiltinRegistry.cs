@@ -357,6 +357,33 @@ internal static class BuiltinRegistryExtensions
             => registry.Register(Create(owner, signature, summary, (arguments, cancellation) => Boxed(body(arguments, cancellation)), false, suspends, permission, null, body));
 
         /// <summary>
+        /// Declares that global or namespace functions, registered before, keep no reference to their arguments once they return and never call back into a script, so that the bytecode machine may use one
+        /// arguments object for call after call. A function that stores its arguments, captures them in something that outlives the call or calls a script must not be named here.
+        /// </summary>
+        /// <param name="owner">The namespace, or an empty string for a global.</param>
+        /// <param name="names">The function names.</param>
+        public void TransientFunctions(string owner, IReadOnlyList<string> names)
+        {
+            foreach (string name in names)
+            {
+                (registry.FindFunction(owner, name) ?? throw new InvalidOperationException($"There is no built-in function {name} to declare transient")).IsTransient = true;
+            }
+        }
+
+        /// <summary>
+        /// Declares that methods, registered before, keep no reference to their arguments once they return and never call back into a script, as <c>TransientFunctions</c> does for functions.
+        /// </summary>
+        /// <param name="type">The receiver's type name.</param>
+        /// <param name="names">The method names.</param>
+        public void TransientMethods(string type, IReadOnlyList<string> names)
+        {
+            foreach (string name in names)
+            {
+                (registry.FindMethod(type, name) ?? throw new InvalidOperationException($"There is no built-in method {name} of {type} to declare transient")).IsTransient = true;
+            }
+        }
+
+        /// <summary>
         /// Registers a synchronous method.
         /// </summary>
         /// <param name="type">The receiver's type name.</param>

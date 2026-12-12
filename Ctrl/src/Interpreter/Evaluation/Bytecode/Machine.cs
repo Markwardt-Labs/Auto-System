@@ -41,6 +41,11 @@ internal sealed class Machine
     public ExecutionFrame? Caller { get; set; }
 
     /// <summary>
+    /// Gets or sets the arguments object that calls of built-ins which keep no reference to it share.
+    /// </summary>
+    public BoundArguments? Arguments { get; set; }
+
+    /// <summary>
     /// Gets or sets the token of the task.
     /// </summary>
     public CancellationToken Cancellation { get; set; }
@@ -143,6 +148,7 @@ internal sealed class Machine
             Pop();
         }
 
+        Arguments?.Release();
         Caller = null;
         Cancellation = default;
         Result = Slot.Null;

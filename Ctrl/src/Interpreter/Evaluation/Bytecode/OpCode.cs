@@ -44,6 +44,12 @@ internal enum OpCode
     /// <summary>Register <c>A</c> takes <c>B - C</c>.</summary>
     Subtract,
 
+    /// <summary>Register <c>A</c> takes register <c>B</c> plus the integer <c>C</c> itself.</summary>
+    AddInteger,
+
+    /// <summary>Register <c>A</c> takes register <c>B</c> minus the integer <c>C</c> itself.</summary>
+    SubtractInteger,
+
     /// <summary>Register <c>A</c> takes <c>B * C</c>.</summary>
     Multiply,
 
@@ -91,6 +97,24 @@ internal enum OpCode
 
     /// <summary>Execution continues at <c>A</c> when condition <c>B</c> is false.</summary>
     JumpIfFalse,
+
+    /// <summary>Execution continues at <c>A</c> unless <c>B &lt; C</c>.</summary>
+    JumpUnlessLess,
+
+    /// <summary>Execution continues at <c>A</c> unless <c>B &lt;= C</c>.</summary>
+    JumpUnlessLessOrEqual,
+
+    /// <summary>Execution continues at <c>A</c> unless <c>B &gt; C</c>.</summary>
+    JumpUnlessGreater,
+
+    /// <summary>Execution continues at <c>A</c> unless <c>B &gt;= C</c>.</summary>
+    JumpUnlessGreaterOrEqual,
+
+    /// <summary>Execution continues at <c>A</c> unless <c>B == C</c>.</summary>
+    JumpUnlessEqual,
+
+    /// <summary>Execution continues at <c>A</c> unless <c>B != C</c>.</summary>
+    JumpUnlessNotEqual,
 
     /// <summary>Execution continues at <c>A</c> when register <c>B</c> is not null.</summary>
     JumpIfNotNull,

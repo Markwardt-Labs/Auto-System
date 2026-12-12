@@ -10,26 +10,60 @@ namespace Markwardt.ControlScript;
 /// <param name="extraNamed">The named arguments no parameter took, for functions that accept any.</param>
 internal sealed class BoundArguments(BuiltinFunction function, ScriptValue? receiver, Slot[] values, ulong provided, IReadOnlyList<KeyValuePair<string, ScriptValue>> extraNamed)
 {
+    private Slot[] values = values;
+    private ulong provided = provided;
+
     /// <summary>
     /// Gets the called function.
     /// </summary>
-    public BuiltinFunction Function { get; } = function;
+    public BuiltinFunction Function { get; private set; } = function;
 
     /// <summary>
     /// Gets the receiver of a method call.
     /// </summary>
-    public ScriptValue Receiver { get; } = receiver ?? NullValue.Instance;
+    public ScriptValue Receiver { get; private set; } = receiver ?? NullValue.Instance;
 
     /// <summary>
     /// Gets the named arguments no parameter took.
     /// </summary>
-    public IReadOnlyList<KeyValuePair<string, ScriptValue>> ExtraNamed { get; } = extraNamed;
+    public IReadOnlyList<KeyValuePair<string, ScriptValue>> ExtraNamed { get; private set; } = extraNamed;
 
     /// <summary>
     /// Gets the value of a parameter.
     /// </summary>
     /// <param name="index">The parameter index.</param>
     public ScriptValue this[int index] => values[index].Value!;
+
+    /// <summary>
+    /// Gets a value buffer for another call of a function that keeps no reference to its arguments, reusing this one when it is large enough.
+    /// </summary>
+    /// <param name="count">How many parameters the function has.</param>
+    /// <returns>The buffer, whose first <paramref name="count"/> entries the binding fills.</returns>
+    public Slot[] Buffer(int count)
+        => values.Length >= count ? values : values = new Slot[Math.Max(count, 4)];
+
+    /// <summary>
+    /// Makes this the arguments of another call, after its values were written into <see cref="Buffer"/>.
+    /// </summary>
+    /// <param name="called">The called function.</param>
+    /// <param name="on">The receiver of a method call, or <see langword="null" />.</param>
+    /// <param name="given">A bit for each parameter that was given by the caller.</param>
+    public void Reuse(BuiltinFunction called, ScriptValue? on, ulong given)
+    {
+        Function = called;
+        Receiver = on ?? NullValue.Instance;
+        provided = given;
+        ExtraNamed = [];
+    }
+
+    /// <summary>
+    /// Lets go of the values of a call that has ended, so that reusing the arguments keeps nothing alive.
+    /// </summary>
+    public void Release()
+    {
+        Array.Clear(values);
+        Receiver = NullValue.Instance;
+    }
 
     /// <summary>
     /// Gets the value of a parameter without boxing an integer, a number or a condition.

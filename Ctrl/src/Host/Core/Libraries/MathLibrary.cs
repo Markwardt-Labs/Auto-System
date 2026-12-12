@@ -139,5 +139,6 @@ internal sealed class MathLibrary(IValueOperations operations) : IBuiltinLibrary
 
             return NullValue.Instance;
         });
+        registry.TransientFunctions(owner, ["Absolute", "Sign", "FloorDivide", "Minimum", "Maximum", "Clamp", "Floor", "Ceiling", "Truncate", "Round", "SquareRoot", "Power", "Exponential", "Logarithm", "Sine", "Cosine", "Tangent", "ArcSine", "ArcCosine", "ArcTangent", "ArcTangent2", "Interpolate", "IsNotANumber", "Random", "RandomInteger", "Seed"]);
     }
 }

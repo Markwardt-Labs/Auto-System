@@ -212,6 +212,7 @@ internal sealed class ListLibrary(IValueOperations operations) : IBuiltinLibrary
         });
         registry.MethodSlot(type, "Flatten()", "Expands the items that are lists by one level.", arguments => ListValue.Of(arguments.Self<ListValue>().Items.SelectMany(item => item is ListValue inner ? inner.Items : [item])));
         registry.MethodSlot(type, "Clone(deep = false)", "A copy; deep also copies nested lists, maps, sets and records.", arguments => Cloner.Clone(arguments.Receiver, arguments.Condition(0)));
+        registry.TransientMethods(type, ["RemoveLast", "Insert", "RemoveAt", "Remove", "IndexOf", "Contains", "Join", "First", "Last", "Minimum", "Maximum", "Take", "Skip", "TakeLast", "SkipLast"]);
     }
 
     private async ValueTask<List<ScriptValue>> Sort(ListValue list, IScriptCallable? keySelector, CancellationToken cancellation = default)

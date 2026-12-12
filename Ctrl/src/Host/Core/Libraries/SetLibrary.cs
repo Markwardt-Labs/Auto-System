@@ -42,6 +42,7 @@ internal sealed class SetLibrary(IValueOperations operations) : IBuiltinLibrary
             return SetValue.Of(arguments.Self<SetValue>().Items.Where(item => !other.Contains(item)));
         });
         registry.MethodSlot(type, "ToList()", "A list in insertion order.", arguments => ListValue.Of(arguments.Self<SetValue>().Items));
+        registry.TransientMethods(type, ["Remove", "Contains"]);
     }
 
     private List<ScriptValue> Other(BoundArguments arguments)

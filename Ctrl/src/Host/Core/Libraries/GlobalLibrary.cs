@@ -31,6 +31,7 @@ internal sealed class GlobalLibrary(IValueOperations operations, IOutput output,
         registry.Function(string.Empty, "AssertEqual(expected, actual)", "Throws AssertionError with a structural description of the difference when the values are not equal.", AssertEqual);
         registry.FunctionTask(string.Empty, "AssertThrows(kind, action)", "Throws AssertionError unless calling the function throws an error of that kind; returns the error.", AssertThrows);
         registry.FunctionTask(string.Empty, "Retry(action, attempts = 3, delay = 1Second, shouldRetry = null)", "Calls the function until it returns without throwing, waiting between attempts.", Retry, true);
+        registry.TransientFunctions(string.Empty, ["Dump", "TypeOf", "ToText", "ToInteger", "ToNumber"]);
     }
 
     private ScriptValue Range(BoundArguments arguments)

@@ -32,6 +32,7 @@ internal sealed class TextLibrary(IValueOperations operations) : IBuiltinLibrary
         registry.MethodSlot(type, "ToInteger(fallback?)", "Converts to an integer.", arguments => operations.ToInteger(arguments.Receiver, arguments.IsProvided(0) ? arguments[0] : null));
         registry.MethodSlot(type, "ToNumber(fallback?)", "Converts to a number.", arguments => operations.ToNumber(arguments.Receiver, arguments.IsProvided(0) ? arguments[0] : null));
         registry.MethodSlot(type, "ToBytes()", "The UTF-8 encoding as Bytes.", arguments => new BytesValue(Encoding.UTF8.GetBytes(Text(arguments))));
+        registry.TransientMethods(type, ["ToUpperCase", "ToLowerCase", "Trim", "TrimStart", "TrimEnd", "Split", "Lines", "StartsWith", "EndsWith", "Contains", "IndexOf", "Replace", "Repeat", "PadStart", "PadEnd", "ToInteger", "ToNumber"]);
     }
 
     private string Text(BoundArguments arguments)

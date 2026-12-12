@@ -127,13 +127,14 @@ internal sealed partial class BytecodeEmitter
     {
         int callee;
         int member = -1;
+        int prepare = -1;
         if (call.Callee is MemberExpressionSyntax access && !call.IsOptional)
         {
             callee = ChainOperand(access.Target, exits);
             Optional(access.IsOptional, callee, exits);
             member = Allocate();
             span = access.Span;
-            Write(OpCode.PrepareMethod, member, callee, 0, access.Name);
+            prepare = Write(OpCode.PrepareMethod, member, callee);
         }
         else
         {
@@ -145,7 +146,7 @@ internal sealed partial class BytecodeEmitter
         string name = call.Callee is MemberExpressionSyntax method ? method.Name : Describe(call.Callee);
         if (call.Arguments.Any(argument => argument.Value is SpreadSyntax))
         {
-            SpreadCall(call, target, piped, callee, member, name);
+            SpreadCall(call, target, piped, callee, member, prepare, name);
             return;
         }
 
@@ -173,10 +174,20 @@ internal sealed partial class BytecodeEmitter
             Name = name,
             Member = member,
         };
+        Prepared(prepare, site);
         Write(member < 0 ? OpCode.Call : OpCode.CallMethod, target, callee, first, site);
     }
 
-    private void SpreadCall(CallExpressionSyntax call, int target, int piped, int callee, int member, string name)
+    // The instruction that prepares a method call shares its site, which is only complete after the arguments are emitted.
+    private void Prepared(int prepare, CallSite site)
+    {
+        if (prepare >= 0)
+        {
+            instructions[prepare] = instructions[prepare] with { Operand = site };
+        }
+    }
+
+    private void SpreadCall(CallExpressionSyntax call, int target, int piped, int callee, int member, int prepare, string name)
     {
         int arguments = iterators++;
         maximumIterators = Math.Max(maximumIterators, iterators);
@@ -204,7 +215,9 @@ internal sealed partial class BytecodeEmitter
         }
 
         span = call.Span;
-        Write(member < 0 ? OpCode.CallSpread : OpCode.CallMethodSpread, target, callee, arguments, new CallSite { Count = 0, Names = null, Name = name, Member = member });
+        CallSite site = new() { Count = 0, Names = null, Name = name, Member = member };
+        Prepared(prepare, site);
+        Write(member < 0 ? OpCode.CallSpread : OpCode.CallMethodSpread, target, callee, arguments, site);
         iterators--;
     }
 

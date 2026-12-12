@@ -59,4 +59,29 @@ public sealed class BytecodeCompilerTests
         Assert.Contains(body.Instructions, instruction => instruction.Code == OpCode.BindCell);
         Assert.True(body.NeedsScope);
     }
+
+    [Theory]
+    [InlineData("<", OpCode.JumpUnlessLess)]
+    [InlineData("<=", OpCode.JumpUnlessLessOrEqual)]
+    [InlineData(">", OpCode.JumpUnlessGreater)]
+    [InlineData(">=", OpCode.JumpUnlessGreaterOrEqual)]
+    [InlineData("==", OpCode.JumpUnlessEqual)]
+    [InlineData("!=", OpCode.JumpUnlessNotEqual)]
+    public async Task AComparisonUsedAsAConditionBranchesInOneInstruction(string comparison, object branch)
+    {
+        CompiledBody body = (await Compile($"function Pick(a, b)\n  if a {comparison} b\n    1"))!;
+
+        Assert.Contains(body.Instructions, instruction => instruction.Code.Equals(branch));
+        Assert.DoesNotContain(body.Instructions, instruction => instruction.Code == OpCode.JumpIfFalse);
+    }
+
+    [Fact]
+    public async Task AddingAndSubtractingALiteralNeedsNoRegisterForIt()
+    {
+        CompiledBody body = (await Compile("function Step(n)\n  n += 2\n  n - 1"))!;
+
+        Assert.Contains(body.Instructions, instruction => instruction is { Code: OpCode.AddInteger, C: 2 });
+        Assert.Contains(body.Instructions, instruction => instruction is { Code: OpCode.SubtractInteger, C: 1 });
+        Assert.DoesNotContain(body.Instructions, instruction => instruction.Code == OpCode.Constant);
+    }
 }

@@ -37,6 +37,11 @@ internal sealed record BuiltinFunction
     public Func<BoundArguments, CancellationToken, ValueTask<Slot>>? DirectTask { get; init; }
 
     /// <summary>
+    /// Gets or sets whether <see cref="Direct"/> keeps no reference to its arguments once it has returned and never calls back into a script, so the caller may use the same arguments object again.
+    /// </summary>
+    public bool IsTransient { get; set; }
+
+    /// <summary>
     /// Gets the documentation summary.
     /// </summary>
     public string Summary { get; init; } = string.Empty;
@@ -100,6 +105,26 @@ internal sealed record BuiltinFunction
     public BoundArguments Bind(ScriptValue? receiver, ReadOnlySpan<Slot> positional, IReadOnlyList<KeyValuePair<string, Slot>>? named = null, bool trimExcess = false)
     {
         Slot[] values = new Slot[Parameters.Count];
+        ulong provided = Fill(values, positional, named, trimExcess, out List<KeyValuePair<string, ScriptValue>>? extra);
+        return new BoundArguments(this, receiver, values, provided, extra ?? []);
+    }
+
+    /// <summary>
+    /// Matches positional arguments to parameters in an arguments object that is used again, which only a function with <see cref="IsTransient"/> allows.
+    /// </summary>
+    /// <param name="reused">The arguments to write into.</param>
+    /// <param name="receiver">The receiver of a method call, or <see langword="null" />.</param>
+    /// <param name="positional">The positional arguments.</param>
+    /// <exception cref="ScriptException">A <c>TypeError</c> for a missing argument or too many positional arguments.</exception>
+    public void Rebind(BoundArguments reused, ScriptValue? receiver, ReadOnlySpan<Slot> positional)
+    {
+        Slot[] values = reused.Buffer(Parameters.Count);
+        reused.Reuse(this, receiver, Fill(values, positional, null, false, out _));
+    }
+
+    // Writes one value for each parameter and gives the bits of those the caller provided.
+    private ulong Fill(Slot[] values, ReadOnlySpan<Slot> positional, IReadOnlyList<KeyValuePair<string, Slot>>? named, bool trimExcess, out List<KeyValuePair<string, ScriptValue>>? extra)
+    {
         ulong provided = 0;
         int restIndex = -1;
         int positionalCount = 0;
@@ -132,7 +157,7 @@ internal sealed record BuiltinFunction
             }
         }
 
-        List<KeyValuePair<string, ScriptValue>>? extra = null;
+        extra = null;
         foreach (KeyValuePair<string, Slot> pair in named ?? [])
         {
             int index = Parameters.ToList().FindIndex(parameter => parameter.Name == pair.Key && !parameter.IsRest && !parameter.IsNamedCollector);
@@ -186,7 +211,7 @@ internal sealed record BuiltinFunction
             }
         }
 
-        return new BoundArguments(this, receiver, values, provided, extra ?? []);
+        return provided;
     }
 
     /// <summary>

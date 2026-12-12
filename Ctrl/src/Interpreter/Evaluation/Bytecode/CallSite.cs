@@ -24,4 +24,9 @@ internal sealed record CallSite
     /// Gets the register that holds the member of a type being called, for a method call.
     /// </summary>
     public int Member { get; init; }
+
+    /// <summary>
+    /// Gets or sets the built-in this place called last, so that the next call on the same kind of receiver does not look it up again. It is checked against the receiver before it is used.
+    /// </summary>
+    public BuiltinFunction? Builtin { get; set; }
 }

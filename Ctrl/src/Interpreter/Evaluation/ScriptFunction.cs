@@ -45,7 +45,7 @@ internal sealed class ScriptFunction : IScriptCallable
     }
 
     private readonly IFunctionRunner runner;
-    private int? requiredArguments;
+    private ParameterLayout? layout;
     private readonly ITypeResolver types;
     private readonly TypeSyntax? returnTypeSyntax;
     private SemaphoreSlim? queue;
@@ -55,7 +55,6 @@ internal sealed class ScriptFunction : IScriptCallable
     private IReadOnlyList<ScriptParameter>? resolved;
     private ScriptType? returnType;
     private bool returnTypeResolved;
-    private int? restIndex;
 
     /// <inheritdoc />
     public string Name { get; }
@@ -86,22 +85,18 @@ internal sealed class ScriptFunction : IScriptCallable
     public IReadOnlyList<ParameterSyntax> ParameterSyntaxes { get; }
 
     /// <summary>
+    /// Gets the parameter layout, which a closure gets from the place that makes it so that it is worked out once.
+    /// </summary>
+    public ParameterLayout Layout
+    {
+        get => layout ??= new(ParameterSyntaxes);
+        init => layout = value;
+    }
+
+    /// <summary>
     /// Gets how many positional arguments a caller must pass: the parameters without a default. A required parameter after a rest parameter can never be passed by position.
     /// </summary>
-    public int RequiredArgumentCount
-    {
-        get
-        {
-            if (requiredArguments is int known)
-            {
-                return known;
-            }
-
-            int required = ParameterSyntaxes.Count(parameter => !parameter.IsRest && parameter.Default is null);
-            requiredArguments = ParameterSyntaxes.SkipWhile(parameter => !parameter.IsRest).Any(parameter => !parameter.IsRest && parameter.Default is null) ? int.MaxValue : required;
-            return requiredArguments.Value;
-        }
-    }
+    public int RequiredArgumentCount => Layout.RequiredArgumentCount;
 
     /// <summary>
     /// Gets how many positional arguments the function takes, or <see cref="int.MaxValue" /> with a rest parameter.
@@ -151,7 +146,7 @@ internal sealed class ScriptFunction : IScriptCallable
     /// <summary>
     /// Gets the parameters with their annotations resolved; an unknown annotation name fails on first access.
     /// </summary>
-    public IReadOnlyList<ScriptParameter> Parameters => resolved ??= [.. ParameterSyntaxes.Select(syntax => new ScriptParameter
+    public IReadOnlyList<ScriptParameter> Parameters => resolved ??= Layout.Untyped ?? [.. ParameterSyntaxes.Select(syntax => new ScriptParameter
     {
         Name = syntax.Name,
         Syntax = syntax,
@@ -163,7 +158,7 @@ internal sealed class ScriptFunction : IScriptCallable
     /// <summary>
     /// Gets the position of the rest parameter, or -1.
     /// </summary>
-    public int RestIndex => restIndex ??= Parameters.ToList().FindIndex(parameter => parameter.IsRest);
+    public int RestIndex => Layout.RestIndex;
 
     /// <summary>
     /// Gets what executes the body.
