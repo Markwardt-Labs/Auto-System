@@ -250,6 +250,28 @@ public sealed class CliBinaryTests : IDisposable
     }
 
     [Fact]
+    public async Task StandardInputReachesAScriptInARuntimeAsItIs()
+    {
+        string script = TrustedFile("Read.ctrl", "function Main()\n  let line = Console.ReadLine()\n  let rest = Console.ReadAll()\n  Print(\"{line}|{rest.Length}|{rest}\")\n");
+
+        CliResult result = await Run("one\r\ntwé\r\nthree", "--runtime", "t1", "--daemon", "--headless", script);
+
+        Assert.True(result.Exit == 0, result.Error);
+        Assert.Equal("one|10|twé\r\nthree", result.Output.TrimEnd('\n'));
+    }
+
+    [Fact]
+    public async Task InputLargerThanAProtocolMessageReachesAScriptInARuntime()
+    {
+        string script = TrustedFile("Count.ctrl", "function Main()\n  Print(Console.ReadAll().Length)\n");
+
+        CliResult result = await Run(new string('x', 6_000_000), "--runtime", "t1", "--daemon", "--headless", script);
+
+        Assert.True(result.Exit == 0, result.Error);
+        Assert.Equal("6000000", result.Output.Trim());
+    }
+
+    [Fact]
     public async Task AnUntrustedFileExitsSeventySevenWithoutRunning()
     {
         string file = folder.Write("work/Untrusted.ctrl", "function Main()\n  Print(\"should not run\")\n");

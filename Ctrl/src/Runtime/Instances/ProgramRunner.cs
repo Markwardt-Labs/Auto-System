@@ -42,27 +42,33 @@ internal sealed class ProgramRunner(IInstanceManager manager, ILogSink log, IToo
                 }
             }
         });
+        void Follow(string id)
+        {
+            lock (gate)
+            {
+                identifier = id;
+                foreach (LogEntry entry in early.Where(entry => entry.Instance == id))
+                {
+                    Write(terminal, printed, entry);
+                }
+
+                early.Clear();
+            }
+        }
+
+        // Followed from before its code runs: top-level code finishes before the start does, and a prompt it prints has to be seen before it reads the answer.
         IInstance instance;
         try
         {
-            instance = await manager.Start(request, interrupted);
+            instance = await manager.Start(request with { Beginning = Follow }, interrupted);
         }
         catch (InstanceStartException failure)
         {
-            return await Refused(request, terminal, failure);
+            return await Refused(request, terminal, printed, failure);
         }
 
-        lock (gate)
-        {
-            identifier = instance.Id;
-            foreach (LogEntry entry in early.Where(entry => entry.Instance == identifier))
-            {
-                Write(terminal, printed, entry);
-            }
-
-            early.Clear();
-        }
-
+        // A singleton that was already running is another instance than the one that was about to begin.
+        Follow(instance.Id);
         InstanceOutcome outcome;
         try
         {
@@ -106,7 +112,7 @@ internal sealed class ProgramRunner(IInstanceManager manager, ILogSink log, IToo
         }
     }
 
-    private async ValueTask<int> Refused(StartRequest request, ProgramTerminal terminal, InstanceStartException failure)
+    private async ValueTask<int> Refused(StartRequest request, ProgramTerminal terminal, HashSet<string> printed, InstanceStartException failure)
     {
         switch (failure.Failure)
         {
@@ -118,7 +124,11 @@ internal sealed class ProgramRunner(IInstanceManager manager, ILogSink log, IToo
                 terminal.Error.WriteLine(failure.Message);
                 return (int)ExitCode.Declined;
             default:
-                terminal.Error.WriteLine(failure.Message);
+                if (!printed.Contains(failure.Message))
+                {
+                    terminal.Error.WriteLine(failure.Message);
+                }
+
                 return (int)ExitCode.Failure;
         }
     }

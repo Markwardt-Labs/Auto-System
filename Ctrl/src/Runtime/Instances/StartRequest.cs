@@ -6,6 +6,11 @@ namespace Markwardt.ControlScript;
 internal sealed record StartRequest
 {
     /// <summary>
+    /// Gets what is told the identifier of a new instance before any of its code runs, so that what it logs while starting can be followed.
+    /// </summary>
+    public Action<string>? Beginning { get; init; }
+
+    /// <summary>
     /// Gets the entry file, absolute or relative to <see cref="WorkingDirectory"/>.
     /// </summary>
     public required string File { get; init; }

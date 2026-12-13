@@ -1,7 +1,8 @@
 namespace Markwardt.ControlScript;
 
 /// <summary>
-/// The methods behind <c>ctrl --daemon &lt;file&gt;</c>: <c>exec</c> runs a file like a program in this runtime, sending its output to the client and answering with its exit code, and <c>exec.stop</c> interrupts it.
+/// The methods behind <c>ctrl --daemon &lt;file&gt;</c>: <c>exec</c> runs a file like a program in this runtime, sending its output to the client and answering with its exit code, <c>exec.input</c> gives it the standard
+/// input it asked for, and <c>exec.stop</c> interrupts it.
 /// </summary>
 /// <param name="runner">Runs the program.</param>
 /// <param name="headless">Whether the runtime renders only offscreen.</param>
@@ -9,12 +10,14 @@ internal sealed class ExecMethods(IProgramRunner runner, bool headless) : IIpcMe
 {
     private readonly TimeSpan quietBeforeTrim = TimeSpan.FromSeconds(2);
     private readonly ConcurrentDictionary<int, CancellationTokenSource> running = new();
+    private readonly ConcurrentDictionary<int, IRemoteConsole> consoles = new();
     private int finished;
 
     /// <inheritdoc />
     public void Register(IIpcMethodTable table)
     {
         table.Register("exec", Execute);
+        table.Register("exec.input", Input);
         table.Register("exec.stop", Stop);
     }
 
@@ -40,13 +43,19 @@ internal sealed class ExecMethods(IProgramRunner runner, bool headless) : IIpcMe
                 _ = interrupted.CancelAsync();
             }))
             {
+                IConsole console = new StreamConsole(TextReader.Null, relay.Error);
+                if (request.Parameters.Flag("input"))
+                {
+                    console = consoles[session.Number] = new RemoteConsole(relay.RequestInput, relay.Error);
+                }
+
                 StartRequest start = new()
                 {
                     File = file,
                     Arguments = arguments,
                     Headless = headless || request.Parameters.Flag("headless"),
                     StartedBy = "cli",
-                    Console = new StreamConsole(TextReader.Null, relay.Error),
+                    Console = console,
                     WorkingDirectory = workingDirectory,
                 };
                 try
@@ -68,9 +77,21 @@ internal sealed class ExecMethods(IProgramRunner runner, bool headless) : IIpcMe
         }
         finally
         {
+            consoles.TryRemove(session.Number, out _);
             running.TryRemove(session.Number, out _);
             _ = Trim(Interlocked.Increment(ref finished));
         }
+    }
+
+    // A client also calls this before exec, with nothing to give, to learn whether the runtime takes input at all.
+    private ValueTask<JsonNode?> Input(IpcRequest request, IIpcSession session, CancellationToken cancellation = default)
+    {
+        if (consoles.TryGetValue(session.Number, out IRemoteConsole? console))
+        {
+            console.Supply(request.Parameters.OptionalString("text") ?? string.Empty, request.Parameters.Flag("end"));
+        }
+
+        return ValueTask.FromResult<JsonNode?>("ok");
     }
 
     // A runtime that waits for the next program would otherwise keep the memory of the last ones, as nothing allocates to make the collector run.

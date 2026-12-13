@@ -32,5 +32,13 @@ internal static class Program
         => (typeof(Program).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "0.0.0").Split('+')[0];
 
     private static async Task<int> Main(string[] args)
-        => await Execute(args, new CommandStreams { Output = Console.Out, Error = Console.Error, Input = Console.In, OutputIsTerminal = !Console.IsOutputRedirected });
+        => await Execute(args, new CommandStreams
+        {
+            Output = Console.Out,
+            Error = Console.Error,
+            Input = Console.In,
+            InputBytes = Console.IsInputRedirected ? Console.OpenStandardInput() : null,
+            InputEncoding = Console.IsInputRedirected ? Console.InputEncoding : Encoding.UTF8,
+            OutputIsTerminal = !Console.IsOutputRedirected,
+        });
 }

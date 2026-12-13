@@ -16,7 +16,7 @@ internal sealed class ForegroundCommand(ICliServices services) : ICommand
         PassThroughAfterFirst = true,
         Flags =
         [
-            new() { Name = "daemon", Description = "run in a background runtime, started if none is listening (no standard input)" },
+            new() { Name = "daemon", Description = "run in a background runtime, started if none is listening" },
             new() { Name = "headless", Description = "render windows only offscreen" },
             new() { Name = "allow", TakesValue = true, Repeatable = true, Description = "permissions a headless run may grant" },
         ],
@@ -70,6 +70,29 @@ internal sealed class ForegroundCommand(ICliServices services) : ICommand
         return await runner.Run(request, new ProgramTerminal { Output = invocation.Output, Error = invocation.Error, Format = invocation.Format }, interrupted);
     }
 
+    private async Task SendInput(IIpcClient connection, IClientInput input)
+    {
+        string text = string.Empty;
+        bool end = true;
+        try
+        {
+            (text, end) = input.Read();
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ObjectDisposedException or InvalidOperationException)
+        {
+            // Input that cannot be read has ended, or the script would wait for it for good.
+        }
+
+        try
+        {
+            await connection.Call("exec.input", new JsonObject { ["text"] = text, ["end"] = end });
+        }
+        catch (Exception exception) when (exception is IpcException or IOException or ObjectDisposedException or InvalidOperationException)
+        {
+            // The program or the connection has ended, which the reply to exec reports.
+        }
+    }
+
     // Null means no runtime could take the program, so it has not run.
     private async ValueTask<int?> RunInRuntime(CommandInvocation invocation, string file, CancellationToken interrupted)
     {
@@ -84,6 +107,7 @@ internal sealed class ForegroundCommand(ICliServices services) : ICommand
         }
 
         await using IIpcClient connection = client;
+        IClientInput input = new ClientInput(invocation.Streams);
         connection.Notified += (method, parameters) =>
         {
             if (method == "output" && parameters["text"]?.GetValue<string>() is { } text)
@@ -91,6 +115,11 @@ internal sealed class ForegroundCommand(ICliServices services) : ICommand
                 TextWriter target = parameters["stream"]?.GetValue<string>() == "out" ? invocation.Output : invocation.Error;
                 target.Write(text);
                 target.Flush();
+            }
+            else if (method == "exec.read")
+            {
+                // Reading blocks, and this thread has to go on taking what the runtime sends.
+                _ = Task.Run(() => SendInput(connection, input), CancellationToken.None);
             }
         };
         JsonObject request = new()
@@ -100,9 +129,12 @@ internal sealed class ForegroundCommand(ICliServices services) : ICommand
             ["cwd"] = invocation.WorkingDirectory,
             ["format"] = invocation.Format.ToString(),
             ["headless"] = invocation.Arguments.Has("headless"),
+            ["input"] = true,
         };
         try
         {
+            // A runtime too old to take input does not know this method, and would give the script an empty one.
+            await connection.Call("exec.input", cancellation: CancellationToken.None);
             Task<JsonNode?> result = connection.Call("exec", request, CancellationToken.None).AsTask();
             using CancellationTokenRegistration stop = interrupted.Register(() => _ = connection.Call("exec.stop").AsTask());
             return (await result)?["exitCode"]?.GetValue<int>() ?? (int)ExitCode.Failure;

@@ -376,7 +376,7 @@ Records: `TerminalSnapshot` (`Columns`, `Rows`, `CursorColumn`, `CursorRow`, `Cu
 
 ## Console
 
-For scripts used as command-line tools. Standard input and error belong to the terminal that started the script with `ctrl <file>` or `ctrl run --attach`. `Print` output reaches the terminal's standard output the same way. When no terminal is attached, `Console.ReadLine` returns `null` and `Console.ReadAll` returns an empty string.
+For scripts used as command-line tools. Standard input and error belong to the terminal that started the script with `ctrl <file>`, with or without `--daemon`. `Print` output reaches the terminal's standard output the same way. When no terminal is attached, `Console.ReadLine` returns `null` and `Console.ReadAll` returns an empty string.
 
 | Function | Description |
 | --- | --- |

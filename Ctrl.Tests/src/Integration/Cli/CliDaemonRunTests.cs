@@ -130,15 +130,120 @@ public sealed class CliDaemonRunTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task TheScriptReadsTheInputOfTheCommandLineByLine()
+    {
+        Put("echo.ctrl", """
+            function Main()
+              let line = Console.ReadLine()
+              while line != null
+                Print("got {line}")
+                line = Console.ReadLine()
+            """);
+
+        CliResult result = await cli.RunWithInput("one\ntwo\n\nfour\n", "--daemon", "echo.ctrl");
+
+        Assert.True(result.Exit == 0, result.Error);
+        Assert.Equal("got one\ngot two\ngot \ngot four\n", Normalize(result.Output));
+    }
+
+    [Fact]
+    public async Task TheScriptReadsAllTheInputAtOnce()
+    {
+        Put("all.ctrl", "Print(Console.ReadAll())\nPrint(Console.ReadLine() == null)\n");
+
+        CliResult result = await cli.RunWithInput("one\ntwo\n", "--daemon", "all.ctrl");
+
+        Assert.True(result.Exit == 0, result.Error);
+        Assert.Equal("one\ntwo\n\ntrue\n", Normalize(result.Output));
+    }
+
+    [Fact]
+    public async Task APromptIsSentBeforeTheReadThatWaitsForItsAnswer()
+    {
+        string file = Put("ask.ctrl", "Print(\"name?\")\nlet name = Console.ReadLine()\nPrint(\"hello {name}\")\n");
+        await using IIpcClient client = new IIpcClient.Factory().Create();
+        await client.Connect(locations.SocketPath("default"));
+        using BlockingCollection<(string Method, string Text)> received = [];
+        client.Notified += (method, parameters) => received.Add((method, parameters["text"]?.GetValue<string>() ?? string.Empty));
+        Task<JsonNode?> running = client.Call("exec", new JsonObject { ["file"] = file, ["input"] = true }).AsTask();
+
+        Assert.True(received.TryTake(out (string Method, string Text) prompt, TimeSpan.FromSeconds(20)));
+        Assert.True(received.TryTake(out (string Method, string Text) request, TimeSpan.FromSeconds(20)));
+        await client.Call("exec.input", new JsonObject { ["text"] = "Ada\n", ["end"] = false });
+        Assert.NotNull(await running.WaitAsync(TimeSpan.FromSeconds(20)));
+        Assert.True(received.TryTake(out (string Method, string Text) greeting, TimeSpan.FromSeconds(20)));
+
+        Assert.Equal(("output", "name?" + Environment.NewLine), prompt);
+        Assert.Equal("exec.read", request.Method);
+        Assert.Equal("hello Ada" + Environment.NewLine, greeting.Text);
+    }
+
+    [Fact]
+    public async Task AClientThatOffersNoInputGivesTheScriptAnEmptyOne()
+    {
+        string file = Put("none.ctrl", "Print(Console.ReadLine() == null)\n");
+        await using IIpcClient client = new IIpcClient.Factory().Create();
+        await client.Connect(locations.SocketPath("default"));
+        List<string> received = [];
+        client.Notified += (method, parameters) => received.Add($"{method} {parameters["text"]}");
+
+        await client.Call("exec", new JsonObject { ["file"] = file });
+
+        Assert.Equal(["output true" + Environment.NewLine], received);
+    }
+
+    [Fact]
+    public async Task StoppingInterruptsAScriptThatWaitsForInput()
+    {
+        string file = Put("read.ctrl", "Console.ReadLine()\nTime.Sleep(10Minutes)\n");
+        await using IIpcClient client = new IIpcClient.Factory().Create();
+        await client.Connect(locations.SocketPath("default"));
+        TaskCompletionSource asked = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        client.Notified += (method, _) =>
+        {
+            if (method == "exec.read")
+            {
+                asked.TrySetResult();
+            }
+        };
+        Task<JsonNode?> running = client.Call("exec", new JsonObject { ["file"] = file, ["input"] = true }).AsTask();
+        await asked.Task.WaitAsync(TimeSpan.FromSeconds(20));
+        Assert.False(running.IsCompleted);
+
+        await client.Call("exec.stop");
+
+        Assert.NotNull((await running.WaitAsync(TimeSpan.FromSeconds(20)))!["exitCode"]);
+    }
+
+    [Fact]
+    public async Task AStartThatFailsShowsWhatWasPrintedAndTheErrorOnce()
+    {
+        Put("fail.ctrl", "Print(\"before\")\nthrow Error(ErrorKind.UserError, \"boom\")\n");
+
+        CliResult result = await cli.Run("--daemon", "fail.ctrl");
+
+        Assert.Equal(1, result.Exit);
+        Assert.Equal("before\n", Normalize(result.Output));
+        Assert.Single(Normalize(result.Error).Split('\n'), line => line.Contains("boom", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task StoppingInterruptsTheScript()
     {
-        string file = Put("wait.ctrl", "Print(\"started\")\nSleep(10m)\n");
+        string file = Put("wait.ctrl", "Print(\"started\")\nTime.Sleep(10Minutes)\n");
         await using IIpcClient client = new IIpcClient.Factory().Create();
         await client.Connect(locations.SocketPath("default"));
         TaskCompletionSource started = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        client.Notified += (_, _) => started.TrySetResult();
+        client.Notified += (_, parameters) =>
+        {
+            if (parameters["text"]?.GetValue<string>() == "started" + Environment.NewLine)
+            {
+                started.TrySetResult();
+            }
+        };
         Task<JsonNode?> running = client.Call("exec", new JsonObject { ["file"] = file }).AsTask();
         await started.Task.WaitAsync(TimeSpan.FromSeconds(20));
+        Assert.False(running.IsCompleted);
 
         await client.Call("exec.stop");
 

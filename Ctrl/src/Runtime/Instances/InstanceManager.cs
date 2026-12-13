@@ -201,6 +201,7 @@ internal sealed class InstanceManager : IInstanceManager
             }
 
             instance.Changed += OnChanged;
+            request.Beginning?.Invoke(instance.Id);
             await instance.Begin(cancellation);
         }
         catch

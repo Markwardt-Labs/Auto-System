@@ -130,6 +130,26 @@ public sealed class ForegroundCommandTests
     }
 
     [Fact]
+    public async Task WhatIsLoggedWhileTheInstanceStartsIsShownAtOnce()
+    {
+        StringWriter output = new();
+        string shown = string.Empty;
+        manager.Setup(item => item.Start(It.IsAny<StartRequest>(), It.IsAny<CancellationToken>())).Callback<StartRequest, CancellationToken>((request, _) =>
+        {
+            request.Beginning!("i1");
+            subscriber!(Entry("Print", "name?"));
+            shown = output.ToString();
+        }).ReturnsAsync(instance.Object);
+        ParsedCommand parsed = new ArgumentParser().Parse(Command().Spec, ["tool.ctrl"]);
+        CommandInvocation invocation = new() { Arguments = parsed, Options = new GlobalOptions(), Format = OutputFormat.Compact, Streams = new CommandStreams { Output = output, Error = new StringWriter(), Input = new StringReader(string.Empty) }, WorkingDirectory = "/work" };
+
+        await Command().Run(invocation);
+
+        Assert.Equal("name?" + Environment.NewLine, shown);
+        Assert.Equal(shown, output.ToString());
+    }
+
+    [Fact]
     public async Task EntriesOfOtherInstancesAreNotShown()
     {
         logged = [Entry("Print", "other", "i2"), Entry("Print", "mine")];
@@ -196,6 +216,63 @@ public sealed class ForegroundCommandTests
         await fixture.Invoke(Command(), OutputFormat.Compact, "--daemon", "tool.ctrl");
 
         Assert.Single(requests);
+    }
+
+    [Fact]
+    public async Task WithDaemonARuntimeThatTakesNoInputMeansTheFileRunsHere()
+    {
+        fixture.Reply("exec.input", _ => throw new IpcException(IpcErrorCode.MethodNotFound, "no such method"));
+
+        await fixture.Invoke(Command(), OutputFormat.Compact, "--daemon", "tool.ctrl");
+
+        Assert.Single(requests);
+        Assert.DoesNotContain(fixture.Calls, call => call.Method == "exec");
+    }
+
+    [Fact]
+    public async Task WithDaemonEachRequestForInputIsAnsweredWithTheNextPiece()
+    {
+        using BlockingCollection<JsonObject> answers = [];
+        fixture.Reply("exec.input", parameters =>
+        {
+            if (parameters is not null)
+            {
+                answers.Add((JsonObject)parameters.DeepClone());
+            }
+
+            return "ok";
+        });
+        List<(string Text, bool End)> received = [];
+        fixture.Reply("exec", _ =>
+        {
+            for (int request = 0; request < 3; request++)
+            {
+                fixture.Client.Raise(item => item.Notified += null, "exec.read", new JsonObject());
+                Assert.True(answers.TryTake(out JsonObject? answer, TimeSpan.FromSeconds(20)));
+                received.Add((answer["text"]!.GetValue<string>(), answer["end"]!.GetValue<bool>()));
+            }
+
+            return new JsonObject { ["exitCode"] = 0 };
+        });
+
+        await fixture.InvokeWith(Command(), OutputFormat.Compact, "one\ntwo\n", "default", false, "--daemon", "tool.ctrl");
+
+        Assert.Equal([("one\n", false), ("two\n", false), (string.Empty, true)], received);
+        Assert.True(fixture.ParametersOf("exec")!["input"]!.GetValue<bool>());
+    }
+
+    [Fact]
+    public async Task WithDaemonInputThatIsNotAskedForIsNotRead()
+    {
+        fixture.Reply("exec", _ => new JsonObject { ["exitCode"] = 0 });
+        StringReader input = new("kept\n");
+        ParsedCommand parsed = new ArgumentParser().Parse(Command().Spec, ["--daemon", "tool.ctrl"]);
+        CommandInvocation invocation = new() { Arguments = parsed, Options = new GlobalOptions(), Format = OutputFormat.Compact, Streams = new CommandStreams { Output = new StringWriter(), Error = new StringWriter(), Input = input }, WorkingDirectory = "/work" };
+
+        await Command().Run(invocation);
+
+        Assert.Equal("kept", input.ReadLine());
+        Assert.Null(Assert.Single(fixture.Calls, call => call.Method == "exec.input").Parameters);
     }
 
     [Fact]
