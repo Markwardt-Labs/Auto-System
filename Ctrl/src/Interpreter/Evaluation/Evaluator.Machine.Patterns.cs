@@ -92,7 +92,7 @@ internal sealed partial class Evaluator
                     ScriptValue? declared = activation.Scope.Find(step.Name) is { IsInitialized: true } variable ? variable.Read() : null;
                     RecordType type = declared as RecordType ?? registry.FindRecord(step.Name) ?? throw ScriptException.ReferenceError($"Unknown record '{step.Name}' in a pattern.{activation.Scope.VisibleNames.DidYouMean(step.Name)}");
                     ScriptValue value = subject.Value!;
-                    if (value is RecordValue instance && ReferenceEquals(instance.Type, type))
+                    if (value is RecordValue instance && instance.Type.IsSameAs(type))
                     {
                         return Slot.FromReference(instance);
                     }

@@ -43,6 +43,7 @@ internal sealed class Reloader(IReloadTarget target, ITrustEvaluator trust) : IR
     private async ValueTask<ReloadReport> Apply(CancellationToken cancellation = default)
     {
         ReloadHandoff handoff = new();
+        handoff.Remember(target.Program);
         IScriptProgram next;
         try
         {
@@ -108,7 +109,7 @@ internal sealed class Reloader(IReloadTarget target, ITrustEvaluator trust) : IR
             return $"{reason}; a headless runtime never approves anything by itself";
         }
 
-        return await target.RequestApproval(decision, reason, true, cancellation) ? null : $"{reason}; approval was declined and the running version stays active";
+        return await target.RequestApproval(decision, declared, reason, true, cancellation) ? null : $"{reason}; approval was declined and the running version stays active";
     }
 
     private bool Widens(IReadOnlySet<string>? running, IReadOnlyList<string>? declared)
@@ -141,11 +142,14 @@ internal sealed class Reloader(IReloadTarget target, ITrustEvaluator trust) : IR
                 target.Application = application;
                 await target.Entities.Swap(next, token);
                 IUiRuntime ui = target.CreateUi(next);
-                await RebuildWindows(ui, previous, next, windows, handoff, rebuilt, token);
+                await RebuildWindows(ui, previousUi.Themes.Chosen, previous, next, windows, handoff, rebuilt, token);
                 handoff.Finish();
                 handoff.Complete();
                 target.UseUi(ui);
                 await previousUi.Stop(token);
+
+                // Only now, so that nothing of the earlier windows reads the new declarations.
+                handoff.Supersede(previous, next);
                 await target.Entities.Handlers.Run("Reload", [], token);
                 return NullValue.Instance;
             },
@@ -174,9 +178,34 @@ internal sealed class Reloader(IReloadTarget target, ITrustEvaluator trust) : IR
         return report;
     }
 
-    private async ValueTask RebuildWindows(IUiRuntime ui, IScriptProgram previous, IScriptProgram next, IReadOnlyList<IWindowInstance> windows, ReloadHandoff handoff, List<string> rebuilt, CancellationToken cancellation = default)
+    // on Start, which usually chooses the theme, does not run again, so the choice is carried over to the theme of the same name.
+    private void KeepTheme(IUiRuntime ui, ScriptValue chosen, IScriptProgram next)
+    {
+        if (chosen is EntityValue { Definition: ThemeDefinition earlier })
+        {
+            if (next.Definitions.OfType<ThemeDefinition>().FirstOrDefault(candidate => candidate.Name == earlier.Name && candidate.ModulePath == earlier.ModulePath) is not { } later)
+            {
+                target.Log("Warning", $"The theme '{earlier.Name}' is no longer declared");
+                return;
+            }
+
+            chosen = new EntityValue(later);
+        }
+
+        try
+        {
+            ui.Themes.SetTheme(chosen);
+        }
+        catch (ScriptException exception)
+        {
+            target.ReportError("theme", exception);
+        }
+    }
+
+    private async ValueTask RebuildWindows(IUiRuntime ui, ScriptValue theme, IScriptProgram previous, IScriptProgram next, IReadOnlyList<IWindowInstance> windows, ReloadHandoff handoff, List<string> rebuilt, CancellationToken cancellation = default)
     {
         ui.Themes.Initialize();
+        KeepTheme(ui, theme, next);
         ui.Windows.Registry.KeepAlive = next.Application?.KeepAlive ?? false;
         ui.Windows.AttachEntities();
         HashSet<string> open = [];
@@ -194,7 +223,7 @@ internal sealed class Reloader(IReloadTarget target, ITrustEvaluator trust) : IR
             {
                 if (window.Scope.FindLocal(parameter.Name) is { IsInitialized: true } variable)
                 {
-                    arguments.Add(new(parameter.Name, variable.Read()));
+                    arguments.Add(new(parameter.Name, handoff.Upgrade(variable.Read())));
                 }
             }
 

@@ -68,9 +68,8 @@ internal sealed partial class InstanceRun
     }
 
     /// <inheritdoc />
-    public async ValueTask<bool> RequestApproval(TrustDecision decision, string reason, bool isReload, CancellationToken cancellation = default)
+    public async ValueTask<bool> RequestApproval(TrustDecision decision, IReadOnlyList<string>? declared, string reason, bool isReload, CancellationToken cancellation = default)
     {
-        IReadOnlyList<string>? declared = Program.Application?.Permissions?.Select(member => member.Name).ToList();
         if (services.Options.Headless)
         {
             return false;
@@ -113,7 +112,7 @@ internal sealed partial class InstanceRun
             throw new InstanceStartException(InstanceStartFailure.ApprovalDeclined, $"{File} is not trusted and a headless runtime never approves anything by itself ({decision.Reason})");
         }
 
-        if (!await RequestApproval(decision, decision.Reason, false, cancellation))
+        if (!await RequestApproval(decision, declared, decision.Reason, false, cancellation))
         {
             throw new InstanceStartException(InstanceStartFailure.ApprovalDeclined, $"Approval of {File} was declined");
         }

@@ -214,7 +214,7 @@ internal sealed partial class Evaluator
     {
         ScriptValue? declared = scope.Find(pattern.TypeName) is { IsInitialized: true } variable ? variable.Read() : null;
         RecordType type = declared as RecordType ?? registry.FindRecord(pattern.TypeName) ?? throw ScriptException.ReferenceError($"Unknown record '{pattern.TypeName}' in a pattern.{scope.VisibleNames.DidYouMean(pattern.TypeName)}");
-        if (value is not RecordValue instance || !ReferenceEquals(instance.Type, type))
+        if (value is not RecordValue instance || !instance.Type.IsSameAs(type))
         {
             return destructure ? throw ScriptException.TypeError($"Cannot destructure {value.TypeName} as {type.Name}") : false;
         }

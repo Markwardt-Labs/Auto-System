@@ -31,6 +31,11 @@ internal interface IUiThemeService : IDisposable
     ScriptValue Tokens { get; }
 
     /// <summary>
+    /// Gets the theme value last given to <see cref="SetTheme"/>, the built-in dark one when none was.
+    /// </summary>
+    ScriptValue Chosen { get; }
+
+    /// <summary>
     /// Makes the service work for a loaded program and defines the <c>Theme</c> global, so top-level code that runs while the program initializes can already read tokens and call <c>SetTheme</c>.
     /// </summary>
     /// <param name="program">The program.</param>
@@ -127,6 +132,9 @@ internal sealed class UiThemeService : IUiThemeService
 
     /// <inheritdoc />
     public ScriptValue Tokens { get; }
+
+    /// <inheritdoc />
+    public ScriptValue Chosen => activeValue.Value;
 
     private IEvaluator Evaluator => program?.Evaluator ?? throw new InvalidOperationException("The theme service is not initialized");
 

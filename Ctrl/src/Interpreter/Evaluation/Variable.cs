@@ -9,6 +9,7 @@ namespace Markwardt.ControlScript;
 internal sealed class Variable(string name, VariableKind kind, ScriptType? type = null)
 {
     private Slot slot;
+    private List<WeakReference<Variable>>? superseded;
 
     /// <summary>
     /// Gets the declared name.
@@ -38,7 +39,7 @@ internal sealed class Variable(string name, VariableKind kind, ScriptType? type 
     /// <summary>
     /// Gets the variable an import refers to, or <see langword="null" />.
     /// </summary>
-    public Variable? Target { get; init; }
+    public Variable? Target { get; set; }
 
     /// <summary>
     /// Gets the reactive cell of a state.
@@ -86,6 +87,28 @@ internal sealed class Variable(string name, VariableKind kind, ScriptType? type 
         }
 
         return slot.IsEmpty ? throw ScriptException.ReferenceError($"'{Name}' is read before its declaration has run") : slot;
+    }
+
+    /// <summary>
+    /// Makes this variable stand for the one that declares the same name after a hot reload, so that code still running here reads and writes that one. Variables that stood for this one move on with it.
+    /// </summary>
+    /// <param name="newer">The variable of the new program.</param>
+    public void Supersede(Variable newer)
+    {
+        List<WeakReference<Variable>> moved = newer.superseded ??= [];
+        foreach (WeakReference<Variable> reference in superseded ?? [])
+        {
+            if (reference.TryGetTarget(out Variable? earlier))
+            {
+                earlier.Target = newer;
+                moved.Add(reference);
+            }
+        }
+
+        // Held weakly: the newest program must not keep every earlier one alive.
+        moved.Add(new(this));
+        superseded = null;
+        Target = newer;
     }
 
     /// <summary>
@@ -141,6 +164,12 @@ internal sealed class Variable(string name, VariableKind kind, ScriptType? type 
                 throw ScriptException.ReferenceError($"Cannot assign to '{Name}', it is a declaration");
             case VariableKind.Import:
                 throw ScriptException.ReferenceError($"Cannot assign to the imported name '{Name}'");
+        }
+
+        if (Target is not null)
+        {
+            Target.Assign(newValue);
+            return;
         }
 
         if (!IsInitialized)

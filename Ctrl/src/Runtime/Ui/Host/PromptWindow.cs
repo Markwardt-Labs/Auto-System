@@ -1,7 +1,8 @@
 namespace Markwardt.ControlScript;
 
 /// <summary>
-/// A small modal window that asks for a line of text, built straight from scene nodes so it needs no script. The platform has no native text prompt.
+/// A modal window that asks for a line of text, built straight from scene nodes so it needs no script. The platform has no native text prompt. It is small for a short question; for a long one it grows and can be resized, and the text
+/// scrolls so that the input and the buttons stay in view.
 /// </summary>
 internal sealed class PromptWindow : IWindowObserver
 {
@@ -20,7 +21,10 @@ internal sealed class PromptWindow : IWindowObserver
         column.Properties.Set("Padding", 16);
         column.Properties.Set("Gap", 12);
         column.Properties.Set("Grow", 1);
+        SceneNode scroll = new("scroll", SceneWidgetKind.ScrollView);
+        scroll.Properties.Set("Grow", 1);
         SceneNode message = new("message", SceneWidgetKind.Text) { Text = options.Text };
+        scroll.AddChild(message);
         SceneNode input = new("input", SceneWidgetKind.Input) { Name = "PromptInput" };
         input.Properties.Set("Value", options.Initial);
         SceneNode row = new("row", SceneWidgetKind.Row);
@@ -31,11 +35,12 @@ internal sealed class PromptWindow : IWindowObserver
         accept.Properties.Set("Variant", "Primary");
         row.AddChild(cancel);
         row.AddChild(accept);
-        column.AddChild(message);
+        column.AddChild(scroll);
         column.AddChild(input);
         column.AddChild(row);
         root.AddChild(column);
-        IPlatformWindow window = platform.CreateWindow(new PlatformWindowOptions { Title = options.Title ?? "Question", Width = 360, Height = 160, Resizable = false, Kind = WindowKind.Dialog, Parent = options.Parent });
+        (int width, int height, bool isLong) = Size(options.Text);
+        IPlatformWindow window = platform.CreateWindow(new PlatformWindowOptions { Title = options.Title ?? "Question", Width = width, Height = height, Resizable = isLong, Kind = WindowKind.Dialog, Parent = options.Parent });
         Controller = controllers.Create(platform, window, root, this);
         Controller.Focus(input);
     }
@@ -52,6 +57,22 @@ internal sealed class PromptWindow : IWindowObserver
     /// Gets the answer: the text, or <see langword="null" /> when cancelled.
     /// </summary>
     public Task<string?> Answer => completion.Task;
+
+    // An estimate from the length of the lines is enough, as text that does not fit scrolls.
+    private (int Width, int Height, bool IsLong) Size(string question)
+    {
+        int smallWidth = 360;
+        int smallHeight = 160;
+        int lines = question.Split('\n').Sum(line => Math.Max(1, (line.Length + 39) / 40));
+        if (lines <= 3)
+        {
+            return (smallWidth, smallHeight, false);
+        }
+
+        int wide = 720;
+        int wideLines = question.Split('\n').Sum(line => Math.Max(1, (line.Length + 79) / 80));
+        return (wide, Math.Clamp(120 + (wideLines * 20), smallHeight, 640), true);
+    }
 
     /// <inheritdoc />
     public void Click(SceneNode node, UiPointerArgs args)

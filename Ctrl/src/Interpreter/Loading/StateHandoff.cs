@@ -20,4 +20,19 @@ internal interface IStateHandoff
     /// <param name="scope">The scope the declaration runs in.</param>
     /// <param name="reason">Why the value could not be converted.</param>
     void Reset(StateDeclarationSyntax declaration, IScriptScope scope, string reason);
+
+    /// <summary>
+    /// Gets the type to declare for an enumeration of the new program: the earlier one when its members are the same.
+    /// </summary>
+    /// <param name="modulePath">The declaring file.</param>
+    /// <param name="declared">The type just read from the new source.</param>
+    /// <returns>The type to use.</returns>
+    EnumerationType Keep(string modulePath, EnumerationType declared);
+
+    /// <summary>
+    /// Brings a value of the earlier program to the records and enumerations of the new one.
+    /// </summary>
+    /// <param name="value">The value.</param>
+    /// <returns>The value, converted where a declaration changed.</returns>
+    ScriptValue Upgrade(ScriptValue value);
 }

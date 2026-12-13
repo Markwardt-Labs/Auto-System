@@ -28,12 +28,25 @@ public sealed class CompositorHarness : IAsyncDisposable
     private readonly List<System.Diagnostics.Process> children = [];
     private readonly string runDirectory = Path.Combine(Path.GetTempPath(), "autosys-run-" + Guid.NewGuid().ToString("N"));
     private System.Diagnostics.Process? compositor;
+    private readonly StringBuilder log = new();
 
     /// <summary>Gets the control client.</summary>
     public CompositorClient Client { get; } = new();
 
     /// <summary>Gets the Wayland display name test clients connect to.</summary>
     public string Display { get; private set; } = string.Empty;
+
+    /// <summary>Gets what the compositor and the shell it started have written to standard error so far.</summary>
+    public string Log
+    {
+        get
+        {
+            lock (log)
+            {
+                return log.ToString();
+            }
+        }
+    }
 
     /// <summary>Gets the folder shared with the build root, where screenshots and thumbnails are written.</summary>
     public string RunDirectory => runDirectory;
@@ -58,6 +71,15 @@ public sealed class CompositorHarness : IAsyncDisposable
         }
 
         compositor = Launch(arguments);
+        // Read as it is written: a full pipe would stop the shell.
+        compositor.ErrorDataReceived += (_, line) =>
+        {
+            lock (log)
+            {
+                log.AppendLine(line.Data);
+            }
+        };
+        compositor.BeginErrorReadLine();
         string? ready = null;
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(30));
         while (ready is null)
@@ -70,6 +92,7 @@ public sealed class CompositorHarness : IAsyncDisposable
         }
 
         Display = ready.Split(' ')[1];
+        _ = compositor.StandardOutput.ReadToEndAsync();
         await Client.Connect(Path.Combine(runDirectory, "auto-system.sock"));
     }
 

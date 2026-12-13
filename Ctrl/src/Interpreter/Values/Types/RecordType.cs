@@ -31,6 +31,16 @@ internal sealed class RecordType : TypeValue
 
     private readonly Dictionary<string, int> indexes = new(StringComparer.Ordinal);
 
+    /// <summary>
+    /// Gets what the versions of one declaration share while values of one are values of the others: a record laid out as before keeps it across a hot reload.
+    /// </summary>
+    public object Identity { get; private set; } = new();
+
+    /// <summary>
+    /// Gets the file and name that declare the record, or <see langword="null" /> for a built-in one.
+    /// </summary>
+    public string? Declaration { get; init; }
+
     /// <inheritdoc />
     public override string Name { get; }
 
@@ -49,6 +59,29 @@ internal sealed class RecordType : TypeValue
 
     private string Normalize(string key)
         => key.Replace("_", string.Empty, StringComparison.Ordinal).Replace("-", string.Empty, StringComparison.Ordinal).ToLowerInvariant();
+
+    /// <summary>
+    /// Says whether values of another record type are values of this one.
+    /// </summary>
+    /// <param name="other">The other type.</param>
+    /// <returns>Whether they are one record, perhaps as declared before and after a hot reload.</returns>
+    public bool IsSameAs(RecordType other)
+        => ReferenceEquals(Identity, other.Identity);
+
+    /// <summary>
+    /// Says whether another record type is what the same declaration said at some other time, so that its values can be converted by field name.
+    /// </summary>
+    /// <param name="earlier">The other type.</param>
+    /// <returns>Whether both come from one declaration.</returns>
+    public bool Succeeds(RecordType earlier)
+        => Declaration is not null && earlier.Declaration == Declaration;
+
+    /// <summary>
+    /// Takes over the identity of the same record as declared before a hot reload.
+    /// </summary>
+    /// <param name="earlier">The earlier type, laid out alike.</param>
+    public void Continue(RecordType earlier)
+        => Identity = earlier.Identity;
 
     /// <summary>
     /// Gets the index of a field.
@@ -212,7 +245,8 @@ internal sealed class RecordType : TypeValue
     public RecordValue FromValue(ScriptValue value)
         => value switch
         {
-            RecordValue record when ReferenceEquals(record.Type, this) => record,
+            RecordValue record when record.Type.IsSameAs(this) => record,
+            RecordValue earlier when Succeeds(earlier.Type) => FromMap(earlier.ToMap()),
             MapValue map => FromMap(map),
             _ => throw ScriptException.TypeError($"Cannot convert {value.TypeName} to {Name}"),
         };

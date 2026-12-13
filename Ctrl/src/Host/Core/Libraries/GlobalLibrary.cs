@@ -97,7 +97,7 @@ internal sealed class GlobalLibrary(IValueOperations operations, IOutput output,
 
                 string extra = second.Entries.Keys.First(key => !first.Entries.ContainsKey(key));
                 return ($"{path}.{extra}", NullValue.Instance, second.Entries[extra]);
-            case (RecordValue first, RecordValue second) when ReferenceEquals(first.Type, second.Type):
+            case (RecordValue first, RecordValue second) when first.Type.IsSameAs(second.Type):
                 for (int index = 0; index < first.Type.Fields.Count; index++)
                 {
                     if (!first.GetAt(index).ValueEquals(second.GetAt(index)))

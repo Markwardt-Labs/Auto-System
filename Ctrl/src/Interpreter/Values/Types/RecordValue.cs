@@ -145,7 +145,7 @@ internal sealed class RecordValue : MutableValue
             return true;
         }
 
-        if (other is not RecordValue record || !ReferenceEquals(record.Type, Type))
+        if (other is not RecordValue record || !record.Type.IsSameAs(Type))
         {
             return false;
         }

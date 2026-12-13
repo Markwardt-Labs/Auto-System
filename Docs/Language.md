@@ -1079,9 +1079,11 @@ The runtime watches the entry file and every imported file. On change it parses 
 On a successful reload:
 
 - Entities are matched by kind and name. Functions, styles, themes and timers are replaced in place.
+- A theme chosen with `UserInterface.SetTheme` stays chosen and takes its new definition. If the new version removed it, a warning is reported and the default theme applies.
 - States keep their values when the name and enclosing entity are unchanged, and a state declared with `formerly oldName` takes the value of the state that had that name. New states are initialized and removed states are dropped. When a state's annotation changes, its current value is converted with the `FromMap` rules (records gain defaulted fields, text converts) and the state is reset to its initializer only if conversion fails.
+- A record or enumeration declared as before is still the same type, so values made before the reload match, compare and convert as new ones do. When a declaration changes, the values that states and open windows hold are converted, records with the `FromMap` rules and enumeration members by name. A value that cannot be converted stays as it was, and a state annotated with its type is reset.
 - Node trees are rebuilt from the new definitions and matched against the old ones by structural position and `key`, so component state and focus survive edits.
-- Running tasks continue on the code they started with and pick up new definitions on their next call.
+- Running tasks continue on the code they started with and pick up new definitions on their next call. A running service therefore keeps its own body, while the functions it calls and the states it reads and writes are those of the new version.
 - Open windows stay open. A removed window closes.
 - Entities added by the new version start at once: timers and services begin, windows that are not `hidden` open, and trays appear. `on Start` handlers do not run again, so state that a start handler fills must not depend on it for new states. Entities removed by the new version stop.
 - A new version that is not trusted, or that declares more permissions than the running version (or leaves `Permissions` out), waits for the user's approval while the running version stays active with its old permissions.

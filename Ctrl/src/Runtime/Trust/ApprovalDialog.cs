@@ -23,6 +23,8 @@ internal sealed class ApprovalDialog(IWindowHostProvider hosts, Func<string> cod
         StringBuilder text = new();
         text.AppendLine(request.IsReload ? "A new version of a running script wants approval." : "A script wants to run.");
         text.AppendLine(request.Reason);
+        // Near the top, where it is in view however long the list below is.
+        text.AppendLine($"Type {code} to approve.");
         text.AppendLine(request.File);
         foreach (ApprovalModule module in request.Modules)
         {
@@ -45,8 +47,7 @@ internal sealed class ApprovalDialog(IWindowHostProvider hosts, Func<string> cod
             text.AppendLine(request.Diff);
         }
 
-        text.Append($"Type {code} to approve.");
-        string? answer = await hosts.Get(false).Prompt(new PromptOptions { Title = "ctrl: approval", Text = text.ToString() }, cancellation);
+        string? answer = await hosts.Get(false).Prompt(new PromptOptions { Title = "ctrl: approval", Text = text.ToString().TrimEnd() }, cancellation);
         return string.Equals(answer?.Trim(), code, StringComparison.Ordinal);
     }
 }

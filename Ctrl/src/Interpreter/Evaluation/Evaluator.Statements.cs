@@ -170,7 +170,8 @@ internal sealed partial class Evaluator
             return null;
         }
 
-        ScriptValue value = reactive.Untrack(() => earlier.Value);
+        ScriptValue held = reactive.Untrack(() => earlier.Value);
+        ScriptValue value = handoff!.Upgrade(held);
         try
         {
             if (type is not null)
@@ -184,17 +185,8 @@ internal sealed partial class Evaluator
             return null;
         }
 
-        if (earlier.Name == declaration.Name)
-        {
-            if (!ReferenceEquals(value, reactive.Untrack(() => earlier.Value)))
-            {
-                earlier.Assign(value);
-            }
-
-            return earlier;
-        }
-
-        return CreateCell(declaration, value);
+        // A converted value goes into a cell of its own: what still shows the earlier program watches the earlier cell, and does not know the new types.
+        return earlier.Name == declaration.Name && ReferenceEquals(value, held) ? earlier : CreateCell(declaration, value);
     }
 
     private IStateCell CreateCell(StateDeclarationSyntax declaration, ScriptValue value)

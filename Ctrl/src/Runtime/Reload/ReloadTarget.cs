@@ -83,11 +83,12 @@ internal interface IReloadTarget : IEntityContext
     /// Asks the user to approve a new version while the running one stays active.
     /// </summary>
     /// <param name="decision">The trust decision.</param>
+    /// <param name="declared">The permissions the new version declares, or <see langword="null" /> when it declares none.</param>
     /// <param name="reason">Why approval is needed.</param>
     /// <param name="isReload">Whether this is a reload.</param>
     /// <param name="cancellation">Cancels the wait.</param>
     /// <returns>Whether the user approved.</returns>
-    ValueTask<bool> RequestApproval(TrustDecision decision, string reason, bool isReload, CancellationToken cancellation = default);
+    ValueTask<bool> RequestApproval(TrustDecision decision, IReadOnlyList<string>? declared, string reason, bool isReload, CancellationToken cancellation = default);
 
     /// <summary>
     /// Writes a log entry.

@@ -24,6 +24,8 @@ The running shell reloads a file as soon as it is saved, so never edit in place.
 4. `cp` the changed files back.
 5. Look for errors with `journalctl -u auto-system.service -n 50`.
 
+A reload keeps what the states hold and does not run `on Start` again, and a running `service` keeps its own body (the functions it calls are the new ones). Changes to those take effect when the shell next starts: tell the user, and do not restart it yourself, which would end your own session. Adding a permission to `Shell.ctrl` asks the user to approve it, and the old version keeps running until they do.
+
 Earlier versions of each script are saved by themselves in `/var/lib/auto-system/script-history/<script>/<UTC time>.ctrl`; copy one back if the shell fails.
 
 ## The user's own scripts

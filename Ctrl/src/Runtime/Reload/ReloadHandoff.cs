@@ -36,6 +36,19 @@ internal interface IReloadHandoff : IStateHandoff
     IReadOnlyList<string> Warnings { get; }
 
     /// <summary>
+    /// Notes what has to be known of the running program before the new one is loaded.
+    /// </summary>
+    /// <param name="previous">The running program.</param>
+    void Remember(IScriptProgram previous);
+
+    /// <summary>
+    /// Points the names of the running program's files at the declarations and states of the new one, so that tasks still running its code call the new functions and see the new states.
+    /// </summary>
+    /// <param name="previous">The program that was running.</param>
+    /// <param name="next">The new program, initialized.</param>
+    void Supersede(IScriptProgram previous, IScriptProgram next);
+
+    /// <summary>
     /// Records the cells of the running version and the scopes of the new one.
     /// </summary>
     /// <param name="previous">The running program.</param>
@@ -67,6 +80,7 @@ internal sealed class ReloadHandoff : IReloadHandoff
     private readonly List<ReloadReset> reset = [];
     private readonly List<string> warnings = [];
     private readonly AsyncLocal<string?> window = new();
+    private readonly ReloadTypes types = new();
     private bool completed;
 
     /// <inheritdoc />
@@ -92,6 +106,39 @@ internal sealed class ReloadHandoff : IReloadHandoff
     public IReadOnlyList<string> Warnings => warnings;
 
     /// <inheritdoc />
+    public void Remember(IScriptProgram previous)
+        => types.Remember(previous);
+
+    /// <inheritdoc />
+    public EnumerationType Keep(string modulePath, EnumerationType declared)
+        => types.Keep(modulePath, declared);
+
+    /// <inheritdoc />
+    public ScriptValue Upgrade(ScriptValue value)
+        => types.Upgrade(value);
+
+    /// <inheritdoc />
+    public void Supersede(IScriptProgram previous, IScriptProgram next)
+    {
+        foreach (IScriptModule module in previous.Modules)
+        {
+            if (module.Scope is not ScriptScope scope || next.Modules.FirstOrDefault(candidate => candidate.Snapshot.Path == module.Snapshot.Path) is not { } newer)
+            {
+                continue;
+            }
+
+            foreach (Variable variable in scope.Variables)
+            {
+                // A let is the data of the code that uses it, and an import leads to a variable of another file that is moved itself.
+                if (variable.Kind is VariableKind.Definition or VariableKind.State or VariableKind.Derive or VariableKind.Constant && newer.Scope.FindLocal(variable.Name) is { } replacement && replacement.Kind == variable.Kind)
+                {
+                    variable.Supersede(replacement);
+                }
+            }
+        }
+    }
+
+    /// <inheritdoc />
     public void Prepare(IScriptProgram previous, IReadOnlyList<IWindowInstance> windows, IScriptProgram next)
     {
         foreach (StateDefinition state in previous.Definitions.OfType<StateDefinition>())
@@ -115,6 +162,8 @@ internal sealed class ReloadHandoff : IReloadHandoff
         {
             owners[module.Scope] = module.Snapshot.Path;
         }
+
+        types.Match(previous, next);
     }
 
     /// <inheritdoc />

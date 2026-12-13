@@ -195,7 +195,7 @@ internal sealed class ScriptType
             ScriptTypeKind.Command => value is CommandValue,
             ScriptTypeKind.Error => value is ErrorValue,
             ScriptTypeKind.Enumeration => value is EnumerationMember member && ReferenceEquals(member.Type, Enumeration),
-            ScriptTypeKind.Record => value is RecordValue instance && ReferenceEquals(instance.Type, Record),
+            ScriptTypeKind.Record => value is RecordValue instance && instance.Type.IsSameAs(Record!),
             ScriptTypeKind.Handle => value is HandleValue handle && handle.TypeName == Name,
             ScriptTypeKind.Nullable => value is NullValue || Element!.Matches(value),
             ScriptTypeKind.Union => Members.Any(member => member.Matches(value)),
@@ -309,6 +309,8 @@ internal sealed class ScriptType
                 return Enumeration!.Parse(memberName.Text);
             case ScriptTypeKind.Record when external && value is MapValue map:
                 return Record!.FromMap(map);
+            case ScriptTypeKind.Record when external && value is RecordValue earlier && Record!.Succeeds(earlier.Type):
+                return Record!.FromValue(earlier);
             case ScriptTypeKind.List when Element is not null && value is ListValue list:
                 return ConvertList(list, external);
             case ScriptTypeKind.Map when Element is not null && value is MapValue entries:

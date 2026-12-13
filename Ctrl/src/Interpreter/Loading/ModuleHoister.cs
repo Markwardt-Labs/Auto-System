@@ -184,7 +184,7 @@ internal sealed class ModuleHoister(IEvaluator evaluator) : IModuleHoister
 
     private void HoistEnumeration(ScriptModule module, EnumerationSyntax syntax)
     {
-        EnumerationType type = new(syntax.Name, syntax.Members.Select(member => new KeyValuePair<string, ScriptValue?>(member.Name, member.Value is null ? null : evaluator.EvaluateLiteral(member.Value))));
+        EnumerationType type = evaluator.KeepEnumeration(module.Snapshot.Path, new(syntax.Name, syntax.Members.Select(member => new KeyValuePair<string, ScriptValue?>(member.Name, member.Value is null ? null : evaluator.EvaluateLiteral(member.Value)))));
         DeclareValue(module, syntax.Name, type, syntax.IsPrivate);
         module.AddDefinition(new EnumerationDefinition { Name = syntax.Name, ModulePath = module.Snapshot.Path, Scope = module.Scope, IsPrivate = syntax.IsPrivate, Documentation = syntax.Documentation, Span = syntax.Span, Syntax = syntax, Type = type });
     }
@@ -206,7 +206,7 @@ internal sealed class ModuleHoister(IEvaluator evaluator) : IModuleHoister
             });
         }
 
-        RecordType record = new(syntax.Name, fields);
+        RecordType record = new(syntax.Name, fields) { Declaration = $"{module.Snapshot.Path}::{syntax.Name}" };
         evaluator.RegisterRecord(record, syntax, module.Scope);
         DeclareValue(module, syntax.Name, record, syntax.IsPrivate);
         module.AddDefinition(new RecordDefinition { Name = syntax.Name, ModulePath = module.Snapshot.Path, Scope = module.Scope, IsPrivate = syntax.IsPrivate, Documentation = syntax.Documentation, Span = syntax.Span, Syntax = syntax, Type = record });

@@ -133,6 +133,14 @@ internal interface IEvaluator
     IDisposable CreateEffect(EffectSyntax effect, IScriptScope scope, string? name = null);
 
     /// <summary>
+    /// Gets the type to declare for an enumeration: during a hot reload, the running one when its members are the same.
+    /// </summary>
+    /// <param name="modulePath">The declaring file.</param>
+    /// <param name="declared">The type just read from the source.</param>
+    /// <returns>The type to use.</returns>
+    EnumerationType KeepEnumeration(string modulePath, EnumerationType declared);
+
+    /// <summary>
     /// Remembers the syntax and scope of a script record so its field defaults are evaluated asynchronously, in the scope of the declaration, each time a record is constructed.
     /// </summary>
     /// <param name="type">The record type.</param>
@@ -432,6 +440,10 @@ internal sealed partial class Evaluator(IValueOperations operations, IBuiltinReg
     /// <inheritdoc />
     public ScriptType ResolveType(TypeSyntax type, IScriptScope scope)
         => typeCache.GetOrAdd(type, syntax => types.Resolve(syntax, scope));
+
+    /// <inheritdoc />
+    public EnumerationType KeepEnumeration(string modulePath, EnumerationType declared)
+        => handoff?.Keep(modulePath, declared) ?? declared;
 
     /// <inheritdoc />
     public void RegisterRecord(RecordType type, RecordSyntax syntax, IScriptScope scope)

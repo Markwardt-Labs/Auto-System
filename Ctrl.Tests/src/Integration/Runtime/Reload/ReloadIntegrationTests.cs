@@ -152,6 +152,7 @@ public sealed class ReloadIntegrationTests
         ReloadReport approved = await instance.Reload();
         Assert.True(approved.Applied);
         Assert.True(fixture.Approval.Requests[^1].IsReload);
+        Assert.Equal(["ReadFiles", "Shell"], fixture.Approval.Requests[^1].Declared);
         await instance.Stop();
     }
 
@@ -315,6 +316,151 @@ public sealed class ReloadIntegrationTests
         string before = (await instance.Evaluate("ticks")).Describe();
         await fixture.WaitFor(() => instance.Evaluate("ticks").AsTask().Result.Describe() != before);
         Assert.Equal("true", (await instance.Evaluate("Tick.IsRunning")).Describe());
+        await instance.Stop();
+    }
+
+    private string Script(params string[] lines)
+        => string.Join('\n', lines) + "\n\napplication\n  KeepAlive: true\n";
+
+    private async Task<string> Value(IInstance instance, string code)
+        => (await instance.Evaluate(code)).Describe();
+
+    private async Task<ReloadReport> Change(IInstance instance, string file, string content)
+    {
+        File.WriteAllText(file, content);
+        ReloadReport report = await instance.Reload();
+        Assert.True(report.Applied, report.RejectedReason);
+        return report;
+    }
+
+    [Theory]
+    [InlineData("#203040", "#203040")]
+    [InlineData("#405060", "#405060")]
+    public async Task TheChosenThemeStaysChosenAndTakesItsNewDefinition(string color, string expected)
+    {
+        await using RuntimeFixture fixture = new();
+        string Themed(string background) => $"theme Mine extends Dark\n  Background: {background}\n\non Start\n  UserInterface.SetTheme(Mine)\n\nwindow MainWindow\n  Column\n    Text \"hi\"\n";
+        string file = fixture.Write("Themed.ctrl", Themed("#203040"));
+        IInstance instance = await fixture.Start(file);
+
+        await Change(instance, file, Themed(color));
+
+        Assert.Contains(expected, await Value(instance, "Theme.Background"), StringComparison.OrdinalIgnoreCase);
+        await instance.Stop();
+    }
+
+    [Fact]
+    public async Task RecordsDeclaredAsBeforeAreStillTheSameRecords()
+    {
+        await using RuntimeFixture fixture = new();
+        fixture.Write("Lib.ctrl", "record Part\n  Name: Text\n\nrecord Item\n  Parts: List<Part>\n  Next: Item? = null\n\nfunction Make(name) -> Item => Item([Part(name)])\n");
+        string main = Script("import \"Lib\" as Lib", "state items: List<Lib.Item> = []", "state loose = null", "function Count(all: List<Lib.Item>) -> Integer => all.Length", "record Tag\n  Name: Text", "state tag: Tag? = null");
+        string file = fixture.Write("Records.ctrl", main);
+        IInstance instance = await fixture.Start(file);
+        await instance.Evaluate("items = [Lib.Make(\"a\")]");
+        await instance.Evaluate("loose = Lib.Make(\"a\")");
+        await instance.Evaluate("tag = Tag(\"t\")");
+
+        ReloadReport report = await Change(instance, file, main + "// changed\n");
+
+        Assert.Empty(report.StatesReset);
+        Assert.Equal("2", await Value(instance, "Count(items + [Lib.Make(\"b\")])"));
+        Assert.Equal("true", await Value(instance, "loose == Lib.Make(\"a\")"));
+        Assert.Equal("\"t\"", await Value(instance, "match tag\n  Tag(Name: name) => name\n  _ => \"no\""));
+        await instance.Stop();
+    }
+
+    [Fact]
+    public async Task ValuesOfAChangedRecordAreConvertedWhereverTheyAre()
+    {
+        await using RuntimeFixture fixture = new();
+        string Records(string fields) => Script($"record Part\n  Name: Text{fields}", "record Box\n  Part: Part", "state parts: List<Part> = []", "state box: Box? = null", "state loose = null", "function First(all: List<Part>) -> Part => all[0]");
+        string file = fixture.Write("Changed.ctrl", Records(string.Empty));
+        IInstance instance = await fixture.Start(file);
+        await instance.Evaluate("parts = [Part(\"a\")]");
+        await instance.Evaluate("box = Box(Part(\"b\"))");
+        await instance.Evaluate("loose = [Part(\"c\")]");
+
+        ReloadReport report = await Change(instance, file, Records("\n  Size: Integer = 7"));
+
+        Assert.Empty(report.StatesReset);
+        Assert.Equal("7", await Value(instance, "First(parts).Size"));
+        Assert.Equal("7", await Value(instance, "box.Part.Size"));
+        Assert.Equal("7", await Value(instance, "First(loose).Size"));
+        await instance.Stop();
+    }
+
+    [Fact]
+    public async Task AStateOfARecordThatCannotBeConvertedStartsAfresh()
+    {
+        await using RuntimeFixture fixture = new();
+        string Records(string fields) => Script($"record Part\n  Name: Text{fields}", "state parts: List<Part> = []");
+        string file = fixture.Write("Required.ctrl", Records(string.Empty));
+        IInstance instance = await fixture.Start(file);
+        await instance.Evaluate("parts = [Part(\"a\")]");
+
+        ReloadReport report = await Change(instance, file, Records("\n  Size: Integer"));
+
+        Assert.Equal("parts", Assert.Single(report.StatesReset).Name);
+        Assert.Equal("0", await Value(instance, "parts.Length"));
+        await instance.Stop();
+    }
+
+    [Theory]
+    [InlineData("First, Second")]
+    [InlineData("First, Second, Third")]
+    [InlineData("Zeroth, First, Second")]
+    public async Task EnumerationMembersHeldAcrossAReloadStillCompare(string members)
+    {
+        await using RuntimeFixture fixture = new();
+        string Pages(string names) => Script($"enumeration Page\n  {names.Replace(", ", "\n  ", StringComparison.Ordinal)}", "state page = Page.First", "state seen: List<Page> = []", "function Is(other: Page) -> Condition => other == Page.Second");
+        string file = fixture.Write("Pages.ctrl", Pages("First, Second"));
+        IInstance instance = await fixture.Start(file);
+        await instance.Evaluate("page = Page.Second");
+        await instance.Evaluate("seen = [Page.Second]");
+
+        ReloadReport report = await Change(instance, file, Pages(members));
+
+        Assert.Empty(report.StatesReset);
+        Assert.Equal("true", await Value(instance, "Is(page)"));
+        Assert.Equal("true", await Value(instance, "seen.Contains(Page.Second)"));
+        await instance.Stop();
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("\n  Size: Integer = 7")]
+    public async Task ARunningServiceCallsTheNewFunctionsAndWritesTheNewStates(string fields)
+    {
+        await using RuntimeFixture fixture = new();
+        string Running(string record, string name) => Script($"record Part\n  Name: Text{record}", "state parts: List<Part> = []", "state beats = 0", $"function Fill()\n  parts = [Part(\"{name}\")]", "service Beat\n  while true\n    Fill()\n    beats += 1\n    Time.Sleep(20Milliseconds)");
+        string file = fixture.Write("Service.ctrl", Running(string.Empty, "old"));
+        IInstance instance = await fixture.Start(file);
+        await fixture.WaitFor(() => Value(instance, "parts.Length").Result == "1");
+
+        await Change(instance, file, Running(fields, "new"));
+        await fixture.WaitFor(() => Value(instance, "parts.Length > 0 && parts[0].Name == \"new\"").Result == "true");
+        await Change(instance, file, Running(fields, "newest"));
+
+        await fixture.WaitFor(() => Value(instance, "parts.Length > 0 && parts[0].Name == \"newest\"").Result == "true");
+        Assert.DoesNotContain(await fixture.Logs(instance), entry => entry.Level == "Error");
+        await instance.Stop();
+    }
+
+    [Fact]
+    public async Task ARejectedReloadLeavesTheRunningDeclarationsAlone()
+    {
+        await using RuntimeFixture fixture = new();
+        string main = Script("enumeration Page\n  First\n  Second", "state page = Page.Second", "function Name() => \"old\"");
+        string file = fixture.Write("Rejected.ctrl", main);
+        IInstance instance = await fixture.Start(file);
+        File.WriteAllText(file, main.Replace("\"old\"", "Missing()", StringComparison.Ordinal).Replace("  Second", "  Second\n  Third", StringComparison.Ordinal));
+
+        ReloadReport report = await instance.Reload();
+
+        Assert.False(report.Applied);
+        Assert.Equal("\"old\"", await Value(instance, "Name()"));
+        Assert.Equal("true", await Value(instance, "page == Page.Second"));
         await instance.Stop();
     }
 }
