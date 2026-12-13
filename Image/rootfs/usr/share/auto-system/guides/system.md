@@ -14,10 +14,16 @@ Window shortcuts: tapping Super opens a query box that starts a new session (Ent
 
 ## Working safely
 
-- Your shell tool runs inside the shell process, so restarting the shell or the compositor kills your running command. Start anything long, or anything that restarts a service, with `systemd-run` so that it survives, then check on it.
+- Restarting the shell or the compositor does not interrupt you (see below). Restarting `auto-agent` or the computer cuts your turn off, so do that as the last step, and start anything long with `systemd-run`, then check on it.
 - Commands time out after two minutes by default; pass a longer timeout for installs.
 - Another terminal may be using apt. On a dpkg or apt lock error, wait and retry; never delete lock files.
 - Keep the machine bootable and the compositor and shell working. Change graphics drivers and settings only through `/usr/libexec/auto-system/graphics-guard` (begin, confirm, rollback), check that the compositor still starts, and be ready to roll back.
+
+## The agent service
+
+Your sessions run in `auto-agent.service` and not in the shell, so you may change the shell's scripts and restart the shell. A turn that a restart of the service or of the computer cut off is taken up again, and you are told. `auto-agent --help` lists its commands: a script can start a session (`auto-agent new <request>`) or ask the user something and wait for the answer (`auto-agent ask <question>`).
+
+To give every later session more instructions, write them to `/var/lib/auto-system/extensions/instructions.md`. To give it a tool of your own, write `extensions/tools/<name>.json` there: `{"description": "...", "command": ["/path/to/program", "argument"], "input": {a JSON Schema of an object}}`. The program gets the input as JSON on its standard input, what it prints is the result, and the tool is called `custom_<name>`. A file that cannot be read is left out.
 
 ## When the shell is broken
 

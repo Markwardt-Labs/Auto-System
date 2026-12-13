@@ -15,7 +15,7 @@ Building needs a Linux machine with the .NET 10 SDK, passwordless `sudo`, `mmdeb
 
 ```sh
 dotnet run Scripts/Compositor.cs                     # creates the build root and builds the compositor
-dotnet test Tests/Tests.csproj                       # core, rescue app and compositor tests
+dotnet test Tests/Tests.csproj                       # core, rescue app, agent service and compositor tests
 dotnet test Ctrl.Tests/Ctrl.Tests.csproj             # the Control Script language, runtime and system scripts
 dotnet run Scripts/Check.cs                          # fast loop: format, build, tests not tagged Slow or Display
 dotnet run Scripts/Image.cs -- --test                # builds the disk image and boots it in VirtualBox

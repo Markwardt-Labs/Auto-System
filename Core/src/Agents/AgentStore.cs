@@ -41,7 +41,6 @@ public interface IAgentStore
 public sealed class AgentStore(AutoSystemPaths paths) : IAgentStore
 {
     private readonly JsonFileStore<AgentRoster> store = new(paths.Agents);
-    private readonly SemaphoreSlim gate = new(1, 1);
 
     /// <inheritdoc />
     public event Action? Changed;
@@ -129,22 +128,7 @@ public sealed class AgentStore(AutoSystemPaths paths) : IAgentStore
 
     private async Task<bool> Change(Func<AgentRoster, bool> change, CancellationToken cancellation)
     {
-        bool changed;
-        await gate.WaitAsync(cancellation);
-        try
-        {
-            AgentRoster roster = await store.Load(cancellation);
-            changed = change(roster);
-            if (changed)
-            {
-                await store.Save(roster, cancellation);
-            }
-        }
-        finally
-        {
-            gate.Release();
-        }
-
+        bool changed = await store.Update(change, cancellation);
         if (changed)
         {
             Changed?.Invoke();

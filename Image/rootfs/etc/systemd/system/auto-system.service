@@ -1,6 +1,7 @@
 [Unit]
 Description=Auto System compositor and shell
 After=systemd-user-sessions.service systemd-logind.service
+Wants=auto-agent.service
 Conflicts=getty@tty1.service
 After=getty@tty1.service plymouth-quit.service plymouth-quit-wait.service
 StartLimitIntervalSec=0
@@ -31,6 +32,8 @@ Environment=XDG_DATA_HOME=/var/lib/auto-system
 Environment=LANG=C.UTF-8
 Environment=XDG_CURRENT_DESKTOP=AutoSystem
 Environment=AUTOSYS_APPS_USER=apps
+# The sessions of the agents run in the agent service; the shell shows them.
+Environment=AUTOSYS_AGENT_SOCKET=/run/auto-agent/agent.sock
 Environment=PATH=/home/agent/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 EnvironmentFile=-/etc/auto-system/compositor.env
 ExecStart=/usr/libexec/auto-system/start-compositor

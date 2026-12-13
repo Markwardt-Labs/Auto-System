@@ -21,11 +21,13 @@ internal sealed class RescueApp(
     IScriptHistory history,
     IScriptReset reset,
     IRepairNotes notes,
-    bool inWindow) : IRescueApp
+    bool inWindow,
+    IAgentService? chats = null) : IRescueApp
 {
     private AgentEntry? agent;
     private IRescueConversation? conversation;
     private RescueBriefing? briefing;
+    private string? attached;
     private string? news;
     private bool quit;
 
@@ -34,6 +36,7 @@ internal sealed class RescueApp(
     {
         quit = false;
         agent = null;
+        attached = null;
         news = null;
         await console.Unlock(cancellation);
         console.Clear();
@@ -53,11 +56,12 @@ internal sealed class RescueApp(
                 console.WriteLine("Nothing looks wrong at first sight.");
             }
 
+            await Safely(() => Waiting(cancellation), cancellation);
             await Safely(() => FirstChoice(cancellation), cancellation);
             while (!quit)
             {
                 console.WriteLine();
-                string? line = await console.ReadLine(agent is null ? "(no agent) > " : $"{agent.Name} > ", false, cancellation);
+                string? line = await console.ReadLine(attached is not null ? $"{attached} > " : agent is null ? "(no agent) > " : $"{agent.Name} > ", false, cancellation);
                 if (line is not null && line.Trim().Length > 0)
                 {
                     await Safely(() => Handle(line.Trim(), cancellation), cancellation);
@@ -175,6 +179,7 @@ internal sealed class RescueApp(
         }
 
         await Close();
+        attached = null;
         agent = entry;
         console.WriteLine();
         console.WriteLine($"New conversation with {entry.Name.OneLine(40)}. Say what is wrong. /help lists the commands.");
@@ -191,6 +196,9 @@ internal sealed class RescueApp(
             case "/help":
                 console.WriteLine("/agents   choose or add an agent; starts a new conversation");
                 console.WriteLine("/network  get the computer online");
+                console.WriteLine("/chats    go on with a conversation of the shell");
+                console.WriteLine("/new      back to a new repair conversation");
+                console.WriteLine("/questions  answer what your agents wait to hear");
                 console.WriteLine("/reset    restore the shell scripts the system shipped with");
                 console.WriteLine("/quit     close this program");
                 break;
@@ -202,6 +210,17 @@ internal sealed class RescueApp(
                 break;
             case "/reset":
                 await Reset(cancellation);
+                break;
+            case "/chats":
+                await Chats(cancellation);
+                break;
+            case "/new":
+                await Close();
+                attached = null;
+                console.WriteLine("The next message starts a new repair conversation.");
+                break;
+            case "/questions":
+                await Answer(cancellation);
                 break;
             default:
                 if (line.StartsWith('/'))
@@ -217,9 +236,88 @@ internal sealed class RescueApp(
         }
     }
 
+    private async Task Waiting(CancellationToken cancellation = default)
+    {
+        if (chats is null)
+        {
+            return;
+        }
+
+        try
+        {
+            int waiting = (await chats.Questions(cancellation)).Count;
+            if (waiting > 0)
+            {
+                console.WriteLine($"! {(waiting == 1 ? "A question of your agent waits" : $"{waiting} questions of your agents wait")} for an answer. /questions shows them.");
+            }
+        }
+        catch (AgentServiceException)
+        {
+            console.WriteLine("! The agent service of the shell does not answer. Repairs here do not need it.");
+        }
+    }
+
+    private async Task Answer(CancellationToken cancellation = default)
+    {
+        IReadOnlyList<PendingQuestion> pending = chats is null ? [] : await chats.Questions(cancellation);
+        if (pending.Count == 0)
+        {
+            console.WriteLine("No question waits for an answer.");
+            return;
+        }
+
+        foreach (PendingQuestion question in pending)
+        {
+            console.WriteLine("The agent asks: " + question.Text.ForScreen);
+            string? answer = await console.ReadLine("Your answer (Enter = leave it): ", false, cancellation);
+            if (!string.IsNullOrWhiteSpace(answer))
+            {
+                await chats!.Answer(question.Id, answer.Trim(), cancellation);
+            }
+        }
+    }
+
+    private async Task Chats(CancellationToken cancellation = default)
+    {
+        if (chats is null)
+        {
+            console.WriteLine("This computer has no agent service.");
+            return;
+        }
+
+        SessionSummary[] open = [.. (await chats.List(cancellation)).Where(session => session.CompletedAt is null).Take(15)];
+        if (open.Length == 0)
+        {
+            console.WriteLine("The shell has no open conversation.");
+            return;
+        }
+
+        for (int i = 0; i < open.Length; i++)
+        {
+            console.WriteLine($"  {i + 1}. {(open[i].Name ?? open[i].Id).OneLine(60)}{(open[i].Working ? " (working)" : "")}");
+        }
+
+        string? choice = (await console.ReadLine("Conversation (Enter = none): ", false, cancellation))?.Trim();
+        if (!int.TryParse(choice, out int number) || number < 1 || number > open.Length)
+        {
+            return;
+        }
+
+        SessionSummary chosen = open[number - 1];
+        await Close();
+        ServiceConversation joined = new(console, chats, chosen.Id);
+        await joined.Recall(cancellation);
+        conversation = joined;
+        attached = (chosen.Name ?? "conversation").OneLine(40);
+        if (chosen.Working)
+        {
+            await joined.Follow(cancellation);
+        }
+    }
+
     private async Task Say(string line, CancellationToken cancellation = default)
     {
-        if (agent is null)
+        if (agent is null && attached is null)
         {
             console.WriteLine("Choose an agent first with /agents.");
             return;
@@ -229,7 +327,7 @@ internal sealed class RescueApp(
         if (conversation is null or { Broken: true })
         {
             await Close();
-            conversation = await chat.Open(agent, cancellation);
+            conversation = await chat.Open(agent!, cancellation);
             if (briefing is not null)
             {
                 told.Add(briefing.Text);

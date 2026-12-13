@@ -47,7 +47,7 @@ internal interface IAgentValues
     /// </summary>
     /// <param name="agentEvent">The event.</param>
     /// <returns>The map.</returns>
-    JsonObject Event(AgentEvent agentEvent);
+    JsonObject Event(AutoSystem.AgentEvent agentEvent);
 
     /// <summary>
     /// Describes everything the pages of an agent creation flow show.
@@ -155,7 +155,7 @@ internal sealed class AgentValues(IJsonFormat json) : IAgentValues
         => new() { ["id"] = question.Id, ["text"] = question.Text, ["asked"] = question.Asked.ToString("O", CultureInfo.InvariantCulture) };
 
     /// <inheritdoc />
-    public JsonObject Event(AgentEvent agentEvent)
+    public JsonObject Event(AutoSystem.AgentEvent agentEvent)
         => new()
         {
             ["session"] = agentEvent.Session,

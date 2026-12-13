@@ -479,7 +479,7 @@ The agent machinery of the Auto System, only in an Auto System session. Function
 
 ### Sessions
 
-Sessions stay open in the runtime until closed, so a script can look at another one while an agent keeps working in the first.
+Sessions stay open until closed, so a script can look at another one while an agent keeps working in the first. On the machine they belong to the agent service, so they also go on when the script or the shell ends; without the service (a development machine) they live as long as the runtime.
 
 | Function | Description |
 | --- | --- |
@@ -498,8 +498,8 @@ Sessions stay open in the runtime until closed, so a script can look at another 
 | `Sessions.Agent(session)` | *Suspends.* The `Map` of the agent a session runs with (the default agent when unknown) or null. |
 | `Sessions.SwitchAgent(session, agent)` | *Suspends.* Runs an open session with another agent of the same provider; another provider throws `ProcessError`. |
 | `Sessions.IsWorking(session)` | Whether the agent of an open session is working. |
-| `Sessions.Events(session = null)` | A `Stream` of the live events of one or every open session: `session`, `kind` (`delta`, `message`, `input`, `toolCall`, `toolResult`, `failure`, `state`, `interrupted`, or `escalated` when a large request goes on at high effort) and the fields the kind uses (`text`, `id`, `name`, `input`, `output`, `isError`, `working`). |
-| `Sessions.Changes()` | A `Stream` of `Map`s with `session`, one whenever a session was completed or reopened. |
+| `Sessions.Events(session = null)` | A `Stream` of the live events of one or every open session: `session`, `kind` (`delta`, `message`, `input`, `toolCall`, `toolResult`, `failure`, `state`, `interrupted`, `escalated` when a large request goes on at high effort, `resumed` when work that a restart cut off goes on, or `reconnected`, with an empty `session`, when the service was lost for a while and what is shown has to be read again) and the fields the kind uses (`text`, `id`, `name`, `input`, `output`, `isError`, `working`). |
+| `Sessions.Changes()` | A `Stream` of `Map`s with `session`, one whenever a session was created, renamed, completed, reopened or deleted (an empty `session` after a lost connection). |
 
 ### Agents, providers and questions
 

@@ -14,6 +14,8 @@ The terminal reads no configuration file (`--config=/dev/null`), and every progr
 
 The app shows what looks wrong, then the agents with the default marked; Enter starts a conversation with it. With no agent it offers to set one up, going to the network menu first when offline. `/agents`, `/network` and `/reset` work at any time, including when no agent can run. Agents and sign-ins are the shell's own (`agents.json`, `agent.json`), set up through the same providers. Sign-in uses the flow that needs no local browser callback (Codex's device code; Claude's pasted code); in the desktop window the page is opened in the browser.
 
+Besides its own, the app can go on with the shell's conversations (`/chats`) and answer the agents' questions (`/questions`) through the agent service, without the shell; `/new` goes back to repairing. Repairing never needs that service: a conversation of the app's own runs in the app.
+
 Every opening is a new conversation, which is deleted when it ends (leftovers of a killed app are deleted at the next start). Its session files are kept apart from the shell's. Claude Code is run through `/usr/libexec/auto-system/rescue-claude`, which ignores settings, hooks and instruction files, so a bad one cannot break the repair as well; Codex and local models have no such switch. The effort is `high`.
 
 The first message carries a briefing: findings (display restarted or in software, failed services, shell exits, edited shipped scripts, disk, network), where the scripts and their history are, saved versions, recent package changes, the shell's log (marked as untrusted text), the user's rules and the repair notes. Each part is read on its own with a time limit and left out or reported when it fails.

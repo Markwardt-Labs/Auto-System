@@ -54,7 +54,6 @@ public interface ISessionStates
 public sealed class SessionStates(AutoSystemPaths paths, TimeProvider clock) : ISessionStates
 {
     private readonly JsonFileStore<SessionStateData> store = new(paths.SessionStates);
-    private readonly SemaphoreSlim changing = new(1, 1);
 
     /// <inheritdoc />
     public event Action<string>? Changed;
@@ -115,23 +114,6 @@ public sealed class SessionStates(AutoSystemPaths paths, TimeProvider clock) : I
         return [.. (await store.Load(cancellation)).Completed.Where(entry => entry.Value <= limit).Select(entry => entry.Key)];
     }
 
-    private async Task<bool> Change(Func<SessionStateData, bool> change, CancellationToken cancellation = default)
-    {
-        await changing.WaitAsync(cancellation);
-        try
-        {
-            SessionStateData data = await store.Load(cancellation);
-            if (!change(data))
-            {
-                return false;
-            }
-
-            await store.Save(data, cancellation);
-            return true;
-        }
-        finally
-        {
-            changing.Release();
-        }
-    }
+    private Task<bool> Change(Func<SessionStateData, bool> change, CancellationToken cancellation = default)
+        => store.Update(change, cancellation);
 }

@@ -146,4 +146,67 @@ public sealed class RescueAppTests
         RescueApp app = new(console, agents.Object, new AgentProviders([provider.Object]), briefings.Object, wizard.Object, menu.Object, network.Object, chat.Object, history.Object, reset.Object, notes.Object, false);
         await app.Run().WaitAsync(TimeSpan.FromSeconds(10));
     }
+
+    private Mock<IAgentService> Shell()
+    {
+        Mock<IAgentService> shell = new();
+        shell.Setup(s => s.Questions(It.IsAny<CancellationToken>())).ReturnsAsync([new PendingQuestion(7, "Which printer?", DateTimeOffset.UnixEpoch, "s1")]);
+        shell.Setup(s => s.List(It.IsAny<CancellationToken>())).ReturnsAsync([new SessionSummary { Id = "s1", Name = "Printer" }, new SessionSummary { Id = "s0", Name = "Old", CompletedAt = DateTimeOffset.UnixEpoch }]);
+        shell.Setup(s => s.History("s1", It.IsAny<int>(), It.IsAny<CancellationToken>())).ReturnsAsync([new AgentEvent { Session = "s1", Kind = "input", Text = "set up the printer" }, new AgentEvent { Session = "s1", Kind = "message", Text = "Looking." }]);
+        return shell;
+    }
+
+    private async Task RunWith(IAgentService? shell, params string?[] lines)
+    {
+        foreach (string? line in lines)
+        {
+            console.Lines.Enqueue(line);
+        }
+
+        RescueApp app = new(console, agents.Object, new AgentProviders([provider.Object]), briefings.Object, wizard.Object, menu.Object, network.Object, chat.Object, history.Object, reset.Object, notes.Object, false, shell);
+        using CancellationTokenSource limit = new(TimeSpan.FromSeconds(10));
+        await app.Run(limit.Token);
+    }
+
+    [Fact]
+    public async Task WaitingQuestionsAreAnnouncedAndCanBeAnswered()
+    {
+        Mock<IAgentService> shell = Shell();
+
+        await RunWith(shell.Object, "", "/questions", "the laser one", "/quit");
+
+        Assert.Contains("A question of your agent waits", console.Text);
+        Assert.Contains("The agent asks: Which printer?", console.Text);
+        shell.Verify(s => s.Answer(7, "the laser one", It.IsAny<CancellationToken>()));
+    }
+
+    [Fact]
+    public async Task AConversationOfTheShellCanBeGoneOnWithAndLeftAgain()
+    {
+        Mock<IAgentService> shell = Shell();
+        shell.Setup(s => s.Questions(It.IsAny<CancellationToken>())).ReturnsAsync([]);
+        shell.Setup(s => s.Send("s1", "try again", null, It.IsAny<CancellationToken>())).Callback(() =>
+        {
+            shell.Raise(s => s.Activity += null, new AgentEvent { Session = "s1", Kind = "message", Text = "It prints now." });
+            shell.Raise(s => s.Activity += null, new AgentEvent { Session = "s1", Kind = "state", Working = false });
+        });
+
+        await RunWith(shell.Object, "", "/chats", "1", "try again", "/new", "what else", "/quit");
+
+        Assert.Contains("1. Printer", console.Text);
+        Assert.DoesNotContain("Old", console.Text);
+        Assert.Contains("> set up the printer", console.Text);
+        Assert.Contains("It prints now.", console.Text);
+        Assert.Contains("Printer > ", console.Prompts);
+        Assert.Equal(["Second: what else [briefing]"], said);
+    }
+
+    [Fact]
+    public async Task WithoutAServiceTheShellsConversationsAreNotOffered()
+    {
+        await RunWith(null, "", "/chats", "/questions", "/quit");
+
+        Assert.Contains("This computer has no agent service.", console.Text);
+        Assert.Contains("No question waits for an answer.", console.Text);
+    }
 }

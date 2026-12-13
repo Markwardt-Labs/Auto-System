@@ -1,0 +1,23 @@
+#!/bin/sh
+# Starts the agent service, or the last build of it that worked when the present one keeps failing.
+# Every start counts until the service has run for a while or was asked to stop, which clears the count.
+# After 3 starts that did not get there, the copy the service kept of itself is run instead.
+# AUTOSYS_AGENT_STATE and AUTOSYS_AGENT_BINARY replace the defaults (for tests).
+state="${AUTOSYS_AGENT_STATE:-/var/lib/auto-system/agent-service}"
+binary="${AUTOSYS_AGENT_BINARY:-/usr/bin/auto-agent}"
+mkdir -p "$state"
+failures="$state/failures"
+count=0
+if [ -f "$failures" ]; then
+  read -r count < "$failures"
+fi
+case "$count" in
+  ''|*[!0-9]*) count=0 ;;
+esac
+if [ "$count" -ge 3 ] && [ -x "$state/auto-agent.good" ]; then
+  echo "the agent service failed $count times; running the last build that worked" >&2
+  binary="$state/auto-agent.good"
+fi
+echo "$((count + 1))" > "$failures"
+export AUTOSYS_AGENT_STATE="$state"
+exec "$binary" serve

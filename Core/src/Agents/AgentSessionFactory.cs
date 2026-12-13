@@ -52,7 +52,8 @@ public interface IAgentSessionFactory
 
     /// <summary>Applies the standard configuration to a session.</summary>
     /// <param name="session">The session.</param>
-    void Configure(IPromptSession session);
+    /// <param name="cancellation">Cancels the call.</param>
+    Task Configure(IPromptSession session, CancellationToken cancellation = default);
 }
 
 /// <inheritdoc />
@@ -61,10 +62,11 @@ public sealed class AgentSessionFactory(
     IAgentStore agents,
     IAgentCredentials credentials,
     ISessionAgents sessionAgents,
-    IQuestionQueue questions,
+    IQuestionAsker questions,
     IAppTools appTools,
     ISessionStates states,
-    IContextFolder context) : IAgentSessionFactory
+    IContextFolder context,
+    IAgentExtensions? extensions = null) : IAgentSessionFactory
 {
     private readonly ConcurrentDictionary<string, Lazy<IPromptProvider>> tools = new();
     private readonly ConcurrentDictionary<string, bool> continuations = new();
@@ -199,7 +201,7 @@ public sealed class AgentSessionFactory(
                 PromptModel model = await ChooseModel(provider, entry, apiKey, cancellation);
                 IPromptSession session = await Tool(provider).Load(id, new PromptSessionOptions { ApiKey = apiKey, Model = model }, cancellation);
                 ApplySettings(provider, session, model, entry, await states.IsEscalated(id, cancellation));
-                Configure(session);
+                await Configure(session, cancellation);
                 if (remembered?.Id != entry.Id)
                 {
                     await sessionAgents.Set(id, entry.Id, cancellation);
@@ -254,14 +256,15 @@ public sealed class AgentSessionFactory(
     }
 
     /// <inheritdoc />
-    public void Configure(IPromptSession session)
+    public async Task Configure(IPromptSession session, CancellationToken cancellation = default)
     {
         IPromptSessionConfiguration configuration = session.Configuration;
-        configuration.Instructions = $"{MachineManual.Text}\n\n{context.Instructions}";
+        string added = extensions is null ? string.Empty : await extensions.Instructions(cancellation);
+        configuration.Instructions = $"{MachineManual.Text}\n\n{context.Instructions}{(added.Length == 0 ? "" : "\n\n" + added)}";
         configuration.EnableShell = true;
         configuration.Workspace = IStore.FromDisk("/", sandbox: false);
         configuration.IsPersistent = true;
-        configuration.Asker = questions.Ask;
+        configuration.Asker = (question, token) => questions.Ask(question, session.Id, token);
         configuration.Tools.Clear();
         foreach (PromptTool tool in appTools.Create())
         {
@@ -285,6 +288,10 @@ public sealed class AgentSessionFactory(
             "large_task",
             "Gives you more time to think for work that is large or complex. Call it first, before doing anything else, when the request means writing or changing scripts, code or configuration files, installing or removing software, finding the cause of a fault, or anything that needs a plan or more than a few steps. Do not call it for quick, simple requests: opening an application or a folder, changing the volume, wallpaper, a monitor or the network, closing or arranging windows, or answering a question.",
             async (_, cancellation) => await StartLargeTask(session, cancellation)));
+        foreach (PromptTool tool in extensions is null ? [] : await extensions.Tools(cancellation))
+        {
+            configuration.Tools.Add(tool);
+        }
     }
 
     private async Task<IPromptSession> Start(AgentEntry entry, CancellationToken cancellation = default)
@@ -295,7 +302,7 @@ public sealed class AgentSessionFactory(
         await context.Prepare(cancellation);
         IPromptSession session = await Tool(provider).Create(new PromptSessionOptions { ApiKey = apiKey, Model = model }, cancellation);
         ApplySettings(provider, session, model, entry, false);
-        Configure(session);
+        await Configure(session, cancellation);
         await sessionAgents.Set(session.Id, entry.Id, cancellation);
         return session;
     }

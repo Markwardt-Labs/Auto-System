@@ -21,11 +21,6 @@ internal interface IAutoSystemServices
     AutoSystem.IAppLauncher Launcher { get; }
 
     /// <summary>
-    /// Gets the questions the agent asks the user.
-    /// </summary>
-    AutoSystem.IQuestionQueue Questions { get; }
-
-    /// <summary>
     /// Gets the providers an agent can run on.
     /// </summary>
     AutoSystem.IAgentProviders Providers { get; }
@@ -46,29 +41,9 @@ internal interface IAutoSystemServices
     AutoSystem.IAgentStore Agents { get; }
 
     /// <summary>
-    /// Gets which agent each session runs with.
+    /// Gets the agent sessions and questions: those of the agent service when the machine runs one, otherwise sessions this runtime runs itself.
     /// </summary>
-    AutoSystem.ISessionAgents SessionAgents { get; }
-
-    /// <summary>
-    /// Gets which sessions are completed.
-    /// </summary>
-    AutoSystem.ISessionStates SessionStates { get; }
-
-    /// <summary>
-    /// Gets the names of the sessions.
-    /// </summary>
-    AutoSystem.ISessionNames SessionNames { get; }
-
-    /// <summary>
-    /// Gets the folder of the agent's notes and instructions.
-    /// </summary>
-    AutoSystem.IContextFolder Context { get; }
-
-    /// <summary>
-    /// Gets the factory of agent sessions.
-    /// </summary>
-    AutoSystem.IAgentSessionFactory Sessions { get; }
+    AutoSystem.IAgentService AgentService { get; }
 
     /// <summary>
     /// Gets the network manager.
@@ -122,28 +97,23 @@ internal sealed class AutoSystemServices : IAutoSystemServices
         Paths = AutoSystem.AutoSystemPaths.FromEnvironment();
         Runner = new AutoSystem.ProcessRunner();
         Compositor = new AutoSystem.CompositorClient();
-        string? appsUser = Environment.GetEnvironmentVariable("AUTOSYS_APPS_USER");
-        Launcher = new AutoSystem.AppLauncher(Runner, () => LaunchOptions(appsUser));
-        Questions = new AutoSystem.QuestionQueue();
-        HttpClient ollamaHttp = new() { Timeout = Timeout.InfiniteTimeSpan };
-        AutoSystem.IOllama ollama = new AutoSystem.Ollama(ollamaHttp);
-        Providers = new AutoSystem.AgentProviders([new AutoSystem.ClaudeProvider(Runner), new AutoSystem.CodexProvider(Runner), new AutoSystem.LocalProvider(Runner, ollama, AutoSystem.LocalModel.Recommend(new AutoSystem.SystemMemory().TotalBytes))]);
-        Credentials = new AutoSystem.AgentCredentials(new AutoSystem.AgentSettingsStore(Paths));
-        Models = new AutoSystem.AgentModels(Credentials);
-        Agents = new AutoSystem.AgentStore(Paths);
-        SessionAgents = new AutoSystem.SessionAgents(Paths);
+        Launcher = new AutoSystem.AppLauncher(Runner, () => AutoSystem.AppLaunchOptions.FromEnvironment(Environment.GetEnvironmentVariable));
         TimeProvider clock = TimeProvider.System;
-        SessionStates = new AutoSystem.SessionStates(Paths, clock);
-        SessionNames = new AutoSystem.SessionNames(Paths);
-        Context = new AutoSystem.ContextFolder(Paths, Providers, Agents);
-        Sessions = new AutoSystem.AgentSessionFactory(Providers, Agents, Credentials, SessionAgents, Questions, new AutoSystem.AppTools(Launcher), SessionStates, Context);
+        AutoSystem.RemoteAgentService? remote = AutoSystem.AgentProtocol.FindSocket(Environment.GetEnvironmentVariable) is string socket ? new(socket, isInterface: true) : null;
+        AutoSystem.QuestionQueue questions = new();
+        AutoSystem.AgentStack stack = new(Paths, Runner, Launcher, (AutoSystem.IQuestionAsker?)remote ?? questions, clock);
+        Providers = stack.Providers;
+        Credentials = stack.Credentials;
+        Models = new AutoSystem.AgentModels(Credentials);
+        Agents = stack.Agents;
+        AgentService = (AutoSystem.IAgentService?)remote ?? new AutoSystem.AgentService(stack.Sessions, stack.SessionNames, stack.SessionStates, stack.Agents, questions);
         Network = new AutoSystem.NetworkManager(Runner);
         Power = new AutoSystem.PowerController(Runner);
         Orchestrator = new AutoSystem.SetupOrchestrator(new AutoSystem.SetupInstructions(Paths), new AutoSystem.SetupStateStore(Paths), Runner, new AutoSystem.ProgressEstimator(clock));
         Provisioner = new AutoSystem.BrowserProvisioner(new AutoSystem.BrowserInstaller(Runner, new AutoSystem.BrowserInstallOptions()), Network, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(30));
         SignIn = new AutoSystem.SignInService(Provisioner, new AutoSystem.BrowserLauncher(Launcher), Compositor, StartReceiver);
         Setups = new AutoSystem.IAgentSetup.Factory(Providers, Agents, Credentials, Provisioner, SignIn, clock);
-        FirstRun = new AutoSystem.FirstRun(Network, Providers, Agents, Credentials, new AutoSystem.SetupStateStore(Paths), Orchestrator, Sessions, Power, Provisioner, new AutoSystem.LockPassword(Paths.LockFile), new AutoSystem.AgentReadyCheck(), Setups.Create(), SessionNames, SessionStates);
+        FirstRun = new AutoSystem.FirstRun(Network, Providers, Agents, Credentials, new AutoSystem.SetupStateStore(Paths), Orchestrator, stack.Sessions, Power, Provisioner, new AutoSystem.LockPassword(Paths.LockFile), new AutoSystem.AgentReadyCheck(), Setups.Create(), stack.SessionNames, stack.SessionStates);
     }
 
     /// <inheritdoc />
@@ -154,9 +124,6 @@ internal sealed class AutoSystemServices : IAutoSystemServices
 
     /// <inheritdoc />
     public AutoSystem.IAppLauncher Launcher { get; }
-
-    /// <inheritdoc />
-    public AutoSystem.IQuestionQueue Questions { get; }
 
     /// <inheritdoc />
     public AutoSystem.IAgentProviders Providers { get; }
@@ -171,19 +138,7 @@ internal sealed class AutoSystemServices : IAutoSystemServices
     public AutoSystem.IAgentStore Agents { get; }
 
     /// <inheritdoc />
-    public AutoSystem.ISessionAgents SessionAgents { get; }
-
-    /// <inheritdoc />
-    public AutoSystem.ISessionStates SessionStates { get; }
-
-    /// <inheritdoc />
-    public AutoSystem.ISessionNames SessionNames { get; }
-
-    /// <inheritdoc />
-    public AutoSystem.IContextFolder Context { get; }
-
-    /// <inheritdoc />
-    public AutoSystem.IAgentSessionFactory Sessions { get; }
+    public AutoSystem.IAgentService AgentService { get; }
 
     /// <inheritdoc />
     public AutoSystem.INetworkManager Network { get; }
@@ -208,19 +163,6 @@ internal sealed class AutoSystemServices : IAutoSystemServices
 
     /// <inheritdoc />
     public AutoSystem.ICompositorClient Compositor { get; }
-
-    private AutoSystem.AppLaunchOptions LaunchOptions(string? appsUser)
-    {
-        string? runtime = Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR");
-        string? wayland = Environment.GetEnvironmentVariable("AUTOSYS_WAYLAND_DISPLAY") ?? Environment.GetEnvironmentVariable("WAYLAND_DISPLAY");
-        return new AutoSystem.AppLaunchOptions
-        {
-            AppsUser = appsUser,
-            WaylandDisplay = wayland is not null && runtime is not null && !Path.IsPathRooted(wayland) ? Path.Combine(runtime, wayland) : wayland,
-            XDisplay = Environment.GetEnvironmentVariable("DISPLAY"),
-            RuntimeDirectory = Environment.GetEnvironmentVariable("AUTOSYS_APPS_RUNTIME") ?? (appsUser is null ? null : AutoSystem.UnixUsers.RuntimeDirectory(appsUser)),
-        };
-    }
 
     private AutoSystem.ISignInCodeReceiver? StartReceiver()
     {

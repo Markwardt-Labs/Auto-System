@@ -45,6 +45,34 @@ public sealed class CompositorTests
         => await client.Grab(id, key, modifiers);
 
     [CompositorFact]
+    public async Task PublishesTheDesktopForProgramsItDidNotStartAndRemovesItOnQuit()
+    {
+        CompositorHarness harness = new();
+        await using (harness)
+        {
+            await harness.Start("1280x720", xwayland: true);
+            string path = Path.Combine(harness.RunDirectory, "desktop.env");
+            using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(10));
+            while (!File.Exists(path))
+            {
+                await Task.Delay(50, timeout.Token);
+            }
+
+            string[] lines = await File.ReadAllLinesAsync(path, timeout.Token);
+            Assert.Contains($"WAYLAND_DISPLAY={harness.Display}", lines);
+            Assert.Contains("AUTOSYS_IPC_SOCKET=/run/autosys/auto-system.sock", lines);
+            Assert.Contains("AUTOSYS_THUMB_DIR=/run/autosys/thumbs", lines);
+            Assert.Contains(lines, line => line.StartsWith("DISPLAY=:", StringComparison.Ordinal));
+
+            await harness.Client.Quit(timeout.Token);
+            while (File.Exists(path))
+            {
+                await Task.Delay(50, timeout.Token);
+            }
+        }
+    }
+
+    [CompositorFact]
     public async Task StartsInControlModeAndRecognisesTheShellWindows()
     {
         (CompositorHarness harness, WindowInfo control) = await StartWithShellWindows("1280x720,800x600");

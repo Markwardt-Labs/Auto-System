@@ -20,10 +20,8 @@ internal sealed class AgentsHarness : IDisposable
         Services.SetupGet(item => item.Providers).Returns(Providers);
         Services.SetupGet(item => item.Credentials).Returns(Credentials.Object);
         Services.SetupGet(item => item.Models).Returns(Models.Object);
-        Services.SetupGet(item => item.Sessions).Returns(Factory.Object);
-        Services.SetupGet(item => item.SessionNames).Returns(Names.Object);
-        Services.SetupGet(item => item.SessionStates).Returns(States.Object);
-        Services.SetupGet(item => item.Questions).Returns(Questions);
+        Lazy<AutoSystem.IAgentService> service = new(() => new AutoSystem.AgentService(Factory.Object, Names.Object, States.Object, Agents.Object, Questions));
+        Services.SetupGet(item => item.AgentService).Returns(() => service.Value);
         Services.SetupGet(item => item.Setups).Returns(Setups.Object);
         Services.SetupGet(item => item.FirstRun).Returns(FirstRun.Object);
         Services.SetupGet(item => item.Runner).Returns(Runner.Object);

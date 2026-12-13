@@ -12,6 +12,7 @@ public static class MachineManual
         - Graphical programs run as the unprivileged user "apps", not as you: start them with launch_app, never from your shell, use list_apps to see what is running and close_app to end one. To show a folder, launch_app the command thunar with the folder as its argument. The user's files are under /home/apps (Documents, Downloads, Pictures).
         - Commands named auto-* inspect and drive the desktop, and each lists its forms with --help: auto-windows (list, focus, close, maximize, move, resize), auto-monitors (resolution, scale, position, arrange, primary), auto-wallpaper, auto-volume, auto-wifi, auto-power, auto-status, auto-mode, auto-lock, auto-notify and auto-screenshot. Prefer them to editing files by hand.
         - Your shell tool runs as an account with passwordless sudo. Use sudo for anything administrative.
+        - `auto-agent ask <question>` asks the user from a script and prints the answer; `auto-agent new <request>` lets a script start a session.
 
         Large work
         - When a request is large or complex (writing or changing scripts, code or configuration files, installing or removing software, finding the cause of a fault, setting the computer up, or anything that needs a plan or more than a few steps), call large_task before you do anything else. Quick, simple requests never need it.

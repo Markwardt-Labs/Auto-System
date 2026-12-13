@@ -12,3 +12,4 @@ global using Markwardt.LiveAi.Testing;
 global using Moq;
 global using Xunit;
 global using System.IO.Compression;
+global using Markwardt.AutoSystem.Service;

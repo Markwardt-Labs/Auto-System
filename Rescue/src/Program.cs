@@ -61,6 +61,7 @@ internal sealed class RescueProgram
         RepairNotes notes = new(paths, clock);
         PageOpener opener = new(runner, Environment.GetEnvironmentVariable);
         RescueChat chat = new(console, providers, credentials, agents, paths);
+        await using RemoteAgentService? chats = AgentProtocol.FindSocket(Environment.GetEnvironmentVariable) is string socket ? new(socket, isInterface: true, patience: TimeSpan.FromSeconds(2)) : null;
         RescueApp app = new(
             console,
             agents,
@@ -73,7 +74,8 @@ internal sealed class RescueProgram
             history,
             reset,
             notes,
-            inWindow);
+            inWindow,
+            chats);
 
         using FileStream? held = await Share(paths, chat);
         if (!onConsole)
@@ -119,7 +121,7 @@ internal sealed class RescueProgram
     private async Task<int> RunAsAgent(string[] args)
     {
         ProcessStartInfo info = new("sudo") { UseShellExecute = false };
-        string[] forwarded = ["AUTOSYS_DATA", "AUTOSYS_APPS_USER", "WAYLAND_DISPLAY", "AUTOSYS_WAYLAND_DISPLAY", "XDG_RUNTIME_DIR", "TERM"];
+        string[] forwarded = ["AUTOSYS_DATA", "AUTOSYS_APPS_USER", "WAYLAND_DISPLAY", "AUTOSYS_WAYLAND_DISPLAY", "XDG_RUNTIME_DIR", "TERM", AgentProtocol.SocketVariable];
         foreach (string argument in (string[])["-n", "-u", "agent", "-H", "env", .. forwarded.Where(name => Environment.GetEnvironmentVariable(name) is not null).Select(name => $"{name}={Environment.GetEnvironmentVariable(name)}"), Environment.ProcessPath!, .. args])
         {
             info.ArgumentList.Add(argument);

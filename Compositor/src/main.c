@@ -57,6 +57,31 @@ static void mkdir_p(const char *path, mode_t mode) {
 	mkdir(tmp, mode);
 }
 
+/* Programs the compositor does not start, such as the agent service, find the desktop through this file. */
+static void publish_environment(struct server *s, bool publish) {
+	const char *runtime = getenv("XDG_RUNTIME_DIR");
+	char path[512], partial[520];
+	snprintf(path, sizeof(path), "%s/desktop.env", runtime);
+	if (!publish) {
+		unlink(path);
+		return;
+	}
+	snprintf(partial, sizeof(partial), "%s.part", path);
+	FILE *file = fopen(partial, "w");
+	if (!file) {
+		wlr_log_errno(WLR_ERROR, "failed to write %s", partial);
+		return;
+	}
+	fprintf(file, "WAYLAND_DISPLAY=%s\nAUTOSYS_IPC_SOCKET=%s\nAUTOSYS_THUMB_DIR=%s\n", s->socket, s->ipc_path, s->thumb_dir);
+	if (s->xwayland && s->xwayland->display_name) {
+		fprintf(file, "DISPLAY=%s\n", s->xwayland->display_name);
+	}
+	fclose(file);
+	if (rename(partial, path) != 0) {
+		wlr_log_errno(WLR_ERROR, "failed to write %s", path);
+	}
+}
+
 void server_quit(struct server *s) {
 	s->quitting = true;
 	wl_display_terminate(s->display);
@@ -362,6 +387,7 @@ int main(int argc, char *argv[]) {
 	wlr_log(WLR_INFO, "running on WAYLAND_DISPLAY=%s, IPC=%s", s.socket, s.ipc_path);
 	printf("READY %s %s\n", s.socket, s.ipc_path);
 	fflush(stdout);
+	publish_environment(&s, true);
 	server_spawn_shell(&s);
 
 	wl_display_run(s.display);
@@ -371,6 +397,7 @@ int main(int argc, char *argv[]) {
 		kill(s.shell_pid, SIGTERM);
 		waitpid(s.shell_pid, NULL, 0);
 	}
+	publish_environment(&s, false);
 	ipc_finish(&s);
 	if (s.xwayland) {
 		wlr_xwayland_destroy(s.xwayland);

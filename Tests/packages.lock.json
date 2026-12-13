@@ -147,6 +147,12 @@
           "xunit.extensibility.core": "[2.9.3]"
         }
       },
+      "auto-agent": {
+        "type": "Project",
+        "dependencies": {
+          "Markwardt.AutoSystem": "[1.0.0, )"
+        }
+      },
       "auto-rescue": {
         "type": "Project",
         "dependencies": {

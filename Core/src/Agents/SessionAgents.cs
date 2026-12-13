@@ -25,18 +25,20 @@ public sealed class SessionAgents(AutoSystemPaths paths) : ISessionAgents
         => (await store.Load(cancellation)).Agents.GetValueOrDefault(id);
 
     /// <inheritdoc />
-    public async Task Set(string id, string? agentId, CancellationToken cancellation = default)
-    {
-        SessionAgentData data = await store.Load(cancellation);
-        if (agentId is null)
-        {
-            data.Agents.Remove(id);
-        }
-        else
-        {
-            data.Agents[id] = agentId;
-        }
+    public Task Set(string id, string? agentId, CancellationToken cancellation = default)
+        => store.Update(
+            data =>
+            {
+                if (agentId is null)
+                {
+                    data.Agents.Remove(id);
+                }
+                else
+                {
+                    data.Agents[id] = agentId;
+                }
 
-        await store.Save(data, cancellation);
-    }
+                return true;
+            },
+            cancellation);
 }

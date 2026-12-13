@@ -59,6 +59,15 @@ public sealed record AutoSystemPaths
     /// <summary>Gets the folder with the agent's notes about this computer, its user and the rules the user set.</summary>
     public string ContextDirectory => Path.Combine(DataDirectory, "context");
 
+    /// <summary>Gets the file with the questions that wait for an answer.</summary>
+    public string Questions => Path.Combine(DataDirectory, "questions.json");
+
+    /// <summary>Gets the file recording which sessions have an agent at work.</summary>
+    public string Turns => Path.Combine(DataDirectory, "turns.json");
+
+    /// <summary>Gets the folder with the instructions and tools that were added to every session.</summary>
+    public string ExtensionDirectory => Path.Combine(DataDirectory, "extensions");
+
     /// <summary>Gets the file with the hash of the password that unlocks the computer; there is no password when it does not exist.</summary>
     public string LockFile => Path.Combine(DataDirectory, "lock");
 }

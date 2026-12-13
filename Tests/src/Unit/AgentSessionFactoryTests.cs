@@ -82,7 +82,8 @@ public sealed class AgentSessionFactoryTests : IDisposable
         Task<string> answer = session.Configuration.Asker!("Which keyboard layout?", CancellationToken.None);
         PendingQuestion question = Assert.Single(questions.Pending);
         Assert.Equal("Which keyboard layout?", question.Text);
-        questions.Answer(question.Id, "us");
+        Assert.Equal(session.Id, question.Session);
+        await questions.Answer(question.Id, "us");
         Assert.Equal("us", await answer);
     }
 

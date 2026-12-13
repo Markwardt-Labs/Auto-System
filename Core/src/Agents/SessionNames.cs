@@ -25,18 +25,20 @@ public sealed class SessionNames(AutoSystemPaths paths) : ISessionNames
         => (await store.Load(cancellation)).Names.GetValueOrDefault(id);
 
     /// <inheritdoc />
-    public async Task Set(string id, string? name, CancellationToken cancellation = default)
-    {
-        SessionNameData data = await store.Load(cancellation);
-        if (string.IsNullOrWhiteSpace(name))
-        {
-            data.Names.Remove(id);
-        }
-        else
-        {
-            data.Names[id] = name.Trim();
-        }
+    public Task Set(string id, string? name, CancellationToken cancellation = default)
+        => store.Update(
+            data =>
+            {
+                if (string.IsNullOrWhiteSpace(name))
+                {
+                    data.Names.Remove(id);
+                }
+                else
+                {
+                    data.Names[id] = name.Trim();
+                }
 
-        await store.Save(data, cancellation);
-    }
+                return true;
+            },
+            cancellation);
 }

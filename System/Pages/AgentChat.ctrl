@@ -137,6 +137,8 @@ component AgentChatPage(
   state pendingAgentId: Text? = null
   state draft = ""
   state notice: Text? = null
+  // What this page sent and has not heard back, so that only what others say is added from the events.
+  state sent: List<Text> = []
 
   derive shown = sessions.Where(session => session.Completed == showCompleted)
   derive current = if selectedId == null then [] else transcripts.Get(selectedId, [])
@@ -172,13 +174,26 @@ component AgentChatPage(
       return
     notice = null
     agents = ListAgents()
-    DeleteExpired()
-    for info in ListSessions()
-      if SessionOf(info.Id) == null then sessions.Add(info)
-    if selectedId == null
-      constant first = sessions.Find(session => !session.Completed)
-      if first != null then Select(first.Id)
-    Sessions.Prepare()
+    try
+      DeleteExpired()
+      for info in ListSessions()
+        if SessionOf(info.Id) == null then sessions.Add(info)
+      if selectedId == null
+        constant first = sessions.Find(session => !session.Completed)
+        if first != null then Select(first.Id)
+      Sessions.Prepare()
+    catch failure
+      notice = failure.Message
+
+  // The agent service was restarted, so what is shown is read again.
+  function Reload()
+    constant wanted = selectedId
+    transcripts = Map()
+    sessions = []
+    sent = []
+    selectedId = null
+    Load()
+    if wanted != null && SessionOf(wanted) != null then Select(wanted)
 
   function DeleteExpired()
     for id in Sessions.Expired(2Days)
@@ -201,10 +216,25 @@ component AgentChatPage(
   function Deselect()
     Select(null)
 
+  // A message from the command line or the rescue app is shown like one typed here.
+  function Heard(id: Text, text: Text)
+    constant own = sent.IndexOf(text.Trim())
+    if own >= 0
+      sent.RemoveAt(own)
+      return
+    constant entries = transcripts.Get(id)
+    if entries != null then entries.Add(NewEntry(ChatKind.User, text))
+
   function Apply(event: Map)
-    if event.kind == "input" then return
-    if event.kind == "escalated"
-      Auto.Notify("Working on it", SessionOf(event.session)?.Name ?? "")
+    if event.kind == "reconnected"
+      Reload()
+      return
+    if event.kind == "input"
+      Heard(event.session, event.text)
+      return
+    if event.kind == "escalated" || event.kind == "resumed"
+      constant title = if event.kind == "escalated" then "Working on it" else "Taking up the work again"
+      Auto.Notify(title, SessionOf(event.session)?.Name ?? "")
       return
     constant entries = transcripts.Get(event.session)
     constant session = SessionOf(event.session)
@@ -221,16 +251,29 @@ component AgentChatPage(
     for event in Sessions.Events()
       Apply(event)
 
-  function WatchCompletion()
-    for change in Sessions.Changes()
-      for info in ListSessions()
-        constant known = SessionOf(info.Id)
-        if known != null && known.Completed != info.Completed
+  // Takes over what changed about a session, by whomever: this page, the agent, the command line or the rescue app.
+  function Refresh(changed: Text)
+    constant listed = ListSessions()
+    for info in listed
+      constant known = SessionOf(info.Id)
+      if known == null
+        if info.Id == changed then sessions.Insert(0, info)
+      else
+        if !known.Editing && info.Id == changed then known.Name = info.Name
+        if known.Completed != info.Completed
           known.Completed = info.Completed
           if info.Completed && selectedId == info.Id
             Select(null)
           else if !info.Completed
             showCompleted = false
+    if SessionOf(changed) != null && !listed.Any(info => info.Id == changed) then Forget(changed)
+
+  function WatchSessions()
+    for change in Sessions.Changes()
+      try
+        if change.session != "" then Refresh(change.session)
+      catch failure
+        notice = failure.Message
 
   function WatchAgents()
     for change in Agents.Changes()
@@ -244,12 +287,17 @@ component AgentChatPage(
       constant agent = Sessions.Agent(id)
       if agent != null then sessionAgents[id] = agent.id
       transcripts[id] = []
-      sessions.Insert(0, SessionInfo(Id: id, Name: name, Created: Time.UnixMilliseconds()))
+      constant known = SessionOf(id)
+      if known == null
+        sessions.Insert(0, SessionInfo(Id: id, Name: name, Created: Time.UnixMilliseconds()))
+      else
+        known.Name = name
       notice = null
       if agentId == chosenAgentId then chosenAgentId = null
       if select then Select(id)
       if prompt != null
         transcripts[id].Add(NewEntry(ChatKind.User, prompt))
+        sent.Add(prompt.Trim())
         Sessions.Send(id, prompt, Computer.CurrentState())
       id
     catch failure
@@ -271,6 +319,7 @@ component AgentChatPage(
     constant session = SessionOf(id)
     if session != null && session.Completed then session.Completed = false
     try
+      sent.Add(text)
       Sessions.Send(id, text, Computer.CurrentState())
     catch failure
       Fail(id, failure.Message)
@@ -299,7 +348,11 @@ component AgentChatPage(
 
   function Discard(id: Text)
     Sessions.Delete(id)
-    sessions.RemoveAt(sessions.FindIndex(session => session.Id == id))
+    Forget(id)
+
+  function Forget(id: Text)
+    constant index = sessions.FindIndex(session => session.Id == id)
+    if index >= 0 then sessions.RemoveAt(index)
     transcripts.Remove(id)
     sessionAgents.Remove(id)
     if selectedId == id then Select(null)
@@ -336,10 +389,11 @@ component AgentChatPage(
       Sessions.Rename(id, old.Name)
       transcripts[id] = []
       sessionAgents[id] = agent.Id
-      sessions.Insert(sessions.IndexOf(old), SessionInfo(
-        Id: id,
-        Name: old.Name,
-        Created: Time.UnixMilliseconds()))
+      if SessionOf(id) == null
+        sessions.Insert(sessions.IndexOf(old), SessionInfo(
+          Id: id,
+          Name: old.Name,
+          Created: Time.UnixMilliseconds()))
       Select(id)
       Discard(old.Id)
     catch failure
@@ -354,13 +408,16 @@ component AgentChatPage(
   function Cleanup()
     while true
       Time.Sleep(30Minutes)
-      DeleteExpired()
+      try
+        DeleteExpired()
+      catch failure
+        notice = failure.Message
 
   effect
     constant tasks = [
       Task.Start(Load),
       Task.Start(Pump),
-      Task.Start(WatchCompletion),
+      Task.Start(WatchSessions),
       Task.Start(WatchAgents),
       Task.Start(Cleanup)]
     OnCleanup(() => tasks.ForEach(task => task.Cancel()))

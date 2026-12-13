@@ -11,11 +11,6 @@ internal interface IAgentRuntime
     IAutoSystemServices Services { get; }
 
     /// <summary>
-    /// Gets the open sessions.
-    /// </summary>
-    IAgentSessionHub Sessions { get; }
-
-    /// <summary>
     /// Gets the open agent creation flows.
     /// </summary>
     ISetupFlows Flows { get; }
@@ -81,7 +76,6 @@ internal interface IAgentRuntime
 /// <param name="json">Converts between Json and script values.</param>
 internal sealed class AgentRuntime(IInstanceContextAccessor accessor, Lazy<IAutoSystemServices> services, IJsonFormat json) : IAgentRuntime
 {
-    private readonly Lazy<IAgentSessionHub> sessions = new(() => new AgentSessionHub(services.Value.Sessions, services.Value.SessionNames, services.Value.SessionStates));
     private readonly Lazy<ISetupFlows> flows = new(() => new SetupFlows(services.Value));
     private readonly Lazy<AutoSystem.ITourState> tour = new(() => new AutoSystem.TourState(services.Value.Paths));
     private readonly Lazy<AutoSystem.IBootState> bootState = new(() => new AutoSystem.BootState(services.Value.Paths));
@@ -89,9 +83,6 @@ internal sealed class AgentRuntime(IInstanceContextAccessor accessor, Lazy<IAuto
 
     /// <inheritdoc />
     public IAutoSystemServices Services => services.Value;
-
-    /// <inheritdoc />
-    public IAgentSessionHub Sessions => sessions.Value;
 
     /// <inheritdoc />
     public ISetupFlows Flows => flows.Value;
@@ -122,6 +113,10 @@ internal sealed class AgentRuntime(IInstanceContextAccessor accessor, Lazy<IAuto
         try
         {
             return await body();
+        }
+        catch (AutoSystem.AgentServiceException exception)
+        {
+            throw exception.NotFound ? ScriptException.NotFoundError(exception.Message) : ScriptException.ProcessError(exception.Message);
         }
         catch (Exception exception) when (exception is InvalidOperationException or ArgumentException or LiveAi.PromptSessionException)
         {

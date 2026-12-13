@@ -1,0 +1,35 @@
+[Unit]
+Description=Auto System agent service
+After=systemd-user-sessions.service network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=agent
+WorkingDirectory=/home/agent
+RuntimeDirectory=auto-agent
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=restart
+StateDirectory=auto-system
+StateDirectoryMode=0700
+# The compositor's sockets are here; the display variables it publishes are read before an agent starts.
+Environment=XDG_RUNTIME_DIR=/run/auto-system
+Environment=XDG_SESSION_TYPE=wayland
+Environment=XDG_CURRENT_DESKTOP=AutoSystem
+Environment=AUTOSYS_DATA=/var/lib/auto-system
+Environment=XDG_DATA_HOME=/var/lib/auto-system
+Environment=AUTOSYS_APPS_USER=apps
+Environment=AUTOSYS_AGENT_SOCKET=/run/auto-agent/agent.sock
+Environment=TERM=linux
+Environment=LANG=C.UTF-8
+Environment=PATH=/home/agent/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+EnvironmentFile=-/etc/auto-system/compositor.env
+ExecStart=/usr/libexec/auto-system/start-agent
+Restart=always
+RestartSec=2
+# Applications the agent opened and long work it started go on when the service is restarted.
+KillMode=process
+
+[Install]
+WantedBy=multi-user.target

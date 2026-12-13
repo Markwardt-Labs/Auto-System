@@ -1,5 +1,5 @@
 // Builds the bootable Auto System disk image (.build/image/auto-system.raw and .vdi) from Debian trixie `main`
-// only: mmdebstrap root file system, the compositor, the ctrl runtime with the System scripts (the shell and the auto-* commands), the rescue app and the files under Image/rootfs, then a
+// only: mmdebstrap root file system, the compositor, the ctrl runtime with the System scripts (the shell and the auto-* commands), the rescue app, the agent service and the files under Image/rootfs, then a
 // GPT disk with an EFI system partition and GRUB. With --test it boots a copy of the image headlessly in VirtualBox (a
 // throwaway VM that is deleted afterwards), waits for the shell's first-run screen, and drives it with keys,
 // saving screenshots to .build/image/test/. Needs passwordless sudo, mmdebstrap, rsync, sgdisk, losetup and
@@ -154,6 +154,7 @@ void BuildArtifacts()
 
     Run("dotnet", "publish", "Ctrl/Ctrl.csproj", "-c", "Release", "-r", "linux-x64", "-o", ".build/ctrl-publish");
     Run("dotnet", "publish", "Rescue/Rescue.csproj", "-c", "Release", "-r", "linux-x64", "-o", ".build/rescue-publish");
+    Run("dotnet", "publish", "Service/Service.csproj", "-c", "Release", "-r", "linux-x64", "-o", ".build/service-publish");
 }
 
 void BuildBase()
@@ -196,6 +197,7 @@ void InstallOverlay()
     Run("sudo", "-n", "install", "-D", "-m", "755", Path.Combine(repo, ".build", "cbuild", "auto-system-notifyd"), Path.Combine(rootfs, "usr", "bin", "auto-system-notifyd"));
     Run("sudo", "-n", "install", "-D", "-m", "755", Path.Combine(repo, ".build", "ctrl-publish", "ctrl"), Path.Combine(rootfs, "usr", "bin", "ctrl"));
     Run("sudo", "-n", "install", "-D", "-m", "755", Path.Combine(repo, ".build", "rescue-publish", "auto-rescue"), Path.Combine(rootfs, "usr", "bin", "auto-rescue"));
+    Run("sudo", "-n", "install", "-D", "-m", "755", Path.Combine(repo, ".build", "service-publish", "auto-agent"), Path.Combine(rootfs, "usr", "bin", "auto-agent"));
     string systemTarget = Path.Combine(rootfs, "usr", "share", "auto-system", "System");
     Run("sudo", "-n", "rm", "-rf", systemTarget);
     Run("sudo", "-n", "mkdir", "-p", systemTarget);
@@ -227,7 +229,7 @@ void InstallOverlay()
     WriteAsRoot(Path.Combine(rootfs, "etc", "hosts"), "127.0.0.1 localhost\n127.0.1.1 auto-system\n::1 localhost ip6-localhost ip6-loopback\n");
     WriteAsRoot(Path.Combine(rootfs, "etc", "default", "locale"), "LANG=C.UTF-8\n");
     WriteAsRoot(Path.Combine(rootfs, "usr", "lib", "os-release"), "PRETTY_NAME=\"Auto System\"\nNAME=\"Auto System\"\nID=auto-system\nID_LIKE=debian\nVERSION_ID=\"0.1\"\nHOME_URL=\"https://github.com/Markwardt-Labs/Auto-System\"\n");
-    foreach (string service in new[] { "auto-system.service", "auto-system-setup-dirs.service", "auto-system-graphics-guard.service", "auto-system-console.service", "auto-system-script-history.service", "auto-system-rescue.service", "NetworkManager.service" })
+    foreach (string service in new[] { "auto-system.service", "auto-system-setup-dirs.service", "auto-system-graphics-guard.service", "auto-system-console.service", "auto-system-script-history.service", "auto-system-rescue.service", "auto-agent.service", "NetworkManager.service" })
     {
         Run("sudo", "-n", "systemctl", $"--root={rootfs}", "enable", service);
     }

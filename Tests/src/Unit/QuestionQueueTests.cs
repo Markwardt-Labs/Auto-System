@@ -11,7 +11,7 @@ public sealed class QuestionQueueTests
         Task<string> ask = queue.Ask("Which layout?");
         PendingQuestion question = Assert.Single(queue.Pending);
         Assert.Equal("Which layout?", question.Text);
-        Assert.True(queue.Answer(question.Id, "us"));
+        Assert.True(await queue.Answer(question.Id, "us"));
         Assert.Equal("us", await ask);
         Assert.Empty(queue.Pending);
         Assert.True(changes >= 2);
@@ -24,10 +24,10 @@ public sealed class QuestionQueueTests
         Task<string> first = queue.Ask("one");
         Task<string> second = queue.Ask("two");
         Assert.Equal(["one", "two"], queue.Pending.Select(p => p.Text));
-        queue.Answer(queue.Pending[0].Id, "1");
+        await queue.Answer(queue.Pending[0].Id, "1");
         Assert.Equal("1", await first);
         Assert.Equal("two", Assert.Single(queue.Pending).Text);
-        queue.Answer(queue.Pending[0].Id, "2");
+        await queue.Answer(queue.Pending[0].Id, "2");
         Assert.Equal("2", await second);
     }
 
@@ -36,7 +36,7 @@ public sealed class QuestionQueueTests
     {
         QuestionQueue queue = new();
         using CancellationTokenSource source = new();
-        Task<string> ask = queue.Ask("x", source.Token);
+        Task<string> ask = queue.Ask("x", cancellation: source.Token);
         await source.CancelAsync();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ask);
         Assert.Empty(queue.Pending);
@@ -54,6 +54,6 @@ public sealed class QuestionQueueTests
     }
 
     [Fact]
-    public void AnsweringAnUnknownQuestionFails()
-        => Assert.False(new QuestionQueue().Answer(42, "x"));
+    public async Task AnsweringAnUnknownQuestionFails()
+        => Assert.False(await new QuestionQueue().Answer(42, "x"));
 }
