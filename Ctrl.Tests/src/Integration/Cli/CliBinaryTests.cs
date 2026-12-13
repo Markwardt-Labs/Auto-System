@@ -32,7 +32,7 @@ public sealed class CliBinaryTests : IDisposable
         folder.Dispose();
     }
 
-    private async Task<CliResult> Run(string input, params string[] arguments)
+    private ProcessStartInfo Command(params string[] arguments)
     {
         ProcessStartInfo info = new(binary) { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = folder.Combine("work") };
         foreach (string argument in arguments)
@@ -50,7 +50,12 @@ public sealed class CliBinaryTests : IDisposable
         info.Environment.Remove("WAYLAND_DISPLAY");
         info.Environment.Remove("CTRL_RUNTIME");
         info.Environment.Remove("CTRL_FORMAT");
-        using Process process = Process.Start(info)!;
+        return info;
+    }
+
+    private async Task<CliResult> Run(string input, params string[] arguments)
+    {
+        using Process process = Process.Start(Command(arguments))!;
         await process.StandardInput.WriteAsync(input);
         process.StandardInput.Close();
         Task<string> output = process.StandardOutput.ReadToEndAsync();
@@ -269,6 +274,52 @@ public sealed class CliBinaryTests : IDisposable
 
         Assert.True(result.Exit == 0, result.Error);
         Assert.Equal("6000000", result.Output.Trim());
+    }
+
+    [Fact]
+    public async Task StandardInputReachesAScriptRunInProcessAsItIs()
+    {
+        string script = TrustedFile("Read.ctrl", "function Main()\n  let line = Console.ReadLine()\n  let rest = Console.ReadAll()\n  Print(\"{line}|{rest.Length}|{rest}\")\n");
+
+        CliResult result = await Run("one\r\ntwé\r\nthree", script);
+
+        Assert.True(result.Exit == 0, result.Error);
+        Assert.Equal("one|10|twé\r\nthree", result.Output.TrimEnd('\n'));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AReadThatWaitsDoesNotHoldUpTheOtherTasks(bool daemon)
+    {
+        string script = TrustedFile("Busy.ctrl", "function Main()\n  Task.Start(Reader)\n  Time.Sleep(200Milliseconds)\n  Print(\"still running\")\n  Exit(3)\n\nfunction Reader()\n  Print(\"got {Console.ReadLine()}\")\n");
+
+        // Standard input stays open, so the read is still waiting when the script ends.
+        using Process process = Process.Start(Command(daemon ? ["--runtime", "t1", "--daemon", "--headless", script] : [script]))!;
+        Task<string> output = process.StandardOutput.ReadToEndAsync();
+        using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(60));
+        await process.WaitForExitAsync(timeout.Token);
+
+        Assert.Equal(3, process.ExitCode);
+        Assert.Equal("still running", (await output).Trim());
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public async Task InterruptingAScriptThatWaitsForInputStopsIt(bool daemon, bool topLevel)
+    {
+        string read = "Print(\"name?\")\n  Console.ReadLine()\n";
+        string script = TrustedFile("Wait.ctrl", topLevel ? read.Replace("  ", string.Empty, StringComparison.Ordinal) : $"function Main()\n  {read}");
+
+        using Process process = Process.Start(Command(daemon ? ["--runtime", "t1", "--daemon", "--headless", script] : [script]))!;
+        using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(60));
+        Assert.Equal("name?", await process.StandardOutput.ReadLineAsync(timeout.Token));
+        using Process kill = Process.Start("kill", ["-INT", process.Id.ToString(CultureInfo.InvariantCulture)]);
+        await process.WaitForExitAsync(timeout.Token);
+
+        Assert.Equal(130, process.ExitCode);
     }
 
     [Fact]

@@ -64,25 +64,26 @@ internal sealed class ForegroundCommand(ICliServices services) : ICommand
             Arguments = invocation.Arguments.Rest,
             Headless = headless,
             StartedBy = "cli",
-            Console = new StreamConsole(invocation.Streams.Input, invocation.Error),
+            Console = TerminalConsole(invocation),
             WorkingDirectory = invocation.WorkingDirectory,
         };
         return await runner.Run(request, new ProgramTerminal { Output = invocation.Output, Error = invocation.Error, Format = invocation.Format }, interrupted);
     }
 
+    // Reading blocks until there is input, so it is done away from the script, whose other tasks go on and which can still be interrupted.
+    private OnDemandConsole TerminalConsole(CommandInvocation invocation)
+    {
+        IClientInput input = new ClientInput(invocation.Streams);
+        return new OnDemandConsole(console => _ = Task.Run(() =>
+        {
+            (string text, bool end) = input.Read();
+            console.Supply(text, end);
+        }, CancellationToken.None), invocation.Error);
+    }
+
     private async Task SendInput(IIpcClient connection, IClientInput input)
     {
-        string text = string.Empty;
-        bool end = true;
-        try
-        {
-            (text, end) = input.Read();
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ObjectDisposedException or InvalidOperationException)
-        {
-            // Input that cannot be read has ended, or the script would wait for it for good.
-        }
-
+        (string text, bool end) = input.Read();
         try
         {
             await connection.Call("exec.input", new JsonObject { ["text"] = text, ["end"] = end });

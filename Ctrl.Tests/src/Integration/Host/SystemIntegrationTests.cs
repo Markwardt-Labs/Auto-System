@@ -192,7 +192,7 @@ public sealed class SystemIntegrationTests : IDisposable
     public async Task ConsoleReadsAnAttachedTerminalAndIsEmptyOtherwise()
     {
         StringWriter error = new();
-        IInstanceContext attached = fixture.Context(name: "tty", console: new StreamConsole(new StringReader("first\nsecond\nrest of\ninput"), error));
+        IInstanceContext attached = fixture.Context(name: "tty", console: new OnDemandConsole(asking => asking.Supply("first\nsecond\nrest of\ninput", true), error));
         V.Eq(V.S("first"), await fixture.Call(attached, "Console", "ReadLine"));
         V.Eq(V.S("second"), await fixture.Call(attached, "Console", "ReadLine"));
         V.Eq(V.S("rest of\ninput"), await fixture.Call(attached, "Console", "ReadAll"));

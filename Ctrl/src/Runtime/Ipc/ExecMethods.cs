@@ -10,7 +10,7 @@ internal sealed class ExecMethods(IProgramRunner runner, bool headless) : IIpcMe
 {
     private readonly TimeSpan quietBeforeTrim = TimeSpan.FromSeconds(2);
     private readonly ConcurrentDictionary<int, CancellationTokenSource> running = new();
-    private readonly ConcurrentDictionary<int, IRemoteConsole> consoles = new();
+    private readonly ConcurrentDictionary<int, IOnDemandConsole> consoles = new();
     private int finished;
 
     /// <inheritdoc />
@@ -43,10 +43,14 @@ internal sealed class ExecMethods(IProgramRunner runner, bool headless) : IIpcMe
                 _ = interrupted.CancelAsync();
             }))
             {
-                IConsole console = new StreamConsole(TextReader.Null, relay.Error);
+                IOnDemandConsole console;
                 if (request.Parameters.Flag("input"))
                 {
-                    console = consoles[session.Number] = new RemoteConsole(relay.RequestInput, relay.Error);
+                    console = consoles[session.Number] = new OnDemandConsole(_ => relay.RequestInput(), relay.Error);
+                }
+                else
+                {
+                    console = new OnDemandConsole(empty => empty.Supply(string.Empty, true), relay.Error);
                 }
 
                 StartRequest start = new()
@@ -86,7 +90,7 @@ internal sealed class ExecMethods(IProgramRunner runner, bool headless) : IIpcMe
     // A client also calls this before exec, with nothing to give, to learn whether the runtime takes input at all.
     private ValueTask<JsonNode?> Input(IpcRequest request, IIpcSession session, CancellationToken cancellation = default)
     {
-        if (consoles.TryGetValue(session.Number, out IRemoteConsole? console))
+        if (consoles.TryGetValue(session.Number, out IOnDemandConsole? console))
         {
             console.Supply(request.Parameters.OptionalString("text") ?? string.Empty, request.Parameters.Flag("end"));
         }

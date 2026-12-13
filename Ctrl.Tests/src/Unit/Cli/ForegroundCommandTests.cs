@@ -71,6 +71,16 @@ public sealed class ForegroundCommandTests
     }
 
     [Fact]
+    public async Task TheConsoleReadsTheInputOfTheCommandWhenTheScriptDoes()
+    {
+        await fixture.InvokeWith(Command(), OutputFormat.Compact, "one\ntwo\n", "default", false, "tool.ctrl");
+        IConsole console = requests[0].Console!;
+
+        Assert.Equal("one", await console.ReadLine());
+        Assert.Equal("two\n", await console.ReadAll());
+    }
+
+    [Fact]
     public async Task ExitsWithTheInstanceExitCode()
     {
         instance.Setup(item => item.Wait(It.IsAny<CancellationToken>())).ReturnsAsync(new InstanceOutcome { Status = InstanceStatus.Stopped, ExitCode = 42 });

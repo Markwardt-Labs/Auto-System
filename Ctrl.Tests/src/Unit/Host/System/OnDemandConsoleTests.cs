@@ -1,13 +1,13 @@
 namespace Markwardt.ControlScript.Tests;
 
-public sealed class RemoteConsoleTests
+public sealed class OnDemandConsoleTests
 {
-    public RemoteConsoleTests()
-        => console = new RemoteConsole(Answer, error);
+    public OnDemandConsoleTests()
+        => console = new OnDemandConsole(_ => Answer(), error);
 
     private readonly Queue<(string Text, bool End)> pieces = new();
     private readonly StringWriter error = new();
-    private readonly RemoteConsole console;
+    private readonly OnDemandConsole console;
     private int requests;
 
     private void Answer()
@@ -38,6 +38,14 @@ public sealed class RemoteConsoleTests
         }
 
         return lines;
+    }
+
+    [Fact]
+    public async Task TheRequestIsGivenTheConsoleThatAsks()
+    {
+        OnDemandConsole answered = new(asking => asking.Supply("one\n", false), error);
+
+        Assert.Equal("one", await answered.ReadLine());
     }
 
     [Fact]

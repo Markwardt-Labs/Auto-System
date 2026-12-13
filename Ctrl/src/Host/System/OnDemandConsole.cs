@@ -1,15 +1,16 @@
 namespace Markwardt.ControlScript;
 
 /// <summary>
-/// The console of a program run for a client: standard input is asked of the client a piece at a time, and only when the script reads, so a script that does not read leaves the client's input alone.
+/// The console of a program with a terminal or a client behind it: standard input is asked for a piece at a time, and only when the script reads, so a script that does not read leaves the input alone, and a read waits without
+/// holding up anything else.
 /// </summary>
 /// <remarks>
 /// Nothing is taken from what arrived until a whole read can be answered, so a read that is given up on leaves its text for the next one.
 /// </remarks>
-internal interface IRemoteConsole : IConsole
+internal interface IOnDemandConsole : IConsole
 {
     /// <summary>
-    /// Gives the console what the client sent in answer to a request for input.
+    /// Gives the console the answer to a request for input.
     /// </summary>
     /// <param name="text">The next piece of input, which may be empty.</param>
     /// <param name="end">Whether the input ended after it.</param>
@@ -17,11 +18,11 @@ internal interface IRemoteConsole : IConsole
 }
 
 /// <summary>
-/// The default remote console.
+/// The default console of this kind.
 /// </summary>
-/// <param name="request">Asks the client for the next piece of input.</param>
+/// <param name="request">Asks for the next piece of input, to be given to the console it is passed. It must not wait for the input.</param>
 /// <param name="error">Standard error.</param>
-internal sealed class RemoteConsole(Action request, TextWriter error) : IRemoteConsole
+internal sealed class OnDemandConsole(Action<IOnDemandConsole> request, TextWriter error) : IOnDemandConsole
 {
     private readonly SemaphoreSlim gate = new(1, 1);
     private readonly Channel<(string Text, bool End)> arriving = Channel.CreateUnbounded<(string, bool)>();
@@ -95,7 +96,7 @@ internal sealed class RemoteConsole(Action request, TextWriter error) : IRemoteC
         if (!asked)
         {
             asked = true;
-            request();
+            request(this);
         }
 
         (string text, bool end) = await arriving.Reader.ReadAsync(cancellation);
