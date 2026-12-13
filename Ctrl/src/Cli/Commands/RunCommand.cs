@@ -12,7 +12,7 @@ internal sealed class RunCommand(ICliServices services) : ICommand
     public CommandSpec Spec { get; } = new()
     {
         Name = "run",
-        Usage = "run [--wait] [--attach] [--timeout <duration>] [--name <name>] [--headless] [--allow <Permission>,...] <file> [args...]",
+        Usage = "run [--wait] [--attach] [--timeout <duration>] [--name <name>] [--headless] <file> [args...]",
         Summary = "Starts a file as an instance; everything after the file goes to the script",
         MinimumPositionals = 1,
         PassThroughAfterFirst = true,
@@ -23,7 +23,6 @@ internal sealed class RunCommand(ICliServices services) : ICommand
             new() { Name = "timeout", TakesValue = true, Description = "end a wait after this long with exit code 124" },
             new() { Name = "name", TakesValue = true, Description = "the instance name" },
             new() { Name = "headless", Description = "start a headless runtime when none is running" },
-            new() { Name = "allow", TakesValue = true, Repeatable = true, Description = "permissions a started headless runtime may grant" },
         ],
     };
 

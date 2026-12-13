@@ -13,11 +13,10 @@ public sealed class RuntimeHostFactoryTests
             return new FakeInstanceManager(created);
         });
 
-        IRuntimeHost runtime = factory.Create(new RuntimeHostOptions { RuntimeName = "agent", Headless = true, Allow = ["Shell"], Folders = host.Folders });
+        IRuntimeHost runtime = factory.Create(new RuntimeHostOptions { RuntimeName = "agent", Headless = true, Folders = host.Folders });
 
         Assert.Equal("agent", seen[0].RuntimeName);
         Assert.True(seen[0].Headless);
-        Assert.Contains("Shell", seen[0].Allow);
         Assert.NotNull(seen[0].Host);
         Assert.NotNull(seen[0].Router);
         Assert.Equal(Path.Combine(host.Folders.ConfigurationHome, "ctrl", "lib"), seen[0].LibraryDirectory);

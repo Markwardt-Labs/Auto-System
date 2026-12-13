@@ -120,36 +120,6 @@ public sealed class PlatformWindowOptionsFactoryTests
     }
 
     [Fact]
-    public void AlwaysOnTopAndFullScreenAreIgnoredWhileAnApprovalIsPending()
-    {
-        values["AlwaysOnTop"] = ConditionValue.True;
-        values["FullScreen"] = ConditionValue.True;
-        PlatformWindowOptionsFactory factory = new(() => true);
-
-        PlatformWindowOptions options = factory.Create(window.Object, null);
-
-        Assert.True(factory.IsApprovalPending);
-        Assert.False(options.AlwaysOnTop);
-        Assert.False(options.FullScreen);
-    }
-
-    [Fact]
-    public void ApprovalStateIsReadEachTime()
-    {
-        bool pending = false;
-        PlatformWindowOptionsFactory factory = new(() => pending);
-        values["AlwaysOnTop"] = ConditionValue.True;
-
-        Assert.True(factory.Create(window.Object, null).AlwaysOnTop);
-        pending = true;
-        Assert.False(factory.Create(window.Object, null).AlwaysOnTop);
-    }
-
-    [Fact]
-    public void WithoutAnApprovalFunctionNothingIsPending()
-        => Assert.False(new PlatformWindowOptionsFactory().IsApprovalPending);
-
-    [Fact]
     public void WrongTypedValuesFallBackToTheDefaults()
     {
         values["Width"] = new TextValue("wide");

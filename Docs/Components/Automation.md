@@ -15,7 +15,7 @@ Isolation comes from building a complete small runtime per test rather than rese
 - A temporary folder holds the configuration, state, data and cache folders, a private data store and the home directory. It is deleted when the test ends, so persisted states, `Storage` and the store never touch the user's data.
 - The clock is a virtual clock, shared by the instance, the host libraries and the window host. Time moves only through `AdvanceTime` and `WaitUntil`.
 - Windows are offscreen. The window host is shared across the tests of one run because creating a platform is expensive, and a test environment never disposes it.
-- The instance manager is private, with automatic approval and no file watching. Approval of the file itself is a separate, earlier step (below).
+- The instance manager is private, with no file watching.
 - The instance is started as a test: `Runtime.IsTest` is true, `Main` does not run, and the instance stays alive after it is idle.
 
 Startup order is `on Prepare`, then the windows open, then `on Start`, then timers and services launch. `on Prepare` runs before any window exists, which is why it is where stubs go: a stub installed there is in place before `on Start` or a window binding calls the replaced function.
@@ -32,13 +32,11 @@ A restart stops the instance and, when `stored` was given, replaces everything s
 
 `Stub` replaces a built-in function or a script function by installing a hook on the function object itself, so every caller sees it, including calls made by other libraries through the registry. The replacement may declare fewer parameters than the original and receives the leading ones. Methods and other callables cannot be stubbed, because they have no single identity to hook. Each stub records the arguments of every call, in parameter order with defaults filled in (a default is evaluated in the stubbed function's own scope, with earlier arguments visible), so a named and a positional call look alike. `CallsTo` of a function that was never stubbed is an error, which stops a test from passing because it asked about the wrong function. Installing a second stub on the same function replaces the replacement and keeps the call history.
 
-Stubbing also bypasses the permission gate of the replaced built-in, since the real implementation never runs.
+Test isolation does not apply to a stubbed built-in, since the real implementation never runs.
 
-## Permissions without `--live`
+## Test isolation
 
-A test must not reach the machine by accident, so the test instance gets a ceiling that removes `Shell`, `Network`, `Dbus`, `Power`, `ReadWindows`, `ControlWindows`, `ControlInput`, `CaptureScreen`, `GlobalHotkeys` and `ClipboardWrite`, and the headless runtime denial covers `ClipboardRead`. A call to one of those functions throws `PermissionError` unless the test stubbed it, which makes the missing stub visible instead of silently running a command. `--live` removes the ceiling and allows the headless-denied permissions, for tests that mean to touch the real machine.
-
-The file itself still has to be trusted, because its tests run its code. `ctrl test` goes through the same trust check as `run`, in the runtime, before any test starts. An untrusted file asks in the approval dialog, and a headless runtime or a declined dialog fails the command with a `PermissionError`, exit `77`.
+A test must not disturb the machine by accident, so without `--live` the test instance, and every child it starts, is isolated: functions that reach the real machine (processes and terminals, signals, `System.Open`, the `Desktop` window, input, screenshot, hotkey and launch functions, clipboard writes, `Accessibility`, `Dbus`, `Http`, the power functions, `Compositor` and the agent namespaces) throw `PermissionError` unless the test stubbed them, which makes the missing stub visible instead of silently running a command. `--live` lifts this for tests that mean to touch the real machine.
 
 ## Time
 

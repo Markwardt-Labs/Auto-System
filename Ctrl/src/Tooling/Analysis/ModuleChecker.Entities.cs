@@ -271,15 +271,10 @@ internal sealed partial class ModuleChecker
         };
 
     /// <summary>
-    /// Completes the module: adds the permission that writing a shared state needs and turns the collected casing issues into warnings.
+    /// Completes the module: turns the collected casing issues into warnings.
     /// </summary>
     private void Finish()
     {
-        foreach (Symbol state in module.Symbols.Where(symbol => symbol is { Kind: SymbolKind.State, IsWritten: true, Syntax: StateDeclarationSyntax { SharedKey: not null } }))
-        {
-            Need("WriteStore", "a shared state that is assigned", state.NameSpan);
-        }
-
         ReportCasing();
     }
 }

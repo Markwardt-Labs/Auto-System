@@ -253,12 +253,11 @@ public sealed class DocsAndMiscCommandTests
         fixture.Connector.Setup(item => item.Connect("agent", It.IsAny<RuntimeStart>(), It.IsAny<CancellationToken>())).Callback<string, RuntimeStart, CancellationToken>((_, start, _) => seen = start).ReturnsAsync(fixture.Client.Object);
         DaemonCommand command = new(fixture.Services.Object, "1");
 
-        CliResult result = await fixture.InvokeWith(command, OutputFormat.Compact, string.Empty, "agent", false, "--headless", "--allow", "Shell,Network");
+        CliResult result = await fixture.InvokeWith(command, OutputFormat.Compact, string.Empty, "agent", false, "--headless");
 
         Assert.Equal(0, result.Exit);
         Assert.Contains("started the runtime 'agent' (headless)", result.Output);
         Assert.True(seen!.Headless);
-        Assert.Equal(["Shell", "Network"], seen.Allow);
     }
 
     [Fact]

@@ -2,7 +2,6 @@
 
 application
   Name: "Hello"
-  Permissions: [.Shell]
 
 /// Prints a greeting and the current git branch, then ends.
 function Main()

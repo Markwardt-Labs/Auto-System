@@ -1,7 +1,7 @@
 namespace Markwardt.ControlScript;
 
 /// <summary>
-/// The agent layer of a runtime on top of the lazily built core services: the open sessions, the open setup flows, the value conversions, and the helpers the agent namespaces share (the permission check, streams and error mapping).
+/// The agent layer of a runtime on top of the lazily built core services: the open sessions, the open setup flows, the value conversions, and the helpers the agent namespaces share (the test isolation check, streams and error mapping).
 /// </summary>
 internal interface IAgentRuntime
 {
@@ -41,7 +41,7 @@ internal interface IAgentRuntime
     AutoSystem.IBootLog BootLog { get; }
 
     /// <summary>
-    /// Requires the <c>Agents</c> permission of the calling instance.
+    /// Gets the calling instance for a call that reaches the agent machinery.
     /// </summary>
     /// <param name="operation">What the call does, for the message.</param>
     /// <returns>The calling instance.</returns>
@@ -112,7 +112,7 @@ internal sealed class AgentRuntime(IInstanceContextAccessor accessor, Lazy<IAuto
     public IInstanceContext Require(string operation)
     {
         IInstanceContext context = accessor.Current;
-        context.Permissions.Require("Agents", operation);
+        context.RequireMachine(operation);
         return context;
     }
 

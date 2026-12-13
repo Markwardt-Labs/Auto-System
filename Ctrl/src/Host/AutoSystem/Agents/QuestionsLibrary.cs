@@ -17,12 +17,12 @@ internal sealed class QuestionsLibrary(IAgentRuntime runtime) : IBuiltinLibrary
         {
             runtime.Require("Reading the agent's questions");
             return runtime.Values.Script(Pending());
-        }, "Agents");
+        });
         registry.FunctionSlot(owner, "Answer(question, answer)", "Answers a pending question by its identifier and returns whether there was such a question.", arguments =>
         {
             runtime.Require("Answering the agent");
             return runtime.Services.Questions.Answer((int)arguments.Integer(0), arguments.Text(1));
-        }, "Agents");
+        });
         registry.FunctionSlot(owner, "Changes()", "A Stream of Maps, the first at once and then one whenever a question was added or answered: pending is the list of questions and asked is the newest question when one was added, otherwise null.", _ =>
         {
             IInstanceContext context = runtime.Require("Following the agent's questions");
@@ -36,6 +36,6 @@ internal sealed class QuestionsLibrary(IAgentRuntime runtime) : IBuiltinLibrary
                 known = pending.Count;
                 return ValueTask.FromResult(runtime.Values.Script(new JsonObject { ["pending"] = pending, ["asked"] = asked }));
             });
-        }, "Agents");
+        });
     }
 }

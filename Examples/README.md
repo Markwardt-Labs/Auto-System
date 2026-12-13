@@ -2,7 +2,7 @@
 
 Runnable Control Script files. The top-level files are small, realistic tools and windows. The folders are focused tours: each file does something coherent while showing one group of language features. Every file passes `ctrl check` and `ctrl fmt --check` with no output beyond `ok`.
 
-Run a command-line tool with `ctrl Examples/Greeting.ctrl --shout Ada`, and a window with `ctrl run Examples/Counter.ctrl`. Files under `Interface/` open windows, and so do `Concurrency/ProgressWindow.ctrl` and `Concurrency/StreamsAndServices.ctrl`. The other tours under `Concurrency/` and `Language/` are headless unless they declare a window (`Reactivity`, `Testing`, `Lifecycle`, `Messaging/Parent` and the `SharedStore` pair do). A script outside a trusted folder is approved by the user in the runtime's dialog before it runs, and one that declares `Permissions` gets only those.
+Run a command-line tool with `ctrl Examples/Greeting.ctrl --shout Ada`, and a window with `ctrl run Examples/Counter.ctrl`. Files under `Interface/` open windows, and so do `Concurrency/ProgressWindow.ctrl` and `Concurrency/StreamsAndServices.ctrl`. The other tours under `Concurrency/` and `Language/` are headless unless they declare a window (`Reactivity`, `Testing`, `Lifecycle`, `Messaging/Parent` and the `SharedStore` pair do).
 
 ## Tools and windows
 

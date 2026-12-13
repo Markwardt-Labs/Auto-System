@@ -81,16 +81,6 @@ internal interface IInstance
     bool IsHeadless { get; }
 
     /// <summary>
-    /// Gets whether other scripts that hold <c>RunScripts</c> may call this instance's functions and send it messages (<c>Callable: true</c>).
-    /// </summary>
-    bool IsCallable { get; }
-
-    /// <summary>
-    /// Gets whether a reload of the file waits for the user's approval while the running version stays active.
-    /// </summary>
-    bool ApprovalPending { get; }
-
-    /// <summary>
     /// Gets the number of open windows.
     /// </summary>
     int WindowCount { get; }
@@ -130,7 +120,7 @@ internal interface IInstance
     ValueTask Restart(CancellationToken cancellation = default);
 
     /// <summary>
-    /// Reloads the file from disk as a hot reload does: re-parses and re-analyzes it, applies it only when it is valid and trusted, and keeps states and windows.
+    /// Reloads the file from disk as a hot reload does: re-parses and re-analyzes it, applies it only when it is valid, and keeps states and windows.
     /// </summary>
     /// <param name="cancellation">Cancels the wait.</param>
     /// <returns>The report, which says why a rejected reload was rejected.</returns>
@@ -271,11 +261,7 @@ internal sealed class Instance : IInstance, IInstanceFamily
     /// <inheritdoc />
     public bool IsHeadless { get; }
 
-    /// <inheritdoc />
-    public bool IsCallable => run?.Application?.Callable == true;
 
-    /// <inheritdoc />
-    public bool ApprovalPending => run?.ApprovalPending == true;
 
     /// <inheritdoc />
     public int WindowCount => IsActive ? run?.Ui?.Windows.Registry.Windows.Count ?? 0 : 0;
@@ -343,15 +329,15 @@ internal sealed class Instance : IInstance, IInstanceFamily
     }
 
     /// <summary>
-    /// Checks trust and starts the program.
+    /// Starts the program.
     /// </summary>
     /// <param name="cancellation">Cancels the start.</param>
     /// <returns>A task completing when the instance runs.</returns>
-    /// <exception cref="InstanceStartException">Approval was declined or startup failed.</exception>
+    /// <exception cref="InstanceStartException">Startup failed.</exception>
     public async ValueTask Begin(CancellationToken cancellation = default)
     {
         InstanceRun current = run!;
-        await current.Approve(cancellation);
+        await current.Prepare(cancellation);
         await current.Launch(cancellation);
     }
 
@@ -461,7 +447,7 @@ internal sealed class Instance : IInstance, IInstanceFamily
         EndedAt = null;
         run = CreateRun();
         await run.Load(cancellation);
-        await run.Approve(cancellation);
+        await run.Prepare(cancellation);
         await run.Launch(cancellation);
         Changed?.Invoke(this);
     }

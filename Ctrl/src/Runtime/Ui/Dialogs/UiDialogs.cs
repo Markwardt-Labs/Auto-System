@@ -49,30 +49,27 @@ internal interface IUiDialogs
 }
 
 /// <inheritdoc />
-internal sealed class UiDialogs(IWindowHost host, IWindowRegistry registry, ITitleGuard titles) : IUiDialogs
+internal sealed class UiDialogs(IWindowHost host, IWindowRegistry registry) : IUiDialogs
 {
     /// <inheritdoc />
     public async ValueTask<IReadOnlyList<string>?> OpenFiles(FileDialogOptions options, CancellationToken cancellation = default)
-        => await await host.Invoke(() => host.Platform.Dialogs.OpenFiles(options with { Parent = Parent(), Title = Guard(options.Title) }, cancellation), cancellation);
+        => await await host.Invoke(() => host.Platform.Dialogs.OpenFiles(options with { Parent = Parent() }, cancellation), cancellation);
 
     /// <inheritdoc />
     public async ValueTask<string?> SaveFile(FileDialogOptions options, CancellationToken cancellation = default)
-        => await await host.Invoke(() => host.Platform.Dialogs.SaveFile(options with { Parent = Parent(), Title = Guard(options.Title) }, cancellation), cancellation);
+        => await await host.Invoke(() => host.Platform.Dialogs.SaveFile(options with { Parent = Parent() }, cancellation), cancellation);
 
     /// <inheritdoc />
     public async ValueTask<string?> PickFolder(FileDialogOptions options, CancellationToken cancellation = default)
-        => await await host.Invoke(() => host.Platform.Dialogs.PickFolder(options with { Parent = Parent(), Title = Guard(options.Title) }, cancellation), cancellation);
+        => await await host.Invoke(() => host.Platform.Dialogs.PickFolder(options with { Parent = Parent() }, cancellation), cancellation);
 
     /// <inheritdoc />
     public async ValueTask<DialogButton> ShowMessage(MessageDialogOptions options, CancellationToken cancellation = default)
-        => await await host.Invoke(() => host.Platform.Dialogs.ShowMessage(options with { Parent = Parent(), Title = Guard(options.Title) }, cancellation), cancellation);
+        => await await host.Invoke(() => host.Platform.Dialogs.ShowMessage(options with { Parent = Parent() }, cancellation), cancellation);
 
     /// <inheritdoc />
     public async ValueTask<string?> Prompt(string text, string? title, string initial, CancellationToken cancellation = default)
-        => await host.Prompt(new PromptOptions { Text = text, Title = Guard(title), Initial = initial, Parent = Parent() }, cancellation);
-
-    private string? Guard(string? title)
-        => title is null ? null : titles.Safe(title, "Message");
+        => await host.Prompt(new PromptOptions { Text = text, Title = title, Initial = initial, Parent = Parent() }, cancellation);
 
     private IPlatformWindow? Parent()
         => registry.Current?.Surface?.Platform;

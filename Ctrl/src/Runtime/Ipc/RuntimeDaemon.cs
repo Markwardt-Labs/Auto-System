@@ -15,7 +15,7 @@ internal interface IRuntimeDaemon
 }
 
 /// <inheritdoc />
-internal sealed class RuntimeDaemon(IRuntimeHostFactory hosts, IRuntimeLocations locations, IProcessHardening hardening, TextWriter error, string version) : IRuntimeDaemon
+internal sealed class RuntimeDaemon(IRuntimeHostFactory hosts, IRuntimeLocations locations, TextWriter error, string version) : IRuntimeDaemon
 {
     /// <inheritdoc />
     public async ValueTask<int> Run(RuntimeHostOptions options, CancellationToken cancellation = default)
@@ -31,7 +31,6 @@ internal sealed class RuntimeDaemon(IRuntimeHostFactory hosts, IRuntimeLocations
             return (int)ExitCode.Unreachable;
         }
 
-        hardening.Apply();
         await using IRuntimeHost host = hosts.Create(options);
         IRuntimeLifetime lifetime = new RuntimeLifetime();
         IIpcMethodTable table = new IpcMethodTable();
@@ -41,7 +40,7 @@ internal sealed class RuntimeDaemon(IRuntimeHostFactory hosts, IRuntimeLocations
         }
 
         IIpcWire wire = new IpcWire();
-        await using IpcServer server = new(table, new RemoteControlPolicy(options.Headless, await RemoteControlEnabled()), new PeerCredentials(), wire, new IpcLimits());
+        await using IpcServer server = new(table, new PeerCredentials(), wire, new IpcLimits());
         try
         {
             server.Start(socketPath);
@@ -69,18 +68,5 @@ internal sealed class RuntimeDaemon(IRuntimeHostFactory hosts, IRuntimeLocations
         yield return new LogMethods(host.Gateway, host.Encoder);
         yield return new UiMethods(host.Gateway, new UiInputParser());
         yield return new StoreMethods(host.Store);
-    }
-
-    private async ValueTask<bool> RemoteControlEnabled()
-    {
-        try
-        {
-            using JsonDocument document = JsonDocument.Parse(await File.ReadAllTextAsync(locations.ConfigurationFile));
-            return document.RootElement.TryGetProperty("remoteControl", out JsonElement value) && value.ValueKind == JsonValueKind.True;
-        }
-        catch (Exception exception) when (exception is IOException or JsonException or UnauthorizedAccessException)
-        {
-            return false;
-        }
     }
 }

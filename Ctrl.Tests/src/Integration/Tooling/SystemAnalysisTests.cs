@@ -37,14 +37,4 @@ public sealed class SystemAnalysisTests
 
         Assert.True(failures.Count == 0, string.Join('\n', failures));
     }
-
-    [Fact]
-    public async Task The_pages_declare_the_agents_permission_they_need()
-    {
-        using HostFixture host = new();
-        IToolingServices tools = Tools(host);
-        AnalysisResult chat = await tools.Analyzer.Analyze(Path.Combine(examples.Root, "System", "Pages", "AgentChat.ctrl"));
-
-        Assert.Contains("Agents", chat.Permissions.Required);
-    }
 }

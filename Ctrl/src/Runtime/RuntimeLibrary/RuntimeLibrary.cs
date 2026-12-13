@@ -1,7 +1,7 @@
 namespace Markwardt.ControlScript;
 
 /// <summary>
-/// The <c>Runtime</c> namespace and the <c>Instance</c> handle: starting, finding and talking to other scripts, with the permission checks and ceilings that govern children.
+/// The <c>Runtime</c> namespace and the <c>Instance</c> handle: starting, finding and talking to other scripts.
 /// </summary>
 /// <param name="run">The run whose scripts see the library.</param>
 internal sealed class RuntimeLibrary(InstanceRun run) : IBuiltinLibrary, IDisposable
@@ -34,18 +34,16 @@ internal sealed class RuntimeLibrary(InstanceRun run) : IBuiltinLibrary, IDispos
             run.Result = copier.Copy(arguments[0]);
             return NullValue.Instance;
         });
-        registry.FunctionTask(owner, "Start(file, arguments = [], name = null, detached = false, maximumRestarts = 0, restartDelay = 5Seconds)", "Starts a script and returns its Instance without waiting. Needs RunScripts. A child stops with its parent unless detached. The child's permissions are the intersection of the parent's and its own.", Start, false, "RunScripts");
-        registry.FunctionTask(owner, "Execute(file, arguments = [])", "Suspends. Runs a script to completion and returns its result. Throws ProcessError if the child failed. Needs RunScripts.", Execute, true, "RunScripts");
-        registry.FunctionSlot(owner, "Instances()", "List of running instances. Needs RunScripts.", arguments =>
+        registry.FunctionTask(owner, "Start(file, arguments = [], name = null, detached = false, maximumRestarts = 0, restartDelay = 5Seconds)", "Starts a script and returns its Instance without waiting. A child stops with its parent unless detached.", Start, false);
+        registry.FunctionTask(owner, "Execute(file, arguments = [])", "Suspends. Runs a script to completion and returns its result. Throws ProcessError if the child failed.", Execute, true);
+        registry.FunctionSlot(owner, "Instances()", "List of running instances.", arguments =>
         {
-            Require("Runtime.Instances");
             return ListValue.Of(Services.Manager.Instances.Where(instance => instance.Status is InstanceStatus.Starting or InstanceStatus.Running or InstanceStatus.Stopping).Select(Handle));
-        }, "RunScripts");
-        registry.FunctionSlot(owner, "FindInstance(identifierOrName)", "One instance or null. Needs RunScripts.", arguments =>
+        });
+        registry.FunctionSlot(owner, "FindInstance(identifierOrName)", "One instance or null.", arguments =>
         {
-            Require("Runtime.FindInstance");
             return Services.Manager.Find(arguments.Text(0)) is IInstance found ? Handle(found) : NullValue.Instance;
-        }, "RunScripts");
+        });
         RegisterInstance(registry);
     }
 
@@ -77,20 +75,8 @@ internal sealed class RuntimeLibrary(InstanceRun run) : IBuiltinLibrary, IDispos
         }
     }
 
-    private void Require(string operation)
-        => run.Context.Permissions.Require("RunScripts", operation);
-
-    private IInstance Target(BoundArguments arguments, string operation, bool callableOnly)
-    {
-        Require(operation);
-        IInstance target = arguments.Self<InstanceHandle>().Instance;
-        if (callableOnly && !ReferenceEquals(target.Parent, run.Instance) && !target.IsCallable)
-        {
-            throw ScriptException.PermissionError($"{operation} only works on instances this one started or whose application declares Callable: true");
-        }
-
-        return target;
-    }
+    private IInstance Target(BoundArguments arguments)
+        => arguments.Self<InstanceHandle>().Instance;
 
     private StartRequest Request(string file, IReadOnlyList<string> arguments, string? name, bool detached, int maximumRestarts, TimeSpan restartDelay)
         => new()
@@ -101,7 +87,7 @@ internal sealed class RuntimeLibrary(InstanceRun run) : IBuiltinLibrary, IDispos
             Parent = run.Instance,
             Detached = detached,
             Headless = run.IsHeadless,
-            Ceiling = Services.Permissions.Effective(run.Context.Permissions),
+            Isolated = run.Context.IsIsolated,
             StartedBy = $"script {run.Instance.Id}",
             MaximumRestarts = maximumRestarts,
             RestartDelay = restartDelay,
@@ -121,7 +107,6 @@ internal sealed class RuntimeLibrary(InstanceRun run) : IBuiltinLibrary, IDispos
             throw exception.Failure switch
             {
                 InstanceStartFailure.NotFound => ScriptException.NotFoundError(exception.Message),
-                InstanceStartFailure.ApprovalDeclined => ScriptException.PermissionError(exception.Message),
                 InstanceStartFailure.Diagnostics => ScriptException.ParseError(exception.Message),
                 InstanceStartFailure.LimitExceeded => ScriptException.ValueError(exception.Message),
                 _ => ScriptException.ProcessError(exception.Message),
@@ -131,7 +116,6 @@ internal sealed class RuntimeLibrary(InstanceRun run) : IBuiltinLibrary, IDispos
 
     private async ValueTask<ScriptValue> Start(BoundArguments arguments, CancellationToken cancellation = default)
     {
-        Require("Runtime.Start");
         run.Graph.EnsureMayMutate("Runtime.Start");
         long restarts = arguments.Integer(4);
         TimeSpan delay = arguments.As<DurationValue>(5).ToTimeSpan();
@@ -151,7 +135,6 @@ internal sealed class RuntimeLibrary(InstanceRun run) : IBuiltinLibrary, IDispos
 
     private async ValueTask<ScriptValue> Execute(BoundArguments arguments, CancellationToken cancellation = default)
     {
-        Require("Runtime.Execute");
         run.Graph.EnsureMaySuspend("Runtime.Execute");
         IInstance child = await StartChild(Request(arguments.Text(0), Texts(arguments[1]), null, false, 0, TimeSpan.FromSeconds(5)), cancellation);
         InstanceOutcome outcome = await child.Wait(cancellation);
@@ -177,7 +160,7 @@ internal sealed class RuntimeLibrary(InstanceRun run) : IBuiltinLibrary, IDispos
         InstanceProperty(registry, "RestartCount", "How many times the instance was started again after failing.", instance => new IntegerValue(instance.RestartCount));
         registry.MethodTaskSlot(type, "Send(value)", "Delivers a value to the on Message handlers of a callable instance.", (arguments, cancellation) =>
         {
-            IInstance target = Target(arguments, "Instance.Send", true);
+            IInstance target = Target(arguments);
             ScriptValue message = copier.Copy(arguments[0]);
             _ = Task.Run(async () =>
             {
@@ -193,36 +176,36 @@ internal sealed class RuntimeLibrary(InstanceRun run) : IBuiltinLibrary, IDispos
         });
         registry.Register(Method(type, "Call(functionName, ...arguments)", "Calls a public function of a callable instance.", false, async (arguments, cancellation) =>
         {
-            IInstance target = Target(arguments, "Instance.Call", true);
+            IInstance target = Target(arguments);
             IReadOnlyList<ScriptValue> values = [.. arguments.As<ListValue>(1).Items.Select(copier.Copy)];
             return copier.Copy(await target.Call(arguments.Text(0), values, cancellation));
         }));
         registry.MethodTaskSlot(type, "Logs(count = 100)", "The newest log entries as LogEntry records.", async (arguments, cancellation) =>
         {
-            IInstance target = Target(arguments, "Instance.Logs", true);
+            IInstance target = Target(arguments);
             IReadOnlyList<LogEntry> entries = await target.Logs((int)Math.Clamp(arguments.Integer(0), 0, 10_000), cancellation);
             return ListValue.Of(entries.Select(Entry));
         });
-        registry.MethodSlot(type, "FollowLogs()", "A Stream of new LogEntry records.", arguments => FollowLogs(Target(arguments, "Instance.FollowLogs", true)));
+        registry.MethodSlot(type, "FollowLogs()", "A Stream of new LogEntry records.", arguments => FollowLogs(Target(arguments)));
         registry.Register(Method(type, "Stop()", "Stops the instance.", false, async (arguments, cancellation) =>
         {
-            await Target(arguments, "Instance.Stop", true).Stop(cancellation);
+            await Target(arguments).Stop(cancellation);
             return NullValue.Instance;
         }));
         registry.Register(Method(type, "Restart()", "Stops the instance and starts it again.", false, async (arguments, cancellation) =>
         {
-            await Target(arguments, "Instance.Restart", true).Restart(cancellation);
+            await Target(arguments).Restart(cancellation);
             return NullValue.Instance;
         }));
         registry.Register(Method(type, "Reload()", "Reloads the file of the instance and returns whether the reload was applied.", false, async (arguments, cancellation) =>
         {
-            ReloadReport report = await Target(arguments, "Instance.Reload", false).Reload(cancellation);
+            ReloadReport report = await Target(arguments).Reload(cancellation);
             return MapValue.Of([new("Applied", ConditionValue.Of(report.Applied)), new("Reason", report.RejectedReason)]);
         }));
         registry.Register(Method(type, "Wait()", "Suspends until the instance ended, then returns its result.", true, async (arguments, cancellation) =>
         {
             run.Graph.EnsureMaySuspend("Instance.Wait");
-            InstanceOutcome outcome = await Target(arguments, "Instance.Wait", false).Wait(cancellation);
+            InstanceOutcome outcome = await Target(arguments).Wait(cancellation);
             return outcome.Result ?? NullValue.Instance;
         }));
     }
@@ -230,7 +213,6 @@ internal sealed class RuntimeLibrary(InstanceRun run) : IBuiltinLibrary, IDispos
     private void InstanceProperty(IBuiltinRegistry registry, string name, string summary, Func<IInstance, ScriptValue> read)
         => registry.Property("Instance", name, summary, value =>
         {
-            Require($"Instance.{name}");
             return read(((InstanceHandle)value).Instance);
         });
 

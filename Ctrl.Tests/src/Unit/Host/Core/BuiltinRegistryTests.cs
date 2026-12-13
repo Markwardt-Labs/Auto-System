@@ -285,15 +285,13 @@ public sealed class BuiltinRegistryTests
     }
 
     [Fact]
-    public void PermissionsAndSuspensionAreMetadata()
+    public void SuspensionIsMetadata()
     {
         BuiltinRegistry registry = new();
-        registry.Function("Files", "Read(path)", "s", _ => V.Null, "ReadFiles");
+        registry.Function("Files", "Read(path)", "s", _ => V.Null);
         registry.FunctionTask("Files", "Wait()", "s", (_, _) => ValueTask.FromResult(V.Null), true);
-        Assert.Equal("ReadFiles", registry.FindFunction("Files", "Read")!.Permission);
         Assert.False(registry.FindFunction("Files", "Read")!.Suspends);
         Assert.True(registry.FindFunction("Files", "Wait")!.Suspends);
-        Assert.Null(registry.FindFunction("Files", "Wait")!.Permission);
     }
 
     [Fact]

@@ -11,11 +11,6 @@ internal enum InstanceStartFailure
     Diagnostics,
 
     /// <summary>
-    /// The user declined approval, or the runtime cannot ask for it.
-    /// </summary>
-    ApprovalDeclined,
-
-    /// <summary>
     /// The file does not exist.
     /// </summary>
     NotFound,

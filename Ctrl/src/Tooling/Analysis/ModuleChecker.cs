@@ -38,15 +38,8 @@ internal sealed partial class ModuleChecker(AnalysisServices services, ModuleInf
         module.TopLevel.Clear();
         module.Symbols.Clear();
         module.References.Clear();
-        module.Needs.Clear();
-        module.RootNeeds.Clear();
-        module.RootCalls.Clear();
-        module.Calls.Clear();
-        module.FunctionNeeds.Clear();
         module.CasingIssues.Clear();
         module.UncertainMembers.Clear();
-        module.DeclaredPermissions = null;
-        module.PermissionListSpan = null;
         styleScopes.Clear();
         BindImports();
         DeclareTopLevel(parsed.Tree.Statements);

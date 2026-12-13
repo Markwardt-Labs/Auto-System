@@ -2,13 +2,8 @@ namespace Markwardt.ControlScript.Tests;
 
 internal sealed class UnitHost
 {
-    public static HashSet<string> Set(params string[] items)
-        => [.. items];
-
     public UnitHost()
     {
-        Locations.Setup(item => item.RequiredForRead(It.IsAny<string>())).Returns([]);
-        Locations.Setup(item => item.RequiredForWrite(It.IsAny<string>())).Returns([]);
         Paths.SetupGet(item => item.WorkingDirectory).Returns("/work");
         Paths.SetupGet(item => item.HomeDirectory).Returns("/home/user");
         Paths.Setup(item => item.ResolveSymbolicLinks(It.IsAny<string>())).Returns<string>(path => path);
@@ -16,15 +11,10 @@ internal sealed class UnitHost
 
     public InstanceContextAccessor Accessor { get; } = new();
 
-    public Mock<IProtectedLocations> Locations { get; } = new();
-
     public Mock<IPathContext> Paths { get; } = new();
 
-    public PermissionGate Gate(PermissionGrant? grant = null)
-        => new(grant ?? new PermissionGrant(), Locations.Object, Paths.Object);
-
-    public IInstanceContext Context(PermissionGrant? grant = null, string name = "i1", IConsole? console = null)
-        => new InstanceContext(name, "/work", Gate(grant), new InstanceEnvironment(new EnvironmentFilter(), new Dictionary<string, string> { ["PATH"] = "/usr/bin:/bin", ["HOME"] = "/home/user", ["SECRET_KEY"] = "s" }), new ChildProcessScope(), new ResourceScope(), console);
+    public IInstanceContext Context(string name = "i1", IConsole? console = null, string application = "", bool isolated = false)
+        => new InstanceContext(name, "/work", new InstanceEnvironment(new Dictionary<string, string> { ["PATH"] = "/usr/bin:/bin", ["HOME"] = "/home/user" }), new ChildProcessScope(), new ResourceScope(), console, application, isolated);
 
     public IBuiltinRegistry Registry(params IBuiltinLibrary[] libraries)
     {

@@ -124,7 +124,7 @@ public sealed class RuntimeConnectorTests : IDisposable
     [Fact]
     public async Task ConnectLaunchesWhenNothingListensAndWaitsForTheSocket()
     {
-        RuntimeStart start = new() { Headless = true, Allow = ["Shell"] };
+        RuntimeStart start = new() { Headless = true };
 
         IIpcClient client = await Connector().Connect("default", start);
 

@@ -33,7 +33,6 @@ internal sealed class InstanceManagerGateway(IInstanceManager manager, IIpcEncod
                 : failure.Failure switch
                 {
                     InstanceStartFailure.Diagnostics => new() { Diagnostics = failure.Diagnostics },
-                    InstanceStartFailure.ApprovalDeclined => new() { Refusal = failure.Message, RefusalCode = 77 },
                     _ => new() { Refusal = failure.Message, RefusalCode = 1 },
                 };
         }
@@ -67,14 +66,14 @@ internal sealed class InstanceManagerGateway(IInstanceManager manager, IIpcEncod
         => encoder.Reload(await Require(target).Reload(cancellation));
 
     /// <inheritdoc />
-    public async ValueTask<JsonNode?> Eval(string code, string? instance, IReadOnlyList<string> allow, CancellationToken cancellation = default)
+    public async ValueTask<JsonNode?> Eval(string code, string? instance, CancellationToken cancellation = default)
     {
         if (instance is not null)
         {
             return encoder.Value(await Require(instance).Evaluate(code, cancellation));
         }
 
-        return await Throwaway("application\n  KeepAlive: true\n", "eval", new HashSet<string>(allow), async started => encoder.Value(await started.Evaluate(code, cancellation)), cancellation);
+        return await Throwaway("application\n  KeepAlive: true\n", "eval", async started => encoder.Value(await started.Evaluate(code, cancellation)), cancellation);
     }
 
     /// <inheritdoc />
@@ -94,7 +93,7 @@ internal sealed class InstanceManagerGateway(IInstanceManager manager, IIpcEncod
 
         string expression = callBuilder.Build(function, arguments);
         string imported = Path.GetFullPath(target).Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal);
-        return await Throwaway($"application\n  KeepAlive: true\n\nimport \"{imported}\"\n", "call", null, async started => encoder.Value(await started.Evaluate(expression, cancellation)), cancellation);
+        return await Throwaway($"application\n  KeepAlive: true\n\nimport \"{imported}\"\n", "call", async started => encoder.Value(await started.Evaluate(expression, cancellation)), cancellation);
     }
 
     /// <inheritdoc />
@@ -184,18 +183,6 @@ internal sealed class InstanceManagerGateway(IInstanceManager manager, IIpcEncod
     public async ValueTask<TestReport> Test(TestRunRequest request, CancellationToken cancellation = default)
     {
         string full = Path.GetFullPath(request.File);
-        try
-        {
-            if (!await manager.Trust.Add(full, cancellation))
-            {
-                throw new IpcException(IpcErrorCode.ApplicationError, $"{full} is not trusted and was not approved, so its tests did not run", "PermissionError");
-            }
-        }
-        catch (InstanceStartException failure)
-        {
-            throw new IpcException(IpcErrorCode.ApplicationError, failure.Message, failure.Failure == InstanceStartFailure.NotFound ? "NotFoundError" : "ValueError");
-        }
-
         string screenshots = Path.Combine(folders.CacheHome, "ctrl", "test-screenshots");
         Directory.CreateDirectory(screenshots, privateMode);
         string run = Path.Combine(screenshots, $"{DateTime.UtcNow:yyyyMMdd-HHmmss}-{Environment.ProcessId}-{Interlocked.Increment(ref screenshotCounter)}");
@@ -209,7 +196,6 @@ internal sealed class InstanceManagerGateway(IInstanceManager manager, IIpcEncod
         {
             string kind = failure.Failure switch
             {
-                InstanceStartFailure.ApprovalDeclined => "PermissionError",
                 InstanceStartFailure.NotFound => "NotFoundError",
                 _ => "ValueError",
             };
@@ -218,45 +204,6 @@ internal sealed class InstanceManagerGateway(IInstanceManager manager, IIpcEncod
         catch (ScriptException failure)
         {
             throw new IpcException(IpcErrorCode.ApplicationError, failure.Message, failure.Error.Kind.Name);
-        }
-    }
-
-    /// <inheritdoc />
-    public async ValueTask<JsonNode> Trust(string action, string? path, CancellationToken cancellation = default)
-    {
-        ITrustService trust = manager.Trust;
-        switch (action)
-        {
-            case "list":
-                return new JsonObject
-                {
-                    ["records"] = new JsonArray([.. trust.List().Select(record => (JsonNode?)new JsonObject
-                    {
-                        ["hash"] = record.Hash,
-                        ["path"] = record.Path,
-                        ["approvedAt"] = record.ApprovedAt.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture),
-                        ["permissions"] = record.Permissions is null ? null : new JsonArray([.. record.Permissions.Select(permission => (JsonNode?)JsonValue.Create(permission))]),
-                    })]),
-                    ["directories"] = new JsonArray([.. trust.Directories().Select(directory => (JsonNode?)new JsonObject
-                    {
-                        ["path"] = directory.Path,
-                        ["maximumPermissions"] = new JsonArray([.. directory.MaximumPermissions.Select(permission => (JsonNode?)JsonValue.Create(permission))]),
-                    })]),
-                };
-            case "request":
-                try
-                {
-                    return new JsonObject { ["requested"] = true, ["approved"] = await trust.Add(Path.GetFullPath(path ?? throw new IpcException(IpcErrorCode.InvalidParams, "A path is required", "ValueError")), cancellation) };
-                }
-                catch (InstanceStartException failure)
-                {
-                    throw new IpcException(IpcErrorCode.ApplicationError, failure.Message, failure.Failure == InstanceStartFailure.NotFound ? "NotFoundError" : "ValueError");
-                }
-
-            case "remove":
-                return new JsonObject { ["removed"] = await trust.Remove(path ?? throw new IpcException(IpcErrorCode.InvalidParams, "A hash or path is required", "ValueError"), cancellation) };
-            default:
-                throw new IpcException(IpcErrorCode.InvalidParams, $"Unknown trust action '{action}'. Actions: list, request, remove", "ValueError");
         }
     }
 
@@ -313,7 +260,6 @@ internal sealed class InstanceManagerGateway(IInstanceManager manager, IIpcEncod
         {
             string kind = failure.Failure switch
             {
-                InstanceStartFailure.ApprovalDeclined => "PermissionError",
                 InstanceStartFailure.NotFound => "NotFoundError",
                 _ => "ValueError",
             };
@@ -321,7 +267,7 @@ internal sealed class InstanceManagerGateway(IInstanceManager manager, IIpcEncod
         }
     }
 
-    private async ValueTask<JsonNode?> Throwaway(string content, string name, IReadOnlySet<string>? permissions, Func<IInstance, ValueTask<JsonNode?>> use, CancellationToken cancellation = default)
+    private async ValueTask<JsonNode?> Throwaway(string content, string name, Func<IInstance, ValueTask<JsonNode?>> use, CancellationToken cancellation = default)
     {
         string directory = Path.Combine(locations.StateDirectory, "eval");
         Directory.CreateDirectory(directory, privateMode);
@@ -330,7 +276,7 @@ internal sealed class InstanceManagerGateway(IInstanceManager manager, IIpcEncod
         File.SetUnixFileMode(file, UnixFileMode.UserRead | UnixFileMode.UserWrite);
         try
         {
-            IInstance started = await StartOrThrow(new StartRequest { File = file, Name = name, Headless = manager.IsHeadless, Allow = permissions, Ceiling = permissions, StartedBy = name, Detached = true }, cancellation);
+            IInstance started = await StartOrThrow(new StartRequest { File = file, Name = name, Headless = manager.IsHeadless, StartedBy = name, Detached = true }, cancellation);
             try
             {
                 return await use(started);

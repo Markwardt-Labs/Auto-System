@@ -191,13 +191,13 @@ public sealed class RunnerIntegrationTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task HostCallsBeyondTheInstanceAreDeniedByDefault()
+    public async Task HostCallsThatReachTheMachineAreDeniedByDefault()
     {
         TestOutcome outcome = await Single("test Denied\n  Process.Run([\"true\"])\n");
 
         Assert.False(outcome.Passed);
         Assert.Equal("PermissionError", outcome.Kind);
-        Assert.Contains("Shell", outcome.Message);
+        Assert.Contains("Starting a process reaches the real machine", outcome.Message);
     }
 
     [Fact]
@@ -214,6 +214,37 @@ public sealed class RunnerIntegrationTests : IAsyncLifetime
         TestOutcome outcome = await Single("test Stubbed\n  Automation.Stub(Process.Run, () => ProcessResult(Success: true, ExitCode: 0, Output: \"fake\", ErrorOutput: \"\", Signal: null, Duration: 0Seconds))\n  AssertEqual(\"fake\", Process.Run([\"anything\"]).Output)\n");
 
         Assert.True(outcome.Passed, outcome.Message);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public async Task AChildStartedByATestReachesTheMachineOnlyInLiveMode(bool live, bool reached)
+    {
+        string child = harness.Write("child.ctrl", "function Main()\n  Runtime.SetResult(Process.Run([\"true\"]).Success)\n");
+
+        TestOutcome outcome = await Single($"test Child\n  AssertEqual(true, Runtime.Execute(\"{child}\"))\n", live: live);
+
+        Assert.True(outcome.Passed == reached, outcome.Message);
+        if (!reached)
+        {
+            Assert.Contains("reaches the real machine", outcome.Message);
+        }
+    }
+
+    [Theory]
+    [InlineData("Terminal.Open([\"/bin/sh\"])")]
+    [InlineData("System.Open(\"https://example.com\")")]
+    [InlineData("System.Lock()")]
+    [InlineData("Http.Get(\"http://127.0.0.1:1/\")")]
+    [InlineData("Desktop.Clipboard.Clear()")]
+    public async Task EveryKindOfMachineCallIsDeniedByDefault(string call)
+    {
+        TestOutcome outcome = await Single($"test Denied\n  {call}\n");
+
+        Assert.False(outcome.Passed);
+        Assert.Equal("PermissionError", outcome.Kind);
+        Assert.Contains("reaches the real machine", outcome.Message);
     }
 
     [Fact]
@@ -283,7 +314,7 @@ public sealed class RunnerIntegrationTests : IAsyncLifetime
     {
         string file = harness.Write("app.ctrl", "application\n  KeepAlive: true\n");
         TestRuntimeFolders folders = new(harness.Folder.Combine("rt"));
-        await using IInstanceManager manager = new IInstanceManager.Factory().Create(new InstanceManagerOptions { RuntimeName = "outside", Folders = folders, Approval = new AutomaticApproval(), WatchFiles = false });
+        await using IInstanceManager manager = new IInstanceManager.Factory().Create(new InstanceManagerOptions { RuntimeName = "outside", Folders = folders, WatchFiles = false });
         IInstance instance = await manager.Start(new StartRequest { File = file, Headless = true });
 
         ScriptException failure = await Assert.ThrowsAsync<ScriptException>(async () => await instance.Evaluate("Automation.Windows()"));
@@ -297,7 +328,7 @@ public sealed class RunnerIntegrationTests : IAsyncLifetime
     {
         string file = harness.Write("app.ctrl", "application\n  KeepAlive: true\n\nstate ran = false\n\ntest Never\n  ran = true\n");
         TestRuntimeFolders folders = new(harness.Folder.Combine("rt2"));
-        await using IInstanceManager manager = new IInstanceManager.Factory().Create(new InstanceManagerOptions { RuntimeName = "outside", Folders = folders, Approval = new AutomaticApproval(), WatchFiles = false });
+        await using IInstanceManager manager = new IInstanceManager.Factory().Create(new InstanceManagerOptions { RuntimeName = "outside", Folders = folders, WatchFiles = false });
         IInstance instance = await manager.Start(new StartRequest { File = file, Headless = true });
 
         Assert.Equal("false", (await instance.Evaluate("ran")).ToText());

@@ -4,7 +4,7 @@ Function, lambda and module bodies run as bytecode on a register machine. The tr
 
 ## Compiling
 
-A body is compiled the first time its function is called (a module top level, when it runs), and the result depends on the syntax only, so every closure of a declaration shares it. What the parameter list says on its own (how many arguments are required, where the rest parameter is, and the parameters themselves when none is annotated) is likewise worked out once per declaration, so making a closure does not repeat it. Nothing is cached between runs, in memory or on disk: compiling is a small part of loading a program, and cached files would need invalidation and trust checks of their own.
+A body is compiled the first time its function is called (a module top level, when it runs), and the result depends on the syntax only, so every closure of a declaration shares it. What the parameter list says on its own (how many arguments are required, where the rest parameter is, and the parameters themselves when none is annotated) is likewise worked out once per declaration, so making a closure does not repeat it. Nothing is cached between runs, in memory or on disk: compiling is a small part of loading a program, and cached files would need invalidation.
 
 A local lives in a register unless something outside the bytecode has to see it by name (a lambda, a nested function or an interpreted statement). Such a name is captured: it becomes a variable in a real scope, kept at hand in a cell. A name found to be captured after it was given a register makes the compiler start over with a cell for it, until the set stops growing.
 

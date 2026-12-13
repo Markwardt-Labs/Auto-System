@@ -255,12 +255,6 @@ internal sealed class AtSpiBackend(IDbusTransport transport, IAtSpiRoles roles, 
     /// <inheritdoc />
     public async ValueTask<string> Text(AccessibleRef element, CancellationToken cancellation = default)
     {
-        uint role = (uint)(await Call(element, accessible, "GetRole", [], cancellation))[0].Scalar!;
-        if (roles.IsPassword(role))
-        {
-            return string.Empty;
-        }
-
         try
         {
             int count = (int)(await Property(element, "org.a11y.atspi.Text", "CharacterCount", cancellation)).Scalar!;
@@ -329,12 +323,6 @@ internal sealed class AtSpiBackend(IDbusTransport transport, IAtSpiRoles roles, 
     /// <inheritdoc />
     public async ValueTask SetText(AccessibleRef element, string text, CancellationToken cancellation = default)
     {
-        uint role = (uint)(await Call(element, accessible, "GetRole", [], cancellation))[0].Scalar!;
-        if (roles.IsPassword(role))
-        {
-            throw ScriptException.PermissionError("Password fields refuse SetText");
-        }
-
         bool done = (bool)(await Call(element, "org.a11y.atspi.EditableText", "SetTextContents", [DbusValue.String(text)], cancellation))[0].Scalar!;
         if (!done)
         {

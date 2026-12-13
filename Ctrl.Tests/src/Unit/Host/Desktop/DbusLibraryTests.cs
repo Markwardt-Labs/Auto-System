@@ -35,14 +35,14 @@ public sealed class DbusLibraryTests
             "Pair" => [DbusValue.String("a"), DbusValue.Int32(2)],
             _ => [],
         };
-        registry = unit.Registry(new DbusLibrary(unit.Accessor, transport, new DbusIntrospector(transport, clock.Object), new DbusConverter(), new DbusPolicy(transport)));
+        registry = unit.Registry(new DbusLibrary(unit.Accessor, transport, new DbusIntrospector(transport, clock.Object), new DbusConverter()));
     }
 
     private ScriptValue Bus(string name)
         => BuiltinEnumerations.Find("MessageBus")!.Member(name);
 
-    private IInstanceContext Context(params string[] permissions)
-        => unit.Context(new PermissionGrant { Permissions = UnitHost.Set(permissions) });
+    private IInstanceContext Context(bool isolated = false)
+        => unit.Context(isolated: isolated);
 
     private Task<ScriptValue> Call(IInstanceContext context, string name, params ScriptValue[] arguments)
         => unit.Call(registry, context, "Dbus", name, arguments);
@@ -55,18 +55,6 @@ public sealed class DbusLibraryTests
 
     private ScriptValue[] Target(string member, ScriptValue? arguments = null, ScriptValue? signature = null)
         => [Bus("Session"), Text("org.mpris.MediaPlayer2.vlc"), Text("/org/mpris/MediaPlayer2"), Text("org.mpris.MediaPlayer2.Player"), Text(member), arguments ?? new ListValue(), signature ?? NullValue.Instance];
-
-    [Theory]
-    [InlineData("Call", "Dbus")]
-    [InlineData("GetProperty", "Dbus")]
-    [InlineData("SetProperty", "Dbus")]
-    [InlineData("Subscribe", "Dbus")]
-    [InlineData("ListServices", "Dbus")]
-    [InlineData("Describe", "Dbus")]
-    [InlineData("Introspect", "Dbus")]
-    [InlineData("Proxy", "Dbus")]
-    public void FunctionsCarryTheDbusPermission(string name, string permission)
-        => Assert.Equal(permission, registry.FindFunction("Dbus", name)!.Permission);
 
     [Theory]
     [InlineData("Call(bus: MessageBus, service, objectPath, interface, member, arguments = [], signature = null)")]
@@ -97,17 +85,29 @@ public sealed class DbusLibraryTests
     }
 
     [Fact]
-    public async Task CallWithoutThePermissionIsDenied()
+    public async Task CallIsRefusedInAnIsolatedInstance()
     {
-        ScriptException error = await Assert.ThrowsAsync<ScriptException>(async () => await Call(Context(), "Call", Target("PlayPause")));
+        ScriptException error = await Assert.ThrowsAsync<ScriptException>(async () => await Call(Context(isolated: true), "Call", Target("PlayPause")));
         Assert.Equal("PermissionError", error.Error.Kind.Name);
         Assert.Empty(transport.Calls);
     }
 
     [Fact]
+    public async Task TheSystemBusAndSystemServicesAreOpen()
+    {
+        ScriptValue[] arguments = Target("Reboot");
+        arguments[0] = Bus("System");
+        arguments[1] = Text("org.freedesktop.systemd1");
+        await Call(Context(), "Call", arguments);
+        Assert.Equal("System", transport.Calls[^1].Bus);
+        Assert.Equal("org.freedesktop.systemd1", transport.Last.Destination);
+        Assert.IsType<StreamHandle>(await Call(Context(), "Subscribe", Bus("System"), Text("org.freedesktop.login1")));
+    }
+
+    [Fact]
     public async Task CallSendsTheMethodAndReturnsNullForNoResult()
     {
-        ScriptValue result = await Call(Context("Dbus"), "Call", Target("PlayPause"));
+        ScriptValue result = await Call(Context(), "Call", Target("PlayPause"));
         Assert.IsType<NullValue>(result);
         DbusCall call = transport.Last;
         Assert.Equal("org.mpris.MediaPlayer2.vlc", call.Destination);
@@ -120,7 +120,7 @@ public sealed class DbusLibraryTests
     [Fact]
     public async Task CallConvertsArgumentsToTheIntrospectedTypes()
     {
-        await Call(Context("Dbus"), "Call", Target("Seek", Items(new IntegerValue(5000000))));
+        await Call(Context(), "Call", Target("Seek", Items(new IntegerValue(5000000))));
         Assert.Equal("x", transport.Last.Arguments[0].Signature);
         Assert.Equal(5000000L, transport.Last.Arguments[0].Scalar);
     }
@@ -128,7 +128,7 @@ public sealed class DbusLibraryTests
     [Fact]
     public async Task CallConvertsObjectPathArguments()
     {
-        await Call(Context("Dbus"), "Call", Target("SetPosition", Items(Text("/track/1"), new IntegerValue(1))));
+        await Call(Context(), "Call", Target("SetPosition", Items(Text("/track/1"), new IntegerValue(1))));
         Assert.Equal("o", transport.Last.Arguments[0].Signature);
     }
 
@@ -136,7 +136,7 @@ public sealed class DbusLibraryTests
     public async Task CallWrapsVariantDictionaryValues()
     {
         MapValue options = MapValue.Of([new("verbose", ConditionValue.True)]);
-        ScriptValue result = await Call(Context("Dbus"), "Call", Target("Options", Items(options)));
+        ScriptValue result = await Call(Context(), "Call", Target("Options", Items(options)));
         Assert.Equal("a{sv}", transport.Last.Arguments[0].Signature);
         Assert.Equal("v", transport.Last.Arguments[0].Items[0].Items[1].Signature);
         Assert.Equal("ok", ((TextValue)result).Text);
@@ -145,26 +145,26 @@ public sealed class DbusLibraryTests
     [Fact]
     public async Task SeveralResultsBecomeAList()
     {
-        ListValue result = Assert.IsType<ListValue>(await Call(Context("Dbus"), "Call", Target("Pair")));
+        ListValue result = Assert.IsType<ListValue>(await Call(Context(), "Call", Target("Pair")));
         Assert.Equal(2, result.Count);
     }
 
     [Fact]
     public async Task AValueThatDoesNotFitTheDeclaredTypeIsAValueError()
     {
-        ScriptException error = await Assert.ThrowsAsync<ScriptException>(async () => await Call(Context("Dbus"), "Call", Target("Seek", Items(Text("x")))));
+        ScriptException error = await Assert.ThrowsAsync<ScriptException>(async () => await Call(Context(), "Call", Target("Seek", Items(Text("x")))));
         Assert.Equal("ValueError", error.Error.Kind.Name);
         Assert.DoesNotContain(transport.Calls, entry => entry.Call.Member == "Seek");
     }
 
     [Fact]
     public async Task TheWrongNumberOfArgumentsIsAValueError()
-        => Assert.Equal("ValueError", (await Assert.ThrowsAsync<ScriptException>(async () => await Call(Context("Dbus"), "Call", Target("Seek", Items(new IntegerValue(1), new IntegerValue(2)))))).Error.Kind.Name);
+        => Assert.Equal("ValueError", (await Assert.ThrowsAsync<ScriptException>(async () => await Call(Context(), "Call", Target("Seek", Items(new IntegerValue(1), new IntegerValue(2)))))).Error.Kind.Name);
 
     [Fact]
     public async Task ASignatureArgumentOverridesIntrospection()
     {
-        await Call(Context("Dbus"), "Call", Target("Anything", Items(new IntegerValue(3)), Text("u")));
+        await Call(Context(), "Call", Target("Anything", Items(new IntegerValue(3)), Text("u")));
         Assert.Equal("u", transport.Last.Arguments[0].Signature);
         Assert.DoesNotContain(transport.Calls, entry => entry.Call.Member == "Introspect");
     }
@@ -173,7 +173,7 @@ public sealed class DbusLibraryTests
     public async Task AMethodThatCannotBeIntrospectedNeedsASignatureWhenItHasArguments()
     {
         transport.Handler = (_, call) => call.Member == "Introspect" ? throw new DbusException("org.freedesktop.DBus.Error.UnknownMethod", "no") : [];
-        ScriptException error = await Assert.ThrowsAsync<ScriptException>(async () => await Call(Context("Dbus"), "Call", Target("Seek", Items(new IntegerValue(1)))));
+        ScriptException error = await Assert.ThrowsAsync<ScriptException>(async () => await Call(Context(), "Call", Target("Seek", Items(new IntegerValue(1)))));
         Assert.Equal("ValueError", error.Error.Kind.Name);
         Assert.Contains("signature", error.Message);
     }
@@ -182,7 +182,7 @@ public sealed class DbusLibraryTests
     public async Task AMethodWithoutArgumentsNeedsNoIntrospection()
     {
         transport.Handler = (_, call) => call.Member == "Introspect" ? throw new DbusException("org.freedesktop.DBus.Error.UnknownMethod", "no") : [];
-        await Call(Context("Dbus"), "Call", Target("Quit"));
+        await Call(Context(), "Call", Target("Quit"));
         Assert.Equal("Quit", transport.Last.Member);
     }
 
@@ -190,7 +190,7 @@ public sealed class DbusLibraryTests
     public async Task ServiceErrorsThrowProcessErrorWithTheErrorNameInTheMessage()
     {
         transport.Handler = (_, call) => call.Member == "Introspect" ? [DbusValue.String(playerXml)] : throw new DbusException("org.mpris.Error.Busy", "player is busy");
-        ScriptException error = await Assert.ThrowsAsync<ScriptException>(async () => await Call(Context("Dbus"), "Call", Target("PlayPause")));
+        ScriptException error = await Assert.ThrowsAsync<ScriptException>(async () => await Call(Context(), "Call", Target("PlayPause")));
         Assert.Equal("ProcessError", error.Error.Kind.Name);
         Assert.Contains("org.mpris.Error.Busy", error.Message);
         Assert.Contains("player is busy", error.Message);
@@ -205,7 +205,7 @@ public sealed class DbusLibraryTests
     {
         ScriptValue[] arguments = Target("PlayPause");
         arguments[2] = Text(path);
-        Assert.Equal("ValueError", (await Assert.ThrowsAsync<ScriptException>(async () => await Call(Context("Dbus"), "Call", arguments))).Error.Kind.Name);
+        Assert.Equal("ValueError", (await Assert.ThrowsAsync<ScriptException>(async () => await Call(Context(), "Call", arguments))).Error.Kind.Name);
     }
 
     [Fact]
@@ -213,35 +213,13 @@ public sealed class DbusLibraryTests
     {
         ScriptValue[] arguments = Target("PlayPause");
         arguments[1] = Text(string.Empty);
-        Assert.Equal("ValueError", (await Assert.ThrowsAsync<ScriptException>(async () => await Call(Context("Dbus"), "Call", arguments))).Error.Kind.Name);
-    }
-
-    [Fact]
-    public async Task TheSystemBusNeedsShellAsWell()
-    {
-        ScriptValue[] arguments = Target("PlayPause");
-        arguments[0] = Bus("System");
-        ScriptException denied = await Assert.ThrowsAsync<ScriptException>(async () => await Call(Context("Dbus"), "Call", arguments));
-        Assert.Equal("PermissionError", denied.Error.Kind.Name);
-        Assert.Contains("Shell", denied.Message);
-        await Call(Context("Dbus", "Shell"), "Call", arguments);
-        Assert.Equal("System", transport.Calls[^1].Bus);
-    }
-
-    [Fact]
-    public async Task SensitiveSessionServicesNeedShellAsWell()
-    {
-        ScriptValue[] arguments = Target("Reboot");
-        arguments[1] = Text("org.freedesktop.systemd1");
-        ScriptException denied = await Assert.ThrowsAsync<ScriptException>(async () => await Call(Context("Dbus"), "Call", arguments));
-        Assert.Contains("Shell", denied.Message);
-        Assert.Empty(transport.Calls);
+        Assert.Equal("ValueError", (await Assert.ThrowsAsync<ScriptException>(async () => await Call(Context(), "Call", arguments))).Error.Kind.Name);
     }
 
     [Fact]
     public async Task GetPropertyUnwrapsTheVariant()
     {
-        ScriptValue result = await Call(Context("Dbus"), "GetProperty", Bus("Session"), Text("org.mpris.MediaPlayer2.vlc"), Text("/org/mpris/MediaPlayer2"), Text("org.mpris.MediaPlayer2.Player"), Text("Metadata"));
+        ScriptValue result = await Call(Context(), "GetProperty", Bus("Session"), Text("org.mpris.MediaPlayer2.vlc"), Text("/org/mpris/MediaPlayer2"), Text("org.mpris.MediaPlayer2.Player"), Text("Metadata"));
         MapValue map = Assert.IsType<MapValue>(result);
         Assert.Equal("Song", ((TextValue)map.Get("xesam:title")).Text);
         Assert.Equal(9, ((IntegerValue)map.Get("length")).Value);
@@ -254,7 +232,7 @@ public sealed class DbusLibraryTests
     [Fact]
     public async Task SetPropertyWrapsTheValueInTheDeclaredType()
     {
-        await Call(Context("Dbus"), "SetProperty", Bus("Session"), Text("org.mpris.MediaPlayer2.vlc"), Text("/org/mpris/MediaPlayer2"), Text("org.mpris.MediaPlayer2.Player"), Text("Volume"), new IntegerValue(1));
+        await Call(Context(), "SetProperty", Bus("Session"), Text("org.mpris.MediaPlayer2.vlc"), Text("/org/mpris/MediaPlayer2"), Text("org.mpris.MediaPlayer2.Player"), Text("Volume"), new IntegerValue(1));
         DbusCall call = transport.Last;
         Assert.Equal("Set", call.Member);
         Assert.Equal("v", call.Arguments[2].Signature);
@@ -264,38 +242,34 @@ public sealed class DbusLibraryTests
 
     [Fact]
     public async Task SetPropertyRejectsAValueOfTheWrongType()
-        => Assert.Equal("ValueError", (await Assert.ThrowsAsync<ScriptException>(async () => await Call(Context("Dbus"), "SetProperty", Bus("Session"), Text("org.mpris.MediaPlayer2.vlc"), Text("/org/mpris/MediaPlayer2"), Text("org.mpris.MediaPlayer2.Player"), Text("Rate"), Text("fast")))).Error.Kind.Name);
+        => Assert.Equal("ValueError", (await Assert.ThrowsAsync<ScriptException>(async () => await Call(Context(), "SetProperty", Bus("Session"), Text("org.mpris.MediaPlayer2.vlc"), Text("/org/mpris/MediaPlayer2"), Text("org.mpris.MediaPlayer2.Player"), Text("Rate"), Text("fast")))).Error.Kind.Name);
 
     [Fact]
     public async Task SetPropertyInfersTheTypeWhenTheObjectCannotBeIntrospected()
     {
         transport.Handler = (_, call) => call.Member == "Introspect" ? throw new DbusException("org.freedesktop.DBus.Error.UnknownMethod", "no") : [];
-        await Call(Context("Dbus"), "SetProperty", Bus("Session"), Text("a.b"), Text("/x"), Text("i.f"), Text("Name"), Text("value"));
+        await Call(Context(), "SetProperty", Bus("Session"), Text("a.b"), Text("/x"), Text("i.f"), Text("Name"), Text("value"));
         Assert.Equal("s", transport.Last.Arguments[2].Items[0].Signature);
     }
 
     [Fact]
     public async Task ListServicesReturnsSortedWellKnownNames()
     {
-        ListValue list = Assert.IsType<ListValue>(await Call(Context("Dbus"), "ListServices", Bus("Session")));
+        ListValue list = Assert.IsType<ListValue>(await Call(Context(), "ListServices", Bus("Session")));
         Assert.Equal(["org.example.A", "org.freedesktop.DBus", "org.mpris.MediaPlayer2.vlc"], list.Items.Select(item => ((TextValue)item).Text));
     }
 
     [Fact]
     public async Task ListServicesUsesTheRequestedBus()
     {
-        await Call(Context("Dbus", "Shell"), "ListServices", Bus("System"));
+        await Call(Context(), "ListServices", Bus("System"));
         Assert.Equal("System", transport.Calls[^1].Bus);
     }
 
     [Fact]
-    public async Task ListServicesOnTheSystemBusNeedsShell()
-        => await Assert.ThrowsAsync<ScriptException>(async () => await Call(Context("Dbus"), "ListServices", Bus("System")));
-
-    [Fact]
     public async Task DescribeReturnsInterfaceRecords()
     {
-        ListValue list = Assert.IsType<ListValue>(await Call(Context("Dbus"), "Describe", Bus("Session"), Text("org.mpris.MediaPlayer2.vlc"), Text("/org/mpris/MediaPlayer2")));
+        ListValue list = Assert.IsType<ListValue>(await Call(Context(), "Describe", Bus("Session"), Text("org.mpris.MediaPlayer2.vlc"), Text("/org/mpris/MediaPlayer2")));
         RecordValue player = Assert.IsType<RecordValue>(Assert.Single(list.Items));
         Assert.Equal("DbusInterface", player.Type.Name);
         Assert.Equal("org.mpris.MediaPlayer2.Player", ((TextValue)player.Get("Name")).Text);
@@ -310,21 +284,22 @@ public sealed class DbusLibraryTests
     [Fact]
     public async Task IntrospectReturnsTheRawXml()
     {
-        ScriptValue result = await Call(Context("Dbus"), "Introspect", Bus("Session"), Text("org.mpris.MediaPlayer2.vlc"), Text("/org/mpris/MediaPlayer2"));
+        ScriptValue result = await Call(Context(), "Introspect", Bus("Session"), Text("org.mpris.MediaPlayer2.vlc"), Text("/org/mpris/MediaPlayer2"));
         Assert.Equal(playerXml, ((TextValue)result).Text);
     }
 
     [Fact]
-    public async Task DescribeAndIntrospectNeedDbus()
+    public async Task DescribeAndIntrospectAreRefusedInAnIsolatedInstance()
     {
-        await Assert.ThrowsAsync<ScriptException>(async () => await Call(Context(), "Describe", Bus("Session"), Text("a.b"), Text("/")));
-        await Assert.ThrowsAsync<ScriptException>(async () => await Call(Context(), "Introspect", Bus("Session"), Text("a.b"), Text("/")));
+        await Assert.ThrowsAsync<ScriptException>(async () => await Call(Context(isolated: true), "Describe", Bus("Session"), Text("a.b"), Text("/")));
+        await Assert.ThrowsAsync<ScriptException>(async () => await Call(Context(isolated: true), "Introspect", Bus("Session"), Text("a.b"), Text("/")));
+        Assert.Empty(transport.Calls);
     }
 
     [Fact]
     public async Task ProxyRemembersTheCoordinates()
     {
-        ScriptValue proxy = await Call(Context("Dbus"), "Proxy", Bus("Session"), Text("org.mpris.MediaPlayer2.vlc"), Text("/org/mpris/MediaPlayer2"), Text("org.mpris.MediaPlayer2.Player"));
+        ScriptValue proxy = await Call(Context(), "Proxy", Bus("Session"), Text("org.mpris.MediaPlayer2.vlc"), Text("/org/mpris/MediaPlayer2"), Text("org.mpris.MediaPlayer2.Player"));
         DbusProxyValue value = Assert.IsType<DbusProxyValue>(proxy);
         Assert.Equal("DbusProxy", value.TypeName);
         Assert.Equal("Session", value.Bus);
@@ -334,16 +309,16 @@ public sealed class DbusLibraryTests
     }
 
     [Fact]
-    public async Task ProxyNeedsTheDbusPermission()
-        => await Assert.ThrowsAsync<ScriptException>(async () => await Call(Context(), "Proxy", Bus("Session"), Text("a.b"), Text("/"), Text("i.f")));
+    public async Task ProxyIsRefusedInAnIsolatedInstance()
+        => await Assert.ThrowsAsync<ScriptException>(async () => await Call(Context(isolated: true), "Proxy", Bus("Session"), Text("a.b"), Text("/"), Text("i.f")));
 
     [Fact]
     public async Task ProxyRejectsAnInvalidPath()
-        => Assert.Equal("ValueError", (await Assert.ThrowsAsync<ScriptException>(async () => await Call(Context("Dbus"), "Proxy", Bus("Session"), Text("a.b"), Text("nope"), Text("i.f")))).Error.Kind.Name);
+        => Assert.Equal("ValueError", (await Assert.ThrowsAsync<ScriptException>(async () => await Call(Context(), "Proxy", Bus("Session"), Text("a.b"), Text("nope"), Text("i.f")))).Error.Kind.Name);
 
-    private async Task<(IInstanceContext Context, ScriptValue Proxy)> Proxy(params string[] permissions)
+    private async Task<(IInstanceContext Context, ScriptValue Proxy)> Proxy()
     {
-        IInstanceContext context = Context(permissions);
+        IInstanceContext context = Context();
         return (context, await Call(context, "Proxy", Bus("Session"), Text("org.mpris.MediaPlayer2.vlc"), Text("/org/mpris/MediaPlayer2"), Text("org.mpris.MediaPlayer2.Player")));
     }
 
@@ -353,7 +328,7 @@ public sealed class DbusLibraryTests
     [Fact]
     public async Task ProxyCallUsesItsInterface()
     {
-        (IInstanceContext context, ScriptValue proxy) = await Proxy("Dbus");
+        (IInstanceContext context, ScriptValue proxy) = await Proxy();
         await Methods().Call(context, proxy, "Call", Text("Seek"), Items(new IntegerValue(1)));
         Assert.Equal("Seek", transport.Last.Member);
         Assert.Equal("org.mpris.MediaPlayer2.Player", transport.Last.Interface);
@@ -362,7 +337,7 @@ public sealed class DbusLibraryTests
     [Fact]
     public async Task ProxyGetPropertyReads()
     {
-        (IInstanceContext context, ScriptValue proxy) = await Proxy("Dbus");
+        (IInstanceContext context, ScriptValue proxy) = await Proxy();
         ScriptValue result = await Methods().Call(context, proxy, "GetProperty", Text("Metadata"));
         Assert.IsType<MapValue>(result);
     }
@@ -370,22 +345,22 @@ public sealed class DbusLibraryTests
     [Fact]
     public async Task ProxySetPropertyWrites()
     {
-        (IInstanceContext context, ScriptValue proxy) = await Proxy("Dbus");
+        (IInstanceContext context, ScriptValue proxy) = await Proxy();
         await Methods().Call(context, proxy, "SetProperty", Text("Volume"), new NumberValue(0.5));
         Assert.Equal(0.5, transport.Last.Arguments[2].Items[0].Scalar);
     }
 
     [Fact]
-    public async Task ProxyCallWithoutThePermissionIsDenied()
+    public async Task ProxyCallIsRefusedInAnIsolatedInstance()
     {
-        (_, ScriptValue proxy) = await Proxy("Dbus");
-        await Assert.ThrowsAsync<ScriptException>(async () => await Methods().Call(Context(), proxy, "Call", Text("PlayPause")));
+        (_, ScriptValue proxy) = await Proxy();
+        await Assert.ThrowsAsync<ScriptException>(async () => await Methods().Call(Context(isolated: true), proxy, "Call", Text("PlayPause")));
     }
 
     [Fact]
     public async Task ProxyPropertiesExposeTheCoordinates()
     {
-        (_, ScriptValue proxy) = await Proxy("Dbus");
+        (_, ScriptValue proxy) = await Proxy();
         Assert.Equal("org.mpris.MediaPlayer2.vlc", ((TextValue)registry.FindInstanceProperty("DbusProxy", "Service")!.Getter(proxy)).Text);
         Assert.Equal("/org/mpris/MediaPlayer2", ((TextValue)registry.FindInstanceProperty("DbusProxy", "ObjectPath")!.Getter(proxy)).Text);
         Assert.Equal("org.mpris.MediaPlayer2.Player", ((TextValue)registry.FindInstanceProperty("DbusProxy", "Interface")!.Getter(proxy)).Text);
@@ -394,7 +369,7 @@ public sealed class DbusLibraryTests
     [Fact]
     public async Task SubscribeRequiresAFilter()
     {
-        ScriptException error = await Assert.ThrowsAsync<ScriptException>(async () => await Call(Context("Dbus"), "Subscribe", Bus("Session"), NullValue.Instance, NullValue.Instance, NullValue.Instance, Text("PropertiesChanged")));
+        ScriptException error = await Assert.ThrowsAsync<ScriptException>(async () => await Call(Context(), "Subscribe", Bus("Session"), NullValue.Instance, NullValue.Instance, NullValue.Instance, Text("PropertiesChanged")));
         Assert.Equal("ValueError", error.Error.Kind.Name);
         Assert.Empty(transport.Subscriptions);
     }
@@ -402,7 +377,7 @@ public sealed class DbusLibraryTests
     [Fact]
     public async Task SubscribePassesTheFiltersToTheBus()
     {
-        await Call(Context("Dbus"), "Subscribe", Bus("Session"), Text("org.mpris.MediaPlayer2.vlc"), Text("/org/mpris/MediaPlayer2"), NullValue.Instance, Text("PropertiesChanged"));
+        await Call(Context(), "Subscribe", Bus("Session"), Text("org.mpris.MediaPlayer2.vlc"), Text("/org/mpris/MediaPlayer2"), NullValue.Instance, Text("PropertiesChanged"));
         DbusMatch match = transport.Subscriptions.Single().Match;
         Assert.Equal("org.mpris.MediaPlayer2.vlc", match.Sender);
         Assert.Equal("/org/mpris/MediaPlayer2", match.Path);
@@ -413,14 +388,14 @@ public sealed class DbusLibraryTests
     [Fact]
     public async Task SubscribeWithoutAServiceButWithAPathIsAllowed()
     {
-        await Call(Context("Dbus"), "Subscribe", Bus("Session"), NullValue.Instance, Text("/org/mpris/MediaPlayer2"), NullValue.Instance, Text("PropertiesChanged"));
+        await Call(Context(), "Subscribe", Bus("Session"), NullValue.Instance, Text("/org/mpris/MediaPlayer2"), NullValue.Instance, Text("PropertiesChanged"));
         Assert.Null(transport.Subscriptions.Single().Match.Sender);
     }
 
     [Fact]
     public async Task SubscribeDeliversSignalRecords()
     {
-        StreamHandle stream = Assert.IsType<StreamHandle>(await Call(Context("Dbus"), "Subscribe", Bus("Session"), Text("org.mpris.MediaPlayer2.vlc")));
+        StreamHandle stream = Assert.IsType<StreamHandle>(await Call(Context(), "Subscribe", Bus("Session"), Text("org.mpris.MediaPlayer2.vlc")));
         transport.Subscription.Messages.Writer.TryWrite(new DbusMessage
         {
             Kind = DbusMessageKind.Signal,
@@ -445,7 +420,7 @@ public sealed class DbusLibraryTests
     [Fact]
     public async Task ASignalWithoutArgumentsHasAnEmptyList()
     {
-        StreamHandle stream = Assert.IsType<StreamHandle>(await Call(Context("Dbus"), "Subscribe", Bus("Session"), Text("a.b")));
+        StreamHandle stream = Assert.IsType<StreamHandle>(await Call(Context(), "Subscribe", Bus("Session"), Text("a.b")));
         transport.Subscription.Messages.Writer.TryWrite(new DbusMessage { Kind = DbusMessageKind.Signal, Sender = ":1.1", Path = "/", Interface = "a.b", Member = "Ping" });
         Assert.Equal(0, ((ListValue)((RecordValue)(await stream.Next())!).Get("Arguments")).Count);
     }
@@ -453,7 +428,7 @@ public sealed class DbusLibraryTests
     [Fact]
     public async Task ClosingTheStreamDisposesTheSubscription()
     {
-        StreamHandle stream = Assert.IsType<StreamHandle>(await Call(Context("Dbus"), "Subscribe", Bus("Session"), Text("a.b")));
+        StreamHandle stream = Assert.IsType<StreamHandle>(await Call(Context(), "Subscribe", Bus("Session"), Text("a.b")));
         await stream.Close();
         Assert.True(transport.Subscription.Disposed);
     }
@@ -461,7 +436,7 @@ public sealed class DbusLibraryTests
     [Fact]
     public async Task TheStreamEndsWhenTheSubscriptionEnds()
     {
-        StreamHandle stream = Assert.IsType<StreamHandle>(await Call(Context("Dbus"), "Subscribe", Bus("Session"), Text("a.b")));
+        StreamHandle stream = Assert.IsType<StreamHandle>(await Call(Context(), "Subscribe", Bus("Session"), Text("a.b")));
         transport.Subscription.Messages.Writer.TryComplete();
         Assert.Null(await stream.Next());
     }
@@ -469,30 +444,10 @@ public sealed class DbusLibraryTests
     [Fact]
     public async Task StoppingTheInstanceDisposesTheSubscription()
     {
-        IInstanceContext context = Context("Dbus");
+        IInstanceContext context = Context();
         await Call(context, "Subscribe", Bus("Session"), Text("a.b"));
         await context.Stop();
         Assert.True(transport.Subscription.Disposed);
-    }
-
-    [Fact]
-    public async Task SubscribeToASensitiveServiceNeedsShell()
-        => await Assert.ThrowsAsync<ScriptException>(async () => await Call(Context("Dbus"), "Subscribe", Bus("Session"), Text("org.freedesktop.login1")));
-
-    [Fact]
-    public async Task SubscribeWithoutAServiceHidesSignalsOfSensitiveServices()
-    {
-        transport.Handler = (_, call) => call.Member switch
-        {
-            "ListNames" => [DbusValue.Array("s", new[] { ":1.5", "org.freedesktop.login1" }.Select(DbusValue.String))],
-            "GetNameOwner" => [DbusValue.String(":1.5")],
-            _ => [],
-        };
-        StreamHandle stream = Assert.IsType<StreamHandle>(await Call(Context("Dbus"), "Subscribe", Bus("Session"), NullValue.Instance, Text("/org/x")));
-        transport.Subscription.Messages.Writer.TryWrite(new DbusMessage { Kind = DbusMessageKind.Signal, Sender = ":1.5", Path = "/org/x", Interface = "a.b", Member = "Secret" });
-        transport.Subscription.Messages.Writer.TryWrite(new DbusMessage { Kind = DbusMessageKind.Signal, Sender = ":1.9", Path = "/org/x", Interface = "a.b", Member = "Fine" });
-        RecordValue signal = (RecordValue)(await stream.Next())!;
-        Assert.Equal("Fine", ((TextValue)signal.Get("Member")).Text);
     }
 
     [Fact]
@@ -500,8 +455,8 @@ public sealed class DbusLibraryTests
     {
         UnitHost other = new();
         FakeDbusTransport failing = new() { Handler = (_, _) => [] };
-        IBuiltinRegistry local = other.Registry(new DbusLibrary(other.Accessor, new ThrowingTransport(), new DbusIntrospector(failing, clock.Object), new DbusConverter(), new DbusPolicy(failing)));
-        ScriptException error = await Assert.ThrowsAsync<ScriptException>(async () => await other.Call(local, other.Context(new PermissionGrant { Permissions = UnitHost.Set("Dbus") }), "Dbus", "Subscribe", Bus("Session"), Text("a.b")));
+        IBuiltinRegistry local = other.Registry(new DbusLibrary(other.Accessor, new ThrowingTransport(), new DbusIntrospector(failing, clock.Object), new DbusConverter()));
+        ScriptException error = await Assert.ThrowsAsync<ScriptException>(async () => await other.Call(local, other.Context(), "Dbus", "Subscribe", Bus("Session"), Text("a.b")));
         Assert.Equal("ProcessError", error.Error.Kind.Name);
         Assert.Contains("NoServer", error.Message);
     }

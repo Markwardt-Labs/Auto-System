@@ -1,7 +1,7 @@
 namespace Markwardt.ControlScript;
 
 /// <summary>
-/// Registers the namespaces that expose the agent machinery of the core library to scripts: <c>Sessions</c>, <c>Agents</c>, <c>Providers</c>, <c>Questions</c>, <c>Setup</c>, <c>FirstRun</c>, <c>Boot</c> and <c>Tour</c>, all behind the <c>Agents</c> permission, and <c>Markdown</c>, which is pure. The core object graph is built only when a script first calls one of them.
+/// Registers the namespaces that expose the agent machinery of the core library to scripts: <c>Sessions</c>, <c>Agents</c>, <c>Providers</c>, <c>Questions</c>, <c>Setup</c>, <c>FirstRun</c>, <c>Boot</c> and <c>Tour</c>.
 /// </summary>
 /// <param name="accessor">Finds the calling instance.</param>
 /// <param name="services">The core services, built on first use.</param>

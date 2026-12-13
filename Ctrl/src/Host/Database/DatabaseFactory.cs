@@ -57,5 +57,5 @@ internal sealed class DatabaseFactory : IDatabaseFactory
 
     /// <inheritdoc />
     public IDatabaseConnection OpenInMemory()
-        => new DatabaseConnection(new SqliteConnectionStringBuilder { DataSource = ":memory:", Mode = SqliteOpenMode.Memory, Pooling = false }.ToString());
+        => new DatabaseConnection(new SqliteConnectionStringBuilder { DataSource = ":memory:", Pooling = false }.ToString());
 }

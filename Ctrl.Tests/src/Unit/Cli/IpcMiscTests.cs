@@ -79,11 +79,10 @@ public sealed class IpcMiscTests
     [Fact]
     public void ReloadEncodingIncludesEverySection()
     {
-        JsonObject json = Encoder().Reload(new ReloadReport { Applied = false, RejectedReason = "errors", WaitingForApproval = true });
+        JsonObject json = Encoder().Reload(new ReloadReport { Applied = false, RejectedReason = "errors" });
 
         Assert.False(json["applied"]!.GetValue<bool>());
         Assert.Equal("errors", json["rejectedReason"]!.GetValue<string>());
-        Assert.True(json["waitingForApproval"]!.GetValue<bool>());
         foreach (string section in new[] { "diagnostics", "entitiesAdded", "entitiesRemoved", "statesKept", "statesNew", "statesDropped", "statesReset", "functionsChanged", "windowsRebuilt", "warnings" })
         {
             Assert.NotNull(json[section]);

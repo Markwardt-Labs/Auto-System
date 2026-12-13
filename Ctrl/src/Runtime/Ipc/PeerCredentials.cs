@@ -1,7 +1,7 @@
 namespace Markwardt.ControlScript;
 
 /// <summary>
-/// Reads the user ids that the socket permission model relies on.
+/// Reads the user ids that keep other users off the socket.
 /// </summary>
 internal interface IPeerCredentials
 {

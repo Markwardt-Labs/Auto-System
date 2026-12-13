@@ -106,11 +106,6 @@ public sealed class AutomationLibraryTests
     public void EveryFunctionHasASummary(string name)
         => Assert.False(string.IsNullOrWhiteSpace(Function(name).Summary));
 
-    [Theory]
-    [MemberData(nameof(Names))]
-    public void NoFunctionNeedsAPermission(string name)
-        => Assert.Null(Function(name).Permission);
-
     [Fact]
     public void OnlyWaitUntilSuspendsForTheAnalyzer()
         => Assert.Equal(["WaitUntil"], registry.Functions.Where(function => function.Owner == "Automation" && function.Suspends).Select(function => function.Name));

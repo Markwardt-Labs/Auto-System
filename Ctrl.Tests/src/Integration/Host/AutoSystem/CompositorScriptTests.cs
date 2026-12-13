@@ -16,7 +16,7 @@ public sealed class CompositorScriptTests : IAsyncLifetime
         link = new CompositorLink(new Dictionary<string, string> { ["AUTOSYS_IPC_SOCKET"] = socket.Path });
         new CompositorLibrary(unit.Accessor, link, new JsonFormat(), new CompositorThumbnails(new Dictionary<string, string> { ["XDG_CACHE_HOME"] = folder.Combine("cache") })).Register(harness.Registry);
         new StreamLibrary().Register(harness.Registry);
-        context = unit.Context(new PermissionGrant());
+        context = unit.Context();
         return Task.CompletedTask;
     }
 
@@ -73,18 +73,18 @@ public sealed class CompositorScriptTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task EveryFunctionNeedsTheCompositorPermission()
+    public async Task AnIsolatedInstanceDoesNotReachTheCompositor()
     {
-        IInstanceContext limited = unit.Context(new PermissionGrant { Permissions = new HashSet<string> { "ReadFiles" } });
+        IInstanceContext isolated = unit.Context(isolated: true);
         try
         {
-            ScriptException exception = await Assert.ThrowsAsync<ScriptException>(async () => await Run("return Compositor.Call(\"hello\")", limited));
+            ScriptException exception = await Assert.ThrowsAsync<ScriptException>(async () => await Run("return Compositor.Call(\"hello\")", isolated));
             Assert.Equal("PermissionError", exception.Error.Kind.Name);
-            Assert.Contains("Compositor", exception.Message);
+            Assert.Contains("real machine", exception.Message);
         }
         finally
         {
-            await limited.Stop();
+            await isolated.Stop();
         }
     }
 

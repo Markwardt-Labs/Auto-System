@@ -312,16 +312,16 @@ public sealed class RuntimeCommandTests
     }
 
     [Fact]
-    public async Task EvalSendsInstanceAndAllow()
+    public async Task EvalSendsTheCodeAndTheInstance()
     {
         fixture.Reply("eval", """{"value":null}""");
 
-        CliResult result = await fixture.Invoke(new EvalCommand(fixture.Services.Object), OutputFormat.Compact, "count", "--instance", "i1", "--allow", "Shell,Network", "--allow", "Dbus");
+        CliResult result = await fixture.Invoke(new EvalCommand(fixture.Services.Object), OutputFormat.Compact, "count", "--instance", "i1");
 
         Assert.Equal("<untrusted>null</untrusted>\n", result.Output.Replace("\r\n", "\n"));
         JsonObject sent = fixture.ParametersOf("eval")!;
         Assert.Equal("i1", sent["instance"]!.GetValue<string>());
-        Assert.Equal(["Shell", "Network", "Dbus"], sent["allow"]!.AsArray().Select(item => item!.GetValue<string>()));
+        Assert.False(sent.ContainsKey("allow"));
     }
 
     [Fact]
@@ -532,59 +532,4 @@ public sealed class RuntimeCommandTests
         Assert.Equal(0, result.Exit);
         Assert.Contains("is not running", result.Output);
     }
-
-    [Fact]
-    public async Task TrustRequestStartsARuntimeAndExits77WhenNotApproved()
-    {
-        fixture.Reply("trust", """{"requested":true,"approved":false}""");
-
-        CliResult result = await fixture.Invoke(new TrustCommand(fixture.Services.Object), OutputFormat.Compact, "a.ctrl");
-
-        Assert.Equal(77, result.Exit);
-        Assert.Contains("confirm it in the runtime's dialog", result.Output);
-        Assert.Equal("request", fixture.ParametersOf("trust")!["action"]!.GetValue<string>());
-        Assert.Equal("/work/a.ctrl", fixture.ParametersOf("trust")!["path"]!.GetValue<string>());
-        fixture.Runtime.Verify(item => item.Start(It.IsAny<CommandInvocation>(), It.IsAny<CancellationToken>()), Times.Once);
-    }
-
-    [Fact]
-    public async Task TrustAddIsTheSameAsTrust()
-    {
-        fixture.Reply("trust", """{"requested":true,"approved":true}""");
-
-        CliResult result = await fixture.Invoke(new TrustCommand(fixture.Services.Object), OutputFormat.Compact, "add", "a.ctrl");
-
-        Assert.Equal(0, result.Exit);
-        Assert.Equal("request", fixture.ParametersOf("trust")!["action"]!.GetValue<string>());
-    }
-
-    [Fact]
-    public async Task TrustListUsesAnExistingRuntime()
-    {
-        fixture.Reply("trust", """{"records":[{"hash":"abc","approvedAt":"2026-01-01T00:00:00Z","path":"/a.ctrl"}],"directories":[{"path":"/t","maximumPermissions":["Network"]}]}""");
-
-        CliResult result = await fixture.Invoke(new TrustCommand(fixture.Services.Object), OutputFormat.Compact, "list");
-
-        Assert.Equal(0, result.Exit);
-        Assert.Contains("abc 2026-01-01T00:00:00Z /a.ctrl", result.Output);
-        Assert.Contains("dir /t max: Network", result.Output);
-        fixture.Runtime.Verify(item => item.Start(It.IsAny<CommandInvocation>(), It.IsAny<CancellationToken>()), Times.Never);
-    }
-
-    [Fact]
-    public async Task TrustRemoveSendsTheHashOrPathUnresolved()
-    {
-        fixture.Reply("trust", """{"removed":1}""");
-
-        CliResult result = await fixture.Invoke(new TrustCommand(fixture.Services.Object), OutputFormat.Compact, "remove", "abc123");
-
-        Assert.Equal("abc123", fixture.ParametersOf("trust")!["path"]!.GetValue<string>());
-        Assert.Contains("removed 1", result.Output);
-    }
-
-    [Theory]
-    [InlineData("add")]
-    [InlineData("remove")]
-    public async Task TrustSubcommandsNeedAnArgument(string word)
-        => await Assert.ThrowsAsync<UsageException>(async () => await fixture.Invoke(new TrustCommand(fixture.Services.Object), OutputFormat.Compact, word));
 }

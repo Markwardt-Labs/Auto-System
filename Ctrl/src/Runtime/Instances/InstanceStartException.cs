@@ -1,7 +1,7 @@
 namespace Markwardt.ControlScript;
 
 /// <summary>
-/// An instance could not be started. The command line maps <see cref="Failure"/> to its reply: diagnostics, exit code 77 for a declined approval, and so on.
+/// An instance could not be started. The command line maps <see cref="Failure"/> to its reply: diagnostics, an exit code, and so on.
 /// </summary>
 /// <param name="failure">Why the start failed.</param>
 /// <param name="message">The description.</param>

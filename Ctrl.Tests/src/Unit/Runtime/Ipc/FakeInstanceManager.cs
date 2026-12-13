@@ -22,8 +22,6 @@ internal sealed class FakeInstanceManager(InstanceManagerOptions options) : IIns
 
     public IReadOnlyList<IInstance> Instances => [];
 
-    public ITrustService Trust => throw new NotSupportedException();
-
     public ValueTask<IInstance> Start(StartRequest request, CancellationToken cancellation = default)
         => throw new NotSupportedException();
 

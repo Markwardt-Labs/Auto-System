@@ -16,9 +16,14 @@ internal interface IInstanceContext
     string WorkingDirectory { get; }
 
     /// <summary>
-    /// Gets the permission gate of the instance.
+    /// Gets the name that names the instance's own area of the data store.
     /// </summary>
-    IPermissionGate Permissions { get; }
+    string ApplicationName { get; }
+
+    /// <summary>
+    /// Gets whether the instance runs under a test that may not reach the real machine.
+    /// </summary>
+    bool IsIsolated { get; }
 
     /// <summary>
     /// Gets the instance's environment variables.
@@ -45,6 +50,13 @@ internal interface IInstanceContext
     /// </summary>
     /// <returns>A task completing when everything is released.</returns>
     ValueTask Stop();
+
+    /// <summary>
+    /// Refuses, in an isolated instance, an operation that reaches the real machine, so that a test cannot disturb it by accident.
+    /// </summary>
+    /// <param name="operation">What the caller is doing, for the message.</param>
+    /// <exception cref="ScriptException">A <c>PermissionError</c> in an isolated instance.</exception>
+    void RequireMachine(string operation);
 }
 
 /// <summary>
@@ -52,12 +64,13 @@ internal interface IInstanceContext
 /// </summary>
 /// <param name="name">The instance identifier.</param>
 /// <param name="workingDirectory">The working directory.</param>
-/// <param name="permissions">The permission gate.</param>
 /// <param name="environment">The environment.</param>
 /// <param name="children">The child process scope.</param>
 /// <param name="resources">The resource scope.</param>
 /// <param name="console">The terminal, or <see langword="null" /> for none.</param>
-internal sealed class InstanceContext(string name, string workingDirectory, IPermissionGate permissions, IInstanceEnvironment environment, IChildProcessScope children, IResourceScope resources, IConsole? console = null) : IInstanceContext
+/// <param name="applicationName">The name of the instance's own area of the data store.</param>
+/// <param name="isolated">Whether the instance may not reach the real machine.</param>
+internal sealed class InstanceContext(string name, string workingDirectory, IInstanceEnvironment environment, IChildProcessScope children, IResourceScope resources, IConsole? console = null, string applicationName = "", bool isolated = false) : IInstanceContext
 {
     /// <inheritdoc />
     public string Name { get; } = name;
@@ -66,7 +79,10 @@ internal sealed class InstanceContext(string name, string workingDirectory, IPer
     public string WorkingDirectory { get; } = workingDirectory;
 
     /// <inheritdoc />
-    public IPermissionGate Permissions { get; } = permissions;
+    public string ApplicationName { get; } = applicationName;
+
+    /// <inheritdoc />
+    public bool IsIsolated { get; } = isolated;
 
     /// <inheritdoc />
     public IInstanceEnvironment Environment { get; } = environment;
@@ -85,5 +101,14 @@ internal sealed class InstanceContext(string name, string workingDirectory, IPer
     {
         await Children.StopAll();
         await Resources.DisposeAll();
+    }
+
+    /// <inheritdoc />
+    public void RequireMachine(string operation)
+    {
+        if (IsIsolated)
+        {
+            throw ScriptException.PermissionError($"{operation} reaches the real machine, which a test may only do through a stub or with ctrl test --live");
+        }
     }
 }

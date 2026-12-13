@@ -7,7 +7,6 @@ Conventions:
 - `Name(first, second = default)` shows parameters with defaults. Parameter names are lowerCamelCase, while function, method and property names are PascalCase. A parameter with a default can be passed by position or by name. `...options` in a signature stands for a list of options that are passed by name only and are described below the signature, as in `Process.Run(command, timeout: 5Seconds)`. Named arguments are checked by the analyzer. Parameter names in this document are argument names, not declarations, and because they are lowerCamelCase they never collide with built-in names, which are PascalCase. An unknown function, property, parameter or enumeration member is reported with the nearest real name, and `ctrl fix` applies it, so a near miss such as `ToLower` for `ToLowerCase` costs one command. Built-in records can be constructed like script records, positionally in the order their fields are listed or by field name,, using their PascalCase field names (`DesktopWindow(Title: "Notes", ...)`), which is how tests build fake data. All their fields are required unless a default is shown.
 - `T?` means nullable.
 - A function marked *suspends* is a suspension point (see the concurrency rules in the language).
-- A function marked *needs `X`* throws `PermissionError` when the entry file declares `Permissions` without `X`.
 - Results with several parts are **built-in records** (`ProcessResult`, `HttpResponse`, `DiskInformation`, ...). Their fields are listed with the function that returns them, and a misspelled field is caught by the analyzer.
 - All names follow the language's naming rule: functions, methods, namespaces, types, widgets, properties, record fields and enumeration members are PascalCase, parameters and values are lowerCamelCase, and every name is spelled out in full. Choices between fixed options are members of the enumerations listed at the end of this document, never strings.
 - Data read from outside (Json, Csv, files, databases) keeps its own key spelling, because those keys are data, not script names.
@@ -175,7 +174,7 @@ Turn values into display text without hand-written arithmetic.
 
 ## Data formats
 
-All formats convert between text or files and script values. File helpers *suspend* and need `ReadFiles` or `WriteFiles`. Parse errors throw `ParseError` with line and column.
+All formats convert between text or files and script values. File helpers *suspend*. Parse errors throw `ParseError` with line and column.
 
 | Namespace | Functions |
 | --- | --- |
@@ -213,7 +212,7 @@ SQLite databases, for data too large or too relational for a Json file.
 
 | Function | Description |
 | --- | --- |
-| `Database.Open(path)` | *Suspends.* Opens or creates a database file, creating missing parent folders, and returns a `Database` handle. Needs `ReadFiles` and `WriteFiles`. |
+| `Database.Open(path)` | *Suspends.* Opens or creates a database file, creating missing parent folders, and returns a `Database` handle. |
 | `Database.OpenInMemory()` | Does not suspend. A database that disappears with the instance. |
 
 `Database` handle (all *suspend*; errors throw `DatabaseError` carrying the SQL and the engine's message):
@@ -228,11 +227,11 @@ SQLite databases, for data too large or too relational for a Json file.
 | `Transaction(action)` | Runs the function in a transaction, committing when it returns and rolling back when it throws. |
 | `Close()` | Closes the database. Databases are also closed when the instance stops. |
 
-`parameters` is a list for `?` placeholders or a map for `@Name` placeholders. Values are never spliced into the SQL text, and an interpolated string passed as `sql` is error `E0411`; `Database.Raw(text)` marks text that is deliberately dynamic. The engine runs with an authorizer that refuses `ATTACH`, `DETACH` of files and extension loading, and `VACUUM INTO` follows the `WriteFiles` rules.
+`parameters` is a list for `?` placeholders or a map for `@Name` placeholders. Values are never spliced into the SQL text, and an interpolated string passed as `sql` is error `E0411`; `Database.Raw(text)` marks text that is deliberately dynamic. `ATTACH` and `DETACH` work, and extension loading is switched off.
 
 ## Http
 
-Needs `Network`. All functions *suspend*. Redirects are followed at most 5 times, credentials and cookies are dropped on a redirect to another origin, and a redirect from HTTPS to HTTP is refused. Requests to loopback, link-local and private addresses are refused, checked after name resolution, unless `allowLocal: true` is passed. Certificate verification cannot be turned off. Bodies are capped by `maximumBytes` (default 64_000_000). A connection failure, timeout or TLS error throws `NetworkError`; an HTTP error status does not, unless `throwOnFailure` is true.
+All functions *suspend*. Redirects are followed at most 5 times, credentials and cookies are dropped on a redirect to another origin, and a redirect from HTTPS to HTTP is refused. Any address can be reached, including loopback, link-local and private ones. Certificate verification cannot be turned off. Bodies are capped by `maximumBytes` (default 64_000_000). A connection failure, timeout or TLS error throws `NetworkError`; an HTTP error status does not, unless `throwOnFailure` is true.
 
 | Function | Description |
 | --- | --- |
@@ -240,7 +239,7 @@ Needs `Network`. All functions *suspend*. Redirects are followed at most 5 times
 | `Http.Post(url, body = null, jsonBody = null, formFields = null, headers = null, query = null, timeout = 30Seconds, throwOnFailure = false)` | `jsonBody` is serialized with Json and sets the content type. `formFields` sends a url-encoded form. `body` is a string or `Bytes`. |
 | `Http.Send(method, url, ...)` | Same parameters as `Post`, with an `HttpMethod`. |
 | `Http.GetJson(url, headers = null, query = null, timeout = 30Seconds)` | Gets and parses a Json body. Throws `NetworkError` for any non-success status. |
-| `Http.Download(url, path, headers = null, timeout = null, overwrite = false, maximumBytes = 1_000_000_000)` | Streams the body to a temporary file and renames it into place, so a failed download leaves nothing. Needs `WriteFiles`. It refuses to replace an existing file unless `overwrite`, never sets the executable bit, and follows the protected-location rules. |
+| `Http.Download(url, path, headers = null, timeout = null, overwrite = false, maximumBytes = 1_000_000_000)` | Streams the body to a temporary file and renames it into place, so a failed download leaves nothing. It refuses to replace an existing file unless `overwrite`, and never sets the executable bit. |
 
 `HttpResponse` fields: `Success` (status 200 to 299), `Status`, `Headers` (a map with lowercase names), `Text`, `Bytes`.
 
@@ -254,13 +253,13 @@ Small persistent key-value storage for the application, saved as Json. `persiste
 | `Storage.Set(key, value)` | Stores a Json-serializable value. |
 | `Storage.Remove(key)` | Removes a key. |
 | `Storage.Keys()` | List of keys. |
-| `Storage.DataDirectory()`, `Storage.CacheDirectory()`, `Storage.ConfigurationDirectory()` | The application's own folder under the user's data, cache or configuration location, named after the application and created on first use. Using the files in it still needs `ReadFiles` and `WriteFiles`. |
+| `Storage.DataDirectory()`, `Storage.CacheDirectory()`, `Storage.ConfigurationDirectory()` | The application's own folder under the user's data, cache or configuration location, named after the application and created on first use. |
 
 ## DataStore
 
-A machine-wide store that every script can use to keep data and share it with other scripts. It is the common place for settings and data that more than one script needs (a theme, a contact list, a counter), where `Storage` is private to one application. Keys are paths of segments joined by `/` (`settings/theme`, `contacts/7f3a`), each segment made of letters, digits, `.`, `_` or `-`, at most 256 characters in all, and never `..`. Values are Json-serializable (numbers, strings, booleans, `null`, colors, durations, enumeration members, records, lists and maps of them), at most 1 MiB each. Reads and writes need `ReadStore` and `WriteStore`, optionally limited to key prefixes with `application` `StorePaths`.
+A machine-wide store that every script can use to keep data and share it with other scripts. It is the common place for settings and data that more than one script needs (a theme, a contact list, a counter), where `Storage` is private to one application. Keys are paths of segments joined by `/` (`settings/theme`, `contacts/7f3a`), each segment made of letters, digits, `.`, `_` or `-`, at most 256 characters in all, and never `..`. Values are Json-serializable (numbers, strings, booleans, `null`, colors, durations, enumeration members, records, lists and maps of them), at most 1 MiB each.
 
-The store lives in one SQLite file per runtime, shared by every instance of that runtime and every file, and it survives restarts. A change made by one script is delivered to every other script watching that key within a frame. `Storage` is the application's private area of the same store, under `app/<name>/`, which other scripts cannot reach unless their `StorePaths` name it.
+The store lives in one SQLite file per runtime, shared by every instance of that runtime and every file, and it survives restarts. A change made by one script is delivered to every other script watching that key within a frame. `Storage` is the application's area of the same store, under `app/<name>/`. That prefix is a naming convention: any script can read and write any key.
 
 | Function | Description |
 | --- | --- |
@@ -276,11 +275,11 @@ The store lives in one SQLite file per runtime, shared by every instance of that
 
 `StoreCollection` handle (all *suspend* except `Watch`): `Add(value)` stores a value under a new generated key and returns the key, `Get(key)`, `Set(key, value)`, `Remove(key)`, `All()` (a list of `[key, value]` pairs in the order added), `Find(predicate)` (the first pair whose value matches, or `null`), `Count()`, and `Watch()`.
 
-Use a `shared` state (`state theme = .Dark shared "ui/theme"`) when one value should simply follow the store. Do not keep secrets in the store, because every script with `ReadStore` can read it.
+Use a `shared` state (`state theme = .Dark shared "ui/theme"`) when one value should simply follow the store. Do not keep secrets in the store, because every script can read it.
 
 ## FileSystem and Path
 
-All `FileSystem` functions *suspend*. Errors are `InputOutputError` with the path in the message and in `Data` (`Path`, `Operation`). Writes and appends do not follow a symbolic link in the final path component. Created files are readable only by the user. Reads need `ReadFiles`; writes, removals and moves need `WriteFiles`. Relative paths resolve against the instance's working directory, which is the directory of the entry file.
+All `FileSystem` functions *suspend*. Errors are `InputOutputError` with the path in the message and in `Data` (`Path`, `Operation`). Writes and appends do not follow a symbolic link in the final path component. Created files are readable only by the user. Relative paths resolve against the instance's working directory, which is the directory of the entry file.
 
 | Function | Description |
 | --- | --- |
@@ -320,16 +319,16 @@ Facts and control of the machine. Functions that read the system *suspend*.
 | `System.Memory()` | A `MemoryInformation` record, sizes in bytes: `Total`, `Available`, `Used`, `SwapTotal`, `SwapUsed`. |
 | `System.ProcessorUsage()` | Fraction from 0 to 1 used since the previous call (the first call samples for 100 milliseconds). |
 | `System.Disks()` | List of `DiskInformation` records, sizes in bytes: `Mount`, `Device`, `FileSystemType`, `Total`, `Used`, `Available`. Pseudo file systems are omitted. |
-| `System.Processes()` | Needs `ReadProcesses`. List of `ProcessInformation` records: `ProcessId`, `ParentProcessId`, `Name`, `CommandLine`, `User`, `MemoryBytes`, `StartedAt` (Unix milliseconds). |
-| `System.SendSignal(processId, signalToSend = Signal.Terminate)` | Sends a signal to any process the user may signal. `Signal.Stop` pauses a process and `Signal.Continue` resumes it. Needs `Shell`. |
+| `System.Processes()` | List of `ProcessInformation` records: `ProcessId`, `ParentProcessId`, `Name`, `CommandLine`, `User`, `MemoryBytes`, `StartedAt` (Unix milliseconds). |
+| `System.SendSignal(processId, signalToSend = Signal.Terminate)` | Sends a signal to any process the user may signal. `Signal.Stop` pauses a process and `Signal.Continue` resumes it. |
 | `System.Battery()` | A `BatteryInformation` record (`Level` from 0 to 1, `IsCharging`, `TimeRemaining`, a duration or `null`), or `null` when the machine has no battery. |
 | `System.NetworkInterfaces()` | List of `NetworkInterfaceInformation` records: `Name`, `Addresses`, `IsUp`, `ReceivedBytes`, `SentBytes`. |
 | `System.BatteryChanges()` | A `Stream` of `BatteryInformation` records, one whenever the level, charging state or remaining time changes. |
-| `System.Lock()`, `System.Suspend()`, `System.PowerOff()`, `System.Reboot()` | Power and session control through the login manager. Need `Power`. |
-| `System.Open(target)` | Opens a file or URL with the default application (`xdg-open`). Needs `Shell`. |
-| `Environment.Get(name, default = null)` | Environment variable. Needs `Environment`. |
-| `Environment.Set(name, value)` | Sets a variable for processes this instance starts later. It never changes the runtime's own environment. Needs `Environment`. |
-| `Environment.GetAll()` | Map of the instance's environment. Needs `Environment`. The runtime itself starts with a reduced environment (`HOME`, `PATH`, `LANG`, `XDG_*`, `AUTOSYS_*`, `DISPLAY`, `WAYLAND_DISPLAY`, `DBUS_SESSION_BUS_ADDRESS`) and not the first client's, and names containing `TOKEN`, `SECRET`, `KEY` or `PASSWORD` are left out of `GetAll` and returned only by an explicit `Get`. |
+| `System.Lock()`, `System.Suspend()`, `System.PowerOff()`, `System.Reboot()` | Power and session control through the login manager. |
+| `System.Open(target)` | Opens a file or URL with the default application (`xdg-open`). |
+| `Environment.Get(name, default = null)` | Environment variable. |
+| `Environment.Set(name, value)` | Sets a variable for processes this instance starts later. It never changes the runtime's own environment. |
+| `Environment.GetAll()` | Map of the instance's environment, which starts as the whole environment of the runtime. Processes the instance starts get the same. |
 
 ## Process
 
@@ -339,9 +338,9 @@ Options, all named arguments: `workingDirectory`, `environment` (a map merged ov
 
 | Function | Description |
 | --- | --- |
-| `Process.Run(command, ...options)` | *Suspends* until exit. Needs `Shell`. Returns a `ProcessResult` record: `Success` (exit code 0), `ExitCode`, `Output`, `ErrorOutput`, `Signal` (a `Signal` member when a signal killed the process, else `null`), `Duration`. |
-| `Process.Output(command, ...options)` | *Suspends.* Needs `Shell`. Runs the command and returns its trimmed standard output. Throws `ProcessError`, whose `Data` is the `ProcessResult`, on a non-zero exit. The common case in one call. |
-| `Process.Start(command, ...options)` | Does not suspend. Starts a process and returns a `Process` handle without waiting. Needs `Shell`. |
+| `Process.Run(command, ...options)` | *Suspends* until exit. Returns a `ProcessResult` record: `Success` (exit code 0), `ExitCode`, `Output`, `ErrorOutput`, `Signal` (a `Signal` member when a signal killed the process, else `null`), `Duration`. |
+| `Process.Output(command, ...options)` | *Suspends.* Runs the command and returns its trimmed standard output. Throws `ProcessError`, whose `Data` is the `ProcessResult`, on a non-zero exit. The common case in one call. |
+| `Process.Start(command, ...options)` | Does not suspend. Starts a process and returns a `Process` handle without waiting. |
 | `Process.FindExecutable(name)` | Absolute path of an executable on `PATH`, or `null`. |
 
 `Process` handle: `ProcessId`, `IsRunning`, `ExitCode`, `Lines` (stream of output lines), `ErrorLines` (stream of error output lines, empty with `mergeErrorOutput`), `Write(text)`, `CloseInput()`, `Wait()` (*suspends*, returns the `ProcessResult` with empty `Output` and `ErrorOutput`, because started processes stream instead of collecting), `Kill(signalToSend = Signal.Terminate)`.
@@ -356,7 +355,7 @@ A program on a pseudo-terminal, with the emulator that keeps its screen. The `Te
 
 | Function | Description |
 | --- | --- |
-| `Terminal.Open(command, columns = 80, rows = 24, workingDirectory = null, environment = null)` | Needs `Shell`. Starts the program, a list of the program and its arguments (resolved on `PATH` like `Process`), on a new pseudo-terminal with `TERM=xterm-256color` and `COLORTERM=truecolor`, over the instance environment merged with the `environment` map. `columns` and `rows` are 1 to 1000. Returns a `TerminalSession`, which is ended and released when the instance stops. A program that cannot start throws `ProcessError`. |
+| `Terminal.Open(command, columns = 80, rows = 24, workingDirectory = null, environment = null)` | Starts the program, a list of the program and its arguments (resolved on `PATH` like `Process`), on a new pseudo-terminal with `TERM=xterm-256color` and `COLORTERM=truecolor`, over the instance environment merged with the `environment` map. `columns` and `rows` are 1 to 1000. Returns a `TerminalSession`, which is ended and released when the instance stops. A program that cannot start throws `ProcessError`. |
 
 `TerminalSession` handle:
 
@@ -397,14 +396,14 @@ Access to the runtime and to other scripts.
 | `Runtime.ProcessId` | The id of the runtime process, which owns every window and child process of every script. |
 | `Runtime.IsTest` | True while a `test` entity runs, so startup code can choose a different database or skip desktop registration. |
 | `Runtime.SetResult(value)` | Sets the instance's result without ending it or choosing an exit code, so a script can return data to `Runtime.Execute` and exit with a code of its own. A JSON-compatible value. |
-| `Runtime.Start(file, arguments = [], name = null, detached = false, maximumRestarts = 0, restartDelay = 5Seconds)` | Starts a script and returns its `Instance` without waiting. Needs `RunScripts`. A child stops with its parent unless detached. With `maximumRestarts`, an instance that ends as `Failed` is started again after `restartDelay`, up to that many times (at most 10, with `restartDelay` at least 1 second), and `Instance.RestartCount` counts them. The child's permissions are the intersection of the parent's and its own. Subject to trust approval. |
-| `Runtime.Execute(file, arguments = [])` | *Suspends.* Runs a script to completion and returns its result. Throws `ProcessError` if the child failed, whether through an uncaught error or a non-zero exit code. The error's `Data` is a record with the child's `ExitCode`, `Result` and `Error` fields. Needs `RunScripts`. |
+| `Runtime.Start(file, arguments = [], name = null, detached = false, maximumRestarts = 0, restartDelay = 5Seconds)` | Starts a script and returns its `Instance` without waiting. A child stops with its parent unless detached. With `maximumRestarts`, an instance that ends as `Failed` is started again after `restartDelay`, up to that many times (at most 10, with `restartDelay` at least 1 second), and `Instance.RestartCount` counts them. |
+| `Runtime.Execute(file, arguments = [])` | *Suspends.* Runs a script to completion and returns its result. Throws `ProcessError` if the child failed, whether through an uncaught error or a non-zero exit code. The error's `Data` is a record with the child's `ExitCode`, `Result` and `Error` fields. |
 | `Runtime.Instances()` | List of running instances. |
 | `Runtime.FindInstance(identifierOrName)` | One instance or `null`. |
 
 `Instance` handle: `Identifier`, `Name`, `File`, `Status` (an `InstanceStatus`; reactive, so a binding that reads it updates when it changes), `Result`, `ExitCode`, `Error` (an `Error` value, or `null`), `RestartCount`, `Send(value)`, `Call(functionName, ...arguments)` (`functionName` is the public function's name as text, because the callee is another script), `Logs(count = 100)` (the newest log entries as `LogEntry` records: `Time`, `Instance`, `Level` a `LogLevel`, `Message`, `Kind`, `File`, `Line`, `Column`, `StackTrace`, `Data`), `FollowLogs()` (a `Stream` of new `LogEntry` records), `Stop()`, `Restart()`, `Reload()`, `Wait()` (*suspends*, returns the result).
 
-The functions `Runtime.Instances` and `Runtime.FindInstance`, and every member of an `Instance` other than `Status`, need `RunScripts`. `Call`, `Send`, `Logs`, `FollowLogs`, `Restart` and `Stop` only work on instances the caller started or whose `application` declares `Callable: true`.
+Any script can use every member of any `Instance`, including one it did not start.
 
 `Status` is `Starting` until the instance has started, `Running` while it runs, `Stopped` when it ended normally with exit code 0, and `Failed` when it ended with an uncaught error or a non-zero exit code. `Error` and `ExitCode` explain a failure.
 
@@ -427,12 +426,12 @@ Controls this script's own interface.
 
 ## Desktop
 
-The user's desktop session, outside this script's own windows. Whatever the session cannot do throws `UnsupportedError` naming the missing capability, and `Desktop.Supports` tells in advance. Functions that act on other applications, read the screen or inject input need `ReadWindows`, `ControlWindows`, `ControlInput`, `CaptureScreen` or `GlobalHotkeys` as the Permissions section lists, and all of them *suspend* except `Supports`, `Capabilities`, `SessionKind` and `Environment`, which are synchronous and safe in bindings. Notifications, the clipboard (`Clipboard`), displays and the application list need no other permission.
+The user's desktop session, outside this script's own windows. Whatever the session cannot do throws `UnsupportedError` naming the missing capability, and `Desktop.Supports` tells in advance. All functions *suspend* except `Supports`, `Capabilities`, `SessionKind` and `Environment`, which are synchronous and safe in bindings.
 
 | Function | Description |
 | --- | --- |
 | `Desktop.Notify(title, body = "", urgency = NotificationUrgency.Normal, icon = null)` | Shows a desktop notification. |
-| `Desktop.Clipboard.Read()`, `Desktop.Clipboard.Write(text)`, `Desktop.Clipboard.Clear()` | Text clipboard. `Read` needs `ClipboardRead`, and `Write` and `Clear` need `ClipboardWrite`. |
+| `Desktop.Clipboard.Read()`, `Desktop.Clipboard.Write(text)`, `Desktop.Clipboard.Clear()` | Text clipboard. |
 | `Desktop.Displays()` | List of `DisplayInformation` records: `Name`, `X`, `Y` (origin in desktop space), `Width`, `Height`, `Scale`, `IsPrimary`. All desktop coordinates, here and in `DesktopWindow` and the pointer functions, are logical pixels in one desktop space, where a secondary display can have a non-zero origin or negative coordinates. |
 | `Desktop.Applications()` | List of installed applications as `ApplicationInformation` records: `Identifier`, `Name`, `Description`, `Icon`. The command line is deliberately not exposed. |
 | `Desktop.Launch(application)` | Starts an application by the `Identifier` of an entry from `Desktop.Applications()`, given as that string or that record. The desktop entry's own command runs, scripts cannot supply a command line, and a record built by hand is rejected. |
@@ -465,7 +464,7 @@ What each session offers, by capability:
 
 ## Compositor
 
-The control socket of the Auto System compositor, only in an Auto System session (`Desktop.SessionKind` is `SessionKind.AutoSystem`). Every function needs `Compositor`. The typed wrappers (windows, outputs, modes, wallpapers, notifications) are scripts that call these.
+The control socket of the Auto System compositor, only in an Auto System session (`Desktop.SessionKind` is `SessionKind.AutoSystem`). The typed wrappers (windows, outputs, modes, wallpapers, notifications) are scripts that call these.
 
 | Function | Description |
 | --- | --- |
@@ -476,7 +475,7 @@ The control socket of the Auto System compositor, only in an Auto System session
 
 ## Agents
 
-The agent machinery of the Auto System, only in an Auto System session. Every function of `Sessions`, `Agents`, `Providers`, `Questions`, `Setup`, `FirstRun`, `Boot` and `Tour` needs `Agents`; `Markdown` needs nothing. Functions return `Map`s with camelCase keys and the pages in `System/` turn them into records. Sessions and setup flows are addressed by identifier. A failure of the agent tool or of a session throws `ProcessError`, an unknown identifier `NotFoundError`. Every `Stream` ends when its instance stops.
+The agent machinery of the Auto System, only in an Auto System session. Functions return `Map`s with camelCase keys and the pages in `System/` turn them into records. Sessions and setup flows are addressed by identifier. A failure of the agent tool or of a session throws `ProcessError`, an unknown identifier `NotFoundError`. Every `Stream` ends when its instance stops.
 
 ### Sessions
 
@@ -547,11 +546,11 @@ An agent creation flow (choose provider, install, sign in with a subscription or
 
 | Function | Description |
 | --- | --- |
-| `Markdown.Parse(text)` | A list of block `Map`s with `kind`: `heading` (`level`, `inlines`), `paragraph` (`inlines`), `code` (`language`, `text`), `quote` (`blocks`), `list` (`ordered`, `start`, `items`, each a list of blocks), `table` (`header`, `alignments`, `rows`, cells being inline lists) and `rule`. Inlines are maps with `kind`: `text`, `code` (`text`), `strong`, `emphasis`, `strike` (`children`), `link` (`url`, `children`), `image` (`text` as alt, `url`) and `break`. Pure: it does no I/O and needs no permission. |
+| `Markdown.Parse(text)` | A list of block `Map`s with `kind`: `heading` (`level`, `inlines`), `paragraph` (`inlines`), `code` (`language`, `text`), `quote` (`blocks`), `list` (`ordered`, `start`, `items`, each a list of blocks), `table` (`header`, `alignments`, `rows`, cells being inline lists) and `rule`. Inlines are maps with `kind`: `text`, `code` (`text`), `strong`, `emphasis`, `strike` (`children`), `link` (`url`, `children`), `image` (`text` as alt, `url`) and `break`. Pure: it does no I/O. |
 
 ## Accessibility
 
-Reads and operates other applications through the desktop accessibility interface (AT-SPI). It works on X11 and Wayland, needs no pixel matching, and addresses controls by role and name. Reading needs `ReadWindows` and acting needs `ControlInput`, and the `Accessibility` capability must be present; all functions *suspend*. Password fields report no text and refuse `SetText`, and the runtime's own windows and approval dialogs are not visible through it. Applications must expose accessibility data, which GTK, Qt and most browsers do (some Electron apps need a launch flag).
+Reads and operates other applications through the desktop accessibility interface (AT-SPI). It works on X11 and Wayland, needs no pixel matching, and addresses controls by role and name. The `Accessibility` capability must be present; all functions *suspend*. A password field reports only what its application exposes, usually masked characters. The runtime's own windows are not visible through it. Applications must expose accessibility data, which GTK, Qt and most browsers do (some Electron apps need a launch flag).
 
 | Function | Description |
 | --- | --- |
@@ -563,7 +562,7 @@ Reads and operates other applications through the desktop accessibility interfac
 
 ## Dbus
 
-The Linux desktop is largely a set of D-Bus services (media players, network, power, notifications, system services). Needs `Dbus`; all functions *suspend*. `bus` is a `MessageBus` member.
+The Linux desktop is largely a set of D-Bus services (media players, network, power, notifications, system services). All functions *suspend*. `bus` is a `MessageBus` member.
 
 | Function | Description |
 | --- | --- |
@@ -576,7 +575,7 @@ The Linux desktop is largely a set of D-Bus services (media players, network, po
 | `Dbus.Introspect(bus, service, objectPath)` | The same description as the raw XML text. |
 | `Dbus.Proxy(bus, service, objectPath, interface)` | A `DbusProxy` that remembers the four coordinates. Its members are `Call(member, arguments = [])`, `GetProperty(property)`, `SetProperty(property, value)` and `Subscribe(member = null)`. Prefer it when more than one call goes to the same interface. |
 
-Arguments are converted to the types the method declares, found by introspection, so `signature` is only needed for methods that cannot be introspected. A map becomes a dictionary (an empty `Map()` is an empty dictionary), a list becomes an array, and a value is wrapped in a variant wherever the signature asks for one, so `a{sv}` and `v` parameters take plain script values. `SetProperty` wraps the value in the property's declared type. Property changes arrive as `org.freedesktop.DBus.Properties` `PropertiesChanged` signals whose `Arguments` are `[interfaceName, changedProperties, invalidatedNames]`. Results become strings, integers, floats, booleans, lists and maps. Variants are unwrapped and object paths are strings. Errors reported by the service throw `ProcessError` with the D-Bus error name in `Message`. A value that does not fit the declared type throws `ValueError`, and only the conversions above happen. The system bus, and session services that run programs or hold secrets (`org.freedesktop.systemd1`, `org.freedesktop.login1`, `org.freedesktop.PackageKit`, Flatpak, `org.freedesktop.secrets`, the desktop shell, and the remote-desktop and global-shortcut portals), need `Shell` in addition to `Dbus`. `Dbus.Subscribe` requires at least one of `service`, `objectPath` or `interface`.
+Arguments are converted to the types the method declares, found by introspection, so `signature` is only needed for methods that cannot be introspected. A map becomes a dictionary (an empty `Map()` is an empty dictionary), a list becomes an array, and a value is wrapped in a variant wherever the signature asks for one, so `a{sv}` and `v` parameters take plain script values. `SetProperty` wraps the value in the property's declared type. Property changes arrive as `org.freedesktop.DBus.Properties` `PropertiesChanged` signals whose `Arguments` are `[interfaceName, changedProperties, invalidatedNames]`. Results become strings, integers, floats, booleans, lists and maps. Variants are unwrapped and object paths are strings. Errors reported by the service throw `ProcessError` with the D-Bus error name in `Message`. A value that does not fit the declared type throws `ValueError`, and only the conversions above happen. `Dbus.Subscribe` requires at least one of `service`, `objectPath` or `interface`.
 
 ## Automation
 
@@ -601,6 +600,8 @@ Drives this instance's own windows as a user would: by addressing nodes through 
 | `Automation.SetValue(node, value)` | Sets the value of a `Slider`, `DatePicker`, `CheckBox`, `Switch` or `Input` as a user would, firing its `Change` event. |
 | `Automation.Restart(stored = null)` | Stops the test's instance and starts the file again. `stored` is a map from persisted state name to a saved value in the form it would have in the storage file (a state's `formerly` name is accepted too, because saved data uses it, and values for `secret` states are ignored), which is how a test starts from data written by an older version. |
 | `Automation.AdvanceTime(duration)` | In tests, moves the virtual clock forward, firing due timers in order. |
+
+A test is isolated from the real machine: processes and terminals, signals, `System.Open`, the `Desktop` window, input, screenshot, hotkey and launch functions, clipboard writes, `Accessibility`, `Dbus`, `Http`, the power functions, `Compositor` and the agent namespaces (`Sessions`, `Agents`, `Providers`, `Questions` and the like) throw `PermissionError` unless the test stubs them, or `ctrl test --live` is used, so a test cannot disturb the machine by accident. Child instances a test starts are isolated the same way.
 
 ## Task and Log
 
@@ -825,43 +826,6 @@ A top-level PascalCase declaration (an entity, function, record or enumeration) 
 
 Everything else is free, including `Item`, `Entry`, `Windows`, `Date`, `Category` and `Visible`. Property names, member names and parameter names of built-ins are never protected, because they are only written in positions where no declaration can collide (`Visible: Expression`, `value.Length`, `timeout: 5Seconds`).
 
-## Permissions
-
-An `application` entity that declares `Permissions` limits the script to what it lists. Everything not named here needs no permission, including `Storage`, `persisted` states, notifications, displays, `Process.FindExecutable`, `Desktop.GetDoNotDisturb` and `Desktop.SetDoNotDisturb`, the system information functions, `Format`, the data formats applied to text, and `Task`, `Log` and `Automation`.
-
-| Permission | Covers |
-| --- | --- |
-| `Shell` | `Process.*`, `Terminal.Open`, `System.SendSignal`, `System.Open` |
-| `ReadFiles` | `FileSystem` reads and listings, the `ReadFile` functions of each data format, `Database.Open`, `Hash.ComputeFile` |
-| `WriteFiles` | `FileSystem` writes, copies, moves and removals, the `WriteFile` functions, `Http.Download`, `Database.Open` and writes through a `Database` |
-| `RunScripts` | `Runtime.Start`, `Runtime.Execute` |
-| `ClipboardRead` | `Desktop.Clipboard.Read` |
-| `ClipboardWrite` | `Desktop.Clipboard.Write`, `Desktop.Clipboard.Clear` |
-| `Environment` | `Environment.*` |
-| `Network` | `Http.*` |
-| `Dbus` | `Dbus.*` |
-| `ReadWindows` | `Desktop.Windows`, `FindWindow`, `FindApplication`, `Desktop.PointerPosition`, and every read through `Accessibility` (finding elements, their names, roles and text) |
-| `ControlWindows` | `Desktop.FocusWindow`, `CloseWindow`, `MinimizeWindow`, `MaximizeWindow`, `RestoreWindow`, `MoveWindow`, `Desktop.Launch` |
-| `ControlInput` | `Desktop.SendKey`, `TypeText`, the pointer functions, and every action through `Accessibility` (`Click`, `Toggle`, `Select`, `Focus`, `SetText`). Typing into a terminal runs commands, so this permission is equivalent to `Shell` and is shown in red in approvals |
-| `CaptureScreen` | `Desktop.Screenshot` |
-| `GlobalHotkeys` | `Desktop.RegisterHotkey` |
-| `ReadProcesses` | `System.Processes` |
-| `ReadStore` | `DataStore.Get`, `Exists`, `Keys`, `Watch`, reading a collection, and the reads of `shared` states |
-| `WriteStore` | `DataStore.Set`, `Remove`, `Update`, `Transaction`, writing a collection, and the writes of `shared` states |
-| `Power` | `System.Lock`, `System.Suspend`, `System.PowerOff`, `System.Reboot` |
-| `Compositor` | `Compositor.*`: raw commands to the Auto System compositor, its events and window thumbnails. Commands inject input, capture the screen and control every window, so this permission is equivalent to `Shell` and is shown in red in approvals |
-| `Agents` | `Sessions.*`, `Agents.*`, `Providers.*`, `Questions.*`, `Setup.*`, `FirstRun.*`, `Boot.*` and `Tour.*`: the agent's sessions, credentials, questions and the first run. A session's agent runs commands as the user, so this permission is equivalent to `Shell` and is shown in red in approvals |
-
-### How permissions are enforced
-
-Permissions are ceilings, and nothing widens one silently.
-
-- **Escalations are closed.** A script cannot reach a bigger permission through a smaller one. A child started with `Runtime.Start` or `Runtime.Execute` gets the intersection of the parent's permissions and its own declared ones, so a script cannot start something more privileged than itself. `Desktop.Launch` takes only an identifier from `Desktop.Applications()` and uses the desktop entry's own command. `ControlInput` is equivalent to `Shell`, and so is a `Dbus` call to a service that runs programs.
-- **Protected locations.** Writes by `FileSystem`, `Database` and `Http.Download` to the runtime's configuration, state and library folders, to every trusted directory, to autostart and `.desktop` locations and to shell start-up files need `Shell`. Writing any `.ctrl` file also needs `RunScripts`. Reading `~/.ssh`, `~/.gnupg`, keyrings, browser profiles and the runtime's own state also needs `Shell`.
-- **Scoped file access.** `application` `Paths` (a list of folders) limits `ReadFiles` and `WriteFiles` to those folders, checked on the resolved path with symbolic links followed. Without it the permissions cover the user's files outside the protected locations.
-- **Real machine in tests.** Under `ctrl test`, functions that need `Shell`, `ControlWindows`, `ControlInput`, `Dbus`, `ClipboardWrite`, `Power`, `Compositor`, `Agents` or `Network` throw `PermissionError` unless the test stubs them, or `ctrl test --live` is used.
-- **Headless runtimes** deny `ControlInput`, `CaptureScreen`, `ClipboardRead`, `ClipboardWrite`, `GlobalHotkeys`, `Power`, `Compositor`, `Agents` and the session bus unless started with `--allow`, so a script under development cannot act on the user's real session.
-
 ## Enumerations
 
 Built-in enumerations behave exactly like enumerations declared in a script (`Alignment.Center`, `Page.Overview`): members are compared by identity, convert with `ToText`, and are listed by `Members()`.
@@ -901,12 +865,11 @@ Built-in enumerations behave exactly like enumerations declared in a script (`Al
 | `SessionKind` | `AutoSystem`, `X11`, `Wayland`, `Headless` | `Desktop.SessionKind` |
 | `AccessibleRole` | `Window`, `Dialog`, `Button`, `CheckBox`, `RadioButton`, `TextField`, `Label`, `Menu`, `MenuItem`, `List`, `ListItem`, `Table`, `TableCell`, `Tab`, `TabPanel`, `Slider`, `ComboBox`, `Link`, `ToolBar`, `StatusBar`, `Panel`, `Image`, `ScrollBar`, `Tree`, `TreeItem`, `Document`, `Terminal` | `Accessibility`, `AccessibleElement.Role` |
 | `MessageBus` | `Session`, `System` | `Dbus` |
-| `Permission` | `Shell`, `ReadFiles`, `WriteFiles`, `RunScripts`, `ClipboardRead`, `ClipboardWrite`, `Environment`, `Network`, `Dbus`, `ReadWindows`, `ControlWindows`, `ControlInput`, `CaptureScreen`, `GlobalHotkeys`, `ReadProcesses`, `ReadStore`, `WriteStore`, `Power`, `Compositor`, `Agents` | `application` `Permissions` |
 | `ErrorKind` | `TypeError`, `ValueError`, `IndexError`, `ReferenceError`, `ArithmeticError`, `MatchError`, `StackError`, `CycleError`, `ParseError`, `InputOutputError`, `ProcessError`, `PermissionError`, `TimeoutError`, `CancelledError`, `NetworkError`, `DatabaseError`, `UnsupportedError`, `NotFoundError`, `AssertionError`, `UserError` | `Error.Kind` |
 | `LogLevel` | `Debug`, `Information`, `Warning`, `Error`, `Print` | `LogEntry.Level` |
 | `TimeFormat` | `Iso8601`, `Date`, `Time`, `DateTime`, `FileName` (`2026-11-21_14-30-05`), `Rfc1123` | `Time.Format`, `Time.Parse` |
 | `KeyStyle` | `AsWritten`, `LowerCamelCase`, `SnakeCase`, `KebabCase` | Serialization and `ToMap` |
-| `ExitCode` | `Success` (0), `Failure` (1), `UsageError` (64), `Unavailable` (69), `PermissionDenied` (77) | `Exit`, the result of `Main`. `Unavailable` means a required service could not be reached and `PermissionDenied` that approval or a permission was refused |
+| `ExitCode` | `Success` (0), `Failure` (1), `UsageError` (64), `Unavailable` (69), `PermissionDenied` (77) | `Exit`, the result of `Main`. `Unavailable` means a required service could not be reached and `PermissionDenied` that an operation was refused |
 | `InputKind` | `Text`, `Integer`, `Decimal` | `Input` `Kind` |
 | `DesktopEnvironment` | `Gnome`, `Kde`, `Xfce`, `Cinnamon`, `Mate`, `Sway`, `Hyprland`, `AutoSystem`, `Other` | `Desktop.Environment` |
 | `WindowButton` | `Minimize`, `Maximize`, `Close` | `TitleBar` `Buttons` |

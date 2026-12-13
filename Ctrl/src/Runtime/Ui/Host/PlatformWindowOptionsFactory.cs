@@ -6,11 +6,6 @@ namespace Markwardt.ControlScript;
 internal interface IPlatformWindowOptionsFactory
 {
     /// <summary>
-    /// Gets whether an approval is pending, which makes <c>AlwaysOnTop</c> and <c>FullScreen</c> ineffective so a script window cannot cover the approval.
-    /// </summary>
-    bool IsApprovalPending { get; }
-
-    /// <summary>
     /// Creates the settings of a window.
     /// </summary>
     /// <param name="window">The window instance.</param>
@@ -20,12 +15,8 @@ internal interface IPlatformWindowOptionsFactory
 }
 
 /// <inheritdoc />
-/// <param name="approvalPending">Tells whether an approval is pending, or <see langword="null" /> for never.</param>
-internal sealed class PlatformWindowOptionsFactory(Func<bool>? approvalPending = null) : IPlatformWindowOptionsFactory
+internal sealed class PlatformWindowOptionsFactory : IPlatformWindowOptionsFactory
 {
-    /// <inheritdoc />
-    public bool IsApprovalPending => approvalPending?.Invoke() == true;
-
     /// <inheritdoc />
     public PlatformWindowOptions Create(IWindowInstance window, IPlatformWindow? parent)
     {
@@ -44,8 +35,8 @@ internal sealed class PlatformWindowOptionsFactory(Func<bool>? approvalPending =
             Resizable = Flag(values, "Resizable", true),
             Decorated = Flag(values, "Decorated", true) && kind != WindowKind.Popup,
             Transparent = Flag(values, "Transparent", false),
-            AlwaysOnTop = Flag(values, "AlwaysOnTop", false) && !IsApprovalPending,
-            FullScreen = Flag(values, "FullScreen", false) && !IsApprovalPending,
+            AlwaysOnTop = Flag(values, "AlwaysOnTop", false),
+            FullScreen = Flag(values, "FullScreen", false),
             Kind = kind,
             IconPath = icon,
             Parent = parent,

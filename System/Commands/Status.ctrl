@@ -1,4 +1,4 @@
-#!/usr/bin/env -S ctrl --runtime auto-tools --daemon --allow Compositor
+#!/usr/bin/env -S ctrl --runtime auto-tools --daemon
 
 import "../Lib/Command" as Command
 import "../Lib/Machine" as Machine
@@ -6,7 +6,6 @@ import "../Lib/Machine" as Machine
 application
   Name: "auto-status"
   Description: "Shows the network, volume and battery state"
-  Permissions: [.Shell, .Environment]
 
 /// Shows the network, volume and battery state.
 function Main(...arguments: List<Text>) -> ExitCode

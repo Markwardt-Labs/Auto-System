@@ -15,12 +15,11 @@ internal sealed partial class InstanceRun
     /// <inheritdoc />
     public async ValueTask<ApplicationDefinition?> EvaluateApplication(IScriptProgram program, CancellationToken cancellation = default)
     {
-        PermissionGrant none = new() { Permissions = new HashSet<string>() };
-        IInstanceContext locked = services.Host.CreateContext(identifier, Path.GetDirectoryName(program.EntryPath) ?? "/", none);
+        IInstanceContext declaring = services.Host.CreateContext(identifier, Path.GetDirectoryName(program.EntryPath) ?? "/", isolated: request.Isolated);
         TaskHandle task = Scheduler.Start(
             async token =>
             {
-                using IDisposable scope = services.Router.Enter(locked);
+                using IDisposable scope = services.Router.Enter(declaring);
                 await program.EvaluateApplication(token);
                 return NullValue.Instance;
             },
@@ -49,8 +48,6 @@ internal sealed partial class InstanceRun
             Services = services.Hosts.Services,
             Context = Context,
             Notifier = services.Host.Desktop?.Notifier,
-            InstanceLabel = isSystem ? null : $"{instance.Name}  {program.EntryPath}",
-            ApprovalPending = () => services.Manager.Instances.Any(candidate => candidate.ApprovalPending),
             EnterInstance = Enter,
         });
 
@@ -65,57 +62,6 @@ internal sealed partial class InstanceRun
         Ui = ui;
         uiAccessor.Fallback = ui;
         ui.Windows.Registry.LastWindowClosed += OnLastWindowClosed;
-    }
-
-    /// <inheritdoc />
-    public async ValueTask<bool> RequestApproval(TrustDecision decision, IReadOnlyList<string>? declared, string reason, bool isReload, CancellationToken cancellation = default)
-    {
-        if (services.Options.Headless)
-        {
-            return false;
-        }
-
-        ApprovalPending = true;
-        StatusChanged?.Invoke(Status);
-        try
-        {
-            ApprovalRequest approval = new()
-            {
-                File = File,
-                Modules = decision.Modules,
-                Declared = declared,
-                Needed = analysis?.Permissions.Required ?? [],
-                HostCalls = [.. (analysis?.Permissions.Needs ?? []).Select(need => $"{need.Permission}: {need.Source}")],
-                Requested = [.. decision.Extra.Order(StringComparer.Ordinal)],
-                Reason = reason,
-                IsReload = isReload,
-            };
-            bool approved = await services.Approval.Ask(approval, cancellation);
-            if (approved)
-            {
-                await services.Trust.Approve(decision, File, cancellation);
-            }
-
-            return approved;
-        }
-        finally
-        {
-            ApprovalPending = false;
-            StatusChanged?.Invoke(Status);
-        }
-    }
-
-    private async ValueTask Ask(TrustDecision decision, IReadOnlyList<string>? declared, IReadOnlySet<string> requested, CancellationToken cancellation = default)
-    {
-        if (services.Options.Headless)
-        {
-            throw new InstanceStartException(InstanceStartFailure.ApprovalDeclined, $"{File} is not trusted and a headless runtime never approves anything by itself ({decision.Reason})");
-        }
-
-        if (!await RequestApproval(decision, declared, decision.Reason, false, cancellation))
-        {
-            throw new InstanceStartException(InstanceStartFailure.ApprovalDeclined, $"Approval of {File} was declined");
-        }
     }
 
     private void BuildRegistry()

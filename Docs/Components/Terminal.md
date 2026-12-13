@@ -26,6 +26,6 @@ The scroll offset belongs to the session. While it is above zero, new output tha
 
 Input flows two ways. Keys that do not type a character (cursor keys, Enter, Backspace, function keys, Ctrl, Alt or Super combinations) arrive as `KeyDown` and go to `SendKey` with their modifiers. Typed characters and input method commits arrive as `TextInput` and go to `SendKey` as text only, so they are never sent twice. The canvas declares that it accepts text, which makes the window controller start text input, capture `Tab` and drop the text of Ctrl combinations. An Alt combination is sent from `KeyDown`, and the text some platforms add for it is ignored for a short moment. `Composition` text is drawn underlined at the cursor.
 
-Selection is by dragging over the visible rows and is cleared by output or typing. `Ctrl+Shift+C` copies the selected text with trailing blanks trimmed and `Ctrl+Shift+V` pastes through `Session.Paste`, both through `Desktop.Clipboard`, so the script needs `ClipboardRead` and `ClipboardWrite`. The wheel scrolls through `ScrollBack`.
+Selection is by dragging over the visible rows and is cleared by output or typing. `Ctrl+Shift+C` copies the selected text with trailing blanks trimmed and `Ctrl+Shift+V` pastes through `Session.Paste`, both through `Desktop.Clipboard`. The wheel scrolls through `ScrollBack`.
 
 Mouse reporting to programs, selection across scrolled history and links are not implemented.

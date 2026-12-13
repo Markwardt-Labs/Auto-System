@@ -6,7 +6,6 @@ import "Kit/Widgets" as Kit
 
 application
   Name: "Kit Tasks"
-  Permissions: []
 
 state tasks: List<Text> = ["Water the plants", "Send the report"]
 state draft = ""

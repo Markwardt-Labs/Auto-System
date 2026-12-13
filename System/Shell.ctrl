@@ -17,16 +17,6 @@ application
   Name: "Auto System Shell"
   Description: "The overview and control screens of Auto System"
   Singleton: true
-  Permissions: [
-    Permission.Compositor,
-    Permission.Agents,
-    Permission.Shell,
-    Permission.ClipboardRead,
-    Permission.ClipboardWrite,
-    Permission.Environment,
-    Permission.ReadFiles,
-    Permission.WriteFiles,
-    Permission.ReadProcesses]
 
 state windows: List<Auto.WindowInfo> = []
 state monitors: List<Auto.Monitor> = []

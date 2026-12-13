@@ -36,7 +36,6 @@ public sealed class EntityLifecycleTests
         Assert.Equal(InstanceStatus.Running, instance.Status);
         Assert.Equal("Lifecycle Demo", instance.Name);
         Assert.Equal("Follows an instance from load to stop and shows what each stage does", instance.Description);
-        Assert.True(instance.IsCallable);
         Assert.Equal(1, instance.WindowCount);
         Assert.Single(fixture.Trays.Icons);
         Assert.Equal("utilities-system-monitor", fixture.Trays.Icons[0].Model.Icon);

@@ -89,7 +89,7 @@ public sealed class EnumerationTests
         V.Eq(V.I(77), BuiltinEnumerations.ExitCode.Member("PermissionDenied").Value);
         V.Eq(V.I(700), BuiltinEnumerations.Find("FontWeight")!.Member("Bold").Value);
         V.Eq(V.I(100), BuiltinEnumerations.Find("FontWeight")!.Member("Thin").Value);
-        Assert.Equal(20, BuiltinEnumerations.Permission.Members.Count);
+        Assert.Null(BuiltinEnumerations.Find("Permission"));
         Assert.Equal(7, BuiltinEnumerations.Weekday.Members.Count);
         Assert.Equal("Sunday", BuiltinEnumerations.Weekday.Members[0].Name);
     }
@@ -114,7 +114,7 @@ public sealed class EnumerationTests
     [Fact]
     public void EveryEnumerationOfTheLibraryTableExists()
     {
-        string[] names = ["Alignment", "Justification", "PositionMode", "OverflowMode", "SizeMode", "Orientation", "TextAlignment", "TextDecoration", "FontWeight", "FontStyle", "CursorShape", "Easing", "WindowKind", "ButtonVariant", "ProgressVariant", "ImageFit", "ScrollAxis", "ScrollbarVisibility", "SortDirection", "MouseButton", "ModifierKey", "Key", "DialogButton", "InstanceStatus", "FileChangeKind", "Signal", "HttpMethod", "HashAlgorithm", "NotificationUrgency", "DesktopCapability", "SessionKind", "AccessibleRole", "MessageBus", "Permission", "ErrorKind", "LogLevel", "TimeFormat", "KeyStyle", "ExitCode", "InputKind", "DesktopEnvironment", "Platform", "Architecture", "Weekday"];
+        string[] names = ["Alignment", "Justification", "PositionMode", "OverflowMode", "SizeMode", "Orientation", "TextAlignment", "TextDecoration", "FontWeight", "FontStyle", "CursorShape", "Easing", "WindowKind", "ButtonVariant", "ProgressVariant", "ImageFit", "ScrollAxis", "ScrollbarVisibility", "SortDirection", "MouseButton", "ModifierKey", "Key", "DialogButton", "InstanceStatus", "FileChangeKind", "Signal", "HttpMethod", "HashAlgorithm", "NotificationUrgency", "DesktopCapability", "SessionKind", "AccessibleRole", "MessageBus", "ErrorKind", "LogLevel", "TimeFormat", "KeyStyle", "ExitCode", "InputKind", "DesktopEnvironment", "Platform", "Architecture", "Weekday"];
         foreach (string name in names)
         {
             Assert.NotNull(BuiltinEnumerations.Find(name));

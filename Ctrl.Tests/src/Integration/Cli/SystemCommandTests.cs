@@ -8,7 +8,7 @@ namespace Markwardt.ControlScript.Tests;
 [Trait("Category", "Slow")]
 public sealed class SystemCommandTests : IAsyncLifetime
 {
-    private readonly string firstLine = "#!/usr/bin/env -S ctrl --runtime auto-tools --daemon --allow Compositor";
+    private readonly string firstLine = "#!/usr/bin/env -S ctrl --runtime auto-tools --daemon";
     private readonly TemporaryFolder folder = new();
     private FakeCompositorSocket compositor = null!;
     private string[] commands = [];
@@ -29,12 +29,11 @@ public sealed class SystemCommandTests : IAsyncLifetime
             File.SetUnixFileMode(target, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         }
 
-        foreach (string path in new[] { Bin, folder.Combine("run"), folder.Combine("config", "ctrl"), folder.Combine("work") })
+        foreach (string path in new[] { Bin, folder.Combine("run"), folder.Combine("work") })
         {
             Directory.CreateDirectory(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         }
 
-        File.WriteAllText(folder.Combine("config", "ctrl", "config.json"), JsonSerializer.Serialize(new { trustedDirs = new[] { new { path = system, system = true, maximumPermissions = new[] { "Shell", "ReadFiles", "WriteFiles", "Environment", "ReadProcesses", "Compositor" } } } }));
         commands = [.. Directory.GetFiles(Path.Combine(system, "Commands"), "*.ctrl").Order(StringComparer.Ordinal)];
         foreach (string command in commands)
         {
@@ -176,10 +175,10 @@ public sealed class SystemCommandTests : IAsyncLifetime
         Directory.CreateDirectory(folder.Combine("data", "context"));
         File.WriteAllText(folder.Combine("data", "context", "rules.md"), "# User rules\n\n- Call me Sam.\n");
         string script = folder.Combine("System", "State.ctrl");
-        File.WriteAllText(script, "import \"Lib/Computer\" as Computer\n\napplication\n  Name: \"state\"\n  Permissions: [Permission.Compositor, Permission.ReadFiles, Permission.Environment]\n\nfunction Main()\n  Print(Computer.CurrentState())\n");
+        File.WriteAllText(script, "import \"Lib/Computer\" as Computer\n\napplication\n  Name: \"state\"\n\nfunction Main()\n  Print(Computer.CurrentState())\n");
         File.SetUnixFileMode(script, UnixFileMode.UserRead | UnixFileMode.UserWrite);
 
-        string state = await Succeed("ctrl", "--runtime", "auto-tools", "--daemon", "--allow", "Compositor", script);
+        string state = await Succeed("ctrl", "--runtime", "auto-tools", "--daemon", script);
 
         Assert.Contains("Installed applications", state, StringComparison.Ordinal);
         Assert.Contains("Monitors:\n- A 1920x1080 at 0,0, scale 1", state, StringComparison.Ordinal);

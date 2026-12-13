@@ -73,25 +73,24 @@ internal sealed class UiLibrary(IUiRuntimeAccessor accessor) : IBuiltinLibrary
         string owner = "Desktop.Clipboard";
         registry.FunctionTaskSlot(owner, "Read()", "Reads the clipboard text, which is empty when it holds none.", async (_, token) =>
         {
-            IUiRuntime runtime = Permitted("ClipboardRead", "Reading the clipboard");
-            return new TextValue(await runtime.Clipboard.Read(token));
-        }, false, "ClipboardRead");
+            return new TextValue(await accessor.Current.Clipboard.Read(token));
+        }, false);
         registry.FunctionTaskSlot(owner, "Write(text)", "Replaces the clipboard text.", async (arguments, token) =>
         {
-            await Permitted("ClipboardWrite", "Writing the clipboard").Clipboard.Write(arguments.Text(0), token);
+            await Permitted("Writing the clipboard").Clipboard.Write(arguments.Text(0), token);
             return NullValue.Instance;
-        }, false, "ClipboardWrite");
+        }, false);
         registry.FunctionTaskSlot(owner, "Clear()", "Empties the clipboard.", async (_, token) =>
         {
-            await Permitted("ClipboardWrite", "Clearing the clipboard").Clipboard.Clear(token);
+            await Permitted("Clearing the clipboard").Clipboard.Clear(token);
             return NullValue.Instance;
-        }, false, "ClipboardWrite");
+        }, false);
     }
 
-    private IUiRuntime Permitted(string permission, string operation)
+    private IUiRuntime Permitted(string operation)
     {
         IUiRuntime runtime = accessor.Current;
-        runtime.Context.Permissions.Require(permission, operation);
+        runtime.Context.RequireMachine(operation);
         return runtime;
     }
 

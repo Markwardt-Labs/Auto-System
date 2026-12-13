@@ -223,10 +223,6 @@ void InstallOverlay()
     Run("sudo", "-n", "chroot", rootfs, "sh", "-c", "id agent >/dev/null 2>&1 || useradd --create-home --shell /bin/bash --groups video,render,audio,input agent; passwd -l agent >/dev/null; id apps >/dev/null 2>&1 || useradd --create-home --shell /bin/bash --groups video,render,audio,input apps; passwd -l apps >/dev/null; passwd -l root >/dev/null; mkdir -p /var/lib/systemd/linger && touch /var/lib/systemd/linger/apps");
     // The live scripts belong to the account of the shell and its agent, who may change them at any time.
     Run("sudo", "-n", "chroot", rootfs, "chown", "-R", "agent:agent", "/usr/share/auto-system/System");
-    string ctrlConfiguration = Path.Combine(rootfs, "home", "agent", ".config", "ctrl");
-    Run("sudo", "-n", "mkdir", "-p", ctrlConfiguration);
-    WriteAsRoot(Path.Combine(ctrlConfiguration, "config.json"), "{\"trustedDirs\":[{\"path\":\"/usr/share/auto-system/System\",\"system\":true,\"maximumPermissions\":[\"Shell\",\"ReadFiles\",\"WriteFiles\",\"RunScripts\",\"ClipboardRead\",\"ClipboardWrite\",\"Environment\",\"Network\",\"Dbus\",\"ReadWindows\",\"ControlWindows\",\"ControlInput\",\"CaptureScreen\",\"GlobalHotkeys\",\"ReadProcesses\",\"Power\",\"Compositor\",\"Agents\"]}]}\n");
-    Run("sudo", "-n", "chroot", rootfs, "chown", "-R", "agent:agent", "/home/agent/.config");
     WriteAsRoot(Path.Combine(rootfs, "etc", "hostname"), "auto-system\n");
     WriteAsRoot(Path.Combine(rootfs, "etc", "hosts"), "127.0.0.1 localhost\n127.0.1.1 auto-system\n::1 localhost ip6-localhost ip6-loopback\n");
     WriteAsRoot(Path.Combine(rootfs, "etc", "default", "locale"), "LANG=C.UTF-8\n");

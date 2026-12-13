@@ -62,9 +62,6 @@ public sealed class WaylandTests
     {
         await using VirtualWayland session = await VirtualWayland.Start();
         string script = session.Write("Probe.ctrl", """
-            application
-              Permissions: [.ReadWindows]
-
             function Main()
               Print("session {Desktop.SessionKind}")
               try

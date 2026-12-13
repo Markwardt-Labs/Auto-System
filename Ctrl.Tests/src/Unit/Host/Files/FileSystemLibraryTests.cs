@@ -50,44 +50,19 @@ public sealed class FileSystemLibraryTests
     }
 
     [Fact]
-    public async Task EveryOperationChecksItsPermissionFirst()
+    public async Task FilesStayAvailableToAnIsolatedInstance()
     {
-        IInstanceContext none = host.Context(new PermissionGrant { Permissions = UnitHost.Set() });
-        (string Name, ScriptValue[] Arguments, string Permission)[] cases =
-        [
-            ("ReadText", [V.S("a")], "ReadFiles"), ("ReadLines", [V.S("a")], "ReadFiles"), ("ReadBytes", [V.S("a")], "ReadFiles"), ("Exists", [V.S("a")], "ReadFiles"), ("IsFile", [V.S("a")], "ReadFiles"),
-            ("IsDirectory", [V.S("a")], "ReadFiles"), ("ListDirectory", [V.S("a")], "ReadFiles"), ("Glob", [V.S("*")], "ReadFiles"), ("GetInformation", [V.S("a")], "ReadFiles"), ("Watch", [V.S("a")], "ReadFiles"),
-            ("WriteText", [V.S("a"), V.S("b")], "WriteFiles"), ("AppendText", [V.S("a"), V.S("b")], "WriteFiles"), ("WriteBytes", [V.S("a"), V.S("b")], "WriteFiles"), ("CreateDirectory", [V.S("a")], "WriteFiles"),
-            ("Remove", [V.S("a")], "WriteFiles"), ("MoveToTrash", [V.S("a")], "WriteFiles"), ("Copy", [V.S("a"), V.S("b")], "ReadFiles"), ("Move", [V.S("a"), V.S("b")], "WriteFiles"), ("CreateTemporaryDirectory", [], "WriteFiles"),
-        ];
-        foreach ((string name, ScriptValue[] arguments, string permission) in cases)
-        {
-            ScriptException exception = await V.ThrowsTask("PermissionError", async () => await Call(none, name, arguments));
-            Assert.Contains(permission, exception.Message);
-        }
+        files.Setup(item => item.ReadText("/work/a", It.IsAny<CancellationToken>())).ReturnsAsync("x");
 
-        files.VerifyNoOtherCalls();
+        V.Eq(V.S("x"), await Call(host.Context(isolated: true), "ReadText", V.S("a")));
     }
 
     [Fact]
-    public async Task CopyNeedsReadOnTheSourceAndWriteOnTheDestination()
+    public async Task RemovalsPassTheLinkPathItself()
     {
-        IInstanceContext readOnly = host.Context(new PermissionGrant { Permissions = UnitHost.Set("ReadFiles") });
-        ScriptException exception = await V.ThrowsTask("PermissionError", async () => await Call(readOnly, "Copy", V.S("a"), V.S("b")));
-        Assert.Contains("WriteFiles", exception.Message);
-        files.VerifyNoOtherCalls();
-    }
-
-    [Fact]
-    public async Task RemovalsAndMovesActOnLinksThemselves()
-    {
-        host.Paths.Setup(item => item.ResolveSymbolicLinks("/work/link")).Returns("/etc/passwd");
-        host.Paths.Setup(item => item.ResolveSymbolicLinks("/work")).Returns("/work");
-        IInstanceContext scoped = host.Context(new PermissionGrant { Paths = ["/work"] });
         files.Setup(item => item.Remove(It.IsAny<string>(), It.IsAny<bool>())).Returns(ValueTask.CompletedTask);
-        await Call(scoped, "Remove", V.S("link"));
+        await Call("Remove", V.S("link"));
         files.Verify(item => item.Remove("/work/link", false));
-        await V.ThrowsTask("PermissionError", async () => await Call(scoped, "ReadText", V.S("link")));
     }
 
     [Fact]
@@ -128,7 +103,7 @@ public sealed class FileSystemLibraryTests
         V.Eq(V.S("/tmp/ctrl-x"), await Call("CreateTemporaryDirectory"));
         Mock<IResourceScope> resources = new();
         Mock<IChildProcessScope> children = new();
-        InstanceContext tracked = new("t", "/work", host.Gate(), new InstanceEnvironment(new EnvironmentFilter(), new Dictionary<string, string>()), children.Object, resources.Object);
+        InstanceContext tracked = new("t", "/work", new InstanceEnvironment(new Dictionary<string, string>()), children.Object, resources.Object);
         await Call(tracked, "CreateTemporaryDirectory");
         resources.Verify(item => item.Track(It.Is<IAsyncDisposable>(resource => resource is TemporaryDirectory)));
     }
@@ -141,7 +116,7 @@ public sealed class FileSystemLibraryTests
         watcher.Setup(item => item.Next(It.IsAny<CancellationToken>())).Returns(() => ValueTask.FromResult(events.Dequeue()));
         files.Setup(item => item.Watch("/work/w", true)).Returns(watcher.Object);
         Mock<IResourceScope> resources = new();
-        InstanceContext tracked = new("t", "/work", host.Gate(), new InstanceEnvironment(new EnvironmentFilter(), new Dictionary<string, string>()), new ChildProcessScope(), resources.Object);
+        InstanceContext tracked = new("t", "/work", new InstanceEnvironment(new Dictionary<string, string>()), new ChildProcessScope(), resources.Object);
         StreamHandle stream = (StreamHandle)await Call(tracked, "Watch", V.S("w"), V.B(true));
         resources.Verify(item => item.Track(watcher.Object));
         RecordValue change = (RecordValue)(await stream.Next())!;

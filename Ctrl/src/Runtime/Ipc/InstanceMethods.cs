@@ -1,7 +1,7 @@
 namespace Markwardt.ControlScript;
 
 /// <summary>
-/// The methods that start, list, stop, reload, evaluate in and call instances, run tests and handle trust requests, and the shutdown of the runtime.
+/// The methods that start, list, stop, reload, evaluate in and call instances and run tests, and the shutdown of the runtime.
 /// </summary>
 /// <param name="gateway">The instance gateway.</param>
 /// <param name="lifetime">The runtime lifetime.</param>
@@ -18,7 +18,6 @@ internal sealed class InstanceMethods(IInstanceGateway gateway, IRuntimeLifetime
         table.Register("eval", Eval);
         table.Register("call", Call);
         table.Register("test", Test);
-        table.Register("trust", Trust);
         table.Register("shutdown", Shutdown);
     }
 
@@ -46,7 +45,7 @@ internal sealed class InstanceMethods(IInstanceGateway gateway, IRuntimeLifetime
 
         if (outcome.Refusal is not null)
         {
-            string kind = outcome.RefusalCode == 77 ? "PermissionError" : outcome.RefusalCode == 64 ? "ValueError" : "NotFoundError";
+            string kind = outcome.RefusalCode == 64 ? "ValueError" : "NotFoundError";
             throw new IpcException(outcome.RefusalCode == 64 ? IpcErrorCode.InvalidParams : IpcErrorCode.ApplicationError, outcome.Refusal, kind) { Details = new JsonObject { ["exitCode"] = outcome.RefusalCode } };
         }
 
@@ -81,7 +80,7 @@ internal sealed class InstanceMethods(IInstanceGateway gateway, IRuntimeLifetime
         => await gateway.Reload(request.Parameters.RequiredString("target"), cancellation);
 
     private async ValueTask<JsonNode?> Eval(IpcRequest request, IIpcSession session, CancellationToken cancellation = default)
-        => new JsonObject { ["value"] = await gateway.Eval(request.Parameters.RequiredString("code"), request.Parameters.OptionalString("instance"), request.Parameters.Strings("allow"), cancellation) };
+        => new JsonObject { ["value"] = await gateway.Eval(request.Parameters.RequiredString("code"), request.Parameters.OptionalString("instance"), cancellation) };
 
     private async ValueTask<JsonNode?> Call(IpcRequest request, IIpcSession session, CancellationToken cancellation = default)
         => new JsonObject { ["value"] = await gateway.Call(request.Parameters.RequiredString("target"), request.Parameters.RequiredString("fn"), request.Parameters.Values("args"), cancellation) };
@@ -102,9 +101,6 @@ internal sealed class InstanceMethods(IInstanceGateway gateway, IRuntimeLifetime
             ["results"] = new JsonArray([.. report.Results.Select(result => (JsonNode?)encoder.Test(result))]),
         };
     }
-
-    private async ValueTask<JsonNode?> Trust(IpcRequest request, IIpcSession session, CancellationToken cancellation = default)
-        => await gateway.Trust(request.Parameters.OptionalString("action") ?? "request", request.Parameters.OptionalString("path"), cancellation);
 
     private ValueTask<JsonNode?> Shutdown(IpcRequest request, IIpcSession session, CancellationToken cancellation = default)
     {

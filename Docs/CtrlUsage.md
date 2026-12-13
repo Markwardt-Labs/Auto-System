@@ -28,7 +28,6 @@ function Main()
 - `Process.Output` returns trimmed output and throws `ProcessError` on failure, so it fits when failure should stop the script.
 - `Process.Run` returns a `ProcessResult` for when failure is expected and handled.
 - A command literal in backticks quotes interpolated values for the shell, and a list runs the program directly. Neither can be broken by spaces in a value.
-- A script that runs commands declares `Permissions: [Permission.Shell]` in its `application` entity. Leaving `Permissions` out asks the user for everything, so declare what the script uses.
 
 ## Read, convert and write data
 
@@ -73,9 +72,6 @@ Run it as `ctrl Search.ctrl error --ignore-case Server.log Client.log`. The para
 ## Call a web API
 
 ```
-application
-  Permissions: [Permission.Network]
-
 function Main()
   constant place = Http.GetJson("https://api.example.com/places", query: Map(search: "Berlin"))
   Print(Dump(place))
@@ -201,9 +197,6 @@ A timer, `service` or handler runs as a task and never blocks the window. `@Excl
 ## Notify and control the desktop
 
 ```
-application
-  Permissions: [Permission.Shell, Permission.ReadWindows, Permission.ControlWindows, Permission.ControlInput, Permission.ClipboardWrite]
-
 function Main()
   Desktop.Notify("Build finished", "All tests passed", urgency: NotificationUrgency.Low)
   Desktop.Clipboard.Write(Process.Output(`git rev-parse HEAD`))

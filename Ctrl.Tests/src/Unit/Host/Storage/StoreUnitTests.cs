@@ -258,41 +258,29 @@ public sealed class StoreUnitTests
     }
 
     [Fact]
-    public async Task DataStoreLibraryChecksPermissionsBeforeTouchingTheStore()
+    public async Task AnyInstanceUsesAnyDataStoreKey()
     {
         UnitHost host = new();
         Mock<IStoreAccess> access = new();
         IBuiltinRegistry registry = host.Registry(new DataStoreLibrary(host.Accessor, access.Object, keys));
-        IInstanceContext none = host.Context(new PermissionGrant { Permissions = UnitHost.Set() });
-        foreach ((string name, ScriptValue[] arguments) in new (string, ScriptValue[])[]
-        {
-            ("Get", [V.S("a")]), ("Set", [V.S("a"), V.I(1)]), ("Remove", [V.S("a")]), ("Exists", [V.S("a")]), ("Keys", []), ("Update", [V.S("a"), V.Fn(args => args[0])]), ("Transaction", [V.Fn(_ => V.Null)]), ("Watch", []),
-        })
-        {
-            await V.ThrowsTask("PermissionError", async () => await host.Call(registry, none, "DataStore", name, arguments));
-        }
-
-        access.VerifyNoOtherCalls();
-        IInstanceContext scoped = host.Context(new PermissionGrant { StorePaths = ["ok"] });
-        await V.ThrowsTask("PermissionError", async () => await host.Call(registry, scoped, "DataStore", "Get", V.S("nope/x")));
-        access.VerifyNoOtherCalls();
-        await V.ThrowsTask("ValueError", async () => await host.Call(registry, host.Context(), "DataStore", "Collection", V.S("bad name")));
-        access.Setup(item => item.Get("ok/x", It.IsAny<CancellationToken>())).ReturnsAsync(V.I(1));
-        V.Eq(V.I(1), await host.Call(registry, scoped, "DataStore", "Get", V.S("ok/x")));
+        IInstanceContext context = host.Context(application: "Notes");
+        await V.ThrowsTask("ValueError", async () => await host.Call(registry, context, "DataStore", "Collection", V.S("bad name")));
+        access.Setup(item => item.Get("app/Other/storage/x", It.IsAny<CancellationToken>())).ReturnsAsync(V.I(1));
+        V.Eq(V.I(1), await host.Call(registry, context, "DataStore", "Get", V.S("app/Other/storage/x")));
         access.Setup(item => item.Set("ok/y", It.IsAny<ScriptValue>(), "i1", It.IsAny<CancellationToken>())).Returns(ValueTask.CompletedTask);
-        await host.Call(registry, scoped, "DataStore", "Set", V.S("ok/y"), V.I(2));
+        await host.Call(registry, context, "DataStore", "Set", V.S("ok/y"), V.I(2));
         access.Verify(item => item.Set("ok/y", It.IsAny<ScriptValue>(), "i1", It.IsAny<CancellationToken>()));
     }
 
     [Fact]
-    public async Task StorageMapsKeysIntoThePrivateAreaWithoutPermissions()
+    public async Task StorageMapsKeysIntoThePrivateAreaOfTheApplication()
     {
         UnitHost host = new();
         Mock<IStoreAccess> access = new();
         Mock<IStorePaths> paths = new();
         paths.Setup(item => item.DataDirectory("Notes")).Returns("/data/Notes");
         IBuiltinRegistry registry = host.Registry(new StorageLibrary(host.Accessor, access.Object, keys, paths.Object));
-        IInstanceContext context = host.Context(new PermissionGrant { Permissions = UnitHost.Set(), ApplicationName = "Notes" });
+        IInstanceContext context = host.Context(application: "Notes");
         access.Setup(item => item.Get("app/Notes/storage/volume", It.IsAny<CancellationToken>())).ReturnsAsync(V.I(3));
         V.Eq(V.I(3), await host.Call(registry, context, "Storage", "Get", V.S("volume")));
         access.Setup(item => item.Set("app/Notes/storage/a/b", It.IsAny<ScriptValue>(), "i1", It.IsAny<CancellationToken>())).Returns(ValueTask.CompletedTask);
@@ -301,6 +289,6 @@ public sealed class StoreUnitTests
         V.Eq(V.Strings("a/b", "volume"), await host.Call(registry, context, "Storage", "Keys"));
         V.Eq(V.S("/data/Notes"), await host.Call(registry, context, "Storage", "DataDirectory"));
         await V.ThrowsTask("ValueError", async () => await host.Call(registry, context, "Storage", "Get", V.S("../escape")));
-        await V.ThrowsTask("ValueError", async () => await host.Call(registry, host.Context(new PermissionGrant { ApplicationName = "no/slash" }), "Storage", "Keys"));
+        await V.ThrowsTask("ValueError", async () => await host.Call(registry, host.Context(application: "no/slash"), "Storage", "Keys"));
     }
 }

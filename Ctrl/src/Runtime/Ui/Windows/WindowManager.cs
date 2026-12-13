@@ -107,7 +107,6 @@ internal sealed class WindowManager : IWindowManager
         {
             window.Updates.IsAttached = true;
             WindowView view = await host.Open(window, scheduler, observers.Create(window), themes, options.Create(window, window.Parent?.Surface?.Platform), cancellation);
-            view.ApprovalPending = () => options.IsApprovalPending;
             window.Surface = view;
         }
         catch

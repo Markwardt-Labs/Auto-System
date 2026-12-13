@@ -141,20 +141,6 @@ public sealed class WindowViewTests
     }
 
     [Fact]
-    public void AlwaysOnTopAndFullScreenAreIgnoredWhileAnApprovalIsPending()
-    {
-        view.ApprovalPending = () => true;
-        values["AlwaysOnTop"] = ConditionValue.True;
-        values["FullScreen"] = ConditionValue.True;
-
-        view.Apply("AlwaysOnTop", values);
-        view.Apply("FullScreen", values);
-
-        platform.Verify(mock => mock.SetAlwaysOnTop(false), Times.Once);
-        platform.Verify(mock => mock.SetFullScreen(false), Times.Once);
-    }
-
-    [Fact]
     public void IconPathIsForwardedAndNonTextClearsIt()
     {
         values["Icon"] = new TextValue("/i.png");

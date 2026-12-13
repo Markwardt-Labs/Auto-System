@@ -16,12 +16,12 @@ internal sealed record RunOutcome
     public IReadOnlyList<Diagnostic> Diagnostics { get; init; } = [];
 
     /// <summary>
-    /// Gets the reason the file was not started when approval was declined or pending, or a usage problem such as arguments that do not fit <c>Main</c>.
+    /// Gets the reason the file was not started, or a usage problem such as arguments that do not fit <c>Main</c>.
     /// </summary>
     public string? Refusal { get; init; }
 
     /// <summary>
-    /// Gets how the refusal maps to an exit code: 64 for usage, 77 for declined approval.
+    /// Gets how the refusal maps to an exit code: 64 for usage.
     /// </summary>
     public int RefusalCode { get; init; }
 

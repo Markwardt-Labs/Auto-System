@@ -21,7 +21,7 @@ internal interface IUiRuntime : IDisposable
     IWindowHost Host { get; }
 
     /// <summary>
-    /// Gets the context of the instance, whose permission gate the clipboard functions consult.
+    /// Gets the context of the instance, which the clipboard functions consult.
     /// </summary>
     IInstanceContext Context { get; }
 
@@ -107,7 +107,6 @@ internal sealed class UiRuntime : IUiRuntime
         IInstanceScheduler scheduler = options.Scheduler;
         Host = options.Host;
         Context = options.Context;
-        TitleGuard titles = new();
         Errors = new UiErrorSink(scheduler);
         Notifier = options.Notifier ?? new MemoryNotifier();
         UiWidgetCatalog catalog = new();
@@ -121,10 +120,10 @@ internal sealed class UiRuntime : IUiRuntime
         UiEventDispatcher dispatcher = new(scheduler, Errors, options.EnterInstance);
         DeferredWindowCloser closer = new();
         UiWindowObserver.Factory observers = new(dispatcher, closer, fields, converter, services.Geometry);
-        WindowManager windows = new(options.Program, scheduler, Host, new WindowInstantiator(options.Program, options.Graph, builder, titles, options.InstanceLabel, options.Limits), dispatcher, registry, Themes, observers, new PlatformWindowOptionsFactory(options.ApprovalPending), Errors, options.Graph);
+        WindowManager windows = new(options.Program, scheduler, Host, new WindowInstantiator(options.Program, options.Graph, builder, options.Limits), dispatcher, registry, Themes, observers, new PlatformWindowOptionsFactory(), Errors, options.Graph);
         closer.Target = windows;
         Windows = windows;
-        Dialogs = new UiDialogs(Host, registry, titles);
+        Dialogs = new UiDialogs(Host, registry);
         Clipboard = new UiClipboard(Host);
         Inspector = new UiInspector(Host, registry, scheduler, services.Inspector, services.Query, services.Offscreen, dispatcher, fields);
         Themes.Attach(options.Program);

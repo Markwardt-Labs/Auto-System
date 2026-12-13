@@ -6,19 +6,14 @@ namespace Markwardt.ControlScript;
 internal sealed record InstanceManagerOptions
 {
     /// <summary>
-    /// Gets the runtime name; it names the data store, the trust file and the storage of the runtime.
+    /// Gets the runtime name; it names the data store and the storage of the runtime.
     /// </summary>
     public string RuntimeName { get; init; } = "default";
 
     /// <summary>
-    /// Gets whether windows render only offscreen, nothing is approved without a person and the risky permissions are denied.
+    /// Gets whether windows render only offscreen.
     /// </summary>
     public bool Headless { get; init; }
-
-    /// <summary>
-    /// Gets the permissions a headless runtime was started with <c>--allow</c> for.
-    /// </summary>
-    public IReadOnlySet<string> Allow { get; init; } = new HashSet<string>();
 
     /// <summary>
     /// Gets the folders of the runtime, or <see langword="null" /> for the XDG folders of the running user.
@@ -39,11 +34,6 @@ internal sealed record InstanceManagerOptions
     /// Gets the router the <see cref="Host"/> was built with, which resolves the instance behind a host call. Needed only when <see cref="Host"/> is supplied: it must be built with <c>new HostServices(..., accessor: router)</c>.
     /// </summary>
     public IInstanceContextRouter? Router { get; init; }
-
-    /// <summary>
-    /// Gets the approval prompt, or <see langword="null" /> for the dialog of the runtime's window host.
-    /// </summary>
-    public IApprovalPrompt? Approval { get; init; }
 
     /// <summary>
     /// Gets the clock, or <see langword="null" /> for the system clock.

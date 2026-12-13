@@ -16,11 +16,6 @@ internal sealed record ReloadReport
     public string? RejectedReason { get; init; }
 
     /// <summary>
-    /// Gets whether the new version waits for approval (it is untrusted or asks for more permissions) while the running version stays active.
-    /// </summary>
-    public bool WaitingForApproval { get; init; }
-
-    /// <summary>
     /// Gets the diagnostics that rejected the reload.
     /// </summary>
     public IReadOnlyList<Diagnostic> Diagnostics { get; init; } = [];

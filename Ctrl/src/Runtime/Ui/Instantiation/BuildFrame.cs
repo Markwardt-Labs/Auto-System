@@ -51,11 +51,6 @@ internal sealed record BuildFrame
     public ScriptValue? RepeatKey { get; init; }
 
     /// <summary>
-    /// Gets the runtime header strip placed first in the window root, or <see langword="null" /> for none.
-    /// </summary>
-    public SceneNode? Header { get; init; }
-
-    /// <summary>
     /// Gets the guard of the element being built, which shows an error placeholder when one of its bindings fails, or <see langword="null" /> at the window root.
     /// </summary>
     public NodeGuard? Guard { get; init; }

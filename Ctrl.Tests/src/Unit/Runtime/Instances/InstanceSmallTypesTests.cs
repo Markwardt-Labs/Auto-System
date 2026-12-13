@@ -17,8 +17,7 @@ public sealed class InstanceSmallTypesTests
         Assert.Empty(request.Arguments);
         Assert.Null(request.Name);
         Assert.False(request.Headless);
-        Assert.Null(request.Ceiling);
-        Assert.Null(request.Allow);
+        Assert.False(request.Isolated);
         Assert.Null(request.Parent);
         Assert.False(request.Detached);
         Assert.Equal("cli", request.StartedBy);
@@ -44,9 +43,7 @@ public sealed class InstanceSmallTypesTests
         InstanceManagerOptions options = new();
         Assert.Equal("default", options.RuntimeName);
         Assert.False(options.Headless);
-        Assert.Empty(options.Allow);
         Assert.Empty(options.ExtraLibraries);
-        Assert.Null(options.Approval);
     }
 
     [Fact]

@@ -223,13 +223,7 @@ internal sealed partial class Evaluator
         }
         else if (key.Kind == StateStorageKind.Shared)
         {
-            try
-            {
-                await stateStore.Save(key, initial, cancellation);
-            }
-            catch (ScriptException exception) when (exception.Error.Kind.Name == "PermissionError")
-            {
-            }
+            await stateStore.Save(key, initial, cancellation);
         }
 
         IObservableStateCell cell = ((IReactiveGraph)reactive).CreateObservableState(declaration.Name, initial);

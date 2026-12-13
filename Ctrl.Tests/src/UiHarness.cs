@@ -1,7 +1,7 @@
 namespace Markwardt.ControlScript.Tests;
 
 /// <summary>
-/// What a harness run needs besides the script: library additions, the platform dialogs, the permission grant (which also brings the real host libraries), the runtime header and the notifier.
+/// What a harness run needs besides the script: library additions, the platform dialogs, the application name (which also brings the real host libraries) and the notifier.
 /// </summary>
 internal sealed record UiHarnessOptions
 {
@@ -9,13 +9,11 @@ internal sealed record UiHarnessOptions
 
     public IPlatformDialogs? Dialogs { get; init; }
 
-    public PermissionGrant? Grant { get; init; }
+    public string? ApplicationName { get; init; }
+
+    public bool Isolated { get; init; }
 
     public bool UseHost { get; init; }
-
-    public string? InstanceLabel { get; init; }
-
-    public Func<bool>? ApprovalPending { get; init; }
 
     public double Scale { get; init; } = 1;
 
@@ -95,8 +93,6 @@ internal sealed class UiHarness : IAsyncDisposable
     public UiRuntimeAccessor Accessor { get; } = new();
 
     public IInstanceContext Context { get; private set; } = null!;
-
-    public Mock<IPermissionGate> Gate { get; } = new();
 
     public HostFixture Host => fixture ?? throw new InvalidOperationException("The harness runs without the host libraries");
 
@@ -232,19 +228,17 @@ internal sealed class UiHarness : IAsyncDisposable
         Operations = new ValueOperations(Registry);
         CapturingOutput output = new(Printed);
         SystemClock clock = new();
-        if (options.UseHost || options.Grant is not null)
+        if (options.UseHost || options.ApplicationName is not null || options.Isolated)
         {
             fixture = new HostFixture();
             new CoreLibraries(Operations, clock, output, fixture.Services.PathContext).Register(Registry);
             fixture.Services.Libraries.Register(Registry);
-            Context = fixture.Context(options.Grant ?? new PermissionGrant());
+            Context = fixture.Context(application: options.ApplicationName ?? "TestApp", isolated: options.Isolated);
         }
         else
         {
             new CoreLibraries(Operations, clock, output, new SystemPathContext()).Register(Registry);
-            Gate.Setup(gate => gate.Has(It.IsAny<string>())).Returns(true);
             Mock<IInstanceContext> context = new();
-            context.SetupGet(instance => instance.Permissions).Returns(Gate.Object);
             context.SetupGet(instance => instance.Name).Returns("test");
             context.SetupGet(instance => instance.WorkingDirectory).Returns("/app");
             Context = context.Object;
@@ -277,8 +271,6 @@ internal sealed class UiHarness : IAsyncDisposable
             Services = services,
             Notifier = options.Notifier ?? Notifier,
             Context = Context,
-            InstanceLabel = options.InstanceLabel,
-            ApprovalPending = options.ApprovalPending,
             EnterInstance = Enter,
             Limits = options.Limits,
         });

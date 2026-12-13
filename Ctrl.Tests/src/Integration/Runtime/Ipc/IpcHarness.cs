@@ -2,7 +2,7 @@ namespace Markwardt.ControlScript.Tests;
 
 internal sealed class IpcHarness : IAsyncDisposable
 {
-    public static async Task<IpcHarness> Start(bool headless = true, bool remoteControl = false, IpcLimits? limits = null, IPeerCredentials? credentials = null, bool realStore = false)
+    public static async Task<IpcHarness> Start(bool headless = true, IpcLimits? limits = null, IPeerCredentials? credentials = null, bool realStore = false)
     {
         IpcHarness harness = new(limits ?? new IpcLimits());
         harness.Tooling = new IToolingServices.Factory().Create(harness.Host.Registry, new FileModuleSource(), new ScriptCatalog());
@@ -16,7 +16,7 @@ internal sealed class IpcHarness : IAsyncDisposable
         new UiMethods(harness.Gateway.Object, new UiInputParser()).Register(table);
         harness.RealStore = new StoreAdmin(harness.Host.Services.Store, harness.Host.Services.StoreAccess, new StoreKeys());
         new StoreMethods(realStore ? harness.RealStore : harness.Store.Object).Register(table);
-        harness.Server = new IpcServer(table, new RemoteControlPolicy(headless, remoteControl), credentials ?? new PeerCredentials(), new IpcWire(), harness.Limits);
+        harness.Server = new IpcServer(table, credentials ?? new PeerCredentials(), new IpcWire(), harness.Limits);
         harness.SocketPath = harness.Folder.Combine("s.sock");
         harness.Server.Start(harness.SocketPath);
         return harness;

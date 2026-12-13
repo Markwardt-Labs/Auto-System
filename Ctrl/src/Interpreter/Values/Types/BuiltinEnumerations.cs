@@ -33,11 +33,6 @@ internal static class BuiltinEnumerations
     public static readonly EnumerationType Weekday = Define("Weekday", "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday");
 
     /// <summary>
-    /// The permissions of an <c>application</c> entity.
-    /// </summary>
-    public static readonly EnumerationType Permission = Define("Permission", "Shell", "ReadFiles", "WriteFiles", "RunScripts", "ClipboardRead", "ClipboardWrite", "Environment", "Network", "Dbus", "ReadWindows", "ControlWindows", "ControlInput", "CaptureScreen", "GlobalHotkeys", "ReadProcesses", "ReadStore", "WriteStore", "Power", "Compositor", "Agents");
-
-    /// <summary>
     /// The exit codes of <c>Exit</c>.
     /// </summary>
     public static readonly EnumerationType ExitCode = Define("ExitCode", "Success=0", "Failure=1", "UsageError=64", "Unavailable=69", "PermissionDenied=77");

@@ -1,7 +1,7 @@
 namespace Markwardt.ControlScript;
 
 /// <summary>
-/// The <c>Storage</c> namespace: the private <c>app/&lt;name&gt;/storage/</c> area of the data store of the calling application, and its data, cache and configuration folders. It needs no permission.
+/// The <c>Storage</c> namespace: the private <c>app/&lt;name&gt;/storage/</c> area of the data store of the calling application, and its data, cache and configuration folders.
 /// </summary>
 /// <param name="accessor">Finds the calling instance.</param>
 /// <param name="access">The store access.</param>
@@ -11,7 +11,7 @@ internal sealed class StorageLibrary(IInstanceContextAccessor accessor, IStoreAc
 {
     private string Application()
     {
-        string name = accessor.Current.Permissions.Grant.ApplicationName;
+        string name = accessor.Current.ApplicationName;
         return name.Length == 0 || !keys.IsSegment(name) ? throw ScriptException.ValueError("Storage needs an application entity with a Name made of letters, digits, '.', '_' or '-'") : name;
     }
 

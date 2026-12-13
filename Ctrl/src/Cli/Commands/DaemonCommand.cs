@@ -11,14 +11,13 @@ internal sealed class DaemonCommand(ICliServices services, string version) : ICo
     public CommandSpec Spec { get; } = new()
     {
         Name = "daemon",
-        Usage = "daemon [--foreground] [--headless] [--allow <Permission>,...]",
+        Usage = "daemon [--foreground] [--headless]",
         Summary = "Starts the runtime; --headless renders windows only offscreen",
         MaximumPositionals = 0,
         Flags =
         [
             new() { Name = "foreground", Description = "run in this process instead of detaching" },
             new() { Name = "headless", Description = "render windows only offscreen" },
-            new() { Name = "allow", TakesValue = true, Repeatable = true, Description = "permissions a headless runtime may grant" },
         ],
     };
 
@@ -32,7 +31,6 @@ internal sealed class DaemonCommand(ICliServices services, string version) : ICo
         }
 
         bool headless = invocation.Arguments.Has("headless");
-        string[] allow = [.. invocation.Arguments.Values("allow").SelectMany(value => value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))];
         if (!invocation.Arguments.Has("foreground"))
         {
             await using (IIpcClient? running = await services.Runtime.Optional(invocation, cancellation))
@@ -44,7 +42,7 @@ internal sealed class DaemonCommand(ICliServices services, string version) : ICo
                 }
             }
 
-            await using IIpcClient started = await services.Connector.Connect(runtime, new RuntimeStart { Headless = headless, Allow = allow }, cancellation);
+            await using IIpcClient started = await services.Connector.Connect(runtime, new RuntimeStart { Headless = headless }, cancellation);
             invocation.Output.WriteLine($"started the runtime '{runtime}'{(headless ? " (headless)" : string.Empty)}");
             return (int)ExitCode.Success;
         }
@@ -53,8 +51,8 @@ internal sealed class DaemonCommand(ICliServices services, string version) : ICo
         using PosixSignalRegistration interrupt = PosixSignalRegistration.Create(PosixSignal.SIGINT, context => Stop(context, stopping));
         using PosixSignalRegistration terminate = PosixSignalRegistration.Create(PosixSignal.SIGTERM, context => Stop(context, stopping));
         using PosixSignalRegistration hangup = PosixSignalRegistration.Create(PosixSignal.SIGHUP, context => Stop(context, stopping));
-        IRuntimeDaemon daemon = new RuntimeDaemon(services.Hosts, services.Locations, new ProcessHardening(), invocation.Error, version);
-        return await daemon.Run(new RuntimeHostOptions { RuntimeName = runtime, Headless = headless, Allow = allow }, stopping.Token);
+        IRuntimeDaemon daemon = new RuntimeDaemon(services.Hosts, services.Locations, invocation.Error, version);
+        return await daemon.Run(new RuntimeHostOptions { RuntimeName = runtime, Headless = headless }, stopping.Token);
     }
 
     private void Stop(PosixSignalContext context, CancellationTokenSource stopping)

@@ -11,7 +11,7 @@ internal sealed record ModuleSnapshot
     public required string Path { get; init; }
 
     /// <summary>
-    /// Gets the SHA-256 of the file bytes as lowercase hexadecimal, the key of the trust check.
+    /// Gets the SHA-256 of the file bytes as lowercase hexadecimal.
     /// </summary>
     public required string Hash { get; init; }
 

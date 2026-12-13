@@ -3,7 +3,6 @@
 application
   Name: "Backup"
   Description: "Copies a folder into a timestamped backup, writes a manifest and prunes old backups"
-  Permissions: [.ReadFiles, .WriteFiles]
 
 record ManifestEntry
   Path: Text

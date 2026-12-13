@@ -1,7 +1,7 @@
 namespace Markwardt.ControlScript;
 
 /// <summary>
-/// Applies a changed file to a running instance: parses and analyzes the new version first and swaps it in only when it is valid and trusted, keeping states by name, entities by kind and name, and windows open.
+/// Applies a changed file to a running instance: parses and analyzes the new version first and swaps it in only when it is valid, keeping states by name, entities by kind and name, and windows open.
 /// </summary>
 internal interface IReloader
 {
@@ -15,8 +15,7 @@ internal interface IReloader
 
 /// <inheritdoc />
 /// <param name="target">The instance to reload.</param>
-/// <param name="trust">The trust evaluator.</param>
-internal sealed class Reloader(IReloadTarget target, ITrustEvaluator trust) : IReloader
+internal sealed class Reloader(IReloadTarget target) : IReloader
 {
     private readonly SemaphoreSlim gate = new(1, 1);
 
@@ -34,10 +33,10 @@ internal sealed class Reloader(IReloadTarget target, ITrustEvaluator trust) : IR
         }
     }
 
-    private ReloadReport Rejected(string reason, IReadOnlyList<Diagnostic>? diagnostics = null, bool waiting = false)
+    private ReloadReport Rejected(string reason, IReadOnlyList<Diagnostic>? diagnostics = null)
     {
         target.Log("Warning", $"Reload rejected: {reason}");
-        return new ReloadReport { Applied = false, RejectedReason = reason, Diagnostics = diagnostics ?? [], WaitingForApproval = waiting };
+        return new ReloadReport { Applied = false, RejectedReason = reason, Diagnostics = diagnostics ?? [] };
     }
 
     private async ValueTask<ReloadReport> Apply(CancellationToken cancellation = default)
@@ -73,47 +72,8 @@ internal sealed class Reloader(IReloadTarget target, ITrustEvaluator trust) : IR
             return Rejected(exception.Message);
         }
 
-        string? approval = await CheckApproval(next, application, analysis, cancellation);
-        if (approval is not null)
-        {
-            next.Dispose();
-            return Rejected(approval, null, target.NeverApproves);
-        }
-
         return await Swap(next, handoff, application, cancellation);
     }
-
-    private async ValueTask<string?> CheckApproval(IScriptProgram next, ApplicationDefinition? application, AnalysisResult analysis, CancellationToken cancellation = default)
-    {
-        IReadOnlyList<string>? declared = application?.Permissions?.Select(member => member.Name).ToList();
-        TrustDecision decision = trust.Evaluate([.. next.Modules.Select(module => module.Snapshot)], declared, new HashSet<string>());
-        List<string> reasons = [];
-        if (decision.NeedsApproval)
-        {
-            reasons.Add(decision.Reason);
-        }
-
-        if (Widens(target.Grant.Permissions, declared))
-        {
-            reasons.Add(declared is null ? "The new version leaves Permissions out, which asks for everything" : "The new version declares more permissions than the running one");
-        }
-
-        string? reason = reasons.Count == 0 ? null : string.Join("; ", reasons);
-        if (reason is null)
-        {
-            return null;
-        }
-
-        if (target.NeverApproves)
-        {
-            return $"{reason}; a headless runtime never approves anything by itself";
-        }
-
-        return await target.RequestApproval(decision, declared, reason, true, cancellation) ? null : $"{reason}; approval was declined and the running version stays active";
-    }
-
-    private bool Widens(IReadOnlySet<string>? running, IReadOnlyList<string>? declared)
-        => running is not null && (declared is null || declared.Any(permission => !running.Contains(permission)));
 
     private async ValueTask<ReloadReport> Swap(IScriptProgram next, ReloadHandoff handoff, ApplicationDefinition? application, CancellationToken cancellation = default)
     {

@@ -244,22 +244,22 @@ public sealed class AgentsLibraryTests : IDisposable
     }
 
     [Fact]
-    public async Task EveryFunctionNeedsTheAgentsPermission()
+    public async Task AnIsolatedInstanceReachesNoAgentNamespace()
     {
-        IInstanceContext limited = agents.Host.Context(new PermissionGrant { Permissions = new HashSet<string> { "ReadFiles" } });
+        IInstanceContext isolated = agents.Host.Context(isolated: true);
         try
         {
             foreach (string call in new[] { "Sessions.List()", "Agents.List()", "Providers.List()", "Questions.Pending()", "Boot.Notice()", "Tour.Seen()" })
             {
-                ScriptException exception = await Assert.ThrowsAsync<ScriptException>(async () => await agents.Run($"return {call}", limited));
+                ScriptException exception = await Assert.ThrowsAsync<ScriptException>(async () => await agents.Run($"return {call}", isolated));
 
                 Assert.Equal("PermissionError", exception.Error.Kind.Name);
-                Assert.Contains("Agents", exception.Message);
+                Assert.Contains("real machine", exception.Message);
             }
         }
         finally
         {
-            await limited.Stop();
+            await isolated.Stop();
         }
     }
 }

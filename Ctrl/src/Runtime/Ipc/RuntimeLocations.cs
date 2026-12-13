@@ -13,7 +13,7 @@ internal interface IRuntimeLocations
     string ConfigurationFile { get; }
 
     /// <summary>
-    /// Gets the folder of the trust records.
+    /// Gets the folder of the runtime's saved state.
     /// </summary>
     string StateDirectory { get; }
 

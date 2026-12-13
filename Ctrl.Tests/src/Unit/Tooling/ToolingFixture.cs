@@ -1,7 +1,7 @@
 namespace Markwardt.ControlScript.Tests;
 
 /// <summary>
-/// Builds the tooling over an in-memory module source and a registry of the core libraries plus a few stub host functions that carry permission annotations.
+/// Builds the tooling over an in-memory module source and a registry of the core libraries plus a few stub host functions.
 /// </summary>
 internal sealed class ToolingFixture
 {
@@ -15,12 +15,12 @@ internal sealed class ToolingFixture
         Registry = new IBuiltinRegistry.Factory().Create();
         new CoreLibraries(new ValueOperations(Registry), clock.Object, output.Object, paths.Object).Register(Registry);
         new InterpreterLibrary().Register(Registry);
-        Registry.Function("Process", "Run(command, ...options)", "Runs a command.", _ => NullValue.Instance, "Shell");
-        Registry.Function("Process", "Output(command, ...options)", "Runs a command and returns its output.", _ => NullValue.Instance, "Shell");
-        Registry.Function("FileSystem", "ReadText(path)", "Reads a file.", _ => NullValue.Instance, "ReadFiles");
-        Registry.Function("FileSystem", "WriteText(path, text)", "Writes a file.", _ => NullValue.Instance, "WriteFiles");
-        Registry.Function("Http", "Get(url, ...options)", "Gets a url.", _ => NullValue.Instance, "Network");
-        Registry.Function("Desktop", "TypeText(text)", "Types text.", _ => NullValue.Instance, "ControlInput");
+        Registry.Function("Process", "Run(command, ...options)", "Runs a command.", _ => NullValue.Instance);
+        Registry.Function("Process", "Output(command, ...options)", "Runs a command and returns its output.", _ => NullValue.Instance);
+        Registry.Function("FileSystem", "ReadText(path)", "Reads a file.", _ => NullValue.Instance);
+        Registry.Function("FileSystem", "WriteText(path, text)", "Writes a file.", _ => NullValue.Instance);
+        Registry.Function("Http", "Get(url, ...options)", "Gets a url.", _ => NullValue.Instance);
+        Registry.Function("Desktop", "TypeText(text)", "Types text.", _ => NullValue.Instance);
         Registry.Function("Desktop", "Notify(title, message = null)", "Shows a notification.", _ => NullValue.Instance);
         Tools = new IToolingServices.Factory().Create(Registry, Source, Catalog.Object);
         Catalog.Setup(item => item.Root(It.IsAny<string>())).Returns("/app");

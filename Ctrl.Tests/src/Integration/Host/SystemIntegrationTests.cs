@@ -97,10 +97,6 @@ public sealed class SystemIntegrationTests : IDisposable
         Assert.InRange(started, DateTimeOffset.UtcNow.AddDays(-30).ToUnixTimeMilliseconds(), DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 5000);
         long parent = ((IntegerValue)self.Get("ParentProcessId")).Value;
         Assert.Contains(processes.Items.Cast<RecordValue>(), process => ((IntegerValue)process.Get("ProcessId")).Value == parent);
-
-        IInstanceContext limited = fixture.Context(new PermissionGrant { Permissions = new HashSet<string> { "ReadFiles" } }, "limited");
-        ScriptException exception = await V.ThrowsTask("PermissionError", async () => await fixture.Call(limited, "System", "Processes"));
-        Assert.Contains("ReadProcesses", exception.Message);
     }
 
     [Fact]
@@ -108,7 +104,6 @@ public sealed class SystemIntegrationTests : IDisposable
     {
         ScriptValue handle = await fixture.Call(context, "Process", "Start", V.S("exec sleep 30"));
         int processId = ((ProcessValue)handle).Process.ProcessId;
-        BuiltinFunction send = fixture.Registry.FindFunction("System", "SendSignal")!;
         EnumerationType signals = BuiltinEnumerations.Find("Signal")!;
         await Call("SendSignal", V.I(processId), signals.Member("Stop"));
         Assert.True(await BecomesStopped(processId, true), "the process did not stop");
@@ -117,11 +112,10 @@ public sealed class SystemIntegrationTests : IDisposable
         await Call("SendSignal", V.I(processId));
         RecordValue result = (RecordValue)await fixture.Method(context, handle, "Wait");
         Assert.Equal("Terminate", ((EnumerationMember)result.Get("Signal")).Name);
-        Assert.Equal("Shell", send.Permission);
         await V.ThrowsTask("ProcessError", async () => await Call("SendSignal", V.I(2_000_000_000)));
         await V.ThrowsTask("ValueError", async () => await Call("SendSignal", V.I(0)));
-        IInstanceContext limited = fixture.Context(new PermissionGrant { Permissions = new HashSet<string>() }, "noshell");
-        await V.ThrowsTask("PermissionError", async () => await fixture.Call(limited, "System", "SendSignal", V.I(Environment.ProcessId)));
+        IInstanceContext isolated = fixture.Context(name: "isolated", isolated: true);
+        await V.ThrowsTask("PermissionError", async () => await fixture.Call(isolated, "System", "SendSignal", V.I(Environment.ProcessId)));
     }
 
     [Fact]
@@ -156,15 +150,11 @@ public sealed class SystemIntegrationTests : IDisposable
         session.Verify(item => item.Reboot(It.IsAny<CancellationToken>()), Times.Once);
 
         session.Invocations.Clear();
-        IInstanceContext denied = faked.Context(new PermissionGrant { Permissions = new HashSet<string> { "Shell" } }, "denied");
-        IInstanceContext headless = faked.Context(new PermissionGrant { Denied = new HashSet<string> { "Power" } }, "headless");
-        foreach (IInstanceContext instance in new[] { denied, headless })
+        IInstanceContext isolated = faked.Context(name: "isolated", isolated: true);
+        foreach (string name in new[] { "Lock", "Suspend", "PowerOff", "Reboot" })
         {
-            foreach (string name in new[] { "Lock", "Suspend", "PowerOff", "Reboot" })
-            {
-                ScriptException exception = await V.ThrowsTask("PermissionError", async () => await faked.Call(instance, "System", name));
-                Assert.Contains("Power", exception.Message);
-            }
+            ScriptException exception = await V.ThrowsTask("PermissionError", async () => await faked.Call(isolated, "System", name));
+            Assert.Contains("real machine", exception.Message);
         }
 
         Assert.Empty(session.Invocations);
@@ -183,8 +173,8 @@ public sealed class SystemIntegrationTests : IDisposable
         opener.Verify(item => item.Open("https://example.com/page", It.IsAny<CancellationToken>()), Times.Once);
         opener.Verify(item => item.Open(faked.Folder.Combine("work", "doc.txt"), It.IsAny<CancellationToken>()), Times.Once);
         await V.ThrowsTask("NotFoundError", async () => await faked.Call(allowed, "System", "Open", V.S("missing.txt")));
-        IInstanceContext denied = faked.Context(new PermissionGrant { Permissions = new HashSet<string>() }, "denied");
-        await V.ThrowsTask("PermissionError", async () => await faked.Call(denied, "System", "Open", V.S("https://example.com")));
+        IInstanceContext isolated = faked.Context(name: "isolated", isolated: true);
+        await V.ThrowsTask("PermissionError", async () => await faked.Call(isolated, "System", "Open", V.S("https://example.com")));
         opener.Verify(item => item.Open(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Exactly(2));
     }
 

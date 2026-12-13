@@ -10,14 +10,13 @@ internal sealed class EvalCommand(ICliServices services) : ICommand
     public CommandSpec Spec { get; } = new()
     {
         Name = "eval",
-        Usage = "eval <code> [--instance <id>] [--allow <Permission>,...]",
+        Usage = "eval <code> [--instance <id>]",
         Summary = "Evaluates code and prints the result as JSON",
         MinimumPositionals = 1,
         MaximumPositionals = 1,
         Flags =
         [
             new() { Name = "instance", TakesValue = true, Description = "evaluate in the top-level scope of this instance" },
-            new() { Name = "allow", TakesValue = true, Repeatable = true, Description = "permissions for a throwaway instance" },
             new() { Name = "headless", Description = "start a headless runtime when none is running" },
         ],
     };
@@ -30,7 +29,6 @@ internal sealed class EvalCommand(ICliServices services) : ICommand
         {
             ["code"] = invocation.Arguments.Positionals[0],
             ["instance"] = invocation.Arguments.Value("instance"),
-            ["allow"] = new JsonArray([.. invocation.Arguments.Values("allow").SelectMany(value => value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)).Select(value => (JsonNode?)JsonValue.Create(value))]),
         };
         JsonNode? result = await client.Call("eval", parameters, cancellation);
         JsonNode? value = result?["value"];

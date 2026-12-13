@@ -1,7 +1,6 @@
 application
   Name: "Log Viewer"
   Description: "Follows a log file. Pass the file path as the first argument."
-  Permissions: [.Shell]
 
 /// Follows a log file in a window.
 /// target: the file to follow

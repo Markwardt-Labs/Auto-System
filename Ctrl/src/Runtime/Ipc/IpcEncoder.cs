@@ -124,7 +124,6 @@ internal sealed class IpcEncoder(IDiagnosticRenderer diagnostics, IJsonFormat js
         {
             ["applied"] = report.Applied,
             ["rejectedReason"] = report.RejectedReason,
-            ["waitingForApproval"] = report.WaitingForApproval,
             ["diagnostics"] = new JsonArray([.. report.Diagnostics.Select(diagnostic => (JsonNode?)new JsonObject
             {
                 ["code"] = diagnostic.Code,

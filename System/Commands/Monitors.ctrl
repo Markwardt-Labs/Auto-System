@@ -1,4 +1,4 @@
-#!/usr/bin/env -S ctrl --runtime auto-tools --daemon --allow Compositor
+#!/usr/bin/env -S ctrl --runtime auto-tools --daemon
 
 import "../Lib/Auto" as Auto
 import "../Lib/Command" as Command
@@ -6,7 +6,6 @@ import "../Lib/Command" as Command
 application
   Name: "auto-monitors"
   Description: "Lists and sets up the monitors"
-  Permissions: [.Compositor]
 
 /// Lists the monitors, or changes one. Changes apply at once and are kept for the next start.
 ///

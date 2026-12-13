@@ -44,8 +44,8 @@ public sealed class DesktopLibraryTests : IDisposable
     private DesktopProfile Without(params string[] missing)
         => profile with { Capabilities = new HashSet<string>(allCapabilities.Except(missing)), Reasons = missing.ToDictionary(name => name, name => $"{name} is gone") };
 
-    private IInstanceContext Context(params string[] permissions)
-        => unit.Context(new PermissionGrant { Permissions = UnitHost.Set(permissions) });
+    private IInstanceContext Context(bool isolated = false)
+        => unit.Context(isolated: isolated);
 
     private Task<ScriptValue> Call(IInstanceContext context, string name, params ScriptValue[] arguments)
         => unit.Call(registry, context, "Desktop", name, arguments);
@@ -71,41 +71,8 @@ public sealed class DesktopLibraryTests : IDisposable
     private async Task<ScriptException> Error(Task<ScriptValue> call)
         => await Assert.ThrowsAsync<ScriptException>(async () => await call);
 
-    public static TheoryData<string, string> Permissioned()
-        => new()
-        {
-            { "Windows", "ReadWindows" },
-            { "FindWindow", "ReadWindows" },
-            { "FindApplication", "ReadWindows" },
-            { "PointerPosition", "ReadWindows" },
-            { "FocusWindow", "ControlWindows" },
-            { "CloseWindow", "ControlWindows" },
-            { "MinimizeWindow", "ControlWindows" },
-            { "MaximizeWindow", "ControlWindows" },
-            { "RestoreWindow", "ControlWindows" },
-            { "MoveWindow", "ControlWindows" },
-            { "Launch", "ControlWindows" },
-            { "SendKey", "ControlInput" },
-            { "TypeText", "ControlInput" },
-            { "MovePointer", "ControlInput" },
-            { "ClickPointer", "ControlInput" },
-            { "ScrollPointer", "ControlInput" },
-            { "Screenshot", "CaptureScreen" },
-            { "RegisterHotkey", "GlobalHotkeys" },
-        };
-
-    public static TheoryData<string> Unpermissioned()
-        => new() { "Supports", "Capabilities", "Displays", "Applications", "GetDoNotDisturb", "SetDoNotDisturb" };
-
-    [Theory]
-    [MemberData(nameof(Permissioned))]
-    public void FunctionsCarryTheirPermissionAnnotation(string name, string permission)
-        => Assert.Equal(permission, registry.FindFunction("Desktop", name)!.Permission);
-
-    [Theory]
-    [MemberData(nameof(Unpermissioned))]
-    public void OtherFunctionsNeedNoPermission(string name)
-        => Assert.Null(registry.FindFunction("Desktop", name)!.Permission);
+    public static TheoryData<string> RealMachine()
+        => new() { "Windows", "FindWindow", "FindApplication", "PointerPosition", "FocusWindow", "CloseWindow", "MinimizeWindow", "MaximizeWindow", "RestoreWindow", "MoveWindow", "Launch", "SendKey", "TypeText", "MovePointer", "ClickPointer", "ScrollPointer", "Screenshot", "RegisterHotkey" };
 
     [Theory]
     [InlineData("Supports", false)]
@@ -186,7 +153,7 @@ public sealed class DesktopLibraryTests : IDisposable
     }
 
     [Fact]
-    public async Task SupportsNeedsNoPermission()
+    public async Task SupportsAnswersForACapabilityTheSessionHas()
         => Assert.True(((ConditionValue)await Call(Context(), "Supports", Member("DesktopCapability", "SendInput"))).Value);
 
     [Fact]
@@ -206,8 +173,8 @@ public sealed class DesktopLibraryTests : IDisposable
     }
 
     [Theory]
-    [MemberData(nameof(Permissioned))]
-    public async Task WithoutThePermissionEveryFunctionIsDeniedBeforeTouchingTheBackend(string name, string permission)
+    [MemberData(nameof(RealMachine))]
+    public async Task AnIsolatedInstanceIsRefusedBeforeTouchingTheBackend(string name)
     {
         ScriptValue[] arguments = name switch
         {
@@ -220,27 +187,26 @@ public sealed class DesktopLibraryTests : IDisposable
             "RegisterHotkey" => [Key("S"), Modifiers("Control"), new FunctionValue(new NativeCallable("f", (_, _) => ValueTask.FromResult<ScriptValue>(NullValue.Instance)))],
             _ => [],
         };
-        string other = new[] { "Dbus", "ReadWindows", "ControlWindows", "ControlInput", "CaptureScreen", "GlobalHotkeys" }.First(candidate => candidate != permission);
-        ScriptException error = await Error(Call(Context(other), name, arguments));
+        ScriptException error = await Error(Call(Context(isolated: true), name, arguments));
         Assert.Equal("PermissionError", error.Error.Kind.Name);
-        Assert.Contains(permission, error.Message);
+        Assert.Contains("real machine", error.Message);
         Assert.Empty(backend.Log);
     }
 
     [Theory]
-    [InlineData("Windows", "ListWindows", "ReadWindows")]
-    [InlineData("FindWindow", "ListWindows", "ReadWindows")]
-    [InlineData("PointerPosition", "SendInput", "ReadWindows")]
-    [InlineData("FocusWindow", "ControlWindows", "ControlWindows")]
-    [InlineData("MoveWindow", "ControlWindows", "ControlWindows")]
-    [InlineData("SendKey", "SendInput", "ControlInput")]
-    [InlineData("TypeText", "SendInput", "ControlInput")]
-    [InlineData("MovePointer", "SendInput", "ControlInput")]
-    [InlineData("ClickPointer", "SendInput", "ControlInput")]
-    [InlineData("ScrollPointer", "SendInput", "ControlInput")]
-    [InlineData("Screenshot", "CaptureScreen", "CaptureScreen")]
-    [InlineData("RegisterHotkey", "GlobalHotkeys", "GlobalHotkeys")]
-    public async Task AMissingCapabilityThrowsUnsupportedErrorNamingIt(string name, string capability, string permission)
+    [InlineData("Windows", "ListWindows")]
+    [InlineData("FindWindow", "ListWindows")]
+    [InlineData("PointerPosition", "SendInput")]
+    [InlineData("FocusWindow", "ControlWindows")]
+    [InlineData("MoveWindow", "ControlWindows")]
+    [InlineData("SendKey", "SendInput")]
+    [InlineData("TypeText", "SendInput")]
+    [InlineData("MovePointer", "SendInput")]
+    [InlineData("ClickPointer", "SendInput")]
+    [InlineData("ScrollPointer", "SendInput")]
+    [InlineData("Screenshot", "CaptureScreen")]
+    [InlineData("RegisterHotkey", "GlobalHotkeys")]
+    public async Task AMissingCapabilityThrowsUnsupportedErrorNamingIt(string name, string capability)
     {
         IBuiltinRegistry other = Create(Without(capability));
         ScriptValue[] arguments = name switch
@@ -253,7 +219,7 @@ public sealed class DesktopLibraryTests : IDisposable
             "RegisterHotkey" => [Key("S"), Modifiers("Control"), new FunctionValue(new NativeCallable("f", (_, _) => ValueTask.FromResult<ScriptValue>(NullValue.Instance)))],
             _ => [],
         };
-        ScriptException error = await Error(unit.Call(other, Context(permission), "Desktop", name, arguments));
+        ScriptException error = await Error(unit.Call(other, Context(), "Desktop", name, arguments));
         Assert.Equal("UnsupportedError", error.Error.Kind.Name);
         Assert.Contains(capability, error.Message);
         Assert.Contains($"{capability} is gone", error.Message);
@@ -264,7 +230,7 @@ public sealed class DesktopLibraryTests : IDisposable
     [Fact]
     public async Task WindowsReturnsRecordsWithoutOwnWindows()
     {
-        ListValue windows = Assert.IsType<ListValue>(await Call(Context("ReadWindows"), "Windows"));
+        ListValue windows = Assert.IsType<ListValue>(await Call(Context(), "Windows"));
         Assert.Equal(2, windows.Count);
         RecordValue first = (RecordValue)windows[0];
         Assert.Equal("DesktopWindow", first.Type.Name);
@@ -285,7 +251,7 @@ public sealed class DesktopLibraryTests : IDisposable
     [Fact]
     public async Task WindowsCanIncludeTheRuntimesOwnWindows()
     {
-        ListValue windows = Assert.IsType<ListValue>(await Call(Context("ReadWindows"), "Windows", ConditionValue.True));
+        ListValue windows = Assert.IsType<ListValue>(await Call(Context(), "Windows", ConditionValue.True));
         Assert.Equal(3, windows.Count);
         Assert.True(((ConditionValue)((RecordValue)windows[2]).Get("IsOwn")).Value);
     }
@@ -293,39 +259,39 @@ public sealed class DesktopLibraryTests : IDisposable
     [Fact]
     public async Task FindWindowMatchesTheTitleIgnoringCase()
     {
-        RecordValue found = Assert.IsType<RecordValue>(await Call(Context("ReadWindows"), "FindWindow", Text("notes")));
+        RecordValue found = Assert.IsType<RecordValue>(await Call(Context(), "FindWindow", Text("notes")));
         Assert.Equal("0x10", ((TextValue)found.Get("Identifier")).Text);
     }
 
     [Fact]
     public async Task FindWindowMatchesTheApplication()
     {
-        RecordValue found = Assert.IsType<RecordValue>(await Call(Context("ReadWindows"), "FindWindow", NullValue.Instance, Text("firefox")));
+        RecordValue found = Assert.IsType<RecordValue>(await Call(Context(), "FindWindow", NullValue.Instance, Text("firefox")));
         Assert.Equal("0x20", ((TextValue)found.Get("Identifier")).Text);
     }
 
     [Fact]
     public async Task FindWindowMatchesTheProcessProgramName()
     {
-        RecordValue found = Assert.IsType<RecordValue>(await Call(Context("ReadWindows"), "FindWindow", NullValue.Instance, Text("gedit")));
+        RecordValue found = Assert.IsType<RecordValue>(await Call(Context(), "FindWindow", NullValue.Instance, Text("gedit")));
         Assert.Equal("0x10", ((TextValue)found.Get("Identifier")).Text);
     }
 
     [Fact]
     public async Task FindWindowRequiresBothCriteria()
-        => Assert.IsType<NullValue>(await Call(Context("ReadWindows"), "FindWindow", Text("Notes"), Text("firefox")));
+        => Assert.IsType<NullValue>(await Call(Context(), "FindWindow", Text("Notes"), Text("firefox")));
 
     [Fact]
     public async Task FindWindowReturnsNullWhenNothingMatches()
-        => Assert.IsType<NullValue>(await Call(Context("ReadWindows"), "FindWindow", Text("zzz")));
+        => Assert.IsType<NullValue>(await Call(Context(), "FindWindow", Text("zzz")));
 
     [Fact]
     public async Task FindWindowWithoutCriteriaReturnsTheFirstForeignWindow()
-        => Assert.Equal("0x10", ((TextValue)((RecordValue)await Call(Context("ReadWindows"), "FindWindow")).Get("Identifier")).Text);
+        => Assert.Equal("0x10", ((TextValue)((RecordValue)await Call(Context(), "FindWindow")).Get("Identifier")).Text);
 
     [Fact]
     public async Task FindWindowSkipsOwnWindows()
-        => Assert.IsType<NullValue>(await Call(Context("ReadWindows"), "FindWindow", Text("Control Script")));
+        => Assert.IsType<NullValue>(await Call(Context(), "FindWindow", Text("Control Script")));
 
     [Theory]
     [InlineData("FocusWindow", "focus 0x10")]
@@ -335,7 +301,7 @@ public sealed class DesktopLibraryTests : IDisposable
     [InlineData("RestoreWindow", "restore 0x10")]
     public async Task WindowFunctionsTakeARecord(string name, string expected)
     {
-        await Call(Context("ControlWindows"), name, Window("0x10"));
+        await Call(Context(), name, Window("0x10"));
         Assert.Equal(expected, backend.Log.Single());
     }
 
@@ -344,7 +310,7 @@ public sealed class DesktopLibraryTests : IDisposable
     [InlineData("CloseWindow", "close 0x77")]
     public async Task WindowFunctionsTakeAnIdentifierString(string name, string expected)
     {
-        await Call(Context("ControlWindows"), name, Text("0x77"));
+        await Call(Context(), name, Text("0x77"));
         Assert.Equal(expected, backend.Log.Single());
     }
 
@@ -354,75 +320,75 @@ public sealed class DesktopLibraryTests : IDisposable
     public async Task WindowFunctionsRejectOtherTypes(string name)
     {
         ScriptValue[] arguments = name == "MoveWindow" ? [Number(5), Number(1), Number(2)] : [Number(5)];
-        Assert.Equal("TypeError", (await Error(Call(Context("ControlWindows"), name, arguments))).Error.Kind.Name);
+        Assert.Equal("TypeError", (await Error(Call(Context(), name, arguments))).Error.Kind.Name);
         Assert.Empty(backend.Log);
     }
 
     [Fact]
     public async Task WindowFunctionsRejectOtherRecords()
-        => Assert.Equal("TypeError", (await Error(Call(Context("ControlWindows"), "FocusWindow", DesktopRecords.Point.Create([Number(1), Number(2)], [])))).Error.Kind.Name);
+        => Assert.Equal("TypeError", (await Error(Call(Context(), "FocusWindow", DesktopRecords.Point.Create([Number(1), Number(2)], [])))).Error.Kind.Name);
 
     [Fact]
     public async Task MoveWindowPassesTheGeometry()
     {
-        await Call(Context("ControlWindows"), "MoveWindow", Window("0x10"), Number(10), Number(-20), Number(640), Number(480));
+        await Call(Context(), "MoveWindow", Window("0x10"), Number(10), Number(-20), Number(640), Number(480));
         Assert.Equal("move 0x10 10 -20 640 480", backend.Log.Single());
     }
 
     [Fact]
     public async Task MoveWindowSizeIsOptional()
     {
-        await Call(Context("ControlWindows"), "MoveWindow", Window("0x10"), Number(10), Number(20));
+        await Call(Context(), "MoveWindow", Window("0x10"), Number(10), Number(20));
         Assert.Equal("move 0x10 10 20 - -", backend.Log.Single());
     }
 
     [Fact]
     public async Task SendKeyPassesTheKeyAndModifiers()
     {
-        await Call(Context("ControlInput"), "SendKey", Key("S"), Modifiers("Control", "Shift"));
+        await Call(Context(), "SendKey", Key("S"), Modifiers("Control", "Shift"));
         Assert.Equal("key Control+Shift+S", backend.Log.Single());
     }
 
     [Fact]
     public async Task SendKeyModifiersDefaultToNone()
     {
-        await Call(Context("ControlInput"), "SendKey", Key("F5"));
+        await Call(Context(), "SendKey", Key("F5"));
         Assert.Equal("key F5", backend.Log.Single());
     }
 
     [Fact]
     public async Task SendKeyRejectsNonModifierMembers()
-        => Assert.Equal("TypeError", (await Error(Call(Context("ControlInput"), "SendKey", Key("S"), ListValue.Of([Key("A")])))).Error.Kind.Name);
+        => Assert.Equal("TypeError", (await Error(Call(Context(), "SendKey", Key("S"), ListValue.Of([Key("A")])))).Error.Kind.Name);
 
     [Fact]
     public async Task SendKeyRejectsANonKey()
-        => await Error(Call(Context("ControlInput"), "SendKey", Text("S")));
+        => await Error(Call(Context(), "SendKey", Text("S")));
 
     [Fact]
     public async Task TypeTextTypes()
     {
-        await Call(Context("ControlInput"), "TypeText", Text("héllo"));
+        await Call(Context(), "TypeText", Text("héllo"));
         Assert.Equal("type héllo", backend.Log.Single());
     }
 
     [Fact]
     public async Task MovePointerMoves()
     {
-        await Call(Context("ControlInput"), "MovePointer", Number(5), Number(-6));
+        await Call(Context(), "MovePointer", Number(5), Number(-6));
         Assert.Equal("pointer 5 -6", backend.Log.Single());
     }
 
     [Fact]
     public async Task ClickPointerDefaultsToOneLeftClick()
     {
-        await Call(Context("ControlInput"), "ClickPointer");
+        await Call(Context(), "ClickPointer");
         Assert.Equal("click Left 1", backend.Log.Single());
     }
 
     [Fact]
     public async Task ClickPointerTakesAButtonAndCount()
     {
-        await Call(Context("ControlInput"), "ClickPointer", Member("MouseButton", "Right"), Number(2));
+        await Call(Context(), "ClickPointer", Member("MouseButton", "Right"), Number(2));
         Assert.Equal("click Right 2", backend.Log.Single());
     }
 
@@ -430,33 +396,33 @@ public sealed class DesktopLibraryTests : IDisposable
     [InlineData(0)]
     [InlineData(-3)]
     public async Task ClickPointerNeedsAPositiveCount(long count)
-        => Assert.Equal("ValueError", (await Error(Call(Context("ControlInput"), "ClickPointer", Member("MouseButton", "Left"), Number(count)))).Error.Kind.Name);
+        => Assert.Equal("ValueError", (await Error(Call(Context(), "ClickPointer", Member("MouseButton", "Left"), Number(count)))).Error.Kind.Name);
 
     [Fact]
     public async Task ScrollPointerDefaultsToNoScrolling()
     {
-        await Call(Context("ControlInput"), "ScrollPointer");
+        await Call(Context(), "ScrollPointer");
         Assert.Equal("scroll 0 0", backend.Log.Single());
     }
 
     [Fact]
     public async Task ScrollPointerPassesTheDeltas()
     {
-        await Call(Context("ControlInput"), "ScrollPointer", Number(2), Number(-5));
+        await Call(Context(), "ScrollPointer", Number(2), Number(-5));
         Assert.Equal("scroll 2 -5", backend.Log.Single());
     }
 
     [Fact]
     public async Task PointerPositionReturnsAPointRecord()
     {
-        RecordValue point = Assert.IsType<RecordValue>(await Call(Context("ReadWindows"), "PointerPosition"));
+        RecordValue point = Assert.IsType<RecordValue>(await Call(Context(), "PointerPosition"));
         Assert.Equal("Point", point.Type.Name);
         Assert.Equal(7, ((IntegerValue)point.Get("X")).Value);
         Assert.Equal(9, ((IntegerValue)point.Get("Y")).Value);
     }
 
     [Fact]
-    public async Task DisplaysNeedNoPermission()
+    public async Task DisplaysReturnsRecords()
     {
         RecordValue display = (RecordValue)Assert.Single(((ListValue)await Call(Context(), "Displays")).Items);
         Assert.Equal("DisplayInformation", display.Type.Name);
@@ -467,7 +433,7 @@ public sealed class DesktopLibraryTests : IDisposable
     }
 
     [Fact]
-    public async Task ApplicationsNeedNoPermissionAndReturnRecords()
+    public async Task ApplicationsReturnsRecords()
     {
         applications.Setup(item => item.List()).Returns([new DesktopEntry { Id = "a.desktop", Name = "A", Comment = "d", Icon = "i" }]);
         RecordValue entry = (RecordValue)Assert.Single(((ListValue)await Call(Context(), "Applications")).Items);
@@ -485,7 +451,7 @@ public sealed class DesktopLibraryTests : IDisposable
     public async Task LaunchTakesAnIdentifier()
     {
         applications.Setup(item => item.Find("a.desktop")).Returns(Entry());
-        await Call(Context("ControlWindows"), "Launch", Text("a.desktop"));
+        await Call(Context(), "Launch", Text("a.desktop"));
         applications.Verify(item => item.Launch(It.Is<DesktopEntry>(entry => entry.Id == "a.desktop"), It.IsAny<CancellationToken>()), Times.Once);
     }
 
@@ -495,7 +461,7 @@ public sealed class DesktopLibraryTests : IDisposable
         applications.Setup(item => item.Find("a.desktop")).Returns(Entry());
         applications.Setup(item => item.List()).Returns([Entry()]);
         ScriptValue record = ((ListValue)await Call(Context(), "Applications"))[0];
-        await Call(Context("ControlWindows"), "Launch", record);
+        await Call(Context(), "Launch", record);
         applications.Verify(item => item.Launch(It.IsAny<DesktopEntry>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
@@ -504,29 +470,29 @@ public sealed class DesktopLibraryTests : IDisposable
     {
         applications.Setup(item => item.Find("a.desktop")).Returns(Entry());
         ScriptValue forged = DesktopRecords.ApplicationInformation.Create([Text("a.desktop"), Text("Totally Different"), Text(string.Empty), Text(string.Empty)], []);
-        ScriptException error = await Error(Call(Context("ControlWindows"), "Launch", forged));
+        ScriptException error = await Error(Call(Context(), "Launch", forged));
         Assert.Equal("ValueError", error.Error.Kind.Name);
         applications.Verify(item => item.Launch(It.IsAny<DesktopEntry>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
     public async Task LaunchOfAnUnknownApplicationIsNotFound()
-        => Assert.Equal("NotFoundError", (await Error(Call(Context("ControlWindows"), "Launch", Text("nothing.desktop")))).Error.Kind.Name);
+        => Assert.Equal("NotFoundError", (await Error(Call(Context(), "Launch", Text("nothing.desktop")))).Error.Kind.Name);
 
     [Fact]
     public async Task LaunchRejectsOtherTypes()
-        => Assert.Equal("TypeError", (await Error(Call(Context("ControlWindows"), "Launch", Number(1)))).Error.Kind.Name);
+        => Assert.Equal("TypeError", (await Error(Call(Context(), "Launch", Number(1)))).Error.Kind.Name);
 
     [Fact]
     public async Task LaunchRejectsAnArgumentListInsteadOfAnIdentifier()
-        => Assert.Equal("TypeError", (await Error(Call(Context("ControlWindows"), "Launch", ListValue.Of([Text("rm"), Text("-rf")])))).Error.Kind.Name);
+        => Assert.Equal("TypeError", (await Error(Call(Context(), "Launch", ListValue.Of([Text("rm"), Text("-rf")])))).Error.Kind.Name);
 
     [Fact]
     public async Task LaunchWorksWithoutAnyCapability()
     {
         applications.Setup(item => item.Find("a.desktop")).Returns(Entry());
         IBuiltinRegistry other = Create(Without("ListWindows", "ControlWindows", "SendInput"));
-        await unit.Call(other, Context("ControlWindows"), "Desktop", "Launch", Text("a.desktop"));
+        await unit.Call(other, Context(), "Desktop", "Launch", Text("a.desktop"));
         applications.Verify(item => item.Launch(It.IsAny<DesktopEntry>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
@@ -534,8 +500,8 @@ public sealed class DesktopLibraryTests : IDisposable
     public async Task FindApplicationFromARecordUsesItsApplicationName()
     {
         applications.Setup(item => item.ForWindow("Gedit", "/usr/bin/gedit file.txt")).Returns(Entry());
-        ScriptValue window = ((ListValue)await Call(Context("ReadWindows"), "Windows"))[0];
-        RecordValue application = Assert.IsType<RecordValue>(await Call(Context("ReadWindows"), "FindApplication", window));
+        ScriptValue window = ((ListValue)await Call(Context(), "Windows"))[0];
+        RecordValue application = Assert.IsType<RecordValue>(await Call(Context(), "FindApplication", window));
         Assert.Equal("a.desktop", ((TextValue)application.Get("Identifier")).Text);
     }
 
@@ -543,16 +509,16 @@ public sealed class DesktopLibraryTests : IDisposable
     public async Task FindApplicationFromAnIdentifierLooksTheWindowUp()
     {
         applications.Setup(item => item.ForWindow("Firefox", null)).Returns(Entry());
-        Assert.IsType<RecordValue>(await Call(Context("ReadWindows"), "FindApplication", Text("0x20")));
+        Assert.IsType<RecordValue>(await Call(Context(), "FindApplication", Text("0x20")));
     }
 
     [Fact]
     public async Task FindApplicationReturnsNullWithoutAMatch()
-        => Assert.IsType<NullValue>(await Call(Context("ReadWindows"), "FindApplication", Window("0x10")));
+        => Assert.IsType<NullValue>(await Call(Context(), "FindApplication", Window("0x10")));
 
     [Fact]
     public async Task FindApplicationOfAnUnknownWindowIdentifierIsNotFound()
-        => Assert.Equal("NotFoundError", (await Error(Call(Context("ReadWindows"), "FindApplication", Text("0x999")))).Error.Kind.Name);
+        => Assert.Equal("NotFoundError", (await Error(Call(Context(), "FindApplication", Text("0x999")))).Error.Kind.Name);
 
     private string Temporary(string name)
     {
@@ -564,7 +530,7 @@ public sealed class DesktopLibraryTests : IDisposable
     [Fact]
     public async Task ScreenshotWithoutAPathReturnsTheTemporaryFile()
     {
-        string path = ((TextValue)await Call(Context("CaptureScreen"), "Screenshot")).Text;
+        string path = ((TextValue)await Call(Context(), "Screenshot")).Text;
         temporary.Add(path);
         Assert.True(File.Exists(path));
         Assert.False(backend.LastCapture!.HasRegion);
@@ -574,21 +540,17 @@ public sealed class DesktopLibraryTests : IDisposable
     [Fact]
     public async Task ScreenshotPassesTheWindowAndRegion()
     {
-        string path = ((TextValue)await Call(Context("CaptureScreen"), "Screenshot", Window("0x10"), Number(1), Number(2), Number(30), Number(40))).Text;
+        string path = ((TextValue)await Call(Context(), "Screenshot", Window("0x10"), Number(1), Number(2), Number(30), Number(40))).Text;
         temporary.Add(path);
         Assert.Equal("0x10", backend.LastCapture!.Window);
         Assert.Equal((1, 2, 30, 40), (backend.LastCapture.X, backend.LastCapture.Y, backend.LastCapture.Width, backend.LastCapture.Height));
     }
 
     [Fact]
-    public async Task ScreenshotWithAPathNeedsWriteFilesAndMovesTheFile()
+    public async Task ScreenshotWithAPathMovesTheFile()
     {
         string target = Temporary("shot.png");
-        ScriptException error = await Error(Call(Context("CaptureScreen"), "Screenshot", NullValue.Instance, NullValue.Instance, NullValue.Instance, NullValue.Instance, NullValue.Instance, Text(target)));
-        Assert.Equal("PermissionError", error.Error.Kind.Name);
-        Assert.Contains("WriteFiles", error.Message);
-        Assert.False(File.Exists(target));
-        string result = ((TextValue)await Call(Context("CaptureScreen", "WriteFiles"), "Screenshot", NullValue.Instance, NullValue.Instance, NullValue.Instance, NullValue.Instance, NullValue.Instance, Text(target))).Text;
+        string result = ((TextValue)await Call(Context(), "Screenshot", NullValue.Instance, NullValue.Instance, NullValue.Instance, NullValue.Instance, NullValue.Instance, Text(target))).Text;
         Assert.Equal(target, result);
         Assert.Equal("png", File.ReadAllText(target));
     }
@@ -598,7 +560,7 @@ public sealed class DesktopLibraryTests : IDisposable
     {
         string target = Temporary("existing.png");
         File.WriteAllText(target, "old");
-        await Call(Context("CaptureScreen", "WriteFiles"), "Screenshot", NullValue.Instance, NullValue.Instance, NullValue.Instance, NullValue.Instance, NullValue.Instance, Text(target));
+        await Call(Context(), "Screenshot", NullValue.Instance, NullValue.Instance, NullValue.Instance, NullValue.Instance, NullValue.Instance, Text(target));
         Assert.Equal("png", File.ReadAllText(target));
     }
 
@@ -607,7 +569,7 @@ public sealed class DesktopLibraryTests : IDisposable
     {
         string target = Path.Combine(Path.GetTempPath(), $"ctrl-missing-{Guid.NewGuid():N}", "x.png");
         backend.CaptureFile = Temporary("captured.png");
-        ScriptException error = await Error(Call(Context("CaptureScreen", "WriteFiles"), "Screenshot", NullValue.Instance, NullValue.Instance, NullValue.Instance, NullValue.Instance, NullValue.Instance, Text(target)));
+        ScriptException error = await Error(Call(Context(), "Screenshot", NullValue.Instance, NullValue.Instance, NullValue.Instance, NullValue.Instance, NullValue.Instance, Text(target)));
         Assert.Equal("InputOutputError", error.Error.Kind.Name);
         Assert.False(File.Exists(backend.CaptureFile));
     }
@@ -615,7 +577,7 @@ public sealed class DesktopLibraryTests : IDisposable
     [Fact]
     public async Task ARelativeScreenshotPathResolvesAgainstTheWorkingDirectory()
     {
-        ScriptException error = await Error(Call(Context("CaptureScreen", "WriteFiles"), "Screenshot", NullValue.Instance, NullValue.Instance, NullValue.Instance, NullValue.Instance, NullValue.Instance, Text("shot.png")));
+        ScriptException error = await Error(Call(Context(), "Screenshot", NullValue.Instance, NullValue.Instance, NullValue.Instance, NullValue.Instance, NullValue.Instance, Text("shot.png")));
         Assert.Equal("InputOutputError", error.Error.Kind.Name);
         Assert.Contains("/work/shot.png", error.Message);
     }
@@ -626,7 +588,7 @@ public sealed class DesktopLibraryTests : IDisposable
     [Fact]
     public async Task RegisterHotkeyReturnsAHandleAndPassesTheCombination()
     {
-        ScriptValue handle = await Call(Context("GlobalHotkeys"), "RegisterHotkey", Key("Space"), Modifiers("Control", "Alternate"), Action(() => ValueTask.FromResult<ScriptValue>(NullValue.Instance)));
+        ScriptValue handle = await Call(Context(), "RegisterHotkey", Key("Space"), Modifiers("Control", "Alternate"), Action(() => ValueTask.FromResult<ScriptValue>(NullValue.Instance)));
         Assert.IsType<HotkeyValue>(handle);
         Assert.Equal("Hotkey", handle.TypeName);
         Assert.Equal("hotkey Control+Alternate+Space", backend.Log.Single());
@@ -636,7 +598,7 @@ public sealed class DesktopLibraryTests : IDisposable
     public async Task APressedHotkeyCallsTheFunction()
     {
         TaskCompletionSource called = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        await Call(Context("GlobalHotkeys"), "RegisterHotkey", Key("S"), Modifiers("Control"), Action(() =>
+        await Call(Context(), "RegisterHotkey", Key("S"), Modifiers("Control"), Action(() =>
         {
             called.TrySetResult();
             return ValueTask.FromResult<ScriptValue>(NullValue.Instance);
@@ -648,7 +610,7 @@ public sealed class DesktopLibraryTests : IDisposable
     [Fact]
     public async Task AHotkeyNeedsAModifierUnlessItIsAFunctionKey()
     {
-        ScriptException error = await Error(Call(Context("GlobalHotkeys"), "RegisterHotkey", Key("S"), Modifiers(), Action(() => ValueTask.FromResult<ScriptValue>(NullValue.Instance))));
+        ScriptException error = await Error(Call(Context(), "RegisterHotkey", Key("S"), Modifiers(), Action(() => ValueTask.FromResult<ScriptValue>(NullValue.Instance))));
         Assert.Equal("ValueError", error.Error.Kind.Name);
         Assert.Empty(backend.Log);
     }
@@ -659,14 +621,14 @@ public sealed class DesktopLibraryTests : IDisposable
     [InlineData("F24")]
     public async Task FunctionKeysNeedNoModifier(string key)
     {
-        await Call(Context("GlobalHotkeys"), "RegisterHotkey", Key(key), Modifiers(), Action(() => ValueTask.FromResult<ScriptValue>(NullValue.Instance)));
+        await Call(Context(), "RegisterHotkey", Key(key), Modifiers(), Action(() => ValueTask.FromResult<ScriptValue>(NullValue.Instance)));
         Assert.Equal($"hotkey {key}", backend.Log.Single());
     }
 
     [Fact]
     public async Task AnInstanceCanHoldAtMostSixteenHotkeys()
     {
-        IInstanceContext context = Context("GlobalHotkeys");
+        IInstanceContext context = Context();
         for (int index = 0; index < 16; index++)
         {
             await Call(context, "RegisterHotkey", Key("F" + (index + 1)), Modifiers(), Action(() => ValueTask.FromResult<ScriptValue>(NullValue.Instance)));
@@ -681,7 +643,7 @@ public sealed class DesktopLibraryTests : IDisposable
     [Fact]
     public async Task UnregisteringFreesASlotAndReleasesTheGrab()
     {
-        IInstanceContext context = Context("GlobalHotkeys");
+        IInstanceContext context = Context();
         ScriptValue first = ScriptValueNull();
         for (int index = 0; index < 16; index++)
         {
@@ -708,7 +670,7 @@ public sealed class DesktopLibraryTests : IDisposable
     [Fact]
     public async Task StoppingTheInstanceReleasesItsHotkeys()
     {
-        IInstanceContext context = Context("GlobalHotkeys");
+        IInstanceContext context = Context();
         await Call(context, "RegisterHotkey", Key("S"), Modifiers("Control"), Action(() => ValueTask.FromResult<ScriptValue>(NullValue.Instance)));
         await context.Stop();
         Assert.Equal(1, backend.Unregistered);
@@ -719,7 +681,7 @@ public sealed class DesktopLibraryTests : IDisposable
     {
         for (int index = 0; index < 16; index++)
         {
-            await Call(Context("GlobalHotkeys"), "RegisterHotkey", Key("F" + (index + 1)), Modifiers(), Action(() => ValueTask.FromResult<ScriptValue>(NullValue.Instance)));
+            await Call(Context(), "RegisterHotkey", Key("F" + (index + 1)), Modifiers(), Action(() => ValueTask.FromResult<ScriptValue>(NullValue.Instance)));
         }
 
         Assert.Equal(16, backend.Log.Count);

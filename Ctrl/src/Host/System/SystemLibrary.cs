@@ -75,12 +75,11 @@ internal sealed class SystemLibrary(IInstanceContextAccessor accessor, ISystemPr
         registry.FunctionTaskSlot(owner, "Disks()", "A list of DiskInformation records.", async (_, cancellation) => await probe.Disks(cancellation), true);
         registry.FunctionTaskSlot(owner, "Processes()", "A list of ProcessInformation records.", async (_, cancellation) =>
         {
-            accessor.Current.Permissions.Require("ReadProcesses", "Listing processes");
             return await probe.Processes(cancellation);
-        }, true, "ReadProcesses");
+        }, true);
         registry.FunctionSlot(owner, "SendSignal(processId, signalToSend = Signal.Terminate)", "Sends a signal to a process the user may signal.", arguments =>
         {
-            accessor.Current.Permissions.Require("Shell", "Sending a signal");
+            accessor.Current.RequireMachine("Sending a signal");
             int processId = checked((int)arguments.Integer(0));
             if (processId <= 0)
             {
@@ -88,40 +87,40 @@ internal sealed class SystemLibrary(IInstanceContextAccessor accessor, ISystemPr
             }
 
             return signals.Send(processId, signals.Number(arguments.Member(1, BuiltinEnumerations.Find("Signal")!))) ? NullValue.Instance : throw ScriptException.ProcessError($"Cannot signal process {processId}: it does not exist or belongs to another user");
-        }, "Shell");
+        });
         registry.FunctionTaskSlot(owner, "Battery()", "A BatteryInformation record, or null when there is no battery.", async (_, cancellation) => await probe.Battery(cancellation), true);
         registry.FunctionTaskSlot(owner, "NetworkInterfaces()", "A list of NetworkInterfaceInformation records.", async (_, cancellation) => await probe.NetworkInterfaces(cancellation), true);
         registry.FunctionSlot(owner, "BatteryChanges()", "A Stream of BatteryInformation records, one whenever it changes.", _ => BatteryChanges());
         registry.FunctionTaskSlot(owner, "Lock()", "Locks the session.", async (_, cancellation) =>
         {
-            accessor.Current.Permissions.Require("Power", "Locking the session");
+            accessor.Current.RequireMachine("Locking the session");
             await session.Lock(cancellation);
             return NullValue.Instance;
-        }, true, "Power");
+        }, true);
         registry.FunctionTaskSlot(owner, "Suspend()", "Suspends the machine.", async (_, cancellation) =>
         {
-            accessor.Current.Permissions.Require("Power", "Suspending the machine");
+            accessor.Current.RequireMachine("Suspending the machine");
             await session.Suspend(cancellation);
             return NullValue.Instance;
-        }, true, "Power");
+        }, true);
         registry.FunctionTaskSlot(owner, "PowerOff()", "Powers the machine off.", async (_, cancellation) =>
         {
-            accessor.Current.Permissions.Require("Power", "Powering off the machine");
+            accessor.Current.RequireMachine("Powering off the machine");
             await session.PowerOff(cancellation);
             return NullValue.Instance;
-        }, true, "Power");
+        }, true);
         registry.FunctionTaskSlot(owner, "Reboot()", "Reboots the machine.", async (_, cancellation) =>
         {
-            accessor.Current.Permissions.Require("Power", "Rebooting the machine");
+            accessor.Current.RequireMachine("Rebooting the machine");
             await session.Reboot(cancellation);
             return NullValue.Instance;
-        }, true, "Power");
+        }, true);
         registry.FunctionTaskSlot(owner, "Open(target)", "Opens a file or URL with the default application.", async (arguments, cancellation) =>
         {
             IInstanceContext context = accessor.Current;
-            context.Permissions.Require("Shell", "Opening a target");
+            context.RequireMachine("Opening a target");
             await opener.Open(Target(arguments.Text(0), context), cancellation);
             return NullValue.Instance;
-        }, true, "Shell");
+        }, true);
     }
 }

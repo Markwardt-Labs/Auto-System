@@ -127,9 +127,9 @@ public sealed class DesktopRegistrationTests : IDisposable
     }
 
     [Fact]
-    public async Task ADesktopFunctionWithoutPermissionIsDeniedByTheRealHostServices()
+    public async Task ADesktopFunctionIsDeniedToAnIsolatedInstanceByTheRealHostServices()
     {
-        IInstanceContext context = fixture.Context(new PermissionGrant { Permissions = UnitHost.Set("Dbus") });
+        IInstanceContext context = fixture.Context(isolated: true);
         ScriptException error = await Assert.ThrowsAsync<ScriptException>(async () => await fixture.Call(context, "Desktop", "TypeText", new TextValue("x")));
         Assert.Equal("PermissionError", error.Error.Kind.Name);
     }
@@ -137,7 +137,7 @@ public sealed class DesktopRegistrationTests : IDisposable
     [Fact]
     public async Task TheTestSessionBusIsNeverTheRealOne()
     {
-        IInstanceContext context = fixture.Context(new PermissionGrant { Permissions = UnitHost.Set("Dbus") });
+        IInstanceContext context = fixture.Context();
         ScriptException error = await Assert.ThrowsAsync<ScriptException>(async () => await fixture.Call(context, "Dbus", "ListServices", BuiltinEnumerations.Find("MessageBus")!.Member("Session")));
         Assert.Equal("ProcessError", error.Error.Kind.Name);
         Assert.Contains("NoServer", error.Message);

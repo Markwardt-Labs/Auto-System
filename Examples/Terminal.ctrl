@@ -5,7 +5,6 @@ import "../System/Lib/TerminalView"
 application
   Name: "Terminal"
   Description: "A shell in a window"
-  Permissions: [.Shell, .ClipboardRead, .ClipboardWrite]
 
 state session: TerminalSession = Terminal.Open(["/bin/sh"])
 

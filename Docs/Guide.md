@@ -6,7 +6,7 @@ Everything needed to write a correct Control Script file, on one page. `ctrl doc
 
 Top level, in this order (advisory, all optional): `application` metadata, `import` lines, `enumeration` and `record` declarations, `state`, `derive`, functions, timers and services, `on Start`, components, windows or a `tray`, then `test` entities. Top-level names can be used before they are declared. A file with a `function Main()` runs it at start. A file with a window opens it. The instance ends when nothing is left to do.
 
-`application` takes `Name`, `Description`, `Singleton`, `KeepAlive` and `Permissions`. Permissions are `Shell`, `ReadFiles`, `WriteFiles`, `RunScripts`, `ClipboardRead`, `ClipboardWrite`, `Environment`, `Network`, `Dbus`, `ReadWindows`, `ControlWindows`, `ControlInput`, `CaptureScreen`, `GlobalHotkeys`, `ReadProcesses`, `ReadStore`, `WriteStore`, `Power`, `Compositor` and `Agents`, written `Permission.Shell`. Notifications, `Storage`, `Format`, `Time` and most system information need none. Declare only what the script uses: a script in a trusted folder gets at most that folder's ceiling, and leaving `Permissions` out asks the user for everything.
+`application` takes `Name`, `Description`, `Singleton` and `KeepAlive`. A script needs no permissions or approval: it runs at once and can do whatever the user running it can.
 
 ## Syntax in one screen
 
@@ -127,7 +127,7 @@ window MainWindow
 | Hash, ids | `Hash.ComputeFile(path)`, `Hash.Compute(value)`, `Base64`, `Uuid.New()` |
 | Web, database | `Http.GetJson(url)`, `Http.Post`, `Database.Open(path)` then `Query`, `Execute` |
 | Remember settings | `state name = initial persisted`, or `Storage` |
-| Share data between scripts | `state theme = .Dark shared "ui/theme"`, or `DataStore.Get(key)`, `Set`, `Update`, `Watch`, `Collection(name)` (permissions `ReadStore`, `WriteStore`) |
+| Share data between scripts | `state theme = .Dark shared "ui/theme"`, or `DataStore.Get(key)`, `Set`, `Update`, `Watch`, `Collection(name)` |
 | Style controls and windows | `style for Button`, `style Primary for Button`, parts such as `Thumb`, themes with type styles, `Decorated: false` with `TitleBar` |
 | System facts | `System.Disks()`, `System.Memory()`, `System.Processes()`, `System.Battery()` |
 | Show text for humans | `Format.Bytes`, `Format.Percent`, `Format.Relative`, `Format.Number` |

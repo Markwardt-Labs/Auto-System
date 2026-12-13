@@ -27,11 +27,11 @@ public sealed class DaemonLauncherTests
     }
 
     [Fact]
-    public void PassesHeadlessAndAllow()
+    public void PassesHeadless()
     {
-        new DaemonLauncher(environment, starter.Object).Launch("agent", new RuntimeStart { Headless = true, Allow = ["Shell", "Network"] });
+        new DaemonLauncher(environment, starter.Object).Launch("agent", new RuntimeStart { Headless = true });
 
-        Assert.Equal(["daemon", "--foreground", "--runtime", "agent", "--headless", "--allow", "Shell", "--allow", "Network"], Arguments());
+        Assert.Equal(["daemon", "--foreground", "--runtime", "agent", "--headless"], Arguments());
     }
 
     [Fact]

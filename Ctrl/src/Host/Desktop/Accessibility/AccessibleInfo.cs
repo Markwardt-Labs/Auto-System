@@ -31,7 +31,7 @@ internal sealed record AccessibleInfo
     public bool IsFocused { get; init; }
 
     /// <summary>
-    /// Gets whether the element is a password field, whose text is never reported.
+    /// Gets whether the element is a password field.
     /// </summary>
     public bool IsPassword { get; init; }
 

@@ -6,7 +6,7 @@ namespace Markwardt.ControlScript;
 internal enum InstanceStatus
 {
     /// <summary>
-    /// The program is loading, waiting for approval, or running its top-level code and start handlers.
+    /// The program is loading or running its top-level code and start handlers.
     /// </summary>
     Starting,
 

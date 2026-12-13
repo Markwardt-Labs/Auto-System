@@ -57,11 +57,6 @@ internal sealed record BuiltinFunction
     public bool Suspends { get; init; }
 
     /// <summary>
-    /// Gets the name of the <c>Permission</c> member a call needs, or <see langword="null" />.
-    /// </summary>
-    public string? Permission { get; init; }
-
-    /// <summary>
     /// Gets or sets the replacement a test installed with <c>Automation.Stub</c>, which receives the matched arguments instead of <see cref="Implementation"/>, or <see langword="null" />.
     /// </summary>
     public IFunctionStub? Stub { get; set; }

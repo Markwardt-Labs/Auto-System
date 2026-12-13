@@ -1,7 +1,7 @@
 namespace Markwardt.ControlScript;
 
 /// <summary>
-/// A state store whose target is chosen after the program was loaded: the program must be loaded and approved before the instance context that the real store belongs to exists.
+/// A state store whose target is chosen after the program was loaded: the program must be loaded before the instance context that the real store belongs to exists.
 /// </summary>
 internal interface IForwardingStateStore : IStateStore
 {
@@ -25,7 +25,7 @@ internal sealed class ForwardingStateStore : IForwardingStateStore
     /// <inheritdoc />
     public IStateStore? Target { get; set; }
 
-    private IStateStore Required => Target ?? throw ScriptException.UnsupportedError("The saved states of the instance are not available before it is approved");
+    private IStateStore Required => Target ?? throw ScriptException.UnsupportedError("The saved states of the instance are not available before it is prepared");
 
     /// <inheritdoc />
     public ValueTask<ScriptValue?> Load(StateKey key, CancellationToken cancellation = default)

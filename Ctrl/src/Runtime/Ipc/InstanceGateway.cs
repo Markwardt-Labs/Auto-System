@@ -6,7 +6,7 @@ namespace Markwardt.ControlScript;
 internal interface IInstanceGateway
 {
     /// <summary>
-    /// Starts a file as an instance, after analysis and the trust check.
+    /// Starts a file as an instance, after analysis.
     /// </summary>
     /// <param name="request">The request.</param>
     /// <param name="cancellation">A token cancelling the call, and the wait when the request waits.</param>
@@ -43,10 +43,9 @@ internal interface IInstanceGateway
     /// </summary>
     /// <param name="code">The expression or statements.</param>
     /// <param name="instance">The instance id or name, or null.</param>
-    /// <param name="allow">Permission names requested for a throwaway instance.</param>
     /// <param name="cancellation">A token cancelling the call.</param>
     /// <returns>The value as JSON.</returns>
-    ValueTask<JsonNode?> Eval(string code, string? instance, IReadOnlyList<string> allow, CancellationToken cancellation = default);
+    ValueTask<JsonNode?> Eval(string code, string? instance, CancellationToken cancellation = default);
 
     /// <summary>
     /// Calls a public function of an instance, or of a throwaway instance of a file.
@@ -111,15 +110,6 @@ internal interface IInstanceGateway
     /// <param name="cancellation">A token cancelling the call.</param>
     /// <returns>The report with one outcome per test.</returns>
     ValueTask<TestReport> Test(TestRunRequest request, CancellationToken cancellation = default);
-
-    /// <summary>
-    /// Handles a trust request or query.
-    /// </summary>
-    /// <param name="action">One of <c>list</c>, <c>request</c> or <c>remove</c>.</param>
-    /// <param name="path">The file or folder, for <c>request</c> and <c>remove</c>.</param>
-    /// <param name="cancellation">A token cancelling the call.</param>
-    /// <returns>The outcome as JSON.</returns>
-    ValueTask<JsonNode> Trust(string action, string? path, CancellationToken cancellation = default);
 
     /// <summary>
     /// Stops every instance, for shutdown.

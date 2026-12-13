@@ -20,8 +20,6 @@ internal interface ITestEnvironmentFactory
 /// <param name="screenshots">The default folder for failure screenshots.</param>
 internal sealed class TestEnvironmentFactory(IWindowHostProvider hosts, string screenshots) : ITestEnvironmentFactory
 {
-    private readonly IPermissionCatalog catalog = new PermissionCatalog();
-    private readonly string[] restricted = ["Shell", "Network", "Dbus", "Power", "Compositor", "Agents", "ReadWindows", "ControlWindows", "ControlInput", "CaptureScreen", "GlobalHotkeys", "ClipboardWrite"];
 
     /// <inheritdoc />
     public async ValueTask<ITestEnvironment> Create(TestRunRequest request, CancellationToken cancellation = default)
@@ -38,7 +36,6 @@ internal sealed class TestEnvironmentFactory(IWindowHostProvider hosts, string s
             Host = host,
             Router = router,
             Clock = clock,
-            Approval = new AutomaticApproval(),
             Hosts = new SharedWindowHostProvider(hosts),
             WatchFiles = false,
         });
@@ -52,8 +49,7 @@ internal sealed class TestEnvironmentFactory(IWindowHostProvider hosts, string s
             StartedBy = "test",
             Detached = true,
             WorkingDirectory = request.WorkingDirectory,
-            Allow = request.Live ? catalog.HeadlessDenied : null,
-            Ceiling = request.Live ? null : catalog.All.Where(permission => !restricted.Contains(permission)).ToHashSet(StringComparer.Ordinal),
+            Isolated = !request.Live,
         };
         try
         {

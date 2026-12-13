@@ -27,20 +27,18 @@ public sealed class HttpLibraryTests
     [Fact]
     public async Task GetBuildsTheRequestAndReturnsAResponseRecord()
     {
-        RecordValue response = (RecordValue)await Call("Get", [V.S("https://example.com/path?x=1")], ("query", V.M(("q", V.S("a b")))), ("headers", V.M(("Accept", V.S("text/plain")))), ("timeout", V.Sec(5)), ("allowLocal", V.B(true)), ("maximumBytes", V.I(100)));
+        RecordValue response = (RecordValue)await Call("Get", [V.S("https://example.com/path?x=1")], ("query", V.M(("q", V.S("a b")))), ("headers", V.M(("Accept", V.S("text/plain")))), ("timeout", V.Sec(5)), ("maximumBytes", V.I(100)));
         HttpRequestSpec spec = captured!;
         Assert.Equal("GET", spec.Method);
         Assert.Equal("https://example.com/path?x=1&q=a%20b", spec.Url.AbsoluteUri);
         Assert.Equal("text/plain", spec.Headers["Accept"]);
         Assert.Equal(TimeSpan.FromSeconds(5), spec.Timeout);
-        Assert.True(spec.AllowLocal);
         Assert.Equal(100, spec.MaximumBytes);
         Assert.Null(spec.Body);
         V.Eq(V.B(true), response.Get("Success"));
         V.Eq(V.S("body"), response.Get("Text"));
         await Call("Get", [V.S("https://example.com")]);
         Assert.Equal(TimeSpan.FromSeconds(30), captured!.Timeout);
-        Assert.False(captured.AllowLocal);
         Assert.Equal(64_000_000, captured.MaximumBytes);
     }
 
@@ -101,27 +99,31 @@ public sealed class HttpLibraryTests
     }
 
     [Fact]
-    public async Task InvalidUrlsAndMissingNetworkPermissionNeverReachTheFetcher()
+    public async Task InvalidUrlsAndIsolatedInstancesNeverReachTheFetcher()
     {
         await V.ThrowsTask("ValueError", async () => await Call("Get", [V.S("relative/path")]));
-        IInstanceContext offline = host.Context(new PermissionGrant { Permissions = UnitHost.Set("ReadFiles") });
+        IInstanceContext isolated = host.Context(isolated: true);
         foreach (string name in new[] { "Get", "Post", "GetJson" })
         {
-            await V.ThrowsTask("PermissionError", async () => await host.Call(registry, offline, "Http", name, V.S("https://example.com")));
+            await V.ThrowsTask("PermissionError", async () => await host.Call(registry, isolated, "Http", name, V.S("https://example.com")));
         }
 
-        await V.ThrowsTask("PermissionError", async () => await host.Call(registry, offline, "Http", "Send", BuiltinEnumerations.Find("HttpMethod")!.Member("Get"), V.S("https://example.com")));
-        await V.ThrowsTask("PermissionError", async () => await host.Call(registry, offline, "Http", "Download", V.S("https://example.com"), V.S("/work/x")));
+        await V.ThrowsTask("PermissionError", async () => await host.Call(registry, isolated, "Http", "Send", BuiltinEnumerations.Find("HttpMethod")!.Member("Get"), V.S("https://example.com")));
+        await V.ThrowsTask("PermissionError", async () => await host.Call(registry, isolated, "Http", "Download", V.S("https://example.com"), V.S("/work/x")));
         fetcher.Verify(item => item.Send(It.IsAny<HttpRequestSpec>(), It.IsAny<Func<int, Stream?>?>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
-    public async Task DownloadChecksWritePermissionsBeforeFetching()
+    public async Task TheBodyLimitFollowsTheOtherArgumentsByPosition()
     {
-        IInstanceContext networkOnly = host.Context(new PermissionGrant { Permissions = UnitHost.Set("Network") });
-        ScriptException exception = await V.ThrowsTask("PermissionError", async () => await host.Call(registry, networkOnly, "Http", "Download", V.S("https://example.com"), V.S("/work/x")));
-        Assert.Contains("WriteFiles", exception.Message);
-        fetcher.Verify(item => item.Send(It.IsAny<HttpRequestSpec>(), It.IsAny<Func<int, Stream?>?>(), It.IsAny<CancellationToken>()), Times.Never);
+        Respond(200, "1");
+
+        await Call("Get", [V.S("https://example.com"), V.Null, V.Null, V.Sec(1), V.B(false), V.I(11)]);
+        Assert.Equal(11, captured!.MaximumBytes);
+        await Call("GetJson", [V.S("https://example.com"), V.Null, V.Null, V.Sec(1), V.I(12)]);
+        Assert.Equal(12, captured.MaximumBytes);
+        await Call("Post", [V.S("http://127.0.0.1"), V.Null, V.Null, V.Null, V.Null, V.Null, V.Sec(1), V.B(false), V.I(13)]);
+        Assert.Equal(13, captured.MaximumBytes);
     }
 
     [Fact]

@@ -39,9 +39,9 @@ internal sealed class HostFixture : IDisposable
 
     public List<IInstanceContext> Contexts { get; } = [];
 
-    public IInstanceContext Context(PermissionGrant? grant = null, string name = "i1", string application = "TestApp", IConsole? console = null)
+    public IInstanceContext Context(string name = "i1", string application = "TestApp", IConsole? console = null, bool isolated = false)
     {
-        IInstanceContext context = Services.CreateContext(name, Work, (grant ?? new PermissionGrant()) with { ApplicationName = (grant ?? new PermissionGrant()).ApplicationName.Length > 0 ? grant!.ApplicationName : application }, console);
+        IInstanceContext context = Services.CreateContext(name, Work, application, isolated, console);
         Contexts.Add(context);
         return context;
     }

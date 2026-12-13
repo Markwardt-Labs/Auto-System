@@ -135,53 +135,20 @@ public sealed class ReloadIntegrationTests
         await instance.Stop();
     }
 
-    [Fact]
-    public async Task ANewVersionThatDeclaresMorePermissionsWaitsForApprovalAndKeepsOldPermissions()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AReloadThatAddsHostCallsAppliesAtOnce(bool headless)
     {
-        await using RuntimeFixture fixture = new();
-        string first = "state x = 1\n\napplication\n  Permissions: [.ReadFiles]\n  KeepAlive: true\n";
-        string file = fixture.Write("Widen.ctrl", first);
+        await using RuntimeFixture fixture = new(headlessRuntime: headless, runtimeName: headless ? "agent" : "default");
+        string file = fixture.Write("Widen.ctrl", "state x = 1\n\nfunction Greet() => \"none\"\n\napplication\n  KeepAlive: true\n");
         IInstance instance = await fixture.Start(file);
-        File.WriteAllText(file, "state x = 2\n\napplication\n  Permissions: [.ReadFiles, .Shell]\n  KeepAlive: true\n");
-        fixture.Approval.Answer = false;
-        ReloadReport declined = await instance.Reload();
-        Assert.False(declined.Applied);
-        Assert.Contains("approval was declined", declined.RejectedReason);
-        Assert.Equal("1", (await instance.Evaluate("x")).Describe());
-        fixture.Approval.Answer = true;
-        ReloadReport approved = await instance.Reload();
-        Assert.True(approved.Applied);
-        Assert.True(fixture.Approval.Requests[^1].IsReload);
-        Assert.Equal(["ReadFiles", "Shell"], fixture.Approval.Requests[^1].Declared);
-        await instance.Stop();
-    }
+        File.WriteAllText(file, "state x = 2\n\nfunction Greet() => Process.Output([\"echo\", \"hello\"])\n\napplication\n  KeepAlive: true\n");
 
-    [Fact]
-    public async Task ReloadingWithoutAPermissionsListAsksAgain()
-    {
-        await using RuntimeFixture fixture = new();
-        string file = fixture.Write("Omit.ctrl", "application\n  Permissions: [.ReadFiles]\n  KeepAlive: true\n");
-        IInstance instance = await fixture.Start(file);
-        File.WriteAllText(file, "application\n  KeepAlive: true\n");
-        fixture.Approval.Answer = false;
         ReloadReport report = await instance.Reload();
-        Assert.False(report.Applied);
-        Assert.Contains("leaves Permissions out", report.RejectedReason);
-        await instance.Stop();
-    }
 
-    [Fact]
-    public async Task AHeadlessRuntimeRejectsAnUntrustedReload()
-    {
-        await using RuntimeFixture fixture = new(headlessRuntime: true, runtimeName: "agent");
-        fixture.TrustDirectory(fixture.Work, "Network", "ReadFiles");
-        string file = fixture.Write("Headless.ctrl", "state x = 1\n\napplication\n  KeepAlive: true\n");
-        IInstance instance = await fixture.Start(file);
-        File.WriteAllText(file, "state x = 2\n\napplication\n  Permissions: [.Shell]\n  KeepAlive: true\n");
-        ReloadReport report = await instance.Reload();
-        Assert.False(report.Applied);
-        Assert.True(report.WaitingForApproval);
-        Assert.Empty(fixture.Approval.Requests);
+        Assert.True(report.Applied, report.RejectedReason);
+        Assert.Equal("\"hello\"", (await instance.Evaluate("Greet()")).Describe());
         await instance.Stop();
     }
 

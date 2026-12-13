@@ -4,7 +4,7 @@ namespace Markwardt.AutoSystem.Tests;
 [Trait("Category", "Slow")]
 public sealed class ShellReloadTests
 {
-    private static readonly string Scripts = "/run/autosys/system";
+    private static readonly string scripts = "/run/autosys/system";
 
     private static string? FindCtrl()
     {
@@ -15,16 +15,6 @@ public sealed class ShellReloadTests
             .FirstOrDefault();
     }
 
-    // Trust needs folders and files that nobody else can write, whatever the umask here is.
-    private static void Protect(string path)
-    {
-        if (!OperatingSystem.IsWindows())
-        {
-            UnixFileMode mode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead;
-            File.SetUnixFileMode(path, Directory.Exists(path) ? mode | UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute : mode);
-        }
-    }
-
     private static string Install(CompositorHarness harness)
     {
         string source = Path.Combine(ChrootRoot.Repository, "System");
@@ -33,31 +23,36 @@ public sealed class ShellReloadTests
         {
             string copy = Path.Combine(target, Path.GetRelativePath(source, directory));
             Directory.CreateDirectory(copy);
-            Protect(copy);
             foreach (string file in Directory.GetFiles(directory))
             {
-                string destination = Path.Combine(copy, Path.GetFileName(file));
-                File.Copy(file, destination);
-                Protect(destination);
+                File.Copy(file, Path.Combine(copy, Path.GetFileName(file)));
             }
         }
-
-        // The trusted folder and permission ceiling that the image writes for the agent's account.
-        string line = File.ReadLines(Path.Combine(ChrootRoot.Repository, "Scripts", "Image.cs")).Single(text => text.Contains("trustedDirs", StringComparison.Ordinal));
-        string literal = line[line.IndexOf("\"{", StringComparison.Ordinal)..(line.LastIndexOf("\");", StringComparison.Ordinal) + 1)];
-        JsonNode configuration = JsonNode.Parse(JsonSerializer.Deserialize<string>(literal)!)!;
-        configuration["trustedDirs"]![0]!["path"] = Scripts;
-        string folder = Path.Combine(harness.RunDirectory, "home", ".config", "ctrl");
-        Directory.CreateDirectory(folder);
-        File.WriteAllText(Path.Combine(folder, "config.json"), configuration.ToJsonString());
-        Protect(folder);
-        Protect(Path.Combine(folder, "config.json"));
 
         string data = Path.Combine(harness.RunDirectory, "data");
         Directory.CreateDirectory(data);
         File.WriteAllText(Path.Combine(data, "setup-state.json"), "{\"complete\":true}");
         File.WriteAllText(Path.Combine(data, "tour-seen"), string.Empty);
         return target;
+    }
+
+    private static int Reloads(CompositorHarness harness)
+        => harness.Log.Split("Reloaded Shell.ctrl").Length - 1;
+
+    // The windows of a reload are rebuilt, so only what is shown is compared, not the identifiers.
+    private static async Task<string> Windows(CompositorHarness harness)
+        => string.Join(";", (await harness.Client.ListWindows()).Select(window => $"{window.AppId} {window.Title} {window.Width}x{window.Height}").Order(StringComparer.Ordinal));
+
+    private static async Task AnswerOnce(TcpListener server, string body)
+    {
+        using TcpClient client = await server.AcceptTcpClientAsync();
+        await using NetworkStream stream = client.GetStream();
+        using StreamReader reader = new(stream, Encoding.ASCII, leaveOpen: true);
+        while (!string.IsNullOrEmpty(await reader.ReadLineAsync()))
+        {
+        }
+
+        await stream.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n{body}"));
     }
 
     private static void Edit(string file, string old, string replacement)
@@ -102,7 +97,7 @@ public sealed class ShellReloadTests
         await using (harness)
         {
             string system = Install(harness);
-            string command = $"env SDL_VIDEODRIVER=wayland /work/{Path.GetRelativePath(ChrootRoot.Repository, ctrl)} {Scripts}/Shell.ctrl";
+            string command = $"env SDL_VIDEODRIVER=wayland /work/{Path.GetRelativePath(ChrootRoot.Repository, ctrl)} {scripts}/Shell.ctrl";
             await harness.Start("1280x720", shell: command);
             await harness.WaitForWindow(window => window.Role == WindowRole.Control, 30);
             await harness.Client.SetMode(DesktopMode.Control);
@@ -123,13 +118,19 @@ public sealed class ShellReloadTests
             Assert.DoesNotContain("was reset", harness.Log);
             Assert.False(harness.Log.Contains("TypeError", StringComparison.Ordinal), harness.Log);
 
-            // A new permission is for the user to approve, in a window that shows what is asked and its buttons.
-            Edit(Path.Combine(system, "Shell.ctrl"), "    Permission.ReadProcesses]", "    Permission.ReadProcesses,\n    Permission.Network]");
-            WindowInfo approval = await harness.WaitForWindow(window => window.Title == "ctrl: approval", 30);
-            Assert.InRange(approval.Width, 720, 1280);
-            Assert.InRange(approval.Height, 500, 720);
-            await harness.Client.Close(approval.Id);
-            await Until(harness, () => Task.FromResult(harness.Log.Contains("approval was declined", StringComparison.Ordinal)), "the refusal");
+            // A host call the shell never made before applies at once: nothing is asked and no window opens.
+            using TcpListener server = new(IPAddress.Loopback, 0);
+            server.Start();
+            int port = ((IPEndPoint)server.LocalEndpoint).Port;
+            Task answering = AnswerOnce(server, "answered by the test");
+            string windows = await Windows(harness);
+            int reloads = Reloads(harness);
+            File.AppendAllText(Path.Combine(system, "Shell.ctrl"), $"\nservice ReloadProbe\n  constant response = Http.Get(\"http://127.0.0.1:{port}/\")\n  Log.Warning(\"The probe was \" + response.Text)\n");
+            await Until(harness, () => Task.FromResult(harness.Log.Contains("The probe was answered by the test", StringComparison.Ordinal)), "the new host call");
+            await answering;
+            await Until(harness, () => Task.FromResult(Reloads(harness) > reloads), "the reload to finish");
+            await Task.Delay(2000);
+            Assert.Equal(windows, await Windows(harness));
             Assert.False(harness.Log.Contains("TypeError", StringComparison.Ordinal), harness.Log);
         }
     }

@@ -16,7 +16,7 @@ internal interface IScriptProgram : IDisposable
     IScriptModule Entry { get; }
 
     /// <summary>
-    /// Gets every module in dependency order: imports before their importers, the entry last. Each carries the hash of its snapshot for the trust check.
+    /// Gets every module in dependency order: imports before their importers, the entry last. Each carries the hash of its snapshot.
     /// </summary>
     IReadOnlyList<IScriptModule> Modules { get; }
 
@@ -51,7 +51,7 @@ internal interface IScriptProgram : IDisposable
     bool IsInitialized { get; }
 
     /// <summary>
-    /// Evaluates the <c>application</c> properties alone, so the host can read the permissions and the name before any other top-level code runs. <see cref="Initialize"/> does it when it has not happened yet.
+    /// Evaluates the <c>application</c> properties alone, so the host can read the name before any other top-level code runs. <see cref="Initialize"/> does it when it has not happened yet.
     /// </summary>
     /// <param name="cancellation">Cancels the evaluation.</param>
     /// <returns>The metadata, or <see langword="null" /> when the entry file declares none.</returns>
@@ -192,8 +192,7 @@ internal sealed class ScriptProgram(IScriptModule entry, IReadOnlyList<IScriptMo
         Dictionary<string, ScriptValue> values = [];
         foreach (PropertyItemSyntax property in syntax.Properties)
         {
-            ScriptType? expected = property.Name == "Permissions" ? ScriptType.ListOf(ScriptType.ForEnumeration(BuiltinEnumerations.Permission)) : null;
-            values[property.Name] = await Evaluator.Evaluate(property.Value, Entry.Scope, expected, "application", cancellation);
+            values[property.Name] = await Evaluator.Evaluate(property.Value, Entry.Scope, null, "application", cancellation);
         }
 
         Application = new ApplicationDefinition { Name = "application", ModulePath = EntryPath, Scope = Entry.Scope, Span = syntax.Span, Documentation = syntax.Documentation, Syntax = syntax, Values = values };

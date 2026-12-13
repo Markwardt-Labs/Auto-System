@@ -6,7 +6,6 @@ import Page, RemovableList, Confirm from "Kit/Widgets"
 
 application
   Name: "Kit Contacts"
-  Permissions: []
 
 record Contact
   Email: Text key

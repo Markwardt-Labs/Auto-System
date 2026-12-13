@@ -209,9 +209,9 @@ public sealed class TerminalIntegrationTests : IDisposable
         => await V.ThrowsTask("ProcessError", async () => await fixture.Call(context, "Terminal", "Open", V.Strings("definitely-not-a-program-xyz")));
 
     [PtyFact]
-    public async Task TheShellPermissionIsRequired()
+    public async Task AnIsolatedInstanceOpensNoTerminal()
     {
-        IInstanceContext limited = fixture.Context(new PermissionGrant { Permissions = new HashSet<string> { "ReadFiles" } });
-        await V.ThrowsTask("PermissionError", async () => await fixture.Call(limited, "Terminal", "Open", V.Strings("/bin/sh")));
+        IInstanceContext isolated = fixture.Context(name: "isolated", isolated: true);
+        await V.ThrowsTask("PermissionError", async () => await fixture.Call(isolated, "Terminal", "Open", V.Strings("/bin/sh")));
     }
 }

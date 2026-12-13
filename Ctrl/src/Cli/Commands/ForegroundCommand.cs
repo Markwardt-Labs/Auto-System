@@ -10,7 +10,7 @@ internal sealed class ForegroundCommand(ICliServices services) : ICommand
     public CommandSpec Spec { get; } = new()
     {
         Name = "<file>",
-        Usage = "[--daemon] [--headless] [--allow <Permission>,...] <file.ctrl> [args...]",
+        Usage = "[--daemon] [--headless] <file.ctrl> [args...]",
         Summary = "Runs a file in the foreground; everything after the file goes to the script (--help asks it for its usage)",
         MinimumPositionals = 1,
         PassThroughAfterFirst = true,
@@ -18,7 +18,6 @@ internal sealed class ForegroundCommand(ICliServices services) : ICommand
         [
             new() { Name = "daemon", Description = "run in a background runtime, started if none is listening" },
             new() { Name = "headless", Description = "render windows only offscreen" },
-            new() { Name = "allow", TakesValue = true, Repeatable = true, Description = "permissions a headless run may grant" },
         ],
     };
 
@@ -55,8 +54,7 @@ internal sealed class ForegroundCommand(ICliServices services) : ICommand
     private async ValueTask<int> RunHere(CommandInvocation invocation, string file, CancellationToken interrupted)
     {
         bool headless = invocation.Arguments.Has("headless") || !services.Environment.HasDisplay;
-        string[] allow = [.. invocation.Arguments.Values("allow").SelectMany(value => value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))];
-        await using IRuntimeHost host = services.Hosts.Create(new RuntimeHostOptions { RuntimeName = invocation.Options.Runtime, Headless = headless, Allow = allow });
+        await using IRuntimeHost host = services.Hosts.Create(new RuntimeHostOptions { RuntimeName = invocation.Options.Runtime, Headless = headless });
         IProgramRunner runner = new ProgramRunner(host.Manager, host.Host.Log, services.Tooling, services.Files);
         StartRequest request = new()
         {

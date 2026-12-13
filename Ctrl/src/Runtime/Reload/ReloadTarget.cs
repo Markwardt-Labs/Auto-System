@@ -21,11 +21,6 @@ internal interface IReloadTarget : IEntityContext
     ApplicationDefinition? Application { get; set; }
 
     /// <summary>
-    /// Gets the grant the instance is enforced with, which a reload cannot widen.
-    /// </summary>
-    PermissionGrant Grant { get; }
-
-    /// <summary>
     /// Gets the loader that reads the files again.
     /// </summary>
     IProgramLoader Loader { get; }
@@ -46,11 +41,6 @@ internal interface IReloadTarget : IEntityContext
     IUiRuntime? Ui { get; }
 
     /// <summary>
-    /// Gets whether the runtime is headless and never approves anything by itself.
-    /// </summary>
-    bool NeverApproves { get; }
-
-    /// <summary>
     /// Analyzes a loaded program from its snapshot.
     /// </summary>
     /// <param name="program">The program.</param>
@@ -59,7 +49,7 @@ internal interface IReloadTarget : IEntityContext
     ValueTask<AnalysisResult> Analyze(IScriptProgram program, CancellationToken cancellation = default);
 
     /// <summary>
-    /// Evaluates the <c>application</c> entity of a program in a context without permissions.
+    /// Evaluates the <c>application</c> entity of a program before anything else of it runs.
     /// </summary>
     /// <param name="program">The program.</param>
     /// <param name="cancellation">Cancels the evaluation.</param>
@@ -78,17 +68,6 @@ internal interface IReloadTarget : IEntityContext
     /// </summary>
     /// <param name="ui">The runtime.</param>
     void UseUi(IUiRuntime ui);
-
-    /// <summary>
-    /// Asks the user to approve a new version while the running one stays active.
-    /// </summary>
-    /// <param name="decision">The trust decision.</param>
-    /// <param name="declared">The permissions the new version declares, or <see langword="null" /> when it declares none.</param>
-    /// <param name="reason">Why approval is needed.</param>
-    /// <param name="isReload">Whether this is a reload.</param>
-    /// <param name="cancellation">Cancels the wait.</param>
-    /// <returns>Whether the user approved.</returns>
-    ValueTask<bool> RequestApproval(TrustDecision decision, IReadOnlyList<string>? declared, string reason, bool isReload, CancellationToken cancellation = default);
 
     /// <summary>
     /// Writes a log entry.

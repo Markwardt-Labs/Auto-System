@@ -48,13 +48,6 @@ internal interface ILibraryCatalog
     IReadOnlyList<string>? EnumerationMembers(string name);
 
     /// <summary>
-    /// Gets the permissions a built-in call needs, from the documented permission table.
-    /// </summary>
-    /// <param name="qualifiedName">The qualified function name, such as <c>FileSystem.ReadText</c>.</param>
-    /// <returns>The permissions, empty when the call needs none.</returns>
-    IReadOnlyList<string> PermissionsFor(string qualifiedName);
-
-    /// <summary>
     /// Checks whether a built-in call suspends the calling task.
     /// </summary>
     /// <param name="qualifiedName">The qualified function name.</param>
@@ -110,68 +103,10 @@ internal sealed class LibraryCatalog : ILibraryCatalog
     {
         ["WindowButton"] = ["Minimize", "Maximize", "Close"],
         ["StoreChangeKind"] = ["Set", "Removed"],
-        ["Permission"] = ["Shell", "ReadFiles", "WriteFiles", "RunScripts", "ClipboardRead", "ClipboardWrite", "Environment", "Network", "Dbus", "ReadWindows", "ControlWindows", "ControlInput", "CaptureScreen", "GlobalHotkeys", "ReadProcesses", "ReadStore", "WriteStore", "Power", "Compositor", "Agents"],
-    };
-
-    private readonly Dictionary<string, string[]> permissions = new(StringComparer.Ordinal)
-    {
-        ["System.SendSignal"] = ["Shell"],
-        ["System.Open"] = ["Shell"],
-        ["Hash.ComputeFile"] = ["ReadFiles"],
-        ["Database.Open"] = ["ReadFiles", "WriteFiles"],
-        ["Http.Download"] = ["Network", "WriteFiles"],
-        ["Runtime.Start"] = ["RunScripts"],
-        ["Runtime.Execute"] = ["RunScripts"],
-        ["Runtime.Instances"] = ["RunScripts"],
-        ["Runtime.FindInstance"] = ["RunScripts"],
-        ["Desktop.Clipboard.Read"] = ["ClipboardRead"],
-        ["Desktop.Clipboard.Write"] = ["ClipboardWrite"],
-        ["Desktop.Clipboard.Clear"] = ["ClipboardWrite"],
-        ["Desktop.Windows"] = ["ReadWindows"],
-        ["Desktop.FindWindow"] = ["ReadWindows"],
-        ["Desktop.FindApplication"] = ["ReadWindows"],
-        ["Desktop.PointerPosition"] = ["ReadWindows"],
-        ["Accessibility.Applications"] = ["ReadWindows"],
-        ["Accessibility.Find"] = ["ReadWindows"],
-        ["Accessibility.FindAll"] = ["ReadWindows"],
-        ["Desktop.FocusWindow"] = ["ControlWindows"],
-        ["Desktop.CloseWindow"] = ["ControlWindows"],
-        ["Desktop.MinimizeWindow"] = ["ControlWindows"],
-        ["Desktop.MaximizeWindow"] = ["ControlWindows"],
-        ["Desktop.RestoreWindow"] = ["ControlWindows"],
-        ["Desktop.MoveWindow"] = ["ControlWindows"],
-        ["Desktop.Launch"] = ["ControlWindows"],
-        ["Desktop.SendKey"] = ["ControlInput"],
-        ["Desktop.TypeText"] = ["ControlInput"],
-        ["Desktop.MovePointer"] = ["ControlInput"],
-        ["Desktop.ClickPointer"] = ["ControlInput"],
-        ["Desktop.ScrollPointer"] = ["ControlInput"],
-        ["Desktop.Screenshot"] = ["CaptureScreen"],
-        ["Desktop.RegisterHotkey"] = ["GlobalHotkeys"],
-        ["System.Processes"] = ["ReadProcesses"],
-        ["DataStore.Get"] = ["ReadStore"],
-        ["DataStore.Exists"] = ["ReadStore"],
-        ["DataStore.Keys"] = ["ReadStore"],
-        ["DataStore.Watch"] = ["ReadStore"],
-        ["DataStore.Set"] = ["WriteStore"],
-        ["DataStore.Remove"] = ["WriteStore"],
-        ["DataStore.Update"] = ["ReadStore", "WriteStore"],
-        ["DataStore.Transaction"] = ["ReadStore", "WriteStore"],
-        ["System.Lock"] = ["Power"],
-        ["System.Suspend"] = ["Power"],
-        ["System.PowerOff"] = ["Power"],
-        ["System.Reboot"] = ["Power"],
-        ["Compositor.Call"] = ["Compositor"],
-        ["Compositor.Events"] = ["Compositor"],
-        ["Compositor.Thumbnail"] = ["Compositor"],
-        ["Compositor.SocketPath"] = ["Compositor"],
-        ["Terminal.Open"] = ["Shell"],
     };
 
     private readonly Dictionary<string, string> keys = new() { ["DiskInformation"] = "Mount", ["DirectoryEntry"] = "Path", ["DesktopWindow"] = "Identifier", ["ProcessInformation"] = "ProcessId" };
 
-    private readonly HashSet<string> fileReads = ["ReadText", "ReadLines", "ReadBytes", "Exists", "IsFile", "IsDirectory", "ListDirectory", "Glob", "GetInformation", "Watch"];
-    private readonly HashSet<string> fileWrites = ["WriteText", "AppendText", "WriteBytes", "CreateDirectory", "Remove", "MoveToTrash", "Copy", "Move", "CreateTemporaryDirectory"];
     private readonly HashSet<string> noSuspendDesktop = ["Supports", "Capabilities", "SessionKind", "Environment"];
     private readonly HashSet<string> untrusted =
     [
@@ -224,36 +159,6 @@ internal sealed class LibraryCatalog : ILibraryCatalog
     /// <inheritdoc />
     public IReadOnlyList<string>? EnumerationMembers(string name)
         => enumerations.GetValueOrDefault(name);
-
-    /// <inheritdoc />
-    public IReadOnlyList<string> PermissionsFor(string qualifiedName)
-    {
-        if (permissions.TryGetValue(qualifiedName, out string[]? listed))
-        {
-            return listed;
-        }
-
-        string[] parts = qualifiedName.Split('.');
-        if (parts.Length != 2)
-        {
-            return [];
-        }
-
-        return (parts[0], parts[1]) switch
-        {
-            ("Process", "FindExecutable") => [],
-            ("Process", _) => ["Shell"],
-            ("Environment", _) => ["Environment"],
-            ("Http", _) => ["Network"],
-            ("Dbus", _) => ["Dbus"],
-            ("Sessions" or "Agents" or "Providers" or "Questions" or "Setup" or "FirstRun" or "Boot" or "Tour", _) => ["Agents"],
-            ("FileSystem", string name) when fileReads.Contains(name) => ["ReadFiles"],
-            ("FileSystem", string name) when fileWrites.Contains(name) => ["WriteFiles"],
-            ("Json" or "Yaml" or "Toml" or "Csv" or "Xml", "ReadFile") => ["ReadFiles"],
-            ("Json" or "Yaml" or "Toml" or "Csv" or "Xml", "WriteFile") => ["WriteFiles"],
-            _ => [],
-        };
-    }
 
     /// <inheritdoc />
     public bool Suspends(string qualifiedName)

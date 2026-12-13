@@ -109,37 +109,34 @@ public sealed class RuntimeLibraryTests
         await detached.Stop();
     }
 
-    [Fact]
-    public async Task StartWithoutRunScriptsIsAPermissionError()
+    [Theory]
+    [InlineData(false, "ran")]
+    [InlineData(true, "PermissionError")]
+    public async Task AChildIsIsolatedOnlyWhenItsParentIs(bool isolated, string expected)
     {
         await using RuntimeFixture fixture = new();
-        string child = fixture.Write("Child.ctrl", "function Main()\n  1\n");
-        string parent = fixture.Write("Parent.ctrl", $"application\n  Permissions: [.ReadFiles]\n\nfunction Main()\n  Runtime.Start(\"{child}\")\n");
-        InstanceOutcome outcome = await fixture.Run(parent);
-        Assert.Equal(InstanceStatus.Failed, outcome.Status);
-        Assert.Equal("PermissionError", outcome.Error!.Kind.Name);
+        string grandchild = fixture.Write("Grandchild.ctrl", "function Main()\n  try\n    Process.Run([\"true\"])\n    Runtime.SetResult(\"ran\")\n  catch failure\n    Runtime.SetResult(\"{failure.Kind}\")\n");
+        string child = fixture.Write("Child.ctrl", $"function Main()\n  Runtime.SetResult(Runtime.Execute(\"{grandchild}\"))\n");
+        string parent = fixture.Write("Parent.ctrl", $"function Main()\n  Runtime.SetResult(Runtime.Execute(\"{child}\"))\n");
+
+        IInstance instance = await fixture.Manager.Start(new StartRequest { File = parent, Headless = true, Isolated = isolated });
+        InstanceOutcome outcome = await instance.Wait().AsTask().WaitAsync(TimeSpan.FromSeconds(20));
+
+        Assert.Equal($"\"{expected}\"", outcome.Result!.Describe());
     }
 
     [Fact]
-    public async Task AChildGetsTheIntersectionOfItsParentsPermissionsAndItsOwn()
-    {
-        await using RuntimeFixture fixture = new();
-        string child = fixture.Write("Child.ctrl", "application\n  Permissions: [.Shell, .Network]\n\nfunction Main()\n  Runtime.SetResult([Probe.Has(\"Shell\"), Probe.Has(\"Network\"), Probe.Has(\"ReadFiles\")])\n");
-        string parent = fixture.Write("Parent.ctrl", $"application\n  Permissions: [.RunScripts, .Network]\n\nfunction Main()\n  Runtime.SetResult(Runtime.Execute(\"{child}\"))\n");
-        InstanceOutcome outcome = await fixture.Run(parent);
-        Assert.Equal("[false, true, false]", outcome.Result!.Describe());
-    }
-
-    [Fact]
-    public async Task ACallerCannotCallAnInstanceThatIsNotCallableAndNotItsChild()
+    public async Task AnyInstanceMayCallAnyOtherInstance()
     {
         await using RuntimeFixture fixture = new();
         string target = fixture.Write("Target.ctrl", "function Secret()\n  1\n\napplication\n  KeepAlive: true\n");
-        IInstance victim = await fixture.Start(target);
-        string caller = fixture.Write("Caller.ctrl", $"application\n  Permissions: [.RunScripts]\n\nfunction Main()\n  constant found = Runtime.FindInstance(\"{victim.Id}\")\n  found.Call(\"Secret\")\n");
+        IInstance other = await fixture.Start(target);
+        string caller = fixture.Write("Caller.ctrl", $"function Main()\n  constant found = Runtime.FindInstance(\"{other.Id}\")\n  Runtime.SetResult(found.Call(\"Secret\"))\n");
+
         InstanceOutcome outcome = await fixture.Run(caller);
-        Assert.Equal("PermissionError", outcome.Error!.Kind.Name);
-        await victim.Stop();
+
+        Assert.Equal("1", outcome.Result!.Describe());
+        await other.Stop();
     }
 
     [Fact]
@@ -147,7 +144,7 @@ public sealed class RuntimeLibraryTests
     {
         await using RuntimeFixture fixture = new();
         IInstance other = await fixture.Start(Path.Combine(RuntimeFixture.Examples(), "Counter.ctrl"));
-        string file = fixture.Write("Lister.ctrl", $"application\n  Permissions: [.RunScripts]\n\nfunction Main()\n  Runtime.SetResult(Map(count: Runtime.Instances().Length, found: Runtime.FindInstance(\"{other.Id}\").Name, missing: Runtime.FindInstance(\"nope\"), me: Runtime.CurrentInstance.Name, parent: Runtime.ParentInstance))\n");
+        string file = fixture.Write("Lister.ctrl", $"function Main()\n  Runtime.SetResult(Map(count: Runtime.Instances().Length, found: Runtime.FindInstance(\"{other.Id}\").Name, missing: Runtime.FindInstance(\"nope\"), me: Runtime.CurrentInstance.Name, parent: Runtime.ParentInstance))\n");
         InstanceOutcome outcome = await fixture.Run(file);
         Assert.Equal("Map(count: 2, found: \"Counter\", missing: null, me: \"Lister\", parent: null)", outcome.Result!.Describe());
         await other.Stop();
@@ -157,8 +154,8 @@ public sealed class RuntimeLibraryTests
     public async Task ValuesThatCannotCrossAnInstanceBoundaryAreRejected()
     {
         await using RuntimeFixture fixture = new();
-        string child = fixture.Write("Child.ctrl", "on Message(value)\n  Print(value)\n\napplication\n  Callable: true\n  KeepAlive: true\n");
-        string parent = fixture.Write("Parent.ctrl", $"application\n  Permissions: [.RunScripts]\n\nfunction Main()\n  constant child = Runtime.Start(\"{child}\")\n  child.Send(Print)\n");
+        string child = fixture.Write("Child.ctrl", "on Message(value)\n  Print(value)\n\napplication\n  KeepAlive: true\n");
+        string parent = fixture.Write("Parent.ctrl", $"function Main()\n  constant child = Runtime.Start(\"{child}\")\n  child.Send(Print)\n");
         InstanceOutcome outcome = await fixture.Run(parent);
         Assert.Equal("TypeError", outcome.Error!.Kind.Name);
     }
@@ -167,10 +164,24 @@ public sealed class RuntimeLibraryTests
     public async Task AChildCannotNestMoreThanFourLevels()
     {
         await using RuntimeFixture fixture = new();
-        string file = fixture.Write("Deep.ctrl", "application\n  Permissions: [.RunScripts]\n\nfunction Main()\n  constant depth = ToInteger(arguments.First())\n  Runtime.Execute(Runtime.File, [ToText(depth + 1)])\n");
+        string file = fixture.Write("Deep.ctrl", "function Main()\n  constant depth = ToInteger(arguments.First())\n  Runtime.Execute(Runtime.File, [ToText(depth + 1)])\n");
         InstanceOutcome outcome = await fixture.Run(file, "0");
         Assert.Equal(InstanceStatus.Failed, outcome.Status);
         Assert.Contains("nest at most 4", outcome.Error!.Message);
+    }
+
+    [Fact]
+    public async Task OnlyTheEntryFilesApplicationApplies()
+    {
+        await using RuntimeFixture fixture = new();
+        fixture.Write("Lib.ctrl", "application\n  Name: \"Lib\"\n  KeepAlive: true\n");
+        string file = fixture.Write("Entry.ctrl", "import \"Lib.ctrl\"\n\napplication\n  Name: \"Entry\"\n");
+
+        IInstance instance = await fixture.Start(file);
+        InstanceOutcome outcome = await instance.Wait().AsTask().WaitAsync(TimeSpan.FromSeconds(20));
+
+        Assert.Equal("Entry", instance.Name);
+        Assert.Equal(InstanceStatus.Stopped, outcome.Status);
     }
 
     [Fact]
@@ -178,7 +189,7 @@ public sealed class RuntimeLibraryTests
     {
         await using RuntimeFixture fixture = new();
         string child = fixture.Write("Child.ctrl", "function Main()\n  Runtime.SetResult(Map(value: 5))\n  Exit(0)\n");
-        string parent = fixture.Write("Parent.ctrl", $"application\n  Permissions: [.RunScripts]\n\nfunction Main()\n  Runtime.SetResult(Runtime.Execute(\"{child}\").value + 1)\n");
+        string parent = fixture.Write("Parent.ctrl", $"function Main()\n  Runtime.SetResult(Runtime.Execute(\"{child}\").value + 1)\n");
         InstanceOutcome outcome = await fixture.Run(parent);
         Assert.Equal("6", outcome.Result!.Describe());
     }

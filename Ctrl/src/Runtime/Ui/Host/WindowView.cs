@@ -53,11 +53,6 @@ internal sealed class WindowView : IWindowSurface
     /// </summary>
     public IUiThemeService Themes { get; }
 
-    /// <summary>
-    /// Gets or sets the test that tells whether an approval is pending, while which <c>AlwaysOnTop</c> and <c>FullScreen</c> are ignored.
-    /// </summary>
-    public Func<bool>? ApprovalPending { get; set; }
-
     /// <inheritdoc />
     public IPlatformWindow Platform { get; }
 
@@ -144,10 +139,10 @@ internal sealed class WindowView : IWindowSurface
                 Platform.SetDecorated(Flag(values, name, true));
                 break;
             case "AlwaysOnTop":
-                Platform.SetAlwaysOnTop(Flag(values, name, false) && ApprovalPending?.Invoke() != true);
+                Platform.SetAlwaysOnTop(Flag(values, name, false));
                 break;
             case "FullScreen":
-                Platform.SetFullScreen(Flag(values, name, false) && ApprovalPending?.Invoke() != true);
+                Platform.SetFullScreen(Flag(values, name, false));
                 break;
             case "Icon":
                 Platform.SetIcon(values.TryGetValue(name, out ScriptValue? icon) && icon is TextValue path ? path.Text : null);

@@ -267,40 +267,18 @@ public sealed class WindowPropertyTests
     }
 
     [Fact]
-    public async Task ScriptCannotTitleAWindowConsAndGetsTheFileNameInstead()
+    public async Task AScriptMayTitleAWindowCtrl()
     {
         await using UiHarness harness = await UiHarness.Script("""
             window MainWindow
               Title: "ctrl"
               Column
-                Text "x"
+                Button "Rename" => thisWindow.SetTitle("CTRL")
             """);
 
-        Assert.Equal("Main", harness.Window().Title);
-    }
-
-    [Theory]
-    [InlineData("ctrl")]
-    [InlineData("Ctrl")]
-    [InlineData("  CTRL  ")]
-    public async Task CtrlTitleIsRefusedInAnyCase(string title)
-    {
-        await using UiHarness harness = await UiHarness.Script($"window MainWindow\n  Title: \"{title}\"\n  Column\n    Text \"x\"\n");
-
-        Assert.Equal("Main", harness.Window().Title);
-    }
-
-    [Fact]
-    public async Task SetTitleCannotBeUsedToImpersonateCtrlEither()
-    {
-        await using UiHarness harness = await UiHarness.Script("""
-            window MainWindow
-              Column
-                Button "Spoof" => thisWindow.SetTitle("ctrl")
-            """);
-
-        await harness.Click("SpoofButton");
-        Assert.Equal("Main", harness.Window().Title);
+        Assert.Equal("ctrl", harness.Window().Title);
+        await harness.Click("RenameButton");
+        Assert.Equal("CTRL", harness.Window().Title);
     }
 
     [Fact]
@@ -314,78 +292,6 @@ public sealed class WindowPropertyTests
 
         await harness.Click("RenameButton");
         Assert.Equal("Renamed", harness.Window().Title);
-    }
-
-    [Fact]
-    public async Task RuntimeHeaderStripIsFirstInTheWindowAndNotNamedForScripts()
-    {
-        await using UiHarness harness = await UiHarness.Script(
-            """
-            window MainWindow
-              Column
-                Text "body"
-            """,
-            new UiHarnessOptions { InstanceLabel = "instance 7: Main.ctrl" });
-
-        SceneNode root = harness.WindowInstance().Root;
-        Assert.Equal("instance 7: Main.ctrl", root.Children[0].Text);
-        Assert.Equal(2, root.Children.Count);
-        Assert.Equal(SceneWidgetKind.Column, root.Children[1].Kind);
-    }
-
-    [Fact]
-    public async Task RuntimeHeaderStripIsRenderedAndSurvivesStructuralChanges()
-    {
-        await using UiHarness harness = await UiHarness.Script(
-            """
-            state shown = true
-
-            window MainWindow
-              if shown
-                Text "extra"
-              Column
-                Button "Hide" => shown = false
-            """,
-            new UiHarnessOptions { InstanceLabel = "label" });
-
-        await harness.Click("HideButton");
-        SceneNode root = harness.WindowInstance().Root;
-        Assert.Equal("label", root.Children[0].Text);
-        string outline = await harness.Outline();
-        Assert.Contains("label", outline, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task RuntimeHeaderStripCannotBeRestyledByATypeStyle()
-    {
-        await using UiHarness harness = await UiHarness.Script(
-            """
-            style for Text
-              Background: #ffffff
-              Color: #ffffff
-
-            window MainWindow
-              Column
-                Text "body"
-            """,
-            new UiHarnessOptions { InstanceLabel = "label" });
-
-        await harness.Outline();
-        SceneNode strip = harness.WindowInstance().Root.Children[0];
-        Assert.NotEqual(new SceneColor(255, 255, 255, 255), strip.Computed.BackgroundColor);
-        Assert.NotEqual(new SceneColor(255, 255, 255, 255), strip.Computed.Color);
-    }
-
-    [Fact]
-    public async Task NoHeaderStripWithoutALabel()
-    {
-        await using UiHarness harness = await UiHarness.Script("""
-            window MainWindow
-              Column
-                Text "body"
-            """);
-
-        Assert.Single(harness.WindowInstance().Root.Children);
     }
 
     [Fact]

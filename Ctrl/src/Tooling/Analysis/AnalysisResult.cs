@@ -16,11 +16,6 @@ internal sealed record AnalysisResult
     public required IReadOnlyList<ModuleInfo> Modules { get; init; }
 
     /// <summary>
-    /// Gets the permissions that the program needs.
-    /// </summary>
-    public required PermissionReport Permissions { get; init; }
-
-    /// <summary>
     /// Gets the entry module.
     /// </summary>
     public ModuleInfo Entry => Modules[0];

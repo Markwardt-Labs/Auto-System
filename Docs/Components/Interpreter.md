@@ -4,7 +4,7 @@ The interpreter loads a program from disk and evaluates it. It depends on the la
 
 ## Loading a program
 
-`IProgramLoader.Load` reads the entry file and everything it imports into one in-memory snapshot. Each module is read once, hashed with SHA-256 over its bytes, decoded and parsed from that same text, so the text that was approved by the trust check is the only text that ever runs, even if the file changes on disk meanwhile. Syntax errors in any module abort the load with their diagnostics.
+`IProgramLoader.Load` reads the entry file and everything it imports into one in-memory snapshot. Each module is read once, decoded and parsed from that same text, so what is analyzed is what runs, even if the file changes on disk meanwhile. Syntax errors in any module abort the load with their diagnostics.
 
 Imports are resolved depth first and recorded in dependency order. The import resolver turns a path into candidate files: relative to the importing file, `~/` from the home folder, `lib:` from the shared library folder (an error when none is configured), with the `.ctrl` extension optional and a folder meaning its `Index.ctrl`. Symbolic links are resolved before comparing paths, a module reached twice is loaded once, and a cycle is reported with the chain of files.
 
@@ -20,7 +20,7 @@ Public names are exported, `private` ones are not. A named import binds the expo
 
 ## Initialization and `Main`
 
-`Initialize` evaluates the entry's `application` properties first (with an expected type for `Permissions`, so `.Shell` resolves), then executes each module's statements in dependency order, then creates the module-level effects last so they see fully initialized scopes. It is guarded by a semaphore and runs once.
+`Initialize` evaluates the entry's `application` properties first, then executes each module's statements in dependency order, then creates the module-level effects last so they see fully initialized scopes. It is guarded by a semaphore and runs once.
 
 `RunMain` finds `Main` and binds its parameters from the command line. The binder maps `camelCase` parameter names to `--kebab-case` options, supports `--no-flag` for booleans, `--name=value`, `--` for positional-only, rest parameters and list options, converts text with the same external conversion the data libraries use, and produces usage text for `--help` and for errors. A returned integer or `ExitCode` member becomes the exit code; other values become the result.
 

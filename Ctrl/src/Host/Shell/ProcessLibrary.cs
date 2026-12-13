@@ -32,7 +32,7 @@ internal sealed class ProcessLibrary(IInstanceContextAccessor accessor, IProcess
     private ProcessSpec SpecOf(BoundArguments arguments)
     {
         IInstanceContext context = accessor.Current;
-        context.Permissions.Require("Shell", "Starting a process");
+        context.RequireMachine("Starting a process");
         Dictionary<string, string> environment = new(context.Environment.Snapshot(), StringComparer.Ordinal);
         if (!arguments.IsNull(2))
         {
@@ -117,13 +117,13 @@ internal sealed class ProcessLibrary(IInstanceContextAccessor accessor, IProcess
     {
         string owner = "Process";
         registry.Register(HostRecords.ProcessResult);
-        registry.FunctionTaskSlot(owner, $"Run(command, {options})", "Runs a command to its end and returns a ProcessResult.", async (arguments, cancellation) => ResultOf(await Execute(arguments, cancellation)), true, "Shell");
+        registry.FunctionTaskSlot(owner, $"Run(command, {options})", "Runs a command to its end and returns a ProcessResult.", async (arguments, cancellation) => ResultOf(await Execute(arguments, cancellation)), true);
         registry.FunctionTaskSlot(owner, $"Output(command, {options})", "Runs a command and returns its trimmed standard output; a non-zero exit is a ProcessError.", async (arguments, cancellation) =>
         {
             ProcessOutcome outcome = await Execute(arguments, cancellation);
             return outcome.ExitCode != 0 || outcome.Signal is not null ? throw Failure(outcome) : outcome.Output.Trim();
-        }, true, "Shell");
-        registry.Function(owner, $"Start(command, {options})", "Starts a command without waiting and returns a Process handle.", Start, "Shell");
+        }, true);
+        registry.Function(owner, $"Start(command, {options})", "Starts a command without waiting and returns a Process handle.", Start);
         registry.FunctionSlot(owner, "FindExecutable(name)", "The absolute path of an executable on PATH, or null.", arguments => runner.FindExecutable(arguments.Text(0), accessor.Current.Environment.Get("PATH")));
 
         registry.Property("Process", "ProcessId", "The operating system process id.", value => ((ProcessValue)value).Process.ProcessId);

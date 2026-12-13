@@ -141,25 +141,14 @@ public sealed class DialogTests
     }
 
     [Fact]
-    public async Task CtrlIsNotAllowedAsADialogTitle()
+    public async Task ADialogMayBeTitledCtrl()
     {
         Mock<IPlatformDialogs> dialogs = Dialogs();
         dialogs.Setup(mock => mock.ShowMessage(It.IsAny<MessageDialogOptions>(), It.IsAny<CancellationToken>())).ReturnsAsync(DialogButton.Okay);
         await using UiHarness harness = await UiHarness.Script(Script("UserInterface.Dialog.Message(\"Approve?\", title: \"ctrl\")"), new UiHarnessOptions { Dialogs = dialogs.Object });
 
         await harness.Click("GoButton");
-        dialogs.Verify(mock => mock.ShowMessage(It.Is<MessageDialogOptions>(options => options.Title != null && !options.Title.Equals("ctrl", StringComparison.OrdinalIgnoreCase)), It.IsAny<CancellationToken>()), Times.Once);
-    }
-
-    [Fact]
-    public async Task CtrlIsNotAllowedAsAFileDialogTitle()
-    {
-        Mock<IPlatformDialogs> dialogs = Dialogs();
-        dialogs.Setup(mock => mock.OpenFiles(It.IsAny<FileDialogOptions>(), It.IsAny<CancellationToken>())).ReturnsAsync((IReadOnlyList<string>?)null);
-        await using UiHarness harness = await UiHarness.Script(Script("UserInterface.Dialog.Open(title: \"CTRL\")"), new UiHarnessOptions { Dialogs = dialogs.Object });
-
-        await harness.Click("GoButton");
-        dialogs.Verify(mock => mock.OpenFiles(It.Is<FileDialogOptions>(options => options.Title != "CTRL"), It.IsAny<CancellationToken>()), Times.Once);
+        dialogs.Verify(mock => mock.ShowMessage(It.Is<MessageDialogOptions>(options => options.Title == "ctrl"), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]

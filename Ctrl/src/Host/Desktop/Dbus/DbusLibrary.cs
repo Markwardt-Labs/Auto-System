@@ -7,8 +7,7 @@ namespace Markwardt.ControlScript;
 /// <param name="transport">Sends calls and opens subscriptions.</param>
 /// <param name="introspector">Finds the declared types of members.</param>
 /// <param name="converter">Converts between script values and bus values.</param>
-/// <param name="policy">Decides what needs <c>Shell</c> as well.</param>
-internal sealed class DbusLibrary(IInstanceContextAccessor accessor, IDbusTransport transport, IDbusIntrospector introspector, IDbusConverter converter, IDbusPolicy policy) : IBuiltinLibrary
+internal sealed class DbusLibrary(IInstanceContextAccessor accessor, IDbusTransport transport, IDbusIntrospector introspector, IDbusConverter converter) : IBuiltinLibrary
 {
     private readonly string propertiesInterface = "org.freedesktop.DBus.Properties";
 
@@ -28,16 +27,6 @@ internal sealed class DbusLibrary(IInstanceContextAccessor accessor, IDbusTransp
         catch (FormatException exception)
         {
             throw ScriptException.ProcessError($"org.freedesktop.DBus.Error.InvalidArgs: {exception.Message}");
-        }
-    }
-
-    private async ValueTask Authorize(string bus, string? service, string? interfaceName, string? member, string operation, CancellationToken cancellation = default)
-    {
-        IPermissionGate gate = accessor.Current.Permissions;
-        gate.Require("Dbus", operation);
-        if (await policy.RequiresShell(bus, service, interfaceName, member, cancellation))
-        {
-            gate.Require("Shell", $"{operation} on {(bus == "System" ? "the system bus" : service ?? "this service")}");
         }
     }
 
@@ -62,7 +51,7 @@ internal sealed class DbusLibrary(IInstanceContextAccessor accessor, IDbusTransp
 
     private async ValueTask<ScriptValue> Call(string bus, string service, string path, string interfaceName, string member, IReadOnlyList<ScriptValue> arguments, string? signature, CancellationToken cancellation = default)
     {
-        await Authorize(bus, service, interfaceName, member, "Calling a D-Bus method", cancellation);
+        accessor.Current.RequireMachine("Calling a D-Bus method");
         ValidName(service, "service");
         ValidPath(path);
         ValidName(interfaceName, "interface");
@@ -75,7 +64,7 @@ internal sealed class DbusLibrary(IInstanceContextAccessor accessor, IDbusTransp
 
     private async ValueTask<ScriptValue> GetProperty(string bus, string service, string path, string interfaceName, string property, CancellationToken cancellation = default)
     {
-        await Authorize(bus, service, interfaceName, property, "Reading a D-Bus property", cancellation);
+        accessor.Current.RequireMachine("Reading a D-Bus property");
         ValidName(service, "service");
         ValidPath(path);
         IReadOnlyList<DbusValue> reply = await transport.Call(bus, new DbusCall { Destination = service, Path = path, Interface = propertiesInterface, Member = "Get", Arguments = [DbusValue.String(interfaceName), DbusValue.String(property)] }, cancellation);
@@ -84,7 +73,7 @@ internal sealed class DbusLibrary(IInstanceContextAccessor accessor, IDbusTransp
 
     private async ValueTask<ScriptValue> SetProperty(string bus, string service, string path, string interfaceName, string property, ScriptValue value, CancellationToken cancellation = default)
     {
-        await Authorize(bus, service, interfaceName, property, "Writing a D-Bus property", cancellation);
+        accessor.Current.RequireMachine("Writing a D-Bus property");
         ValidName(service, "service");
         ValidPath(path);
         DbusMemberInfo? declared = await FindMember(bus, service, path, interfaceName, property, found => found.Properties, cancellation);
@@ -100,7 +89,7 @@ internal sealed class DbusLibrary(IInstanceContextAccessor accessor, IDbusTransp
             throw ScriptException.ValueError("Dbus.Subscribe needs at least a service, an object path or an interface");
         }
 
-        await Authorize(bus, service, interfaceName, member, "Subscribing to D-Bus signals", cancellation);
+        accessor.Current.RequireMachine("Subscribing to D-Bus signals");
         if (path is not null)
         {
             ValidPath(path);
@@ -108,7 +97,6 @@ internal sealed class DbusLibrary(IInstanceContextAccessor accessor, IDbusTransp
 
         IDbusSubscription subscription = await transport.Subscribe(bus, new DbusMatch { Sender = service, Path = path, Interface = interfaceName, Member = member }, cancellation);
         context.Resources.Track(subscription);
-        Dictionary<string, bool> shellSenders = [];
         return new StreamHandle(
             async token =>
             {
@@ -127,20 +115,6 @@ internal sealed class DbusLibrary(IInstanceContextAccessor accessor, IDbusTransp
                     if (message is null)
                     {
                         return null;
-                    }
-
-                    if (service is null && message.Sender is { } sender)
-                    {
-                        if (!shellSenders.TryGetValue(sender, out bool sensitive))
-                        {
-                            sensitive = await policy.RequiresShell(bus, sender, null, null, token) && !context.Permissions.Has("Shell");
-                            shellSenders[sender] = sensitive;
-                        }
-
-                        if (sensitive)
-                        {
-                            continue;
-                        }
                     }
 
                     return DesktopRecords.DbusSignal.Create(
@@ -165,7 +139,7 @@ internal sealed class DbusLibrary(IInstanceContextAccessor accessor, IDbusTransp
 
     private async ValueTask<ScriptValue> ListServices(string bus, CancellationToken cancellation = default)
     {
-        await Authorize(bus, null, null, null, "Listing D-Bus services", cancellation);
+        accessor.Current.RequireMachine("Listing D-Bus services");
         IReadOnlyList<DbusValue> reply = await transport.Call(bus, new DbusCall { Destination = "org.freedesktop.DBus", Path = "/org/freedesktop/DBus", Interface = "org.freedesktop.DBus", Member = "ListNames" }, cancellation);
         List<string> names = [.. (reply.Count > 0 ? reply[0].Items : []).Select(item => (string)item.Scalar!).Where(name => !name.StartsWith(':'))];
         names.Sort(StringComparer.Ordinal);
@@ -188,34 +162,34 @@ internal sealed class DbusLibrary(IInstanceContextAccessor accessor, IDbusTransp
 
         string owner = "Dbus";
         registry.FunctionTaskSlot(owner, "Call(bus: MessageBus, service, objectPath, interface, member, arguments = [], signature = null)", "Calls a method and returns its result.", async (arguments, cancellation) =>
-            await Guard(async () => await Call(Bus(arguments, 0), arguments.Text(1), arguments.Text(2), arguments.Text(3), arguments.Text(4), Items(arguments, 5).Items, arguments.OptionalText(6), cancellation)), true, "Dbus");
+            await Guard(async () => await Call(Bus(arguments, 0), arguments.Text(1), arguments.Text(2), arguments.Text(3), arguments.Text(4), Items(arguments, 5).Items, arguments.OptionalText(6), cancellation)), true);
         registry.FunctionTaskSlot(owner, "GetProperty(bus: MessageBus, service, objectPath, interface, property)", "Reads a property.", async (arguments, cancellation) =>
-            await Guard(async () => await GetProperty(Bus(arguments, 0), arguments.Text(1), arguments.Text(2), arguments.Text(3), arguments.Text(4), cancellation)), true, "Dbus");
+            await Guard(async () => await GetProperty(Bus(arguments, 0), arguments.Text(1), arguments.Text(2), arguments.Text(3), arguments.Text(4), cancellation)), true);
         registry.FunctionTaskSlot(owner, "SetProperty(bus: MessageBus, service, objectPath, interface, property, value)", "Writes a property.", async (arguments, cancellation) =>
-            await Guard(async () => await SetProperty(Bus(arguments, 0), arguments.Text(1), arguments.Text(2), arguments.Text(3), arguments.Text(4), arguments[5], cancellation)), true, "Dbus");
+            await Guard(async () => await SetProperty(Bus(arguments, 0), arguments.Text(1), arguments.Text(2), arguments.Text(3), arguments.Text(4), arguments[5], cancellation)), true);
         registry.FunctionTaskSlot(owner, "Subscribe(bus: MessageBus, service = null, objectPath = null, interface = null, member = null)", "A Stream of DbusSignal records.", async (arguments, cancellation) =>
-            await Guard(async () => await Subscribe(accessor.Current, Bus(arguments, 0), arguments.OptionalText(1), arguments.OptionalText(2), arguments.OptionalText(3), arguments.OptionalText(4), cancellation)), true, "Dbus");
+            await Guard(async () => await Subscribe(accessor.Current, Bus(arguments, 0), arguments.OptionalText(1), arguments.OptionalText(2), arguments.OptionalText(3), arguments.OptionalText(4), cancellation)), true);
         registry.FunctionTaskSlot(owner, "ListServices(bus: MessageBus)", "Names of the services on the bus.", async (arguments, cancellation) =>
-            await Guard(async () => await ListServices(Bus(arguments, 0), cancellation)), true, "Dbus");
+            await Guard(async () => await ListServices(Bus(arguments, 0), cancellation)), true);
         registry.FunctionTaskSlot(owner, "Describe(bus: MessageBus, service, objectPath)", "The interfaces of an object as DbusInterface records.", async (arguments, cancellation) =>
             await Guard(async () =>
             {
                 string bus = Bus(arguments, 0);
-                await Authorize(bus, arguments.Text(1), null, null, "Describing a D-Bus object", cancellation);
+                accessor.Current.RequireMachine("Describing a D-Bus object");
                 return Describe(await introspector.Describe(bus, arguments.Text(1), ValidPath(arguments.Text(2)), cancellation));
-            }), true, "Dbus");
+            }), true);
         registry.FunctionTaskSlot(owner, "Introspect(bus: MessageBus, service, objectPath)", "The introspection XML of an object.", async (arguments, cancellation) =>
             await Guard(async () =>
             {
                 string bus = Bus(arguments, 0);
-                await Authorize(bus, arguments.Text(1), null, null, "Introspecting a D-Bus object", cancellation);
+                accessor.Current.RequireMachine("Introspecting a D-Bus object");
                 return new TextValue(await introspector.Xml(bus, arguments.Text(1), ValidPath(arguments.Text(2)), cancellation));
-            }), true, "Dbus");
+            }), true);
         registry.FunctionSlot(owner, "Proxy(bus: MessageBus, service, objectPath, interface)", "A DbusProxy that remembers the four coordinates.", arguments =>
         {
-            accessor.Current.Permissions.Require("Dbus", "Creating a D-Bus proxy");
+            accessor.Current.RequireMachine("Creating a D-Bus proxy");
             return new DbusProxyValue(Bus(arguments, 0), ValidName(arguments.Text(1), "service"), ValidPath(arguments.Text(2)), ValidName(arguments.Text(3), "interface"));
-        }, "Dbus");
+        });
         registry.MethodTaskSlot("DbusProxy", "Call(member, arguments = [])", "Calls a method of the proxy's interface.", async (arguments, cancellation) =>
         {
             DbusProxyValue proxy = arguments.Self<DbusProxyValue>();

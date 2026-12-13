@@ -292,55 +292,37 @@ public sealed class IpcRoundTripTests
         await Assert.ThrowsAsync<InvalidOperationException>(async () => await client.Call("list"));
     }
 
-    [Fact]
-    public async Task GuardedMethodsAreRefusedOnTheDefaultRuntime()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task EvalAndCallAreServedOnAnyRuntime(bool headless)
     {
-        await using IpcHarness harness = await IpcHarness.Start(headless: false, remoteControl: false);
-        IIpcClient client = await harness.Client();
-
-        IpcException failure = await Assert.ThrowsAsync<IpcException>(async () => await client.Call("eval", new JsonObject { ["code"] = "1" }));
-
-        Assert.Equal("PermissionError", failure.Kind);
-        harness.Gateway.Verify(gateway => gateway.Eval(It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<IReadOnlyList<string>>(), It.IsAny<CancellationToken>()), Times.Never);
-    }
-
-    [Fact]
-    public async Task GuardedMethodsWorkWithRemoteControl()
-    {
-        await using IpcHarness harness = await IpcHarness.Start(headless: false, remoteControl: true);
-        harness.Gateway.Setup(gateway => gateway.Eval("1 + 1", null, It.IsAny<IReadOnlyList<string>>(), It.IsAny<CancellationToken>())).ReturnsAsync(JsonValue.Create(2));
-        IIpcClient client = await harness.Client();
-
-        JsonNode? result = await client.Call("eval", new JsonObject { ["code"] = "1 + 1" });
-
-        Assert.Equal(2, result!["value"]!.GetValue<int>());
-    }
-
-    [Fact]
-    public async Task GuardedMethodsWorkOnHeadlessRuntimes()
-    {
-        await using IpcHarness harness = await IpcHarness.Start(headless: true);
+        await using IpcHarness harness = await IpcHarness.Start(headless: headless);
+        harness.Gateway.Setup(gateway => gateway.Eval("1 + 1", null, It.IsAny<CancellationToken>())).ReturnsAsync(JsonValue.Create(2));
         harness.Gateway.Setup(gateway => gateway.Call("i1", "Add", It.IsAny<IReadOnlyList<JsonNode?>>(), It.IsAny<CancellationToken>())).ReturnsAsync(JsonValue.Create(5));
         IIpcClient client = await harness.Client();
 
-        JsonNode? result = await client.Call("call", new JsonObject { ["target"] = "i1", ["fn"] = "Add", ["args"] = new JsonArray(2, 3) });
+        JsonNode? evaluated = await client.Call("eval", new JsonObject { ["code"] = "1 + 1" });
+        JsonNode? called = await client.Call("call", new JsonObject { ["target"] = "i1", ["fn"] = "Add", ["args"] = new JsonArray(2, 3) });
 
-        Assert.Equal(5, result!["value"]!.GetValue<int>());
+        Assert.Equal(2, evaluated!["value"]!.GetValue<int>());
+        Assert.Equal(5, called!["value"]!.GetValue<int>());
     }
 
     [Fact]
-    public async Task InspectStateIsRefusedOnTheDefaultRuntimeButPlainInspectIsNot()
+    public async Task InspectStateIsServedOnTheDefaultRuntime()
     {
         await using IpcHarness harness = await IpcHarness.Start(headless: false);
         harness.Gateway.Setup(gateway => gateway.Inspect("i1", null, false, It.IsAny<CancellationToken>())).ReturnsAsync("window Main");
+        harness.Gateway.Setup(gateway => gateway.Inspect("i1", null, true, It.IsAny<CancellationToken>())).ReturnsAsync("window Main count=1");
         IIpcClient client = await harness.Client();
 
         JsonNode? plain = await client.Call("inspect", new JsonObject { ["target"] = "i1" });
-        IpcException failure = await Assert.ThrowsAsync<IpcException>(async () => await client.Call("inspect", new JsonObject { ["target"] = "i1", ["state"] = true }));
+        JsonNode? state = await client.Call("inspect", new JsonObject { ["target"] = "i1", ["state"] = true });
 
         Assert.Equal("window Main", plain!["outline"]!.GetValue<string>());
         Assert.True(plain["untrusted"]!.GetValue<bool>());
-        Assert.Equal("PermissionError", failure.Kind);
+        Assert.Equal("window Main count=1", state!["outline"]!.GetValue<string>());
     }
 
     [Fact]
@@ -444,7 +426,7 @@ public sealed class IpcRoundTripTests
     public async Task StartingTwiceOnALiveSocketFails()
     {
         await using IpcHarness harness = await IpcHarness.Start();
-        IpcServer second = new(new IpcMethodTable(), new RemoteControlPolicy(true, false), new PeerCredentials(), new IpcWire(), new IpcLimits());
+        IpcServer second = new(new IpcMethodTable(), new PeerCredentials(), new IpcWire(), new IpcLimits());
 
         InvalidOperationException failure = Assert.Throws<InvalidOperationException>(() => second.Start(harness.SocketPath));
 
@@ -459,7 +441,7 @@ public sealed class IpcRoundTripTests
         File.WriteAllText(path, "left behind");
 
         Assert.True(File.Exists(path));
-        await using IpcServer server = new(new IpcMethodTable(), new RemoteControlPolicy(true, false), new PeerCredentials(), new IpcWire(), new IpcLimits());
+        await using IpcServer server = new(new IpcMethodTable(), new PeerCredentials(), new IpcWire(), new IpcLimits());
 
         server.Start(path);
 
@@ -512,19 +494,6 @@ public sealed class IpcRoundTripTests
 
         Assert.Null(result!["id"]);
         Assert.Equal("E0204", result["diagnostics"]![0]!["code"]!.GetValue<string>());
-    }
-
-    [Fact]
-    public async Task RunDeclinedIsAPermissionError()
-    {
-        await using IpcHarness harness = await IpcHarness.Start();
-        harness.Gateway.Setup(gateway => gateway.Run(It.IsAny<RunRequest>(), It.IsAny<CancellationToken>())).ReturnsAsync(new RunOutcome { Refusal = "approval declined", RefusalCode = 77 });
-        IIpcClient client = await harness.Client();
-
-        IpcException failure = await Assert.ThrowsAsync<IpcException>(async () => await client.Call("run", new JsonObject { ["file"] = "/a.ctrl" }));
-
-        Assert.Equal("PermissionError", failure.Kind);
-        Assert.Equal(77, failure.Details!["exitCode"]!.GetValue<int>());
     }
 
     [Fact]
@@ -637,19 +606,6 @@ public sealed class IpcRoundTripTests
         Assert.Equal(2, result["results"]!.AsArray().Count);
         Assert.Equal("expected 1", result["results"]![1]!["message"]!.GetValue<string>());
         Assert.True(result["results"]![1]!["untrusted"]!.GetValue<bool>());
-    }
-
-    [Fact]
-    public async Task TrustForwardsTheAction()
-    {
-        await using IpcHarness harness = await IpcHarness.Start();
-        harness.Gateway.Setup(gateway => gateway.Trust("request", "/a.ctrl", It.IsAny<CancellationToken>())).ReturnsAsync(new JsonObject { ["requested"] = true, ["approved"] = false });
-        IIpcClient client = await harness.Client();
-
-        JsonNode? result = await client.Call("trust", new JsonObject { ["path"] = "/a.ctrl" });
-
-        Assert.True(result!["requested"]!.GetValue<bool>());
-        Assert.False(result["approved"]!.GetValue<bool>());
     }
 
     [Fact]

@@ -31,34 +31,9 @@ internal sealed record InstanceServices
     public required IWindowHostProvider Hosts { get; init; }
 
     /// <summary>
-    /// Gets the trust evaluator.
-    /// </summary>
-    public required ITrustEvaluator Trust { get; init; }
-
-    /// <summary>
-    /// Gets the approval prompt.
-    /// </summary>
-    public required IApprovalPrompt Approval { get; init; }
-
-    /// <summary>
-    /// Gets the grant factory.
-    /// </summary>
-    public required IGrantFactory Grants { get; init; }
-
-    /// <summary>
     /// Gets the application naming rules.
     /// </summary>
     public required IApplicationNames Names { get; init; }
-
-    /// <summary>
-    /// Gets the permission names.
-    /// </summary>
-    public required IPermissionCatalog Permissions { get; init; }
-
-    /// <summary>
-    /// Gets the trust store.
-    /// </summary>
-    public required ITrustStore Store { get; init; }
 
     /// <summary>
     /// Gets the shared library folder.

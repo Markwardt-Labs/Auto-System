@@ -284,7 +284,7 @@ internal sealed class BuiltinRegistry : IBuiltinRegistry
 /// </summary>
 internal static class BuiltinRegistryExtensions
 {
-    private static BuiltinFunction Create(string owner, string signature, string summary, Func<BoundArguments, CancellationToken, ValueTask<ScriptValue>> body, bool isMethod, bool suspends, string? permission, Func<BoundArguments, Slot>? direct = null, Func<BoundArguments, CancellationToken, ValueTask<Slot>>? directTask = null)
+    private static BuiltinFunction Create(string owner, string signature, string summary, Func<BoundArguments, CancellationToken, ValueTask<ScriptValue>> body, bool isMethod, bool suspends, Func<BoundArguments, Slot>? direct = null, Func<BoundArguments, CancellationToken, ValueTask<Slot>>? directTask = null)
     {
         (string name, IReadOnlyList<BuiltinParameter> parameters) = signature.ParseSignature();
         return new BuiltinFunction
@@ -298,7 +298,6 @@ internal static class BuiltinRegistryExtensions
             DirectTask = directTask,
             IsMethod = isMethod,
             Suspends = suspends,
-            Permission = permission,
         };
     }
 
@@ -317,9 +316,8 @@ internal static class BuiltinRegistryExtensions
         /// <param name="signature">The signature, such as <c>Split(separator = null, limit = null)</c>.</param>
         /// <param name="summary">The documentation summary.</param>
         /// <param name="body">The implementation.</param>
-        /// <param name="permission">The permission it needs, if any.</param>
-        public void Function(string owner, string signature, string summary, Func<BoundArguments, ScriptValue> body, string? permission = null)
-            => registry.Register(Create(owner, signature, summary, (arguments, _) => ValueTask.FromResult(body(arguments)), false, false, permission, arguments => body(arguments)));
+        public void Function(string owner, string signature, string summary, Func<BoundArguments, ScriptValue> body)
+            => registry.Register(Create(owner, signature, summary, (arguments, _) => ValueTask.FromResult(body(arguments)), false, false, arguments => body(arguments)));
 
         /// <summary>
         /// Registers a synchronous global or namespace function that returns its result in a slot, so an integer, a number or a condition is never boxed.
@@ -328,9 +326,8 @@ internal static class BuiltinRegistryExtensions
         /// <param name="signature">The signature.</param>
         /// <param name="summary">The documentation summary.</param>
         /// <param name="body">The implementation.</param>
-        /// <param name="permission">The permission it needs, if any.</param>
-        public void FunctionSlot(string owner, string signature, string summary, Func<BoundArguments, Slot> body, string? permission = null)
-            => registry.Register(Create(owner, signature, summary, (arguments, _) => ValueTask.FromResult(body(arguments).Value!), false, false, permission, body));
+        public void FunctionSlot(string owner, string signature, string summary, Func<BoundArguments, Slot> body)
+            => registry.Register(Create(owner, signature, summary, (arguments, _) => ValueTask.FromResult(body(arguments).Value!), false, false, body));
 
         /// <summary>
         /// Registers an asynchronous global or namespace function.
@@ -340,9 +337,8 @@ internal static class BuiltinRegistryExtensions
         /// <param name="summary">The documentation summary.</param>
         /// <param name="body">The implementation.</param>
         /// <param name="suspends">Whether a call is a suspension point.</param>
-        /// <param name="permission">The permission it needs, if any.</param>
-        public void FunctionTask(string owner, string signature, string summary, Func<BoundArguments, CancellationToken, ValueTask<ScriptValue>> body, bool suspends = false, string? permission = null)
-            => registry.Register(Create(owner, signature, summary, body, false, suspends, permission));
+        public void FunctionTask(string owner, string signature, string summary, Func<BoundArguments, CancellationToken, ValueTask<ScriptValue>> body, bool suspends = false)
+            => registry.Register(Create(owner, signature, summary, body, false, suspends));
 
         /// <summary>
         /// Registers an asynchronous global or namespace function that returns its result in a slot.
@@ -352,9 +348,8 @@ internal static class BuiltinRegistryExtensions
         /// <param name="summary">The documentation summary.</param>
         /// <param name="body">The implementation.</param>
         /// <param name="suspends">Whether a call is a suspension point.</param>
-        /// <param name="permission">The permission it needs, if any.</param>
-        public void FunctionTaskSlot(string owner, string signature, string summary, Func<BoundArguments, CancellationToken, ValueTask<Slot>> body, bool suspends = false, string? permission = null)
-            => registry.Register(Create(owner, signature, summary, (arguments, cancellation) => Boxed(body(arguments, cancellation)), false, suspends, permission, null, body));
+        public void FunctionTaskSlot(string owner, string signature, string summary, Func<BoundArguments, CancellationToken, ValueTask<Slot>> body, bool suspends = false)
+            => registry.Register(Create(owner, signature, summary, (arguments, cancellation) => Boxed(body(arguments, cancellation)), false, suspends, null, body));
 
         /// <summary>
         /// Declares that global or namespace functions, registered before, keep no reference to their arguments once they return and never call back into a script, so that the bytecode machine may use one
@@ -391,7 +386,7 @@ internal static class BuiltinRegistryExtensions
         /// <param name="summary">The documentation summary.</param>
         /// <param name="body">The implementation; the receiver is <see cref="BoundArguments.Receiver"/>.</param>
         public void Method(string type, string signature, string summary, Func<BoundArguments, ScriptValue> body)
-            => registry.Register(Create(type, signature, summary, (arguments, _) => ValueTask.FromResult(body(arguments)), true, false, null, arguments => body(arguments)));
+            => registry.Register(Create(type, signature, summary, (arguments, _) => ValueTask.FromResult(body(arguments)), true, false, arguments => body(arguments)));
 
         /// <summary>
         /// Registers a synchronous method that returns its result in a slot, so an integer, a number or a condition is never boxed.
@@ -401,7 +396,7 @@ internal static class BuiltinRegistryExtensions
         /// <param name="summary">The documentation summary.</param>
         /// <param name="body">The implementation; the receiver is <see cref="BoundArguments.Receiver"/>.</param>
         public void MethodSlot(string type, string signature, string summary, Func<BoundArguments, Slot> body)
-            => registry.Register(Create(type, signature, summary, (arguments, _) => ValueTask.FromResult(body(arguments).Value!), true, false, null, body));
+            => registry.Register(Create(type, signature, summary, (arguments, _) => ValueTask.FromResult(body(arguments).Value!), true, false, body));
 
         /// <summary>
         /// Registers an asynchronous method (one that calls callbacks, which may suspend).
@@ -411,7 +406,7 @@ internal static class BuiltinRegistryExtensions
         /// <param name="summary">The documentation summary.</param>
         /// <param name="body">The implementation.</param>
         public void MethodTask(string type, string signature, string summary, Func<BoundArguments, CancellationToken, ValueTask<ScriptValue>> body)
-            => registry.Register(Create(type, signature, summary, body, true, false, null));
+            => registry.Register(Create(type, signature, summary, body, true, false));
 
         /// <summary>
         /// Registers an asynchronous method that returns its result in a slot.
@@ -421,7 +416,7 @@ internal static class BuiltinRegistryExtensions
         /// <param name="summary">The documentation summary.</param>
         /// <param name="body">The implementation.</param>
         public void MethodTaskSlot(string type, string signature, string summary, Func<BoundArguments, CancellationToken, ValueTask<Slot>> body)
-            => registry.Register(Create(type, signature, summary, (arguments, cancellation) => Boxed(body(arguments, cancellation)), true, false, null, null, body));
+            => registry.Register(Create(type, signature, summary, (arguments, cancellation) => Boxed(body(arguments, cancellation)), true, false, null, body));
 
         /// <summary>
         /// Registers a property of the values of a type.

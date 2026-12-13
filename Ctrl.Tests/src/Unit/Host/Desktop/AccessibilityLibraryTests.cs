@@ -17,8 +17,8 @@ public sealed class AccessibilityLibraryTests
     private IBuiltinRegistry Create(DesktopProfile desktopProfile)
         => unit.Registry(new AccessibilityLibrary(unit.Accessor, new FixedDesktopProvider(desktopProfile), backend.Object));
 
-    private IInstanceContext Context(params string[] permissions)
-        => unit.Context(new PermissionGrant { Permissions = UnitHost.Set(permissions) });
+    private IInstanceContext Context(bool isolated = false)
+        => unit.Context(isolated: isolated);
 
     private Task<ScriptValue> Call(IInstanceContext context, string name, params ScriptValue[] arguments)
         => unit.Call(registry, context, "Accessibility", name, arguments);
@@ -42,15 +42,8 @@ public sealed class AccessibilityLibraryTests
     private async Task<ScriptValue> FoundSave()
     {
         backend.Setup(item => item.Find(It.IsAny<AccessibleQuery>(), It.IsAny<CancellationToken>())).ReturnsAsync([save]);
-        return await Call(Context("ReadWindows"), "Find");
+        return await Call(Context(), "Find");
     }
-
-    [Theory]
-    [InlineData("Applications")]
-    [InlineData("Find")]
-    [InlineData("FindAll")]
-    public void ReadingFunctionsCarryReadWindows(string name)
-        => Assert.Equal("ReadWindows", registry.FindFunction("Accessibility", name)!.Permission);
 
     [Theory]
     [InlineData("Applications()")]
@@ -70,11 +63,11 @@ public sealed class AccessibilityLibraryTests
     [InlineData("Applications")]
     [InlineData("Find")]
     [InlineData("FindAll")]
-    public async Task ReadingNeedsReadWindows(string name)
+    public async Task ReadingIsRefusedInAnIsolatedInstance(string name)
     {
-        ScriptException error = await Assert.ThrowsAsync<ScriptException>(async () => await Call(Context("ControlInput"), name));
+        ScriptException error = await Assert.ThrowsAsync<ScriptException>(async () => await Call(Context(isolated: true), name));
         Assert.Equal("PermissionError", error.Error.Kind.Name);
-        Assert.Contains("ReadWindows", error.Message);
+        Assert.Contains("real machine", error.Message);
         backend.VerifyNoOtherCalls();
     }
 
@@ -85,7 +78,7 @@ public sealed class AccessibilityLibraryTests
     public async Task WithoutTheCapabilityTheFunctionsThrowUnsupportedErrorAccessibility(string name)
     {
         IBuiltinRegistry other = Create(profile with { Capabilities = new HashSet<string>(), Reasons = new Dictionary<string, string> { ["Accessibility"] = "the accessibility bus is off" } });
-        ScriptException error = await Assert.ThrowsAsync<ScriptException>(async () => await unit.Call(other, Context("ReadWindows"), "Accessibility", name));
+        ScriptException error = await Assert.ThrowsAsync<ScriptException>(async () => await unit.Call(other, Context(), "Accessibility", name));
         Assert.Equal("UnsupportedError", error.Error.Kind.Name);
         Assert.Contains("Accessibility", error.Message);
         Assert.Contains("accessibility bus is off", error.Message);
@@ -96,7 +89,7 @@ public sealed class AccessibilityLibraryTests
     public async Task ApplicationsReturnsTheNames()
     {
         backend.Setup(item => item.Applications(It.IsAny<CancellationToken>())).ReturnsAsync(["gedit", "firefox"]);
-        ListValue list = Assert.IsType<ListValue>(await Call(Context("ReadWindows"), "Applications"));
+        ListValue list = Assert.IsType<ListValue>(await Call(Context(), "Applications"));
         Assert.Equal(["gedit", "firefox"], list.Items.Select(item => ((TextValue)item).Text));
     }
 
@@ -105,7 +98,7 @@ public sealed class AccessibilityLibraryTests
     {
         AccessibleQuery? query = null;
         backend.Setup(item => item.Find(It.IsAny<AccessibleQuery>(), It.IsAny<CancellationToken>())).Callback<AccessibleQuery, CancellationToken>((given, _) => query = given).ReturnsAsync([]);
-        await Call(Context("ReadWindows"), "Find", Text("gedit"), Role("Button"), Text("Save"));
+        await Call(Context(), "Find", Text("gedit"), Role("Button"), Text("Save"));
         Assert.Equal("gedit", query!.Application);
         Assert.Equal("Button", query.Role);
         Assert.Equal("Save", query.Name);
@@ -118,7 +111,7 @@ public sealed class AccessibilityLibraryTests
     {
         AccessibleQuery? query = null;
         backend.Setup(item => item.Find(It.IsAny<AccessibleQuery>(), It.IsAny<CancellationToken>())).Callback<AccessibleQuery, CancellationToken>((given, _) => query = given).ReturnsAsync([save, save]);
-        ListValue list = Assert.IsType<ListValue>(await Call(Context("ReadWindows"), "FindAll", Text("gedit")));
+        ListValue list = Assert.IsType<ListValue>(await Call(Context(), "FindAll", Text("gedit")));
         Assert.True(query!.All);
         Assert.Equal(2, list.Count);
         Assert.All(list.Items, item => Assert.IsType<AccessibleElementValue>(item));
@@ -128,12 +121,12 @@ public sealed class AccessibilityLibraryTests
     public async Task FindReturnsNullWithoutAMatch()
     {
         backend.Setup(item => item.Find(It.IsAny<AccessibleQuery>(), It.IsAny<CancellationToken>())).ReturnsAsync([]);
-        Assert.IsType<NullValue>(await Call(Context("ReadWindows"), "Find"));
+        Assert.IsType<NullValue>(await Call(Context(), "Find"));
     }
 
     [Fact]
     public async Task FindRejectsARoleThatIsNotAnAccessibleRole()
-        => await Assert.ThrowsAsync<ScriptException>(async () => await Call(Context("ReadWindows"), "Find", NullValue.Instance, Text("Button")));
+        => await Assert.ThrowsAsync<ScriptException>(async () => await Call(Context(), "Find", NullValue.Instance, Text("Button")));
 
     [Fact]
     public async Task AnElementHasTheTypeNameAccessibleElement()
@@ -157,7 +150,7 @@ public sealed class AccessibilityLibraryTests
     public async Task ARoleWithoutAMemberIsNull()
     {
         backend.Setup(item => item.Find(It.IsAny<AccessibleQuery>(), It.IsAny<CancellationToken>())).ReturnsAsync([save with { Role = null }]);
-        ScriptValue element = await Call(Context("ReadWindows"), "Find");
+        ScriptValue element = await Call(Context(), "Find");
         Assert.IsType<NullValue>(Property(element, "Role"));
     }
 
@@ -166,7 +159,7 @@ public sealed class AccessibilityLibraryTests
     {
         ScriptValue element = await FoundSave();
         backend.Setup(item => item.Text(save.Reference, It.IsAny<CancellationToken>())).ReturnsAsync("hello");
-        using IDisposable scope = unit.Accessor.Enter(Context("ReadWindows"));
+        using IDisposable scope = unit.Accessor.Enter(Context());
         Assert.Equal("hello", ((TextValue)Property(element, "Text")).Text);
     }
 
@@ -175,17 +168,17 @@ public sealed class AccessibilityLibraryTests
     {
         ScriptValue element = await FoundSave();
         backend.Setup(item => item.Value(save.Reference, It.IsAny<CancellationToken>())).ReturnsAsync(2.5);
-        using IDisposable scope = unit.Accessor.Enter(Context("ReadWindows"));
+        using IDisposable scope = unit.Accessor.Enter(Context());
         Assert.Equal(2.5, ((NumberValue)Property(element, "Value")).Value);
         backend.Setup(item => item.Value(save.Reference, It.IsAny<CancellationToken>())).ReturnsAsync((double?)null);
         Assert.IsType<NullValue>(Property(element, "Value"));
     }
 
     [Fact]
-    public async Task TextNeedsReadWindows()
+    public async Task TextIsRefusedInAnIsolatedInstance()
     {
         ScriptValue element = await FoundSave();
-        using IDisposable scope = unit.Accessor.Enter(Context("ControlInput"));
+        using IDisposable scope = unit.Accessor.Enter(Context(isolated: true));
         Assert.Equal("PermissionError", Assert.Throws<ScriptException>(() => Property(element, "Text")).Error.Kind.Name);
     }
 
@@ -195,7 +188,7 @@ public sealed class AccessibilityLibraryTests
         ScriptValue element = await FoundSave();
         AccessibleInfo window = save with { Name = "Window", Role = "Window", Reference = new AccessibleRef(":1.10", "/w1") };
         backend.Setup(item => item.Parent(save.Reference, It.IsAny<CancellationToken>())).ReturnsAsync(window);
-        using IDisposable scope = unit.Accessor.Enter(Context("ReadWindows"));
+        using IDisposable scope = unit.Accessor.Enter(Context());
         Assert.Equal("Window", ((TextValue)Property(Assert.IsType<AccessibleElementValue>(Property(element, "Parent")), "Name")).Text);
         backend.Setup(item => item.Parent(save.Reference, It.IsAny<CancellationToken>())).ReturnsAsync((AccessibleInfo?)null);
         Assert.IsType<NullValue>(Property(element, "Parent"));
@@ -206,7 +199,7 @@ public sealed class AccessibilityLibraryTests
     {
         ScriptValue element = await FoundSave();
         backend.Setup(item => item.Children(save.Reference, It.IsAny<CancellationToken>())).ReturnsAsync([save]);
-        ListValue children = Assert.IsType<ListValue>(await Method(Context("ReadWindows"), element, "Children"));
+        ListValue children = Assert.IsType<ListValue>(await Method(Context(), element, "Children"));
         Assert.Single(children.Items);
     }
 
@@ -216,7 +209,7 @@ public sealed class AccessibilityLibraryTests
         ScriptValue element = await FoundSave();
         AccessibleQuery? query = null;
         backend.Setup(item => item.Find(It.IsAny<AccessibleQuery>(), It.IsAny<CancellationToken>())).Callback<AccessibleQuery, CancellationToken>((given, _) => query = given).ReturnsAsync([]);
-        Assert.IsType<NullValue>(await Method(Context("ReadWindows"), element, "Find", Role("Label"), Text("x")));
+        Assert.IsType<NullValue>(await Method(Context(), element, "Find", Role("Label"), Text("x")));
         Assert.Equal(save.Reference, query!.Root);
         Assert.Equal("Label", query.Role);
         Assert.Equal("x", query.Name);
@@ -228,7 +221,7 @@ public sealed class AccessibilityLibraryTests
         ScriptValue element = await FoundSave();
         AccessibleQuery? query = null;
         backend.Setup(item => item.Find(It.IsAny<AccessibleQuery>(), It.IsAny<CancellationToken>())).Callback<AccessibleQuery, CancellationToken>((given, _) => query = given).ReturnsAsync([save]);
-        Assert.IsType<ListValue>(await Method(Context("ReadWindows"), element, "FindAll"));
+        Assert.IsType<ListValue>(await Method(Context(), element, "FindAll"));
         Assert.True(query!.All);
         Assert.Equal(save.Reference, query.Root);
     }
@@ -238,19 +231,19 @@ public sealed class AccessibilityLibraryTests
     [InlineData("Toggle")]
     [InlineData("Select")]
     [InlineData("Focus")]
-    public async Task ActionsNeedControlInput(string action)
+    public async Task ActionsAreRefusedInAnIsolatedInstance(string action)
     {
         ScriptValue element = await FoundSave();
-        ScriptException error = await Assert.ThrowsAsync<ScriptException>(async () => await Method(Context("ReadWindows"), element, action));
+        ScriptException error = await Assert.ThrowsAsync<ScriptException>(async () => await Method(Context(isolated: true), element, action));
         Assert.Equal("PermissionError", error.Error.Kind.Name);
-        Assert.Contains("ControlInput", error.Message);
+        Assert.Contains("real machine", error.Message);
     }
 
     [Fact]
-    public async Task SetTextNeedsControlInput()
+    public async Task SetTextIsRefusedInAnIsolatedInstance()
     {
         ScriptValue element = await FoundSave();
-        await Assert.ThrowsAsync<ScriptException>(async () => await Method(Context("ReadWindows"), element, "SetText", Text("x")));
+        await Assert.ThrowsAsync<ScriptException>(async () => await Method(Context(isolated: true), element, "SetText", Text("x")));
         backend.Verify(item => item.SetText(It.IsAny<AccessibleRef>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
@@ -258,7 +251,7 @@ public sealed class AccessibilityLibraryTests
     public async Task ActionsCallTheBackend()
     {
         ScriptValue element = await FoundSave();
-        IInstanceContext context = Context("ReadWindows", "ControlInput");
+        IInstanceContext context = Context();
         await Method(context, element, "Click");
         await Method(context, element, "Toggle");
         await Method(context, element, "Select");
@@ -276,10 +269,10 @@ public sealed class AccessibilityLibraryTests
     {
         ScriptValue element = await FoundSave();
         backend.Setup(item => item.Click(It.IsAny<AccessibleRef>(), It.IsAny<CancellationToken>())).Throws(ScriptException.NotFoundError("gone"));
-        Assert.Equal("NotFoundError", (await Assert.ThrowsAsync<ScriptException>(async () => await Method(Context("ReadWindows", "ControlInput"), element, "Click"))).Error.Kind.Name);
+        Assert.Equal("NotFoundError", (await Assert.ThrowsAsync<ScriptException>(async () => await Method(Context(), element, "Click"))).Error.Kind.Name);
     }
 
     [Fact]
     public async Task OnlyElementsCanBeUsedAsElements()
-        => await Assert.ThrowsAnyAsync<Exception>(async () => await Method(Context("ReadWindows"), Text("not an element"), "Children"));
+        => await Assert.ThrowsAnyAsync<Exception>(async () => await Method(Context(), Text("not an element"), "Children"));
 }

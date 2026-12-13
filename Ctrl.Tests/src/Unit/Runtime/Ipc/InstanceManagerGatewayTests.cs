@@ -14,14 +14,11 @@ public sealed class InstanceManagerGatewayTests : IDisposable
         manager.SetupGet(item => item.IsHeadless).Returns(true);
         manager.SetupGet(item => item.Instances).Returns([]);
         manager.Setup(item => item.FindAll(It.IsAny<string>())).Returns([]);
-        trust.Setup(item => item.Add(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(true);
-        manager.SetupGet(item => item.Trust).Returns(trust.Object);
         gateway = new InstanceManagerGateway(manager.Object, new IpcEncoder(new DiagnosticRenderer(), new JsonFormat()), new JsonFormat(), folders, new RuntimeLocations(folders, new PeerCredentials(), variables.GetValueOrDefault), null, runner.Object);
     }
 
     private readonly TemporaryFolder folder = new();
     private readonly Mock<IInstanceManager> manager = new();
-    private readonly Mock<ITrustService> trust = new();
     private readonly Mock<ITestRunner> runner = new();
     private readonly Dictionary<string, string> variables = [];
     private readonly InstanceManagerGateway gateway;
@@ -106,17 +103,6 @@ public sealed class InstanceManagerGatewayTests : IDisposable
 
         Assert.Null(outcome.Id);
         Assert.Equal("E0100", Assert.Single(outcome.Diagnostics).Code);
-    }
-
-    [Fact]
-    public async Task RunDeclinedMapsTo77()
-    {
-        StartFails(InstanceStartFailure.ApprovalDeclined, "approval declined");
-
-        RunOutcome outcome = await gateway.Run(new RunRequest { File = "/a.ctrl" });
-
-        Assert.Equal("approval declined", outcome.Refusal);
-        Assert.Equal(77, outcome.RefusalCode);
     }
 
     [Theory]
@@ -234,40 +220,26 @@ public sealed class InstanceManagerGatewayTests : IDisposable
         Mock<IInstance> instance = Instance();
         instance.Setup(item => item.Evaluate("count + 1", It.IsAny<CancellationToken>())).ReturnsAsync(new IntegerValue(4));
 
-        JsonNode? value = await gateway.Eval("count + 1", "i1", []);
+        JsonNode? value = await gateway.Eval("count + 1", "i1");
 
         Assert.Equal(4, value!.GetValue<int>());
     }
 
     [Fact]
-    public async Task EvalWithoutAnInstanceUsesAThrowawayWithNoPermissions()
+    public async Task EvalWithoutAnInstanceUsesAThrowawayThatReachesTheMachine()
     {
         Mock<IInstance> instance = Instance("i9");
         instance.Setup(item => item.Evaluate("1 + 1", It.IsAny<CancellationToken>())).ReturnsAsync(new IntegerValue(2));
         StartRequest? seen = null;
         manager.Setup(item => item.Start(It.IsAny<StartRequest>(), It.IsAny<CancellationToken>())).Callback<StartRequest, CancellationToken>((request, _) => seen = request).ReturnsAsync(instance.Object);
 
-        JsonNode? value = await gateway.Eval("1 + 1", null, []);
+        JsonNode? value = await gateway.Eval("1 + 1", null);
 
         Assert.Equal(2, value!.GetValue<int>());
-        Assert.Empty(seen!.Allow!);
-        Assert.Empty(seen.Ceiling!);
+        Assert.False(seen!.Isolated);
         Assert.Equal("eval", seen.StartedBy);
         instance.Verify(item => item.Stop(It.IsAny<CancellationToken>()), Times.Once);
         Assert.False(File.Exists(seen.File));
-    }
-
-    [Fact]
-    public async Task EvalWithAllowGrantsThosePermissions()
-    {
-        Mock<IInstance> instance = Instance("i9");
-        instance.Setup(item => item.Evaluate(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(NullValue.Instance);
-        StartRequest? seen = null;
-        manager.Setup(item => item.Start(It.IsAny<StartRequest>(), It.IsAny<CancellationToken>())).Callback<StartRequest, CancellationToken>((request, _) => seen = request).ReturnsAsync(instance.Object);
-
-        await gateway.Eval("1", null, ["Shell", "Network"]);
-
-        Assert.Equal(new[] { "Network", "Shell" }, seen!.Allow!.Order());
     }
 
     [Fact]
@@ -278,20 +250,10 @@ public sealed class InstanceManagerGatewayTests : IDisposable
         StartRequest? seen = null;
         manager.Setup(item => item.Start(It.IsAny<StartRequest>(), It.IsAny<CancellationToken>())).Callback<StartRequest, CancellationToken>((request, _) => seen = request).ReturnsAsync(instance.Object);
 
-        await Assert.ThrowsAsync<ScriptException>(async () => await gateway.Eval("x", null, []));
+        await Assert.ThrowsAsync<ScriptException>(async () => await gateway.Eval("x", null));
 
         instance.Verify(item => item.Stop(It.IsAny<CancellationToken>()), Times.Once);
         Assert.False(File.Exists(seen!.File));
-    }
-
-    [Fact]
-    public async Task EvalDeclinedIsAPermissionError()
-    {
-        StartFails(InstanceStartFailure.ApprovalDeclined, "declined");
-
-        IpcException failure = await Assert.ThrowsAsync<IpcException>(async () => await gateway.Eval("1", null, ["Shell"]));
-
-        Assert.Equal("PermissionError", failure.Kind);
     }
 
     [Fact]
@@ -330,7 +292,7 @@ public sealed class InstanceManagerGatewayTests : IDisposable
         Assert.Contains("KeepAlive: true", wrapper);
         Assert.Contains($"import \"{file}\"", wrapper);
         Assert.Equal("call", seen!.Name);
-        Assert.Null(seen.Ceiling);
+        Assert.False(seen.Isolated);
         instance.Verify(item => item.Stop(It.IsAny<CancellationToken>()), Times.Once);
         Assert.False(File.Exists(seen.File));
     }
@@ -510,78 +472,6 @@ public sealed class InstanceManagerGatewayTests : IDisposable
     }
 
     [Fact]
-    public async Task TrustListEncodesRecordsAndDirectories()
-    {
-        Mock<ITrustService> trust = new();
-        trust.Setup(item => item.List()).Returns([new TrustRecord { Hash = "abc", Path = "/a.ctrl", ApprovedAt = new DateTimeOffset(2026, 1, 2, 3, 4, 5, TimeSpan.Zero), Permissions = ["Shell"] }]);
-        trust.Setup(item => item.Directories()).Returns([new TrustedDirectory { Path = "/trusted", MaximumPermissions = ["Network", "ReadFiles"] }]);
-        manager.SetupGet(item => item.Trust).Returns(trust.Object);
-
-        JsonNode result = await gateway.Trust("list", null);
-
-        Assert.Equal("abc", result["records"]![0]!["hash"]!.GetValue<string>());
-        Assert.Equal("2026-01-02T03:04:05Z", result["records"]![0]!["approvedAt"]!.GetValue<string>());
-        Assert.Equal("Shell", result["records"]![0]!["permissions"]![0]!.GetValue<string>());
-        Assert.Equal("/trusted", result["directories"]![0]!["path"]!.GetValue<string>());
-        Assert.Equal(2, result["directories"]![0]!["maximumPermissions"]!.AsArray().Count);
-    }
-
-    [Fact]
-    public async Task TrustRequestReportsApproval()
-    {
-        Mock<ITrustService> trust = new();
-        trust.Setup(item => item.Add("/a.ctrl", It.IsAny<CancellationToken>())).ReturnsAsync(true);
-        manager.SetupGet(item => item.Trust).Returns(trust.Object);
-
-        JsonNode result = await gateway.Trust("request", "/a.ctrl");
-
-        Assert.True(result["requested"]!.GetValue<bool>());
-        Assert.True(result["approved"]!.GetValue<bool>());
-    }
-
-    [Fact]
-    public async Task TrustRequestOfAMissingFileIsNotFound()
-    {
-        Mock<ITrustService> trust = new();
-        trust.Setup(item => item.Add(It.IsAny<string>(), It.IsAny<CancellationToken>())).ThrowsAsync(new InstanceStartException(InstanceStartFailure.NotFound, "no such file"));
-        manager.SetupGet(item => item.Trust).Returns(trust.Object);
-
-        IpcException failure = await Assert.ThrowsAsync<IpcException>(async () => await gateway.Trust("request", "/nope.ctrl"));
-
-        Assert.Equal("NotFoundError", failure.Kind);
-    }
-
-    [Fact]
-    public async Task TrustRemoveReportsTheCount()
-    {
-        Mock<ITrustService> trust = new();
-        trust.Setup(item => item.Remove("abc", It.IsAny<CancellationToken>())).ReturnsAsync(2);
-        manager.SetupGet(item => item.Trust).Returns(trust.Object);
-
-        JsonNode result = await gateway.Trust("remove", "abc");
-
-        Assert.Equal(2, result["removed"]!.GetValue<int>());
-    }
-
-    [Fact]
-    public async Task TrustUnknownActionIsInvalidParams()
-    {
-        manager.SetupGet(item => item.Trust).Returns(new Mock<ITrustService>().Object);
-
-        IpcException failure = await Assert.ThrowsAsync<IpcException>(async () => await gateway.Trust("approve", "/a"));
-
-        Assert.Equal(IpcErrorCode.InvalidParams, failure.Code);
-    }
-
-    [Fact]
-    public async Task TrustRequestWithoutAPathIsInvalidParams()
-    {
-        manager.SetupGet(item => item.Trust).Returns(new Mock<ITrustService>().Object);
-
-        await Assert.ThrowsAsync<IpcException>(async () => await gateway.Trust("request", null));
-    }
-
-    [Fact]
     public async Task StopAllDelegatesToTheManager()
     {
         await gateway.StopAll();
@@ -590,7 +480,7 @@ public sealed class InstanceManagerGatewayTests : IDisposable
     }
 
     [Fact]
-    public async Task TestChecksTrustAndRunsTheRunnerWithAScreenshotFolder()
+    public async Task TestRunsTheRunnerWithAScreenshotFolder()
     {
         TestRunRequest? seen = null;
         runner.Setup(item => item.Run(It.IsAny<TestRunRequest>(), It.IsAny<CancellationToken>())).Callback<TestRunRequest, CancellationToken>((request, _) => seen = request).ReturnsAsync(new TestReport { File = "/a.ctrl", Results = [new TestOutcome { Name = "Adds", Passed = true }] });
@@ -602,7 +492,6 @@ public sealed class InstanceManagerGatewayTests : IDisposable
         Assert.True(seen.Live);
         Assert.Equal("/a.ctrl", seen.File);
         Assert.StartsWith(folder.Combine("cache", "ctrl", "test-screenshots"), seen.ScreenshotDirectory);
-        trust.Verify(item => item.Add("/a.ctrl", It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
@@ -616,31 +505,9 @@ public sealed class InstanceManagerGatewayTests : IDisposable
         Assert.Equal("/shots", seen!.ScreenshotDirectory);
     }
 
-    [Fact]
-    public async Task TestRefusesAFileThatIsNotApproved()
-    {
-        trust.Setup(item => item.Add(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(false);
-
-        IpcException failure = await Assert.ThrowsAsync<IpcException>(async () => await gateway.Test(new TestRunRequest { File = "/a.ctrl" }));
-
-        Assert.Equal("PermissionError", failure.Kind);
-        runner.Verify(item => item.Run(It.IsAny<TestRunRequest>(), It.IsAny<CancellationToken>()), Times.Never);
-    }
-
-    [Fact]
-    public async Task TestMapsAMissingFileToNotFound()
-    {
-        trust.Setup(item => item.Add(It.IsAny<string>(), It.IsAny<CancellationToken>())).ThrowsAsync(new InstanceStartException(InstanceStartFailure.NotFound, "no such file"));
-
-        IpcException failure = await Assert.ThrowsAsync<IpcException>(async () => await gateway.Test(new TestRunRequest { File = "/a.ctrl" }));
-
-        Assert.Equal("NotFoundError", failure.Kind);
-    }
-
     [Theory]
     [InlineData("Diagnostics", "ValueError")]
     [InlineData("NotFound", "NotFoundError")]
-    [InlineData("ApprovalDeclined", "PermissionError")]
     [InlineData("Failed", "ValueError")]
     public async Task TestMapsStartFailuresOfTheRunner(string start, string kind)
     {

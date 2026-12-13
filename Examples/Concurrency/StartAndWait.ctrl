@@ -5,7 +5,6 @@
 application
   Name: "Start And Wait"
   Description: "Tour of Task.Start and Wait"
-  Permissions: [.Shell, .ReadFiles]
 
 state reserved = 0
 state ledger: List<Text> = []

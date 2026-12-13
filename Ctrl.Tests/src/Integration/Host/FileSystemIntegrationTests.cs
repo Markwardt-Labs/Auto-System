@@ -340,58 +340,14 @@ public sealed class FileSystemIntegrationTests : IDisposable
     }
 
     [Fact]
-    public async Task CallsFailWithPermissionErrorWithoutTheDeclaredPermission()
+    public async Task StartupFilesScriptsAndKeysAreOrdinaryFiles()
     {
-        IInstanceContext limited = fixture.Context(new PermissionGrant { Permissions = new HashSet<string> { "ReadFiles" } }, "limited");
-        string file = fixture.Folder.Write("work/p.txt", "x");
-        V.Eq(V.S("x"), await fixture.Call(limited, "FileSystem", "ReadText", V.S(file)));
-        ScriptException exception = await V.ThrowsTask("PermissionError", async () => await fixture.Call(limited, "FileSystem", "WriteText", V.S(file), V.S("y")));
-        Assert.Contains("WriteFiles", exception.Message);
-        IInstanceContext none = fixture.Context(new PermissionGrant { Permissions = new HashSet<string>() }, "none");
-        ScriptException read = await V.ThrowsTask("PermissionError", async () => await fixture.Call(none, "FileSystem", "ReadText", V.S(file)));
-        Assert.Contains("ReadFiles", read.Message);
-        await V.ThrowsTask("PermissionError", async () => await fixture.Call(none, "Json", "ReadFile", V.S(file)));
-        Assert.Equal("x", await File.ReadAllTextAsync(file));
-    }
-
-    [Fact]
-    public async Task ProtectedLocationsNeedShellAndCtrlFilesNeedRunScripts()
-    {
-        HashSet<string> files = ["ReadFiles", "WriteFiles"];
-        IInstanceContext limited = fixture.Context(new PermissionGrant { Permissions = files }, "files");
         string bashrc = System.IO.Path.Combine(fixture.Home, ".bashrc");
-        ScriptException exception = await V.ThrowsTask("PermissionError", async () => await fixture.Call(limited, "FileSystem", "WriteText", V.S(bashrc), V.S("evil")));
-        Assert.Contains("Shell", exception.Message);
-        await V.ThrowsTask("PermissionError", async () => await fixture.Call(limited, "FileSystem", "WriteText", V.S(System.IO.Path.Combine(fixture.Home, ".config", "autostart", "x.desktop")), V.S("[Desktop Entry]")));
-        await V.ThrowsTask("PermissionError", async () => await fixture.Call(limited, "FileSystem", "WriteText", V.S(System.IO.Path.Combine(fixture.Home, ".config", "ctrl", "config.json")), V.S("{}")));
-        ScriptException script = await V.ThrowsTask("PermissionError", async () => await fixture.Call(limited, "FileSystem", "WriteText", V.S(Path("tool.ctrl")), V.S("Print(1)")));
-        Assert.Contains("RunScripts", script.Message);
-        await V.ThrowsTask("PermissionError", async () => await fixture.Call(limited, "Json", "WriteFile", V.S(Path("tool.ctrl")), V.Null));
+        await Call("WriteText", V.S(bashrc), V.S("export A=1"));
+        Assert.Equal("export A=1", await File.ReadAllTextAsync(bashrc));
+        await Call("WriteText", V.S(Path("tool.ctrl")), V.S("Print(1)"));
         Directory.CreateDirectory(System.IO.Path.Combine(fixture.Home, ".ssh"));
         File.WriteAllText(System.IO.Path.Combine(fixture.Home, ".ssh", "id_rsa"), "key");
-        ScriptException ssh = await V.ThrowsTask("PermissionError", async () => await fixture.Call(limited, "FileSystem", "ReadText", V.S(System.IO.Path.Combine(fixture.Home, ".ssh", "id_rsa"))));
-        Assert.Contains("Shell", ssh.Message);
-        Assert.False(File.Exists(bashrc));
-
-        IInstanceContext everything = fixture.Context(new PermissionGrant(), "all");
-        await fixture.Call(everything, "FileSystem", "WriteText", V.S(bashrc), V.S("export A=1"));
-        Assert.Equal("export A=1", await File.ReadAllTextAsync(bashrc));
-        await fixture.Call(everything, "FileSystem", "WriteText", V.S(Path("tool.ctrl")), V.S("Print(1)"));
-    }
-
-    [Fact]
-    public async Task PathsLimitFileAccessIncludingThroughSymbolicLinks()
-    {
-        string allowed = fixture.Folder.Combine("work", "allowed");
-        string outside = fixture.Folder.Write("work/outside/secret.txt", "s");
-        Directory.CreateDirectory(allowed);
-        File.CreateSymbolicLink(System.IO.Path.Combine(allowed, "link.txt"), outside);
-        IInstanceContext scoped = fixture.Context(new PermissionGrant { Paths = [allowed] }, "scoped");
-        await fixture.Call(scoped, "FileSystem", "WriteText", V.S(System.IO.Path.Combine(allowed, "in.txt")), V.S("ok"));
-        V.Eq(V.S("ok"), await fixture.Call(scoped, "FileSystem", "ReadText", V.S(System.IO.Path.Combine(allowed, "in.txt"))));
-        await V.ThrowsTask("PermissionError", async () => await fixture.Call(scoped, "FileSystem", "ReadText", V.S(outside)));
-        await V.ThrowsTask("PermissionError", async () => await fixture.Call(scoped, "FileSystem", "ReadText", V.S(System.IO.Path.Combine(allowed, "link.txt"))));
-        await V.ThrowsTask("PermissionError", async () => await fixture.Call(scoped, "FileSystem", "WriteText", V.S(System.IO.Path.Combine(allowed, "..", "escaped.txt")), V.S("no")));
-        Assert.False(File.Exists(fixture.Folder.Combine("work", "escaped.txt")));
+        V.Eq(V.S("key"), await Call("ReadText", V.S(System.IO.Path.Combine(fixture.Home, ".ssh", "id_rsa"))));
     }
 }

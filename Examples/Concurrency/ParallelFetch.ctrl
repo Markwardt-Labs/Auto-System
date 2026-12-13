@@ -4,7 +4,6 @@
 application
   Name: "Parallel Fetch"
   Description: "Fetches package information from several places at once"
-  Permissions: [.Network]
 
 record Package
   Name: Text

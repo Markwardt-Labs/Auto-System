@@ -196,10 +196,6 @@ public sealed class HelperTests : IDisposable
     }
 
     [Fact]
-    public void ProcessHardeningAppliesOnLinux()
-        => Assert.True(new ProcessHardening().Apply());
-
-    [Fact]
     public void PeerCredentialsReportTheCurrentUser()
     {
         PeerCredentials credentials = new();
@@ -278,12 +274,11 @@ public sealed class HelperTests : IDisposable
         RuntimeStart? seen = null;
         connector.Setup(item => item.Connect("agent", It.IsAny<RuntimeStart>(), It.IsAny<CancellationToken>())).Callback<string, RuntimeStart, CancellationToken>((_, start, _) => seen = start).ReturnsAsync(new Mock<IIpcClient>().Object);
         CommandFixture fixture = new();
-        CommandInvocation invocation = Invocation("agent", "--allow", "Shell,Network");
+        CommandInvocation invocation = Invocation("agent");
 
         await new RuntimeAccess(services.Object).Start(invocation);
 
         Assert.True(seen!.Headless);
-        Assert.Equal(["Shell", "Network"], seen.Allow);
         Assert.NotNull(fixture);
     }
 

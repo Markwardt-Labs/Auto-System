@@ -7,7 +7,7 @@ public sealed class TerminalViewTests
     private readonly TimeSpan patience = TimeSpan.FromSeconds(20);
 
     private UiHarnessOptions Options()
-        => new() { Grant = new PermissionGrant { Permissions = new HashSet<string> { "Shell", "ClipboardRead", "ClipboardWrite" }, ApplicationName = "Terminal" } };
+        => new() { ApplicationName = "Terminal" };
 
     private string Screen(UiHarness harness)
         => string.Join('\n', ((TerminalSessionValue)harness.State("session")).Session.Snapshot().Lines.Select(line => string.Concat(line.Runs.Select(run => run.Text))));

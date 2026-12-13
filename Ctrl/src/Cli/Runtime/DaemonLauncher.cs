@@ -37,12 +37,6 @@ internal sealed class DaemonLauncher(ICommandEnvironment environment, IProcessSt
             arguments.Add("--headless");
         }
 
-        foreach (string permission in start.Allow)
-        {
-            arguments.Add("--allow");
-            arguments.Add(permission);
-        }
-
         ProcessStartInfo info = new() { FileName = program, UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
         if (File.Exists("/usr/bin/setsid"))
         {

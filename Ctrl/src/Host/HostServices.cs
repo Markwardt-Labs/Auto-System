@@ -55,10 +55,6 @@ internal interface IHostServices
     /// </summary>
     IPathContext PathContext { get; }
 
-    /// <summary>
-    /// Gets the protected location rules.
-    /// </summary>
-    IProtectedLocations ProtectedLocations { get; }
 
     /// <summary>
     /// Gets the process runner.
@@ -80,10 +76,11 @@ internal interface IHostServices
     /// </summary>
     /// <param name="name">The instance identifier.</param>
     /// <param name="workingDirectory">The directory relative paths resolve against.</param>
-    /// <param name="grant">What the instance may do.</param>
+    /// <param name="applicationName">The name of the instance's own area of the data store.</param>
+    /// <param name="isolated">Whether the instance may not reach the real machine.</param>
     /// <param name="console">The attached terminal, or <see langword="null" />.</param>
     /// <returns>The context, which the runtime enters around everything the instance evaluates and disposes with <see cref="IInstanceContext.Resources"/> and <see cref="IInstanceContext.Children"/> when the instance stops.</returns>
-    IInstanceContext CreateContext(string name, string workingDirectory, PermissionGrant grant, IConsole? console = null);
+    IInstanceContext CreateContext(string name, string workingDirectory, string applicationName = "", bool isolated = false, IConsole? console = null);
 }
 
 /// <summary>
@@ -106,10 +103,8 @@ internal sealed class HostServices : IHostServices
     {
         Folders = folders;
         IJsonFormat json = new JsonFormat();
-        IPathContext resolver = new SystemPathContext();
         Accessor = accessor ?? new InstanceContextAccessor();
         PathContext = new InstancePathContext(Accessor, folders);
-        ProtectedLocations = new ProtectedLocations(folders);
         ISignalSender signals = new SignalSender();
         Runner = new ProcessRunner(signals);
         IStorePaths storePaths = new StorePaths(folders, runtimeName);
@@ -124,14 +119,12 @@ internal sealed class HostServices : IHostServices
         IFileOperations files = new FileOperations(new FileTrash(folders, clock), new GlobMatcher());
         Dictionary<string, string> processEnvironment = Environment.GetEnvironmentVariables().Cast<DictionaryEntry>().ToDictionary(entry => (string)entry.Key, entry => (string?)entry.Value ?? string.Empty, StringComparer.Ordinal);
         Desktop = desktop ?? new DesktopServices(Accessor, Runner, clock, processEnvironment);
-        resolverContext = resolver;
-        environmentFilter = new EnvironmentFilter();
         Libraries = new HostLibraries(
         [
             new FileSystemLibrary(Accessor, files),
             new FileDataLibrary(Accessor, files, json, new YamlFormat(), new TomlFormat(), new CsvFormat(), new XmlFormat()),
             new ProcessLibrary(Accessor, Runner),
-            new HttpLibrary(Accessor, new HttpFetcher(new AddressPolicy()), json),
+            new HttpLibrary(Accessor, new HttpFetcher(), json),
             new DatabaseLibrary(Accessor, new DatabaseFactory()),
             new DataStoreLibrary(Accessor, StoreAccess, keys),
             new StorageLibrary(Accessor, StoreAccess, keys, storePaths),
@@ -146,8 +139,6 @@ internal sealed class HostServices : IHostServices
         ]);
     }
 
-    private readonly IPathContext resolverContext;
-    private readonly IEnvironmentFilter environmentFilter;
 
     /// <inheritdoc />
     public IInstanceContextAccessor Accessor { get; }
@@ -179,8 +170,6 @@ internal sealed class HostServices : IHostServices
     /// <inheritdoc />
     public IPathContext PathContext { get; }
 
-    /// <inheritdoc />
-    public IProtectedLocations ProtectedLocations { get; }
 
     /// <inheritdoc />
     public IProcessRunner Runner { get; }
@@ -192,9 +181,9 @@ internal sealed class HostServices : IHostServices
     public IBuiltinLibrary Libraries { get; }
 
     /// <inheritdoc />
-    public IInstanceContext CreateContext(string name, string workingDirectory, PermissionGrant grant, IConsole? console = null)
+    public IInstanceContext CreateContext(string name, string workingDirectory, string applicationName = "", bool isolated = false, IConsole? console = null)
     {
         Dictionary<string, string> runtime = Environment.GetEnvironmentVariables().Cast<DictionaryEntry>().ToDictionary(entry => (string)entry.Key, entry => (string?)entry.Value ?? string.Empty, StringComparer.Ordinal);
-        return new InstanceContext(name, workingDirectory, new PermissionGate(grant, ProtectedLocations, resolverContext), new InstanceEnvironment(environmentFilter, runtime), new ChildProcessScope(), new ResourceScope(), console);
+        return new InstanceContext(name, workingDirectory, new InstanceEnvironment(runtime), new ChildProcessScope(), new ResourceScope(), console, applicationName, isolated);
     }
 }

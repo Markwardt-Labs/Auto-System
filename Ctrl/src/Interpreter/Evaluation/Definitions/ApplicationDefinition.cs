@@ -39,29 +39,9 @@ internal sealed record ApplicationDefinition : Definition
     public bool KeepAlive => Flag("KeepAlive");
 
     /// <summary>
-    /// Gets whether other scripts may call this instance's functions.
-    /// </summary>
-    public bool Callable => Flag("Callable");
-
-    /// <summary>
     /// Gets whether other files may share this application's storage.
     /// </summary>
     public bool SharedStorage => Flag("SharedStorage");
-
-    /// <summary>
-    /// Gets the declared permissions, or <see langword="null" /> when the property is absent.
-    /// </summary>
-    public IReadOnlyList<EnumerationMember>? Permissions => Values.GetValueOrDefault("Permissions") is ListValue list ? [.. list.Items.OfType<EnumerationMember>()] : null;
-
-    /// <summary>
-    /// Gets the data store key prefixes, or <see langword="null" /> when absent.
-    /// </summary>
-    public IReadOnlyList<string>? StorePaths => Texts("StorePaths");
-
-    /// <summary>
-    /// Gets the folders file access is limited to, or <see langword="null" /> when absent.
-    /// </summary>
-    public IReadOnlyList<string>? Paths => Texts("Paths");
 
     /// <summary>
     /// Gets the memory limit in bytes, or <see langword="null" />.

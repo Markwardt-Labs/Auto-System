@@ -1,7 +1,7 @@
 namespace Markwardt.ControlScript;
 
 /// <summary>
-/// One sandbox that holds a fresh instance of the file under test: a private instance manager with its own folders, data store, clock and trust records.
+/// One sandbox that holds a fresh instance of the file under test: a private instance manager with its own folders, data store and clock.
 /// </summary>
 internal interface ITestEnvironment : IAsyncDisposable
 {

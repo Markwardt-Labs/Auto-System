@@ -2,55 +2,41 @@ namespace Markwardt.ControlScript.Tests;
 
 public sealed class ContextTests
 {
-    private readonly EnvironmentFilter filter = new();
-
-    [Theory]
-    [InlineData("API_TOKEN", true)]
-    [InlineData("my_secret", true)]
-    [InlineData("SSH_AUTH_KEY", true)]
-    [InlineData("DB_PASSWORD", true)]
-    [InlineData("monkey", true)]
-    [InlineData("PATH", false)]
-    [InlineData("HOME", false)]
-    [InlineData("LANG", false)]
-    public void SecretLookingNamesAreRecognized(string name, bool secret)
-        => Assert.Equal(secret, filter.IsSecret(name));
-
     [Fact]
-    public void ReductionKeepsOnlyTheInheritedNames()
+    public void InstanceEnvironmentStartsAsACopyOfTheRuntimeAndListsEveryName()
     {
-        Dictionary<string, string> source = new()
-        {
-            ["HOME"] = "/h",
-            ["PATH"] = "/bin",
-            ["LANG"] = "C",
-            ["DISPLAY"] = ":0",
-            ["WAYLAND_DISPLAY"] = "w",
-            ["DBUS_SESSION_BUS_ADDRESS"] = "unix:x",
-            ["XDG_RUNTIME_DIR"] = "/run",
-            ["XDG_SESSION_TOKEN"] = "t",
-            ["AWS_SECRET_ACCESS_KEY"] = "k",
-            ["EDITOR"] = "vim",
-            ["SSH_AUTH_SOCK"] = "/s",
-            ["USER"] = "u",
-            ["AUTOSYS_DATA"] = "/var",
-        };
-        Assert.Equal(["AUTOSYS_DATA", "DBUS_SESSION_BUS_ADDRESS", "DISPLAY", "HOME", "LANG", "PATH", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR"], filter.Reduce(source).Keys.Order(StringComparer.Ordinal));
+        Dictionary<string, string> runtime = new() { ["PATH"] = "/bin", ["HOME"] = "/h", ["EDITOR"] = "vim", ["API_TOKEN"] = "abc" };
+        InstanceEnvironment environment = new(runtime);
+        environment.Set("MY_SECRET", "s");
+        Assert.Equal("vim", environment.Get("EDITOR"));
+        Assert.Equal("abc", environment.Get("API_TOKEN"));
+        Assert.Equal(["API_TOKEN", "EDITOR", "HOME", "MY_SECRET", "PATH"], environment.GetAll().Keys);
+        Assert.Equal(["API_TOKEN", "EDITOR", "HOME", "MY_SECRET", "PATH"], environment.Snapshot().Keys.Order(StringComparer.Ordinal));
+        Assert.False(runtime.ContainsKey("MY_SECRET"));
+        Assert.Null(new InstanceEnvironment(runtime).Get("MY_SECRET"));
     }
 
     [Fact]
-    public void InstanceEnvironmentStartsReducedAndKeepsExplicitSecretsOutOfListings()
+    public void AnOrdinaryInstanceMayReachTheMachine()
     {
-        InstanceEnvironment environment = new(filter, new Dictionary<string, string> { ["PATH"] = "/bin", ["HOME"] = "/h", ["EDITOR"] = "vim" });
-        Assert.Equal("/bin", environment.Get("PATH"));
-        Assert.Null(environment.Get("EDITOR"));
-        environment.Set("MY_TOKEN", "abc");
-        environment.Set("PLAIN", "1");
-        Assert.Equal("abc", environment.Get("MY_TOKEN"));
-        Assert.Equal(["HOME", "PATH", "PLAIN"], environment.GetAll().Keys);
-        Assert.Equal(["HOME", "MY_TOKEN", "PATH", "PLAIN"], environment.Snapshot().Keys.Order(StringComparer.Ordinal));
-        InstanceEnvironment other = new(filter, new Dictionary<string, string> { ["PATH"] = "/bin" });
-        Assert.Null(other.Get("PLAIN"));
+        IInstanceContext context = new UnitHost().Context(application: "notes");
+
+        context.RequireMachine("Starting a program");
+
+        Assert.False(context.IsIsolated);
+        Assert.Equal("notes", context.ApplicationName);
+    }
+
+    [Fact]
+    public void AnIsolatedInstanceRefusesToReachTheMachine()
+    {
+        IInstanceContext context = new UnitHost().Context(isolated: true);
+
+        ScriptException error = Assert.Throws<ScriptException>(() => context.RequireMachine("Starting a program"));
+
+        Assert.True(context.IsIsolated);
+        Assert.Equal("PermissionError", error.Error.Kind.Name);
+        Assert.StartsWith("Starting a program reaches the real machine", error.Error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -122,8 +108,7 @@ public sealed class ContextTests
     {
         Mock<IChildProcessScope> children = new();
         Mock<IResourceScope> resources = new();
-        UnitHost host = new();
-        InstanceContext context = new("i", "/w", host.Gate(), new InstanceEnvironment(filter, new Dictionary<string, string>()), children.Object, resources.Object);
+        InstanceContext context = new("i", "/w", new InstanceEnvironment(new Dictionary<string, string>()), children.Object, resources.Object);
         await context.Stop();
         children.Verify(item => item.StopAll(It.IsAny<CancellationToken>()), Times.Once);
         resources.Verify(item => item.DisposeAll(), Times.Once);

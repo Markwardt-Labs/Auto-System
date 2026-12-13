@@ -30,7 +30,7 @@ public sealed class DesktopScriptTests : IDisposable
         Mock<IClock> clock = new();
         clock.SetupGet(item => item.Monotonic).Returns(TimeSpan.FromSeconds(1));
         new DesktopLibrary(unit.Accessor, provider, applications.Object, processes.Object, dnd.Object).Register(harness.Registry);
-        new DbusLibrary(unit.Accessor, transport, new DbusIntrospector(transport, clock.Object), new DbusConverter(), new DbusPolicy(transport)).Register(harness.Registry);
+        new DbusLibrary(unit.Accessor, transport, new DbusIntrospector(transport, clock.Object), new DbusConverter()).Register(harness.Registry);
         new AccessibilityLibrary(unit.Accessor, provider, accessibility.Object).Register(harness.Registry);
         transport.Handler = (_, call) => call.Member switch
         {
@@ -39,7 +39,7 @@ public sealed class DesktopScriptTests : IDisposable
             "Get" => [DbusValue.Variant(DbusValue.Dictionary([new("xesam:title", DbusValue.String("Song"))]))],
             _ => [],
         };
-        context = unit.Context(new PermissionGrant());
+        context = unit.Context();
     }
 
     public void Dispose()
@@ -102,18 +102,18 @@ public sealed class DesktopScriptTests : IDisposable
         UnitHost other = new();
         ScriptHarness otherHarness = new();
         new DesktopLibrary(other.Accessor, new FixedDesktopProvider(profile), applications.Object, processes.Object, dnd.Object).Register(otherHarness.Registry);
-        using IDisposable scope = other.Accessor.Enter(other.Context(new PermissionGrant()));
+        using IDisposable scope = other.Accessor.Enter(other.Context());
         ScriptValue result = await otherHarness.Run("try\n  Desktop.TypeText(\"x\")\n  return \"no error\"\ncatch error\n  return \"{error.Kind}: {error.Message}\"");
         Assert.Contains("UnsupportedError", ((TextValue)result).Text);
         Assert.Contains("SendInput", ((TextValue)result).Text);
     }
 
     [Fact]
-    public async Task APermissionDeniedIsCatchableAsPermissionError()
+    public async Task AnIsolatedRefusalIsCatchableAsPermissionError()
     {
-        context = unit.Context(new PermissionGrant { Permissions = UnitHost.Set("ReadWindows") });
-        ScriptValue result = await Run("try\n  Desktop.FocusWindow(\"0x10\")\n  return \"no error\"\ncatch error\n  return error.Message");
-        Assert.Contains("ControlWindows", ((TextValue)result).Text);
+        context = unit.Context(isolated: true);
+        ScriptValue result = await Run("try\n  Desktop.FocusWindow(\"0x10\")\n  return \"no error\"\ncatch error\n  return \"{error.Kind}: {error.Message}\"");
+        Assert.StartsWith("PermissionError", ((TextValue)result).Text);
         Assert.Empty(backend.Log);
     }
 
@@ -202,7 +202,7 @@ public sealed class DesktopScriptTests : IDisposable
         ScriptHarness otherHarness = new();
         dnd.Setup(item => item.Get(It.IsAny<CancellationToken>())).ReturnsAsync(true);
         new DesktopLibrary(other.Accessor, new FixedDesktopProvider(profile), applications.Object, processes.Object, dnd.Object).Register(otherHarness.Registry);
-        using IDisposable scope = other.Accessor.Enter(other.Context(new PermissionGrant()));
+        using IDisposable scope = other.Accessor.Enter(other.Context());
         Assert.True(((ConditionValue)await otherHarness.Run("Desktop.SetDoNotDisturb(true)\nreturn Desktop.GetDoNotDisturb()")).Value);
         dnd.Verify(item => item.Set(true, It.IsAny<CancellationToken>()), Times.Once);
     }

@@ -1,22 +1,16 @@
 namespace Markwardt.ControlScript;
 
 /// <summary>
-/// The <c>Accessibility</c> namespace and the <c>AccessibleElement</c> handle. Reading needs <c>ReadWindows</c>, acting needs <c>ControlInput</c>, and the session must have the <c>Accessibility</c> capability.
+/// The <c>Accessibility</c> namespace and the <c>AccessibleElement</c> handle. Every call reaches the real machine and needs the session's <c>Accessibility</c> capability.
 /// </summary>
 /// <param name="accessor">Finds the calling instance.</param>
 /// <param name="provider">Gives the probed session profile.</param>
 /// <param name="backend">Reads and operates the accessibility tree.</param>
 internal sealed class AccessibilityLibrary(IInstanceContextAccessor accessor, IDesktopProvider provider, IAccessibilityBackend backend) : IBuiltinLibrary
 {
-    private void Read(string operation)
+    private void Reach(string operation)
     {
-        accessor.Current.Permissions.Require("ReadWindows", operation);
-        provider.Profile.Require("Accessibility");
-    }
-
-    private void Act(string operation)
-    {
-        accessor.Current.Permissions.Require("ControlInput", operation);
+        accessor.Current.RequireMachine(operation);
         provider.Profile.Require("Accessibility");
     }
 
@@ -44,19 +38,19 @@ internal sealed class AccessibilityLibrary(IInstanceContextAccessor accessor, ID
         string owner = "Accessibility";
         registry.FunctionTaskSlot(owner, "Applications()", "List of application names that expose an accessibility interface.", async (_, cancellation) =>
         {
-            Read("Listing accessible applications");
+            Reach("Listing accessible applications");
             return ListValue.Of((await backend.Applications(cancellation)).Select(name => (ScriptValue)new TextValue(name)));
-        }, true, "ReadWindows");
+        }, true);
         registry.FunctionTaskSlot(owner, "Find(application = null, role: AccessibleRole? = null, name = null)", "The first element matching every given criterion, or null.", async (arguments, cancellation) =>
         {
-            Read("Finding an accessible element");
+            Reach("Finding an accessible element");
             return await Search(new AccessibleQuery { Application = arguments.OptionalText(0), Role = Role(arguments, 1), Name = arguments.OptionalText(2) }, cancellation);
-        }, true, "ReadWindows");
+        }, true);
         registry.FunctionTaskSlot(owner, "FindAll(application = null, role: AccessibleRole? = null, name = null)", "Every element matching all given criteria.", async (arguments, cancellation) =>
         {
-            Read("Finding accessible elements");
+            Reach("Finding accessible elements");
             return await Search(new AccessibleQuery { Application = arguments.OptionalText(0), Role = Role(arguments, 1), Name = arguments.OptionalText(2), All = true }, cancellation);
-        }, true, "ReadWindows");
+        }, true);
         registry.Property("AccessibleElement", "Name", "The accessible name.", value => new TextValue(Element(value).Info.Name));
         registry.Property("AccessibleElement", "Role", "The AccessibleRole, or null for a role the language does not name.", value => Element(value).Info.Role is { } role ? BuiltinEnumerations.Find("AccessibleRole")!.Member(role) : NullValue.Instance);
         registry.Property("AccessibleElement", "IsEnabled", "Whether the element is enabled.", value => Element(value).Info.IsEnabled);
@@ -65,34 +59,34 @@ internal sealed class AccessibilityLibrary(IInstanceContextAccessor accessor, ID
         registry.Property("AccessibleElement", "Y", "The y position in desktop space.", value => Element(value).Info.Y);
         registry.Property("AccessibleElement", "Width", "The width.", value => Element(value).Info.Width);
         registry.Property("AccessibleElement", "Height", "The height.", value => Element(value).Info.Height);
-        registry.Property("AccessibleElement", "Text", "The text of the element, empty for none and for password fields.", value =>
+        registry.Property("AccessibleElement", "Text", "The text of the element, empty for none.", value =>
         {
-            Read("Reading accessible text");
+            Reach("Reading accessible text");
             return new TextValue(Blocking(async () => await backend.Text(Element(value).Info.Reference)));
         });
         registry.Property("AccessibleElement", "Value", "The numeric value of the element, or null.", value =>
         {
-            Read("Reading an accessible value");
+            Reach("Reading an accessible value");
             return Blocking(async () => await backend.Value(Element(value).Info.Reference)) is double number ? new NumberValue(number) : NullValue.Instance;
         });
         registry.Property("AccessibleElement", "Parent", "The parent element, or null for an application root.", value =>
         {
-            Read("Reading the parent of an accessible element");
+            Reach("Reading the parent of an accessible element");
             return Blocking(async () => await backend.Parent(Element(value).Info.Reference)) is { } parent ? Wrap(parent) : NullValue.Instance;
         });
         registry.MethodTaskSlot("AccessibleElement", "Children()", "The child elements.", async (arguments, cancellation) =>
         {
-            Read("Listing accessible children");
+            Reach("Listing accessible children");
             return ListValue.Of((await backend.Children(arguments.Self<AccessibleElementValue>().Info.Reference, cancellation)).Select(Wrap));
         });
         registry.MethodTaskSlot("AccessibleElement", "Find(role: AccessibleRole? = null, name = null)", "The first descendant matching the criteria, or null.", async (arguments, cancellation) =>
         {
-            Read("Finding an accessible element");
+            Reach("Finding an accessible element");
             return await Search(new AccessibleQuery { Root = arguments.Self<AccessibleElementValue>().Info.Reference, Role = Role(arguments, 0), Name = arguments.OptionalText(1) }, cancellation);
         });
         registry.MethodTaskSlot("AccessibleElement", "FindAll(role: AccessibleRole? = null, name = null)", "Every descendant matching the criteria.", async (arguments, cancellation) =>
         {
-            Read("Finding accessible elements");
+            Reach("Finding accessible elements");
             return await Search(new AccessibleQuery { Root = arguments.Self<AccessibleElementValue>().Info.Reference, Role = Role(arguments, 0), Name = arguments.OptionalText(1), All = true }, cancellation);
         });
         RegisterAction(registry, "Click", "Performs the default action.", (element, cancellation) => backend.Click(element, cancellation));
@@ -101,7 +95,7 @@ internal sealed class AccessibilityLibrary(IInstanceContextAccessor accessor, ID
         RegisterAction(registry, "Focus", "Moves the keyboard focus to the element.", (element, cancellation) => backend.Focus(element, cancellation));
         registry.MethodTaskSlot("AccessibleElement", "SetText(text)", "Replaces the text of an editable element.", async (arguments, cancellation) =>
         {
-            Act("Setting accessible text");
+            Reach("Setting accessible text");
             await backend.SetText(arguments.Self<AccessibleElementValue>().Info.Reference, arguments.Text(0), cancellation);
             return NullValue.Instance;
         });
@@ -110,7 +104,7 @@ internal sealed class AccessibilityLibrary(IInstanceContextAccessor accessor, ID
     private void RegisterAction(IBuiltinRegistry registry, string name, string summary, Func<AccessibleRef, CancellationToken, ValueTask> action)
         => registry.MethodTaskSlot("AccessibleElement", $"{name}()", summary, async (arguments, cancellation) =>
         {
-            Act(summary);
+            Reach(summary);
             await action(arguments.Self<AccessibleElementValue>().Info.Reference, cancellation);
             return NullValue.Instance;
         });

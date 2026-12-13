@@ -1,7 +1,7 @@
 namespace Markwardt.ControlScript;
 
 /// <summary>
-/// Sends HTTP requests under the runtime's network policy: limited redirects that drop credentials across origins and never leave HTTPS, no connections to local or private addresses unless allowed, and capped bodies.
+/// Sends HTTP requests under the runtime's network policy: limited redirects that drop credentials across origins and never leave HTTPS, and capped bodies.
 /// </summary>
 internal interface IHttpFetcher
 {
@@ -12,33 +12,21 @@ internal interface IHttpFetcher
     /// <param name="openBody">Called with the final status; when it returns a stream the body of the response is written there instead of being buffered.</param>
     /// <param name="cancellation">Cancels the request.</param>
     /// <returns>The response.</returns>
-    /// <exception cref="ScriptException">A <c>NetworkError</c> for a connection failure, timeout, TLS error, refused address or redirect, or an oversized body.</exception>
+    /// <exception cref="ScriptException">A <c>NetworkError</c> for a connection failure, timeout, TLS error, refused redirect, or an oversized body.</exception>
     ValueTask<HttpResult> Send(HttpRequestSpec spec, Func<int, Stream?>? openBody = null, CancellationToken cancellation = default);
 }
 
 /// <summary>
 /// The default fetcher on <see cref="HttpClient"/>.
 /// </summary>
-/// <param name="policy">The address policy.</param>
-internal sealed class HttpFetcher(IAddressPolicy policy) : IHttpFetcher
+internal sealed class HttpFetcher : IHttpFetcher
 {
     private readonly int maximumRedirects = 5;
     private readonly string[] credentialHeaders = ["authorization", "cookie", "proxy-authorization"];
 
-    private async ValueTask<Stream> Connect(SocketsHttpConnectionContext context, bool allowLocal, CancellationToken cancellation = default)
+    private async ValueTask<Stream> Connect(SocketsHttpConnectionContext context, CancellationToken cancellation = default)
     {
         IPAddress[] addresses = await Dns.GetHostAddressesAsync(context.DnsEndPoint.Host, cancellation);
-        if (!allowLocal)
-        {
-            IPAddress[] publicAddresses = [.. addresses.Where(policy.IsPublic)];
-            if (publicAddresses.Length == 0 && addresses.Length > 0)
-            {
-                throw ScriptException.NetworkError($"Refused to connect to '{context.DnsEndPoint.Host}': it is a loopback, link-local or private address (pass allowLocal: true to allow it)");
-            }
-
-            addresses = publicAddresses;
-        }
-
         Socket socket = new(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
         try
         {
@@ -128,7 +116,7 @@ internal sealed class HttpFetcher(IAddressPolicy policy) : IHttpFetcher
             UseProxy = false,
             UseCookies = false,
             AutomaticDecompression = DecompressionMethods.All,
-            ConnectCallback = (context, token) => Connect(context, spec.AllowLocal, token),
+            ConnectCallback = (context, token) => Connect(context, token),
         };
         using HttpClient client = new(handler, false) { Timeout = Timeout.InfiniteTimeSpan };
         using CancellationTokenSource limit = CancellationTokenSource.CreateLinkedTokenSource(cancellation);

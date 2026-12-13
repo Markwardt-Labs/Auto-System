@@ -2,7 +2,7 @@ namespace Markwardt.ControlScript.Tests;
 
 internal sealed class AgentsHarness : IDisposable
 {
-    public AgentsHarness(PermissionGrant? grant = null)
+    public AgentsHarness(bool isolated = false)
     {
         Provider.SetupGet(item => item.Id).Returns("claude");
         Provider.SetupGet(item => item.DisplayName).Returns("Claude");
@@ -40,7 +40,7 @@ internal sealed class AgentsHarness : IDisposable
         Factory.Setup(item => item.GetAgent("s1", It.IsAny<CancellationToken>())).ReturnsAsync(Agent);
         new AgentsLibrary(Host.Accessor, new Lazy<IAutoSystemServices>(() => Services.Object)).Register(Script.Registry);
         new StreamLibrary().Register(Script.Registry);
-        Context = Host.Context(grant ?? new PermissionGrant());
+        Context = Host.Context(isolated: isolated);
     }
 
     public UnitHost Host { get; } = new();

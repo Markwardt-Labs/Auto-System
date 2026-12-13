@@ -60,7 +60,6 @@ internal interface ICommandLine
                 new ScreenshotCommand(services),
                 new InputCommand(services),
                 new TestCommand(services),
-                new TrustCommand(services),
                 new DaemonCommand(services, version),
                 new ShutdownCommand(services),
                 new StorageCommand(services),
@@ -77,7 +76,7 @@ internal interface ICommandLine
 /// <inheritdoc />
 internal sealed class CommandLine(IReadOnlyList<ICommand> commands, ICommand foreground, HelpCommand help, IArgumentParser parser, ICommandEnvironment environment, ICliServices services, string version) : ICommandLine
 {
-    private readonly string[] leadingValueFlags = ["--runtime", "--format", "--allow", "--timeout", "--name", "--filter", "--instance", "--window", "--search", "--output", "--count", "--after", "--before", "--text"];
+    private readonly string[] leadingValueFlags = ["--runtime", "--format", "--timeout", "--name", "--filter", "--instance", "--window", "--search", "--output", "--count", "--after", "--before", "--text"];
 
     /// <inheritdoc />
     public async ValueTask<int> Run(IReadOnlyList<string> arguments, CommandStreams streams, CancellationToken cancellation = default)

@@ -204,12 +204,10 @@ internal sealed class WindowInstance : IWindowInstance
     /// <param name="scope">The scope of the body.</param>
     /// <param name="closer">Closes the window for its handle.</param>
     /// <param name="updates">The scene update queue.</param>
-    /// <param name="titles">Keeps the title free of <c>ctrl</c>.</param>
     /// <param name="graph">Refuses a wait inside a binding, or <see langword="null" /> outside an instance.</param>
-    public WindowInstance(int identifier, WindowDefinition definition, SceneNode root, IScriptScope scope, IWindowCloser closer, ISceneUpdateQueue updates, ITitleGuard titles, IReactiveGraph? graph = null)
+    public WindowInstance(int identifier, WindowDefinition definition, SceneNode root, IScriptScope scope, IWindowCloser closer, ISceneUpdateQueue updates, IReactiveGraph? graph = null)
     {
         this.graph = graph;
-        this.titles = titles;
         Identifier = identifier;
         Definition = definition;
         Root = root;
@@ -222,7 +220,6 @@ internal sealed class WindowInstance : IWindowInstance
     }
 
     private readonly IWindowCloser closer;
-    private readonly ITitleGuard titles;
     private readonly ConditionalWeakTable<SceneNode, NodeBehavior> behaviorTable = new();
     private readonly List<NodeBehavior> behaviors = [];
     private readonly List<IScriptScope> components = [];
@@ -321,7 +318,7 @@ internal sealed class WindowInstance : IWindowInstance
     public IWindowSurface? Surface { get; set; }
 
     /// <inheritdoc />
-    public string Title => titles.Safe(Values.TryGetValue("Title", out ScriptValue? title) && title is TextValue text ? text.Text : null, Path.GetFileNameWithoutExtension(Definition.ModulePath));
+    public string Title => Values.TryGetValue("Title", out ScriptValue? title) && title is TextValue text && !string.IsNullOrWhiteSpace(text.Text) ? text.Text : Path.GetFileNameWithoutExtension(Definition.ModulePath);
 
     /// <inheritdoc />
     public bool IsOpen => !Volatile.Read(ref closed);

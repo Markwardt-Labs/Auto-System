@@ -36,12 +36,12 @@ internal interface IInstanceRun : IEntityContext, IAsyncDisposable
     ApplicationDefinition? Application { get; }
 
     /// <summary>
-    /// Gets the storage name of the application, once <see cref="Approve"/> ran.
+    /// Gets the storage name of the application, once <see cref="Prepare"/> ran.
     /// </summary>
     string StorageName { get; }
 
     /// <summary>
-    /// Gets the host context, once <see cref="Approve"/> ran.
+    /// Gets the host context, once <see cref="Prepare"/> ran.
     /// </summary>
     IInstanceContext Context { get; }
 
@@ -49,11 +49,6 @@ internal interface IInstanceRun : IEntityContext, IAsyncDisposable
     /// Gets the UI runtime, once launched and until the run ended.
     /// </summary>
     IUiRuntime? Ui { get; }
-
-    /// <summary>
-    /// Gets whether the run waits for the user's approval.
-    /// </summary>
-    bool ApprovalPending { get; }
 
     /// <summary>
     /// Gets whether the run's windows are offscreen.
@@ -84,12 +79,12 @@ internal interface IInstanceRun : IEntityContext, IAsyncDisposable
     ValueTask Load(CancellationToken cancellation = default);
 
     /// <summary>
-    /// Checks trust, asking the user when needed, and builds the host context.
+    /// Claims the application's storage and builds the host context.
     /// </summary>
-    /// <param name="cancellation">Cancels the wait for approval.</param>
+    /// <param name="cancellation">Cancels the preparation.</param>
     /// <returns>A task completing when the run may execute.</returns>
-    /// <exception cref="InstanceStartException">Approval was declined.</exception>
-    ValueTask Approve(CancellationToken cancellation = default);
+    /// <exception cref="InstanceStartException">Another file holds the application's name.</exception>
+    ValueTask Prepare(CancellationToken cancellation = default);
 
     /// <summary>
     /// Runs the top-level code, opens the windows, runs <c>on Start</c> handlers, starts the timers and services and starts <c>Main</c>.
@@ -209,7 +204,6 @@ internal sealed partial class InstanceRun : IInstanceRun, IReloadTarget
     private ErrorValue? failure;
     private CancellationTokenSource? watchers;
     private bool recheckScheduled;
-    private bool isSystem;
     private AnalysisResult? analysis;
     private RuntimeLibrary? runtimeLibrary;
     private ReloadWatcher? watcher;
@@ -239,14 +233,10 @@ internal sealed partial class InstanceRun : IInstanceRun, IReloadTarget
     /// <inheritdoc />
     public IUiRuntime? Ui { get; set; }
 
-    /// <inheritdoc />
-    public bool ApprovalPending { get; private set; }
 
     /// <inheritdoc />
     public bool IsHeadless { get; }
 
-    /// <inheritdoc />
-    public bool NeverApproves => services.Options.Headless;
 
     /// <inheritdoc />
     public ScriptValue? Result { get; set; }
@@ -300,11 +290,6 @@ internal sealed partial class InstanceRun : IInstanceRun, IReloadTarget
     /// Gets the services of the runtime.
     /// </summary>
     public InstanceServices Services => services;
-
-    /// <summary>
-    /// Gets or sets the grant the run is enforced with.
-    /// </summary>
-    public PermissionGrant Grant { get; set; } = new();
 
     /// <summary>
     /// Gets the instance the run belongs to.
@@ -374,23 +359,11 @@ internal sealed partial class InstanceRun : IInstanceRun, IReloadTarget
     }
 
     /// <inheritdoc />
-    public async ValueTask Approve(CancellationToken cancellation = default)
+    public async ValueTask Prepare(CancellationToken cancellation = default)
     {
-        IReadOnlyList<string>? declared = Application?.Permissions?.Select(member => member.Name).ToList();
-        IReadOnlySet<string> requested = (request.Allow ?? new HashSet<string>()).Where(services.Permissions.All.Contains).ToHashSet(StringComparer.Ordinal);
-        TrustDecision decision = services.Trust.Evaluate([.. Program.Modules.Select(module => module.Snapshot)], declared, requested);
-        if (decision.NeedsApproval)
-        {
-            await Ask(decision, declared, requested, cancellation);
-            decision = decision with { Ceiling = null, NeedsApproval = false, IsSystem = false };
-        }
-
-        isSystem = decision.IsSystem;
-
         StorageName = services.Names.StorageName(Application?.DisplayName, File);
-        Grant = services.Grants.Create(Application, decision, request, StorageName);
         string working = request.WorkingDirectory ?? Path.GetDirectoryName(File) ?? Directory.GetCurrentDirectory();
-        Context = services.Host.CreateContext(identifier, working, Grant, request.Console);
+        Context = services.Host.CreateContext(identifier, working, StorageName, request.Isolated, request.Console);
         registrations.Add(services.Router.Register(Scheduler, Context));
         if (Application?.DisplayName is not null)
         {
@@ -542,7 +515,7 @@ internal sealed partial class InstanceRun : IInstanceRun, IReloadTarget
     /// <inheritdoc />
     public async ValueTask<ReloadReport> Reload(CancellationToken cancellation = default)
     {
-        reloader ??= new Reloader(this, services.Trust);
+        reloader ??= new Reloader(this);
         ReloadReport report = await reloader.Reload(cancellation);
         LastReload = report;
         if (report.Applied)

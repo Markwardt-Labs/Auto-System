@@ -26,7 +26,7 @@ internal enum ExitCode
     Unreachable = 69,
 
     /// <summary>
-    /// Approval was declined.
+    /// The operation was refused with a <c>PermissionError</c>.
     /// </summary>
     Declined = 77,
 

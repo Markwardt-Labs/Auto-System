@@ -1,7 +1,7 @@
 namespace Markwardt.ControlScript;
 
 /// <summary>
-/// Owns every instance of the runtime: starts them (after the trust check), finds them and stops them.
+/// Owns every instance of the runtime: starts them, finds them and stops them.
 /// </summary>
 internal interface IInstanceManager : IAsyncDisposable
 {
@@ -21,7 +21,7 @@ internal interface IInstanceManager : IAsyncDisposable
     string RuntimeName { get; }
 
     /// <summary>
-    /// Gets whether the runtime is headless: its windows render only offscreen, it never approves anything by itself and it denies the risky permissions.
+    /// Gets whether the runtime is headless: its windows render only offscreen.
     /// </summary>
     bool IsHeadless { get; }
 
@@ -31,17 +31,12 @@ internal interface IInstanceManager : IAsyncDisposable
     IReadOnlyList<IInstance> Instances { get; }
 
     /// <summary>
-    /// Gets the trust operations of the runtime.
-    /// </summary>
-    ITrustService Trust { get; }
-
-    /// <summary>
-    /// Starts an instance: loads and analyzes the file, checks trust (asking for approval when needed), creates the instance and returns it once it is running. <c>Main</c> may still be running.
+    /// Starts an instance: loads and analyzes the file, creates the instance and returns it once it is running. <c>Main</c> may still be running.
     /// </summary>
     /// <param name="request">What to start.</param>
     /// <param name="cancellation">Cancels the start.</param>
     /// <returns>The instance. A singleton that is already running is reloaded and returned instead of starting another.</returns>
-    /// <exception cref="InstanceStartException">The start failed: diagnostics, a declined approval, a missing file or a limit.</exception>
+    /// <exception cref="InstanceStartException">The start failed: diagnostics, a missing file or a limit.</exception>
     ValueTask<IInstance> Start(StartRequest request, CancellationToken cancellation = default);
 
     /// <summary>
@@ -77,7 +72,7 @@ internal interface IInstanceManager : IAsyncDisposable
     interface IFactory
     {
         /// <summary>
-        /// Creates a manager together with the host services, trust store and window hosts it needs.
+        /// Creates a manager together with the host services, and window hosts it needs.
         /// </summary>
         /// <param name="options">What the manager is built from.</param>
         /// <returns>The manager. Disposing it stops every instance and the window hosts.</returns>
@@ -110,12 +105,7 @@ internal sealed class InstanceManager : IInstanceManager
         IInstanceContextRouter router = options.Router ?? new InstanceContextRouter();
         IHostServices host = options.Host ?? new HostServices(folders, clock, options.RuntimeName, accessor: router);
         IWindowHostProvider hosts = options.Hosts ?? new WindowHostProvider();
-        IPermissionCatalog catalog = new PermissionCatalog();
-        ITrustStore store = new TrustStore(folders, options.RuntimeName, catalog);
-        ITrustEvaluator evaluator = new TrustEvaluator(store, clock);
-        IApprovalPrompt approval = options.Approval ?? new ApprovalDialog(hosts);
         this.hosts = hosts;
-        Trust = new TrustService(store, evaluator, approval, catalog, new SystemPathContext(), options.Headless);
         services = new InstanceServices
         {
             Options = options,
@@ -123,12 +113,7 @@ internal sealed class InstanceManager : IInstanceManager
             Router = router,
             Clock = clock,
             Hosts = hosts,
-            Trust = evaluator,
-            Approval = approval,
-            Grants = new GrantFactory(catalog, options.Headless, options.Allow),
             Names = new ApplicationNames(),
-            Permissions = catalog,
-            Store = store,
             LibraryDirectory = options.LibraryDirectory ?? Path.Combine(folders.ConfigurationHome, "ctrl", "lib"),
             Manager = this,
             Memory = new MemoryMeter(),
@@ -170,8 +155,6 @@ internal sealed class InstanceManager : IInstanceManager
         }
     }
 
-    /// <inheritdoc />
-    public ITrustService Trust { get; }
 
     /// <inheritdoc />
     public async ValueTask<IInstance> Start(StartRequest request, CancellationToken cancellation = default)

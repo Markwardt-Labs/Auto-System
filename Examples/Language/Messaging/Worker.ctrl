@@ -1,11 +1,9 @@
-// The child side of Parent.ctrl: a callable script with a message handler, a public function other
+// The child side of Parent.ctrl: a script with a message handler, a public function other
 // scripts can Call, a private helper, a result for Runtime.Execute, and a mode that fails on purpose.
 
 application
   Name: "Messaging Worker"
   Description: "Squares numbers on request and can be told to crash"
-  Callable: true
-  Permissions: [.ReadFiles]
 
 enumeration WorkerMode
   Serve

@@ -12,12 +12,9 @@ public sealed class CliDaemonRunTests : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
-        string config = Path.Combine(cli.Folders.ConfigurationHome, "ctrl");
-        Directory.CreateDirectory(config);
         File.SetUnixFileMode(cli.Work, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        File.WriteAllText(Path.Combine(config, "config.json"), JsonSerializer.Serialize(new { trustedDirs = new[] { new { path = cli.Work, maximumPermissions = new[] { "ReadFiles" } } } }));
         locations = new RuntimeLocations(cli.Folders, new PeerCredentials(), cli.Environment.Variable);
-        RuntimeDaemon runtime = new(new RuntimeHostFactory(), locations, new Mock<IProcessHardening>().Object, TextWriter.Null, "9.9.9");
+        RuntimeDaemon runtime = new(new RuntimeHostFactory(), locations, TextWriter.Null, "9.9.9");
         daemon = runtime.Run(new RuntimeHostOptions { RuntimeName = "default", Headless = true, Folders = cli.Folders }, stop.Token).AsTask();
         string socket = locations.SocketPath("default");
         for (int attempt = 0; attempt < 400 && !File.Exists(socket); attempt++)

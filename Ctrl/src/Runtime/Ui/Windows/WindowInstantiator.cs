@@ -19,14 +19,14 @@ internal interface IWindowInstantiator
 }
 
 /// <inheritdoc />
-internal sealed class WindowInstantiator(IScriptProgram program, IReactiveGraph graph, INodeBuilder builder, ITitleGuard titles, string? header = null, BuildLimits? limits = null) : IWindowInstantiator
+internal sealed class WindowInstantiator(IScriptProgram program, IReactiveGraph graph, INodeBuilder builder, BuildLimits? limits = null) : IWindowInstantiator
 {
     /// <inheritdoc />
     public async ValueTask<IWindowInstance> Instantiate(WindowDefinition definition, CallArguments arguments, int identifier, IWindowCloser closer, CancellationToken cancellation = default)
     {
         IScriptScope scope = definition.Scope.CreateChild();
         SceneNode root = new("window", SceneWidgetKind.Window);
-        WindowInstance window = new(identifier, definition, root, scope, closer, new SceneUpdateQueue(), titles, graph) { Limits = limits ?? new() };
+        WindowInstance window = new(identifier, definition, root, scope, closer, new SceneUpdateQueue(), graph) { Limits = limits ?? new() };
         BindParameters(definition.Syntax.Parameters, arguments, definition, scope);
         scope.Declare("thisWindow", window.Handle, VariableKind.Definition);
         string title = Path.GetFileNameWithoutExtension(definition.ModulePath);
@@ -42,7 +42,6 @@ internal sealed class WindowInstantiator(IScriptProgram program, IReactiveGraph 
             Names = window.Names,
             Lifetime = lifetime,
             ModuleDirectory = Path.GetDirectoryName(definition.ModulePath) ?? string.Empty,
-            Header = header is null ? null : CreateHeader(header, lifetime),
         };
         NodeBehavior behavior = builder.CreateWindowBehavior(root, scope);
         window.Register(behavior);
@@ -57,21 +56,6 @@ internal sealed class WindowInstantiator(IScriptProgram program, IReactiveGraph 
         }
 
         return window;
-    }
-
-    private SceneNode CreateHeader(string label, BuildLifetime lifetime)
-    {
-        SceneNode node = new("runtime-header", SceneWidgetKind.Text) { Text = label, Name = "RuntimeHeader" };
-        node.Properties.Set("Background", SceneColor.Parse("#3b2f00"));
-        node.Properties.Set("Color", SceneColor.Parse("#ffd166"));
-        node.Properties.Set("FontSize", 11);
-        node.Properties.Set("PaddingHorizontal", 8);
-        node.Properties.Set("PaddingVertical", 2);
-        node.Properties.Set("Shrink", 0);
-        node.Properties.Set("MaximumLines", 1);
-        node.Properties.Set("Ellipsis", true);
-        lifetime.Track(node);
-        return node;
     }
 
     private void BindParameters(IReadOnlyList<ParameterSyntax> parameters, CallArguments arguments, WindowDefinition definition, IScriptScope scope)

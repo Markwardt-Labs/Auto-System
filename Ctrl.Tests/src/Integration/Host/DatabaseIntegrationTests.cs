@@ -162,30 +162,34 @@ public sealed class DatabaseIntegrationTests : IDisposable
     }
 
     [Fact]
-    public async Task AttachDetachAndExtensionLoadingAreRefused()
+    public async Task AttachAndDetachWork()
     {
         ScriptValue database = await Memory();
         string other = fixture.Folder.Combine("work", "other.db");
-        await V.ThrowsTask("DatabaseError", async () => await Call(database, "Execute", V.S($"ATTACH DATABASE '{other}' AS other")));
-        Assert.False(File.Exists(other));
-        await V.ThrowsTask("DatabaseError", async () => await Call(database, "Execute", V.S("DETACH DATABASE other")));
+        await Call(database, "Execute", V.S($"ATTACH DATABASE '{other}' AS other"));
+        await Call(database, "Execute", V.S("CREATE TABLE other.t (a INTEGER)"));
+        await Call(database, "Execute", V.S("DETACH DATABASE other"));
+        Assert.True(File.Exists(other));
+    }
+
+    [Fact]
+    public async Task ExtensionLoadingIsRefused()
+    {
+        ScriptValue database = await Memory();
         await V.ThrowsTask("DatabaseError", async () => await Call(database, "Query", V.S("SELECT load_extension('/lib/x86_64-linux-gnu/libm.so.6')")));
     }
 
     [Fact]
-    public async Task VacuumIntoFollowsTheWriteFileRules()
+    public async Task VacuumIntoWritesLiteralAndParameterPaths()
     {
         ScriptValue database = await Open(fixture.Folder.Combine("work", "source.db"));
         await Call(database, "Execute", V.S("CREATE TABLE t (a INTEGER)"));
-        string target = fixture.Folder.Combine("work", "backup.db");
-        await Call(database, "Execute", V.S($"VACUUM INTO '{target}'"));
-        Assert.True(File.Exists(target));
-        await V.ThrowsTask("DatabaseError", async () => await Call(database, "Execute", V.S("VACUUM INTO ?"), V.Strings("x.db")));
-        IInstanceContext limited = fixture.Context(new PermissionGrant { Permissions = new HashSet<string> { "ReadFiles", "WriteFiles" } }, "limited");
-        ScriptValue guarded = await fixture.Call(limited, "Database", "Open", V.S(fixture.Folder.Combine("work", "guarded.db")));
-        string bashrc = Path.Combine(fixture.Home, ".bashrc");
-        await V.ThrowsTask("PermissionError", async () => await fixture.Method(limited, guarded, "Execute", V.S($"VACUUM INTO '{bashrc}'")));
-        Assert.False(File.Exists(bashrc));
+        string literal = fixture.Folder.Combine("work", "literal.db");
+        await Call(database, "Execute", V.S($"VACUUM INTO '{literal}'"));
+        string parameter = fixture.Folder.Combine("work", "parameter.db");
+        await Call(database, "Execute", V.S("VACUUM INTO ?"), V.Strings(parameter));
+        Assert.True(File.Exists(literal));
+        Assert.True(File.Exists(parameter));
     }
 
     [Fact]
@@ -205,18 +209,6 @@ public sealed class DatabaseIntegrationTests : IDisposable
         DatabaseValue database = (DatabaseValue)await Open(path);
         await context.Stop();
         Assert.True(database.Connection.IsClosed);
-    }
-
-    [Fact]
-    public async Task OpeningNeedsReadAndWritePermissionsAndProtectedPathsNeedShell()
-    {
-        IInstanceContext readOnly = fixture.Context(new PermissionGrant { Permissions = new HashSet<string> { "ReadFiles" } }, "readonly");
-        ScriptException exception = await V.ThrowsTask("PermissionError", async () => await fixture.Call(readOnly, "Database", "Open", V.S(fixture.Folder.Combine("work", "no.db"))));
-        Assert.Contains("WriteFiles", exception.Message);
-        Assert.False(File.Exists(fixture.Folder.Combine("work", "no.db")));
-        IInstanceContext files = fixture.Context(new PermissionGrant { Permissions = new HashSet<string> { "ReadFiles", "WriteFiles" } }, "files");
-        ScriptException protectedPath = await V.ThrowsTask("PermissionError", async () => await fixture.Call(files, "Database", "Open", V.S(Path.Combine(fixture.Home, ".config", "ctrl", "x.db"))));
-        Assert.Contains("Shell", protectedPath.Message);
     }
 
     [Fact]

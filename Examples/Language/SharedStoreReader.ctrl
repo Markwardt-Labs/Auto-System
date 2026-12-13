@@ -4,8 +4,6 @@
 application
   Name: "Shared Store Reader"
   Description: "Shows shared state and the notes collection written by another script"
-  Permissions: [.ReadStore]
-  StorePaths: ["demo/"]
 
 state clicks = 0 shared "demo/clicks"
 state greeting = "" shared "demo/greeting"

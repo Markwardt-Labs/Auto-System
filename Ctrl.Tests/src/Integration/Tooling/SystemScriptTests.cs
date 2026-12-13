@@ -6,7 +6,7 @@ public sealed class SystemScriptTests
     private readonly ToolingExamples scripts = new();
 
     [Fact]
-    public async Task Every_script_of_the_system_is_clean_and_declares_the_permissions_it_needs()
+    public async Task Every_script_of_the_system_is_clean()
     {
         using HostFixture host = new();
         IToolingServices tools = new IToolingServices.Factory().Create(host.Registry, new FileModuleSource(), new ScriptCatalog());
@@ -17,10 +17,6 @@ public sealed class SystemScriptTests
             AnalysisResult result = await tools.Analyzer.Analyze(file);
             string relative = Path.GetRelativePath(scripts.SystemDirectory, file);
             failures.AddRange(result.Diagnostics.Select(diagnostic => $"{relative}:{diagnostic.Span.Line}:{diagnostic.Span.Column} {diagnostic.Code} {diagnostic.Message}"));
-            if (result.Permissions.Declared is not null && result.Permissions.Missing.Count > 0)
-            {
-                failures.Add($"{relative} misses {string.Join(", ", result.Permissions.Missing)}");
-            }
         }
 
         Assert.True(failures.Count == 0, string.Join('\n', failures));

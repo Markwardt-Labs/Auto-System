@@ -3,7 +3,7 @@
 namespace Markwardt.ControlScript;
 
 /// <summary>
-/// The file system operations behind the <c>FileSystem</c> library. Paths are absolute; permission checks happen in the library. Failures are <c>InputOutputError</c> carrying <c>Path</c> and <c>Operation</c> in their data.
+/// The file system operations behind the <c>FileSystem</c> library. Paths are absolute; Failures are <c>InputOutputError</c> carrying <c>Path</c> and <c>Operation</c> in their data.
 /// </summary>
 internal interface IFileOperations
 {

@@ -197,7 +197,7 @@ public sealed class CliBinaryTests : IDisposable
     [Fact]
     public async Task AHeadlessGreetingRunPrintsTheGreetingAndExitsZero()
     {
-        string greeting = TrustedGreeting();
+        string greeting = Greeting();
 
         CliResult result = await Run(string.Empty, "--headless", greeting, "World");
 
@@ -208,7 +208,7 @@ public sealed class CliBinaryTests : IDisposable
     [Fact]
     public async Task GreetingHonorsScriptFlagsAndHelp()
     {
-        string greeting = TrustedGreeting();
+        string greeting = Greeting();
 
         CliResult shout = await Run(string.Empty, greeting, "--name", "Ada", "--shout");
         CliResult help = await Run(string.Empty, greeting, "--help");
@@ -224,7 +224,7 @@ public sealed class CliBinaryTests : IDisposable
     [Fact]
     public async Task OutputIsNotReplayedFromEarlierRunsOfTheSameInstanceId()
     {
-        string greeting = TrustedGreeting();
+        string greeting = Greeting();
 
         await Run(string.Empty, greeting, "--name", "First");
         CliResult second = await Run(string.Empty, greeting, "--name", "Second");
@@ -235,7 +235,7 @@ public sealed class CliBinaryTests : IDisposable
     [Fact]
     public async Task ExitCodeAndStandardErrorComeFromTheScript()
     {
-        string script = TrustedFile("Codes.ctrl", "function Main()\n  Console.WriteError(\"to stderr\")\n  Print(\"to stdout\")\n  Exit(7)\n");
+        string script = ScriptFile("Codes.ctrl", "function Main()\n  Console.WriteError(\"to stderr\")\n  Print(\"to stdout\")\n  Exit(7)\n");
 
         CliResult result = await Run(string.Empty, script);
 
@@ -247,7 +247,7 @@ public sealed class CliBinaryTests : IDisposable
     [Fact]
     public async Task StandardInputReachesTheScriptConsole()
     {
-        string script = TrustedFile("Echo.ctrl", "function Main()\n  let line = Console.ReadLine()\n  Print(\"got {line}\")\n");
+        string script = ScriptFile("Echo.ctrl", "function Main()\n  let line = Console.ReadLine()\n  Print(\"got {line}\")\n");
 
         CliResult result = await Run("hello\n", script);
 
@@ -257,7 +257,7 @@ public sealed class CliBinaryTests : IDisposable
     [Fact]
     public async Task StandardInputReachesAScriptInARuntimeAsItIs()
     {
-        string script = TrustedFile("Read.ctrl", "function Main()\n  let line = Console.ReadLine()\n  let rest = Console.ReadAll()\n  Print(\"{line}|{rest.Length}|{rest}\")\n");
+        string script = ScriptFile("Read.ctrl", "function Main()\n  let line = Console.ReadLine()\n  let rest = Console.ReadAll()\n  Print(\"{line}|{rest.Length}|{rest}\")\n");
 
         CliResult result = await Run("one\r\ntwé\r\nthree", "--runtime", "t1", "--daemon", "--headless", script);
 
@@ -268,7 +268,7 @@ public sealed class CliBinaryTests : IDisposable
     [Fact]
     public async Task InputLargerThanAProtocolMessageReachesAScriptInARuntime()
     {
-        string script = TrustedFile("Count.ctrl", "function Main()\n  Print(Console.ReadAll().Length)\n");
+        string script = ScriptFile("Count.ctrl", "function Main()\n  Print(Console.ReadAll().Length)\n");
 
         CliResult result = await Run(new string('x', 6_000_000), "--runtime", "t1", "--daemon", "--headless", script);
 
@@ -279,7 +279,7 @@ public sealed class CliBinaryTests : IDisposable
     [Fact]
     public async Task StandardInputReachesAScriptRunInProcessAsItIs()
     {
-        string script = TrustedFile("Read.ctrl", "function Main()\n  let line = Console.ReadLine()\n  let rest = Console.ReadAll()\n  Print(\"{line}|{rest.Length}|{rest}\")\n");
+        string script = ScriptFile("Read.ctrl", "function Main()\n  let line = Console.ReadLine()\n  let rest = Console.ReadAll()\n  Print(\"{line}|{rest.Length}|{rest}\")\n");
 
         CliResult result = await Run("one\r\ntwé\r\nthree", script);
 
@@ -292,7 +292,7 @@ public sealed class CliBinaryTests : IDisposable
     [InlineData(true)]
     public async Task AReadThatWaitsDoesNotHoldUpTheOtherTasks(bool daemon)
     {
-        string script = TrustedFile("Busy.ctrl", "function Main()\n  Task.Start(Reader)\n  Time.Sleep(200Milliseconds)\n  Print(\"still running\")\n  Exit(3)\n\nfunction Reader()\n  Print(\"got {Console.ReadLine()}\")\n");
+        string script = ScriptFile("Busy.ctrl", "function Main()\n  Task.Start(Reader)\n  Time.Sleep(200Milliseconds)\n  Print(\"still running\")\n  Exit(3)\n\nfunction Reader()\n  Print(\"got {Console.ReadLine()}\")\n");
 
         // Standard input stays open, so the read is still waiting when the script ends.
         using Process process = Process.Start(Command(daemon ? ["--runtime", "t1", "--daemon", "--headless", script] : [script]))!;
@@ -311,7 +311,7 @@ public sealed class CliBinaryTests : IDisposable
     public async Task InterruptingAScriptThatWaitsForInputStopsIt(bool daemon, bool topLevel)
     {
         string read = "Print(\"name?\")\n  Console.ReadLine()\n";
-        string script = TrustedFile("Wait.ctrl", topLevel ? read.Replace("  ", string.Empty, StringComparison.Ordinal) : $"function Main()\n  {read}");
+        string script = ScriptFile("Wait.ctrl", topLevel ? read.Replace("  ", string.Empty, StringComparison.Ordinal) : $"function Main()\n  {read}");
 
         using Process process = Process.Start(Command(daemon ? ["--runtime", "t1", "--daemon", "--headless", script] : [script]))!;
         using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(60));
@@ -323,21 +323,20 @@ public sealed class CliBinaryTests : IDisposable
     }
 
     [Fact]
-    public async Task AnUntrustedFileExitsSeventySevenWithoutRunning()
+    public async Task AFileRunsWithoutAnyConfiguration()
     {
-        string file = folder.Write("work/Untrusted.ctrl", "function Main()\n  Print(\"should not run\")\n");
+        string file = folder.Write("work/Plain.ctrl", "function Main()\n  Print(\"ran\")\n");
 
         CliResult result = await Run(string.Empty, "--headless", file);
 
-        Assert.Equal(77, result.Exit);
-        Assert.DoesNotContain("should not run", result.Output);
-        Assert.Contains("not trusted", result.Error);
+        Assert.True(result.Exit == 0, result.Error);
+        Assert.Equal("ran", result.Output.Trim());
     }
 
     [Fact]
     public async Task AFileWithErrorsExitsOneWithDiagnostics()
     {
-        string file = TrustedFile("Broken.ctrl", "function Main()\n  Prnt(1)\n");
+        string file = ScriptFile("Broken.ctrl", "function Main()\n  Prnt(1)\n");
 
         CliResult result = await Run(string.Empty, file);
 
@@ -348,8 +347,7 @@ public sealed class CliBinaryTests : IDisposable
     [Fact]
     public async Task TheDaemonStartsOnceAndServesTheCommands()
     {
-        string greeting = TrustedGreeting();
-        TrustedDirectory(true);
+        string greeting = Greeting();
 
         CliResult started = await Run(string.Empty, "daemon", "--headless", "--runtime", "t1");
         CliResult again = await Run(string.Empty, "daemon", "--headless", "--runtime", "t1");
@@ -379,7 +377,7 @@ public sealed class CliBinaryTests : IDisposable
     [Fact]
     public async Task ConcurrentFirstCommandsStartExactlyOneRuntime()
     {
-        string greeting = TrustedGreeting();
+        string greeting = Greeting();
 
         CliResult[] results = await Task.WhenAll(Enumerable.Range(0, 4).Select(async index => await Run(string.Empty, "run", "--runtime", "t2", "--wait", "--headless", greeting, "--name", $"user{index}")));
         CliResult processes = await Run(string.Empty, "ps", "--runtime", "t2", "--json");
@@ -389,25 +387,18 @@ public sealed class CliBinaryTests : IDisposable
     }
 
     [Fact]
-    public async Task EvalOfAThrowawayInstanceNeedsTheRuntimeToTrustItsGeneratedFile()
+    public async Task EvalOfAThrowawayInstanceNeedsNoConfiguration()
     {
-        CliResult refused = await Run(string.Empty, "eval", "1", "--runtime", "t2", "--headless");
-        await Run(string.Empty, "shutdown", "--runtime", "t2");
-        TrustedDirectory(true);
+        CliResult result = await Run(string.Empty, "eval", "1 + 1", "--runtime", "t2", "--headless");
 
-        CliResult trusted = await Run(string.Empty, "eval", "1 + 1", "--runtime", "t2", "--headless");
-
-        Assert.Equal(77, refused.Exit);
-        Assert.Contains("not trusted", refused.Error);
-        Assert.Equal(0, trusted.Exit);
-        Assert.Equal("<untrusted>2</untrusted>", trusted.Output.Trim());
+        Assert.True(result.Exit == 0, result.Error);
+        Assert.Equal("<untrusted>2</untrusted>", result.Output.Trim());
     }
 
     [Fact]
     public async Task CallOfAFileEvaluatesItsPublicFunctionsInAThrowawayInstance()
     {
-        string library = TrustedFile("Lib.ctrl", "function Add(a, b)\n  a + b\n\nfunction Greet(name)\n  \"Hello, {name}!\"\n");
-        TrustedDirectory(true);
+        string library = ScriptFile("Lib.ctrl", "function Add(a, b)\n  a + b\n\nfunction Greet(name)\n  \"Hello, {name}!\"\n");
 
         CliResult sum = await Run(string.Empty, "call", library, "Add", "1", "2", "--runtime", "t2", "--headless");
         CliResult text = await Run(string.Empty, "call", library, "Greet", "\"{x}\"", "--runtime", "t2");
@@ -432,33 +423,13 @@ public sealed class CliBinaryTests : IDisposable
         Assert.Equal(69, after.Exit);
     }
 
-    private string TrustedFile(string name, string content)
+    private string ScriptFile(string name, string content)
     {
-        string directory = TrustedDirectory();
-        string path = Path.Combine(directory, name);
-        File.WriteAllText(path, content);
+        string path = folder.Write(Path.Combine("work", name), content);
         File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
         return path;
     }
 
-    private string TrustedGreeting()
-        => TrustedFile("Greeting.ctrl", File.ReadAllText(Path.Combine(new ToolingExamples().Directory, "Greeting.ctrl")));
-
-    private string TrustedDirectory(bool includeEval = false)
-    {
-        string directory = folder.Combine("trusted");
-        Directory.CreateDirectory(directory);
-        File.SetUnixFileMode(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        List<object> entries = [new { path = directory, maximumPermissions = new[] { "Network", "ReadFiles" } }];
-        if (includeEval)
-        {
-            string eval = folder.Combine("home", ".local", "state", "ctrl", "eval");
-            Directory.CreateDirectory(eval);
-            File.SetUnixFileMode(eval, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-            entries.Add(new { path = eval, maximumPermissions = Array.Empty<string>() });
-        }
-
-        folder.Write(Path.Combine("home", ".config", "ctrl", "config.json"), JsonSerializer.Serialize(new { trustedDirs = entries }));
-        return directory;
-    }
+    private string Greeting()
+        => ScriptFile("Greeting.ctrl", File.ReadAllText(Path.Combine(new ToolingExamples().Directory, "Greeting.ctrl")));
 }

@@ -6,9 +6,6 @@ application
   Description: "Follows an instance from load to stop and shows what each stage does"
   Singleton: true
   KeepAlive: true
-  Permissions: [.Network, .ReadFiles, .WriteFiles, .RunScripts, .ClipboardWrite]
-  Paths: ["~/Documents/Reports", "/tmp/lifecycle"]
-  Callable: true
   SharedStorage: true
   MaximumMemory: 268_435_456
 

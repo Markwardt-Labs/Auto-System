@@ -4,7 +4,7 @@ The agent machinery of `Core` (sessions, providers, credentials, models, the age
 
 ## Library layer
 
-`AgentsLibrary` registers the namespaces behind the `Agents` permission. It mirrors `Compositor`: equivalent to `Shell` (a session's agent runs commands as the user), denied to headless runtimes and to tests, and subject to trust and the ceiling. Every function checks it before touching `Core`.
+`AgentsLibrary` registers the agent namespaces. Like `Compositor`, they act on the real machine, so every function refuses an isolated test instance before touching `Core`.
 
 The Core graph is reached through a `Lazy<IAutoSystemServices>`, so a script that never touches an agent does not construct providers or stores. The tour and boot services are not in that graph and are built on first use from its paths and process runner.
 
@@ -24,7 +24,7 @@ Core's agent creation flow is a state machine reused by the first run and by the
 
 ## Markdown
 
-`Markdown.Parse` is pure C#, a CommonMark subset sized for agent replies (headings, emphasis, code, links, lists, quotes, tables, rules). It does no I/O and has no permission, so any script can use it. `System/Lib/MarkdownView.ctrl` renders the blocks as widgets; plain paragraphs are one text, and a paragraph with styling is a wrapping row of words.
+`Markdown.Parse` is pure C#, a CommonMark subset sized for agent replies (headings, emphasis, code, links, lists, quotes, tables, rules). It does no I/O. `System/Lib/MarkdownView.ctrl` renders the blocks as widgets; plain paragraphs are one text, and a paragraph with styling is a wrapping row of words.
 
 ## Pages
 

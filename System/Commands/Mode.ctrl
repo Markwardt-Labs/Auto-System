@@ -1,4 +1,4 @@
-#!/usr/bin/env -S ctrl --runtime auto-tools --daemon --allow Compositor
+#!/usr/bin/env -S ctrl --runtime auto-tools --daemon
 
 import "../Lib/Auto" as Auto
 import "../Lib/Command" as Command
@@ -6,7 +6,6 @@ import "../Lib/Command" as Command
 application
   Name: "auto-mode"
   Description: "Shows or changes what the compositor shows"
-  Permissions: [.Compositor]
 
 /// Shows what the compositor shows, or changes it.
 ///

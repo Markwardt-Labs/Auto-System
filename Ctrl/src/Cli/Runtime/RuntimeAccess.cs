@@ -40,7 +40,6 @@ internal sealed class RuntimeAccess(ICliServices services) : IRuntimeAccess
         RuntimeStart start = new()
         {
             Headless = invocation.Arguments.Has("headless") || !services.Environment.HasDisplay,
-            Allow = [.. invocation.Arguments.Values("allow").SelectMany(value => value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))],
         };
         return await services.Connector.Connect(invocation.Options.Runtime, start, cancellation);
     }

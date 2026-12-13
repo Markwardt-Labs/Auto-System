@@ -1,4 +1,4 @@
-#!/usr/bin/env -S ctrl --runtime auto-tools --daemon --allow Compositor
+#!/usr/bin/env -S ctrl --runtime auto-tools --daemon
 
 import "../Lib/Auto" as Auto
 import "../Lib/Command" as Command
@@ -7,7 +7,6 @@ import "../Lib/Wallpapers" as Wallpapers
 application
   Name: "auto-wallpaper"
   Description: "Sets the wallpapers of the monitors"
-  Permissions: [.Compositor, .Shell, .Environment, .ReadFiles, .WriteFiles]
 
 /// Sets the wallpapers. Several wallpapers of a monitor take turns. JPEG, WebP and other pictures are converted to PNG, which needs imagemagick.
 ///

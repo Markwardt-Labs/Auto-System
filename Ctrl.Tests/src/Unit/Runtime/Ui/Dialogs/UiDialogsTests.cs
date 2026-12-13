@@ -23,7 +23,7 @@ public sealed class UiDialogsTests
     private readonly Mock<IPlatformWindow> parent = new();
 
     private UiDialogs Create()
-        => new(host.Object, registry.Object, new TitleGuard());
+        => new(host.Object, registry.Object);
 
     [Fact]
     public async Task OpenFilesPassesTheOptionsWithTheCurrentWindowAsParent()
@@ -60,17 +60,14 @@ public sealed class UiDialogsTests
         Assert.Equal(DialogButton.Retry, await Create().ShowMessage(new MessageDialogOptions { Text = "t" }));
     }
 
-    [Theory]
-    [InlineData("ctrl")]
-    [InlineData("CTRL")]
-    [InlineData(" Ctrl ")]
-    public async Task ShowMessageReplacesAConsTitle(string title)
+    [Fact]
+    public async Task ShowMessageKeepsAnyTitle()
     {
         dialogs.Setup(mock => mock.ShowMessage(It.IsAny<MessageDialogOptions>(), It.IsAny<CancellationToken>())).ReturnsAsync(DialogButton.Okay);
 
-        await Create().ShowMessage(new MessageDialogOptions { Text = "t", Title = title });
+        await Create().ShowMessage(new MessageDialogOptions { Text = "t", Title = "ctrl" });
 
-        dialogs.Verify(mock => mock.ShowMessage(It.Is<MessageDialogOptions>(options => options.Title == "Message"), It.IsAny<CancellationToken>()), Times.Once);
+        dialogs.Verify(mock => mock.ShowMessage(It.Is<MessageDialogOptions>(options => options.Title == "ctrl"), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
@@ -105,7 +102,7 @@ public sealed class UiDialogsTests
         string? answer = await Create().Prompt("Name?", "ctrl", "Grace");
 
         Assert.Equal("Ada", answer);
-        host.Verify(mock => mock.Prompt(It.Is<PromptOptions>(options => options.Text == "Name?" && options.Title == "Message" && options.Initial == "Grace" && ReferenceEquals(options.Parent, parent.Object)), It.IsAny<CancellationToken>()), Times.Once);
+        host.Verify(mock => mock.Prompt(It.Is<PromptOptions>(options => options.Text == "Name?" && options.Title == "ctrl" && options.Initial == "Grace" && ReferenceEquals(options.Parent, parent.Object)), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]

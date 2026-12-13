@@ -100,7 +100,7 @@ internal sealed class WidgetCatalog : IWidgetCatalog
             + "BorderColor:Any Padding:Any ResizeBorder:Number RememberGeometry:Condition "
             + "Color:Any Font:Any FontSize:Number FontWeight:FontWeight FontStyle:FontStyle LineHeight:Number TextAlign:TextAlignment LetterSpacing:Number TextDecoration:TextDecoration");
         WindowEvents = ["Open", "Close", "Resize", "GotFocus", "LostFocus", "KeyDown", "KeyUp", "Drop"];
-        ApplicationProperties = Parse("Name:Text Description:Text Singleton:Condition KeepAlive:Condition Permissions:List StorePaths:List Paths:List Callable:Condition SharedStorage:Condition MaximumMemory:Integer");
+        ApplicationProperties = Parse("Name:Text Description:Text Singleton:Condition KeepAlive:Condition SharedStorage:Condition MaximumMemory:Integer");
         TrayProperties = Parse("Icon:Text Tooltip:Text Visible:Condition");
         TrayEvents = ["Click", "RightClick", "Scroll"];
         InstanceEvents = ["Prepare", "Start", "Stop", "Message", "Reload", "Error"];

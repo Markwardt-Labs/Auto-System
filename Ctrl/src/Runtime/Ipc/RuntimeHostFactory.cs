@@ -30,7 +30,6 @@ internal sealed class RuntimeHostFactory(Func<InstanceManagerOptions, IInstanceM
         {
             RuntimeName = options.RuntimeName,
             Headless = options.Headless,
-            Allow = new HashSet<string>(options.Allow, StringComparer.Ordinal),
             Folders = folders,
             Host = host,
             Router = router,

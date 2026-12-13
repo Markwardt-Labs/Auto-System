@@ -164,9 +164,4 @@ internal sealed class AnalysisCodes
     /// Untrusted text reaches something that acts on it.
     /// </summary>
     public string UntrustedFlow { get; } = "W0410";
-
-    /// <summary>
-    /// A call needs a permission that the application does not declare.
-    /// </summary>
-    public string MissingPermission { get; } = "W0411";
 }

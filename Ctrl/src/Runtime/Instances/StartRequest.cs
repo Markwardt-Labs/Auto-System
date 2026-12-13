@@ -31,14 +31,9 @@ internal sealed record StartRequest
     public bool Headless { get; init; }
 
     /// <summary>
-    /// Gets the permissions the instance may never exceed (a parent's effective permissions), or <see langword="null" /> for no ceiling.
+    /// Gets whether the instance may not reach the real machine, because it runs under a test.
     /// </summary>
-    public IReadOnlySet<string>? Ceiling { get; init; }
-
-    /// <summary>
-    /// Gets the permissions a headless runtime keeps denied unless they are listed here (<c>--allow</c>).
-    /// </summary>
-    public IReadOnlySet<string>? Allow { get; init; }
+    public bool Isolated { get; init; }
 
     /// <summary>
     /// Gets the instance that starts this one, which stops it when the parent stops unless <see cref="Detached"/>.

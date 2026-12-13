@@ -16,38 +16,6 @@ public sealed class CatalogTests
         => Assert.Equal(reserved, library.IsReserved(word));
 
     [Theory]
-    [InlineData("Process.Run", "Shell")]
-    [InlineData("Process.Output", "Shell")]
-    [InlineData("FileSystem.ReadText", "ReadFiles")]
-    [InlineData("FileSystem.Remove", "WriteFiles")]
-    [InlineData("Json.ReadFile", "ReadFiles")]
-    [InlineData("Json.WriteFile", "WriteFiles")]
-    [InlineData("Http.Get", "Network")]
-    [InlineData("Environment.Get", "Environment")]
-    [InlineData("Dbus.Call", "Dbus")]
-    [InlineData("Desktop.Windows", "ReadWindows")]
-    [InlineData("Desktop.FocusWindow", "ControlWindows")]
-    [InlineData("Desktop.SendKey", "ControlInput")]
-    [InlineData("Desktop.Screenshot", "CaptureScreen")]
-    [InlineData("DataStore.Get", "ReadStore")]
-    [InlineData("DataStore.Set", "WriteStore")]
-    [InlineData("System.PowerOff", "Power")]
-    public void Maps_functions_to_permissions(string function, string permission)
-        => Assert.Contains(permission, library.PermissionsFor(function));
-
-    [Theory]
-    [InlineData("Math.Floor")]
-    [InlineData("Format.Bytes")]
-    [InlineData("Process.FindExecutable")]
-    [InlineData("Log.Information")]
-    public void Functions_that_need_nothing_map_to_no_permission(string function)
-        => Assert.Empty(library.PermissionsFor(function));
-
-    [Fact]
-    public void A_function_that_needs_two_permissions_lists_both()
-        => Assert.Equal(["Network", "WriteFiles"], library.PermissionsFor("Http.Download"));
-
-    [Theory]
     [InlineData("Process.Run", true)]
     [InlineData("Process.Start", false)]
     [InlineData("FileSystem.ReadText", true)]
@@ -104,7 +72,7 @@ public sealed class CatalogTests
     [Fact]
     public void Lists_the_members_of_library_enumerations()
     {
-        Assert.Contains("ReadStore", library.EnumerationMembers("Permission")!);
+        Assert.Null(library.EnumerationMembers("Permission"));
         Assert.Equal(["Minimize", "Maximize", "Close"], library.EnumerationMembers("WindowButton"));
         Assert.Null(library.EnumerationMembers("Nothing"));
     }
@@ -142,8 +110,7 @@ public sealed class CatalogTests
     public void Knows_the_instance_events_and_application_properties()
     {
         Assert.Equal(["Prepare", "Start", "Stop", "Message", "Reload", "Error"], widgets.InstanceEvents);
-        Assert.Contains("Permissions", widgets.ApplicationProperties.Keys);
-        Assert.Contains("StorePaths", widgets.ApplicationProperties.Keys);
+        Assert.Equal(["Description", "KeepAlive", "MaximumMemory", "Name", "SharedStorage", "Singleton"], widgets.ApplicationProperties.Keys.Order(StringComparer.Ordinal));
         Assert.Equal(["Click", "RightClick", "Scroll"], widgets.TrayEvents);
     }
 

@@ -44,18 +44,16 @@ public sealed class TerminalLibraryTests
         => await Open(V.Strings("sh"));
 
     [Fact]
-    public async Task OpeningNeedsTheShellPermission()
+    public async Task AnIsolatedInstanceOpensNoTerminal()
     {
-        IInstanceContext limited = host.Context(new PermissionGrant { Permissions = UnitHost.Set("ReadFiles") });
-        ScriptException error = await V.ThrowsTask("PermissionError", async () => await host.Call(registry, limited, "Terminal", "Open", V.Strings("sh")));
-        Assert.Contains("Shell", error.Message, StringComparison.Ordinal);
+        ScriptException error = await V.ThrowsTask("PermissionError", async () => await host.Call(registry, host.Context(isolated: true), "Terminal", "Open", V.Strings("sh")));
+        Assert.Contains("real machine", error.Message, StringComparison.Ordinal);
         factory.Verify(item => item.Open(It.IsAny<TerminalLaunch>()), Times.Never);
     }
 
     [Fact]
-    public void OpenIsRegisteredWithTheShellPermissionAndTheRecordsExist()
+    public void OpenIsRegisteredAndTheRecordsExist()
     {
-        Assert.Equal("Shell", registry.FindFunction("Terminal", "Open")!.Permission);
         Assert.Equal("Terminal.Open(command, columns = 80, rows = 24, workingDirectory = null, environment = null)", registry.FindFunction("Terminal", "Open")!.Signature);
         Assert.NotNull(registry.FindRecord("TerminalSnapshot"));
         Assert.NotNull(registry.FindRecord("TerminalLine"));

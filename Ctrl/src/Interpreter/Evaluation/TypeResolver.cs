@@ -14,7 +14,7 @@ internal interface ITypeResolver
     ScriptType Resolve(TypeSyntax syntax, IScriptScope scope);
 
     /// <summary>
-    /// Resolves the type name written in a built-in signature (<c>KeyStyle</c>, <c>List&lt;Permission&gt;</c>, <c>Duration?</c>).
+    /// Resolves the type name written in a built-in signature (<c>KeyStyle</c>, <c>List&lt;WindowButton&gt;</c>, <c>Duration?</c>).
     /// </summary>
     /// <param name="typeName">The type text.</param>
     /// <returns>The type, or <see langword="null" /> when a name is not known.</returns>

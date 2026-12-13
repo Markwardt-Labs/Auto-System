@@ -1,7 +1,7 @@
 namespace Markwardt.ControlScript;
 
 /// <summary>
-/// Reads and writes the data store with script values: Json conversion, key and size rules, atomic updates and transactions, and the change feed. It performs no permission checks; the libraries that use it do.
+/// Reads and writes the data store with script values: Json conversion, key and size rules, atomic updates and transactions, and the change feed.
 /// </summary>
 internal interface IStoreAccess
 {

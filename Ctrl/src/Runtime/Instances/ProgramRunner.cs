@@ -120,9 +120,6 @@ internal sealed class ProgramRunner(IInstanceManager manager, ILogSink log, IToo
                 DiagnosticReport report = new() { File = request.File, Diagnostics = failure.Diagnostics, Sources = new Dictionary<string, string> { [request.File] = await files.ReadText(request.File) ?? string.Empty }, RelativeTo = request.WorkingDirectory };
                 terminal.Error.WriteLine(tooling.Diagnostics.Render(report, terminal.Format == OutputFormat.Json ? OutputFormat.Compact : terminal.Format));
                 return (int)ExitCode.Failure;
-            case InstanceStartFailure.ApprovalDeclined:
-                terminal.Error.WriteLine(failure.Message);
-                return (int)ExitCode.Declined;
             default:
                 if (!printed.Contains(failure.Message))
                 {

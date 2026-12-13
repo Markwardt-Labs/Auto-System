@@ -1,4 +1,4 @@
-#!/usr/bin/env -S ctrl --runtime auto-tools --daemon --allow Compositor
+#!/usr/bin/env -S ctrl --runtime auto-tools --daemon
 
 import "../Lib/Auto" as Auto
 import "../Lib/Command" as Command
@@ -6,7 +6,6 @@ import "../Lib/Command" as Command
 application
   Name: "auto-windows"
   Description: "Lists and arranges the windows of the desktop"
-  Permissions: [.Compositor]
 
 /// Lists the windows (id, role, monitor, geometry, application, title, flags), or does something with one.
 ///

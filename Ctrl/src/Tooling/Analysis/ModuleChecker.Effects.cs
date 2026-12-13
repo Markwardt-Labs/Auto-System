@@ -23,41 +23,6 @@ internal sealed partial class ModuleChecker
         new("Http.Download", 1, "path", "a path used for writing"),
     ];
 
-    private void Need(string permission, string source, SourceSpan span)
-    {
-        PermissionNeed need = new() { Permission = permission, Source = source, Span = span };
-        module.Needs.Add(need);
-        if (currentFunction is not null)
-        {
-            if (!module.FunctionNeeds.TryGetValue(currentFunction, out List<PermissionNeed>? list))
-            {
-                module.FunctionNeeds[currentFunction] = list = [];
-            }
-
-            list.Add(need);
-        }
-        else
-        {
-            module.RootNeeds.Add(need);
-        }
-    }
-
-    private void NoteCall(Symbol function)
-    {
-        if (currentFunction is null)
-        {
-            module.RootCalls.Add(function);
-            return;
-        }
-
-        if (!module.Calls.TryGetValue(currentFunction, out List<Symbol>? list))
-        {
-            module.Calls[currentFunction] = list = [];
-        }
-
-        list.Add(function);
-    }
-
     private void NoteImpure(string reason)
     {
         if (currentFunction?.Syntax is { } syntax && !services.ImpureFunctions.ContainsKey(syntax))

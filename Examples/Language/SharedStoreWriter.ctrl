@@ -4,8 +4,6 @@
 application
   Name: "Shared Store Writer"
   Description: "Writes shared state and a notes collection to the machine data store"
-  Permissions: [.ReadStore, .WriteStore]
-  StorePaths: ["demo/"]
 
 record Note
   Text: Text

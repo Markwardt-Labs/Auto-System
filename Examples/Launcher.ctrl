@@ -2,7 +2,6 @@ application
   Name: "Launcher"
   Description: "Starts and stops the scripts in a folder"
   Singleton: true
-  Permissions: [.ReadFiles, .RunScripts]
 
 constant folder = Path.Expand("~/Scripts")
 

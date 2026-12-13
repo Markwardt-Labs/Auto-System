@@ -1,7 +1,6 @@
 application
   Name: "Window Switcher"
   Description: "Type to filter open windows, press Enter to focus the first match"
-  Permissions: [.ReadWindows, .ControlWindows]
 
 state windows: List<DesktopWindow> = []
 state query = ""

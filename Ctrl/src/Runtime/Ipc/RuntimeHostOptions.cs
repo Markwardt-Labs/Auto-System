@@ -16,11 +16,6 @@ internal sealed record RuntimeHostOptions
     public bool Headless { get; init; }
 
     /// <summary>
-    /// Gets the permissions a headless runtime may grant (<c>--allow</c>).
-    /// </summary>
-    public IReadOnlyList<string> Allow { get; init; } = [];
-
-    /// <summary>
     /// Gets a replacement for the runtime folders.
     /// </summary>
     public IRuntimeFolders? Folders { get; init; }

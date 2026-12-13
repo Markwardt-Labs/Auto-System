@@ -1,7 +1,6 @@
 application
   Name: "Notes"
   Description: "A plain text editor"
-  Permissions: [.ReadFiles, .WriteFiles]
 
 state filePath: Text? = null
 state content = ""

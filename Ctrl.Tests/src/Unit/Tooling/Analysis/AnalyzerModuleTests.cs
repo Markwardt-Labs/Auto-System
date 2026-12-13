@@ -90,9 +90,9 @@ public sealed class AnalyzerModuleTests
     [Fact]
     public async Task Imported_application_blocks_are_ignored()
     {
-        fixture.Source.Add("/app/Lib.ctrl", "application\n  Permissions: [.Shell]\n");
-        AnalysisResult result = await fixture.Analyze("import \"Lib.ctrl\"\n");
-        Assert.Null(result.Permissions.Declared);
+        fixture.Source.Add("/app/Lib.ctrl", "application\n  Name: \"Lib\"\n  KeepAlive: true\n");
+        AnalysisResult result = await fixture.Analyze("import \"Lib.ctrl\"\n\napplication\n  Name: \"Entry\"\n");
+        Assert.Empty(result.Diagnostics);
     }
 
     [Fact]

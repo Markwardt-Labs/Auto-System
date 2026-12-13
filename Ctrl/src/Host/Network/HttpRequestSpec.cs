@@ -36,11 +36,6 @@ internal sealed record HttpRequestSpec
     public TimeSpan? Timeout { get; init; }
 
     /// <summary>
-    /// Gets whether loopback, link-local and private addresses may be used.
-    /// </summary>
-    public bool AllowLocal { get; init; }
-
-    /// <summary>
     /// Gets the most body bytes that are accepted.
     /// </summary>
     public long MaximumBytes { get; init; } = 64_000_000;

@@ -15,7 +15,7 @@ internal sealed class SetupLibrary(IAgentRuntime runtime) : IBuiltinLibrary
                 await body(runtime.Flows.Find(arguments.Text(0)), arguments, cancellation);
                 return NullValue.Instance;
             });
-        }, true, "Agents");
+        }, true);
 
     /// <inheritdoc />
     public void Register(IBuiltinRegistry registry)
@@ -25,24 +25,24 @@ internal sealed class SetupLibrary(IAgentRuntime runtime) : IBuiltinLibrary
         {
             runtime.Require("Starting an agent setup");
             return new TextValue(runtime.Flows.Create());
-        }, "Agents");
+        });
         registry.FunctionTaskSlot(owner, "Close(setup)", "Abandons a flow, which stops what it was running, and forgets it.", async (arguments, cancellation) =>
         {
             runtime.Require("Closing an agent setup");
             await runtime.Flows.Close(arguments.Text(0), cancellation);
             return NullValue.Instance;
-        }, true, "Agents");
+        }, true);
         registry.FunctionSlot(owner, "State(setup)", "Everything the pages of a flow show, as a Map: step (ChooseProvider, Install, SignIn, ChooseModel or Done), error, busy, providerId, providerName, apiKeyHint, log (the newest lines), preparation (Maps with name, state as Pending, Working, Done or Failed, and detail), signInStatus, percent, currentTask, editing (the agent being edited, or null), created (the agent once the step is Done) and login (null, or a Map with url, output, status and isAutomatic).", arguments =>
         {
             runtime.Require("Reading an agent setup");
             return runtime.Values.Script(runtime.Values.Setup(runtime.Flows.Find(arguments.Text(0))));
-        }, "Agents");
+        });
         registry.FunctionSlot(owner, "Events(setup)", "A Stream of the state Maps of a flow, the first at once and then one whenever anything the pages show changed.", arguments =>
         {
             IInstanceContext context = runtime.Require("Following an agent setup");
             AutoSystem.IAgentSetup flow = runtime.Flows.Find(arguments.Text(0));
             return runtime.Follow(context, runtime.Signal(handler => flow.Changed += handler, handler => flow.Changed -= handler), _ => ValueTask.FromResult(runtime.Values.Script(runtime.Values.Setup(flow))));
-        }, "Agents");
+        });
         Command(registry, "Reset(setup)", "Goes back to the choice of providers and forgets what was chosen.", (flow, _, cancellation) => flow.Reset(cancellation));
         Command(registry, "Edit(setup, agent)", "Starts at the page for the name, model and settings with an existing agent, whose provider cannot change.", async (flow, arguments, cancellation) => await flow.Edit(await runtime.Services.Agents.Get(arguments.Text(1), cancellation) ?? throw ScriptException.NotFoundError($"There is no agent '{arguments.Text(1)}'"), cancellation));
         Command(registry, "ChooseProvider(setup, provider)", "Chooses a provider and installs its tool; the flow reports its progress in its state.", (flow, arguments, cancellation) => flow.ChooseProvider(arguments.Text(1), cancellation));
@@ -57,12 +57,12 @@ internal sealed class SetupLibrary(IAgentRuntime runtime) : IBuiltinLibrary
             runtime.Require("Signing in");
             runtime.Flows.Find(arguments.Text(0)).Login?.SubmitCode(arguments.Text(1));
             return NullValue.Instance;
-        }, "Agents");
+        });
         registry.FunctionSlot(owner, "ClearError(setup)", "Clears the error of the state.", arguments =>
         {
             runtime.Require("Changing an agent setup");
             runtime.Flows.Find(arguments.Text(0)).ClearError();
             return NullValue.Instance;
-        }, "Agents");
+        });
     }
 }

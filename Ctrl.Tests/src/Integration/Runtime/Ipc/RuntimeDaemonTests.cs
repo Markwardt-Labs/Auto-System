@@ -38,7 +38,7 @@ public sealed class RuntimeDaemonTests : IDisposable
         => host.Dispose();
 
     private RuntimeDaemon Daemon()
-        => new(hosts.Object, locations, new ProcessHardening(), error, "9.9.9");
+        => new(hosts.Object, locations, error, "9.9.9");
 
     private async Task<IIpcClient> ConnectWhenUp(string runtime)
     {
@@ -102,14 +102,13 @@ public sealed class RuntimeDaemonTests : IDisposable
     public async Task PassesTheOptionsToTheHostFactory()
     {
         using CancellationTokenSource cancellation = new();
-        Task<int> running = Daemon().Run(new RuntimeHostOptions { RuntimeName = "agent", Headless = true, Allow = ["Shell"] }, cancellation.Token).AsTask();
+        Task<int> running = Daemon().Run(new RuntimeHostOptions { RuntimeName = "agent", Headless = true }, cancellation.Token).AsTask();
         await using IIpcClient client = await ConnectWhenUp("agent");
         await cancellation.CancelAsync();
         await running;
 
         Assert.Equal("agent", created[0].RuntimeName);
         Assert.True(created[0].Headless);
-        Assert.Equal(["Shell"], created[0].Allow);
     }
 
     [Fact]
@@ -142,23 +141,8 @@ public sealed class RuntimeDaemonTests : IDisposable
     }
 
     [Fact]
-    public async Task RemoteControlIsRefusedOnTheDefaultRuntimeByDefault()
+    public async Task EvalAndStoreAreServedOnTheDefaultRuntimeWithoutAnyConfiguration()
     {
-        using CancellationTokenSource cancellation = new();
-        Task<int> running = Daemon().Run(new RuntimeHostOptions { RuntimeName = "default", Headless = false }, cancellation.Token).AsTask();
-        await using IIpcClient client = await ConnectWhenUp("default");
-
-        IpcException failure = await Assert.ThrowsAsync<IpcException>(async () => await client.Call("eval", new JsonObject { ["code"] = "1" }));
-        await cancellation.CancelAsync();
-        await running;
-
-        Assert.Equal("PermissionError", failure.Kind);
-    }
-
-    [Fact]
-    public async Task ConfigRemoteControlTrueAllowsGuardedMethods()
-    {
-        host.Folder.Write(Path.Combine("home", ".config", "ctrl", "config.json"), """{"remoteControl": true}""");
         Mock<IInstance> instance = new();
         instance.SetupGet(item => item.Id).Returns("i1");
         instance.Setup(item => item.Evaluate("1 + 1", It.IsAny<CancellationToken>())).ReturnsAsync(new IntegerValue(2));
@@ -167,24 +151,13 @@ public sealed class RuntimeDaemonTests : IDisposable
         Task<int> running = Daemon().Run(new RuntimeHostOptions { RuntimeName = "default", Headless = false }, cancellation.Token).AsTask();
         await using IIpcClient client = await ConnectWhenUp("default");
 
-        JsonNode? result = await client.Call("eval", new JsonObject { ["code"] = "1 + 1", ["instance"] = "i1" });
+        JsonNode? evaluated = await client.Call("eval", new JsonObject { ["code"] = "1 + 1", ["instance"] = "i1" });
+        JsonNode? listed = await client.Call("store", new JsonObject { ["action"] = "list" });
         await cancellation.CancelAsync();
         await running;
 
-        Assert.Equal(2, result!["value"]!.GetValue<int>());
-    }
-
-    [Fact]
-    public async Task ConfigWithRemoteControlFalseOrBrokenJsonKeepsItRefused()
-    {
-        host.Folder.Write(Path.Combine("home", ".config", "ctrl", "config.json"), "{ not json");
-        using CancellationTokenSource cancellation = new();
-        Task<int> running = Daemon().Run(new RuntimeHostOptions { RuntimeName = "default", Headless = false }, cancellation.Token).AsTask();
-        await using IIpcClient client = await ConnectWhenUp("default");
-
-        await Assert.ThrowsAsync<IpcException>(async () => await client.Call("store", new JsonObject { ["action"] = "list" }));
-        await cancellation.CancelAsync();
-        await running;
+        Assert.Equal(2, evaluated!["value"]!.GetValue<int>());
+        Assert.NotNull(listed);
     }
 
     [Fact]

@@ -1,6 +1,6 @@
 # Desktop, D-Bus and accessibility
 
-The `Desktop`, `Dbus` and `Accessibility` libraries reach outside the runtime into the user's session. They share one set of services (a D-Bus client, a session probe and the tool runner) created once per runtime, and each call asks the calling instance's permission gate first and the session's capabilities second.
+The `Desktop`, `Dbus` and `Accessibility` libraries reach outside the runtime into the user's session. They share one set of services (a D-Bus client, a session probe and the tool runner) created once per runtime, and each call checks test isolation where it reaches the real machine and the session's capabilities where it needs one.
 
 ## Capability probe
 
@@ -32,17 +32,13 @@ Wayland deliberately denies the rest, so the backend implements only the screens
 
 The runtime has its own client: a wire codec, a Unix socket connection with `EXTERNAL` authentication by user id, and a reader loop that matches replies to calls and queues signals. Calls share one connection per bus and reconnect once if it dropped. A subscription gets its own connection and match rule, closed when the subscription ends.
 
-It replaces `busctl` for two reasons. A command line client reports an error as text, while scripts need the D-Bus error name (`org.freedesktop.DBus.Error.ServiceUnknown`), which `ProcessError` carries as `ErrorName`. And launching a tool per call is slow and would make `Shell` a precondition of `Dbus`. The session bus is found from `DBUS_SESSION_BUS_ADDRESS` or the runtime directory, and an `Address:` form lets the AT-SPI bus use the same transport.
+It replaces `busctl` for two reasons. A command line client reports an error as text, while scripts need the D-Bus error name (`org.freedesktop.DBus.Error.ServiceUnknown`), which `ProcessError` carries as `ErrorName`. And launching a tool per call is slow. The session bus is found from `DBUS_SESSION_BUS_ADDRESS` or the runtime directory, and an `Address:` form lets the AT-SPI bus use the same transport.
 
 Arguments are converted by introspection: the object is introspected (cached for 20 seconds), the method's input signature is taken from it, and script values are coerced to those types, with variants wrapped where the signature asks. An explicit signature overrides this for objects that cannot be introspected. Replies are converted back to plain script values.
 
-### Shell policy
-
-`Dbus` alone must not be a way to run programs or read secrets, so a policy adds the `Shell` requirement. Everything on the system bus needs it, as do session services that start programs or hold credentials (systemd, login manager, package managers, Flatpak, secret services, the desktop shell and session managers and the portal backends), the portal interfaces for remote desktop, global shortcuts, input capture, secrets and Flatpak, and the bus members that change how the bus behaves. A call to a unique name such as `:1.42` is resolved to the well-known names that connection owns, so a name cannot be used to dodge the list. A signal subscription with no service filter drops signals from such senders unless the instance holds `Shell`.
-
 ## Accessibility backend
 
-The AT-SPI backend asks the session bus for the accessibility bus address, then talks to applications over it through the same client. Applications are the children of the registry root, and this runtime's own process is excluded by the connection's process id, so scripts cannot read the approval dialog. `Find` walks breadth first from every application or a given element, bounded to 4000 nodes and 30 levels so a huge tree cannot hang a call, and returns the first match or all of them. An element is a bus name and an object path, so it can go stale: when the application or object is gone, a call on it fails with `NotFoundError`. Password fields are recognized by role and report no text.
+The AT-SPI backend asks the session bus for the accessibility bus address, then talks to applications over it through the same client. Applications are the children of the registry root, and this runtime's own process is excluded by the connection's process id. `Find` walks breadth first from every application or a given element, bounded to 4000 nodes and 30 levels so a huge tree cannot hang a call, and returns the first match or all of them. An element is a bus name and an object path, so it can go stale: when the application or object is gone, a call on it fails with `NotFoundError`. Password fields are recognized by role (`IsPassword`).
 
 ## Launching applications
 

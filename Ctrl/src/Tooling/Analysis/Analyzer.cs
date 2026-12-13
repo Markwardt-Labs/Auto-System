@@ -11,7 +11,7 @@ internal interface IAnalyzer
     /// <param name="path">The absolute path of the entry file.</param>
     /// <param name="options">The options, or null for the defaults.</param>
     /// <param name="cancellation">Cancels the analysis.</param>
-    /// <returns>The diagnostics, the analyzed modules and the permission report.</returns>
+    /// <returns>The diagnostics and the analyzed modules.</returns>
     ValueTask<AnalysisResult> Analyze(string path, AnalysisOptions? options = null, CancellationToken cancellation = default);
 
     /// <summary>
@@ -21,7 +21,7 @@ internal interface IAnalyzer
     /// <param name="text">The text of the entry file.</param>
     /// <param name="options">The options, or null for the defaults.</param>
     /// <param name="cancellation">Cancels the analysis.</param>
-    /// <returns>The diagnostics, the analyzed modules and the permission report.</returns>
+    /// <returns>The diagnostics and the analyzed modules.</returns>
     ValueTask<AnalysisResult> Analyze(string path, string text, AnalysisOptions? options = null, CancellationToken cancellation = default);
 
     /// <summary>
@@ -90,7 +90,6 @@ internal sealed class Analyzer(
             {
                 Diagnostics = [new() { Code = codes.BadImport, Message = $"cannot read the file {full}", Span = missing.Parsed.Source.GetSpan(0, 0) }],
                 Modules = [missing],
-                Permissions = new() { Needs = [] },
             };
         }
 
@@ -130,8 +129,6 @@ internal sealed class Analyzer(
             diagnostics.AddRange(checker.Diagnostics);
         }
 
-        PermissionReport report = new() { Needs = [.. order.SelectMany(module => module.Needs)], Declared = entry.DeclaredPermissions };
-        diagnostics.AddRange(ReportPermissions(report));
         IEnumerable<Diagnostic> kept = options.IncludeWarnings ? diagnostics : diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
         return new()
         {
@@ -141,28 +138,7 @@ internal sealed class Analyzer(
                 .ThenBy(diagnostic => diagnostic.Span.Start.Offset)
                 .ThenBy(diagnostic => diagnostic.Code, StringComparer.Ordinal)],
             Modules = [entry, .. order.Where(module => !ReferenceEquals(module, entry))],
-            Permissions = report,
         };
-    }
-
-    private IEnumerable<Diagnostic> ReportPermissions(PermissionReport report)
-    {
-        if (report.Declared is null)
-        {
-            yield break;
-        }
-
-        foreach (PermissionNeed need in report.Needs.Where(need => !report.Declared.Contains(need.Permission)))
-        {
-            yield return new()
-            {
-                Code = codes.MissingPermission,
-                Severity = DiagnosticSeverity.Warning,
-                Message = $"{need.Source} needs the permission {need.Permission}, which the application does not declare",
-                Span = need.Span,
-                Hint = $"add Permission.{need.Permission} to the Permissions of the application, or the call throws PermissionError",
-            };
-        }
     }
 
     private async ValueTask<ModuleInfo?> Load(

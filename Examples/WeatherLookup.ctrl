@@ -1,7 +1,6 @@
 application
   Name: "Weather"
   Description: "Current weather for a city, using the free Open-Meteo service"
-  Permissions: [.Network]
 
 record Forecast
   Place: Text

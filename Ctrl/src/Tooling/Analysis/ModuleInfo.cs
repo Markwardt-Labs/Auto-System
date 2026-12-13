@@ -43,41 +43,6 @@ internal sealed class ModuleInfo(string path, ParsedSource parsed)
     public List<Diagnostic> Diagnostics { get; } = [];
 
     /// <summary>
-    /// Gets the permissions the module's calls need, whether or not the module is reachable.
-    /// </summary>
-    public List<PermissionNeed> Needs { get; } = [];
-
-    /// <summary>
-    /// Gets the declared permissions of the application entity, or null when the module declares none.
-    /// </summary>
-    public List<string>? DeclaredPermissions { get; set; }
-
-    /// <summary>
-    /// Gets the span of the declared permission list, or null when there is none.
-    /// </summary>
-    public SourceSpan? PermissionListSpan { get; set; }
-
-    /// <summary>
-    /// Gets the functions the module's code calls, by calling function name, for reachability.
-    /// </summary>
-    public Dictionary<Symbol, List<Symbol>> Calls { get; } = [];
-
-    /// <summary>
-    /// Gets the needs of each function body.
-    /// </summary>
-    public Dictionary<Symbol, List<PermissionNeed>> FunctionNeeds { get; } = [];
-
-    /// <summary>
-    /// Gets the needs of the code that runs at top level, in handlers and in entities rather than inside functions.
-    /// </summary>
-    public List<PermissionNeed> RootNeeds { get; } = [];
-
-    /// <summary>
-    /// Gets the functions called from code that is not inside a function.
-    /// </summary>
-    public List<Symbol> RootCalls { get; } = [];
-
-    /// <summary>
     /// Gets the names that do not fit the casing of what they declare, which the analyzer turns into diagnostics once every module is known.
     /// </summary>
     public List<CasingIssue> CasingIssues { get; } = [];

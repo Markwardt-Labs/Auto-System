@@ -22,7 +22,7 @@ Repair notes (`rescue/notes.md` in the data folder) are written by the agent, an
 
 ## Scripts, history and reset
 
-The live scripts in `/usr/share/auto-system/System` belong to `agent`, who edits them without sudo; the folder must not be writable by others, or `ctrl` stops trusting it. `/usr/share/auto-system/factory` is a root-owned copy of them as shipped.
+The live scripts in `/usr/share/auto-system/System` belong to `agent`, who edits them without sudo. `/usr/share/auto-system/factory` is a root-owned copy of them as shipped.
 
 `auto-system-script-history.service` (`auto-rescue watch`) saves a script when it changes, after a quiet moment, into `script-history/<script>/<UTC time>.ctrl` in the data folder. Only the changed file is copied, so the space grows with editing and not with the number of scripts. Kept per script: the newest 20 versions and the last of each day for 30 days; a deleted script's history for 90 days; 500 MB in total, dropping the oldest but never a script's newest content. Git is not used: it would keep everything forever and add a dependency to the repair path. There is no undo command, since "the last change" has no clear boundary; the agent compares versions and takes back what is broken.
 

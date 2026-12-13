@@ -1,6 +1,6 @@
 # Local protocol and runtime process
 
-This component is the other half of the command line: a JSON-RPC server inside the runtime, the client that the commands use, and the process-level machinery around them (startup, locking, hardening and shutdown). Instance behavior itself lives in the instance manager; this layer only translates requests into calls on it and results into JSON.
+This component is the other half of the command line: a JSON-RPC server inside the runtime, the client that the commands use, and the process-level machinery around them (startup, locking, socket security and shutdown). Instance behavior itself lives in the instance manager; this layer only translates requests into calls on it and results into JSON.
 
 ## Framing
 
@@ -18,9 +18,7 @@ The socket is bound inside a folder that is created `0700` and must be exactly t
 
 Both ends check the peer user id with the kernel's socket credentials. The server drops a connection from another user before reading a byte. The client refuses to send anything to a socket owned by another user, which stops a planted socket from collecting requests. The connection count is capped, and an extra connection receives an error and is closed.
 
-A policy object runs before dispatch. On a non-headless runtime it refuses `eval`, `call`, `input`, `store`, `storage` and `inspect` with state unless `remoteControl` was set in the configuration. The setting is read once when the runtime starts, so changing it needs a restart, and a headless runtime skips the check by design.
-
-The process also hardens itself: it disables core dumps and marks itself non-dumpable, so another process of the same user cannot read its memory through ptrace or a core file.
+Past these checks nothing is restricted: every method is served to any process of the same user.
 
 ## Streaming
 
@@ -28,11 +26,11 @@ A subscription is an ordinary request that returns an id and then pushes notific
 
 ## Code-running requests
 
-`run` returns the instance id at once, or with `wait` the exit code, result and error after the instance ends. A start that cannot proceed is reported in the shape the cause needs: diagnostics for a file with errors, a usage text when the script asked for `--help`, and an error with kind `PermissionError` (declined approval), `ValueError` or `NotFoundError` and the CLI exit code in its details. Starting a file that is already running as a singleton returns the existing instance instead of a second one.
+`run` returns the instance id at once, or with `wait` the exit code, result and error after the instance ends. A start that cannot proceed is reported in the shape the cause needs: diagnostics for a file with errors, a usage text when the script asked for `--help`, and an error with kind `ValueError` or `NotFoundError` and the CLI exit code in its details. Starting a file that is already running as a singleton returns the existing instance instead of a second one.
 
 `exec` runs a file like a command line program, with the same runner as `ctrl <file>`, and sends what it writes as `output` notifications ahead of its reply. Writing never waits for the client, because output is written while the runtime's log is locked; a client more than 16 million characters behind has its program stopped instead. Standard input goes the other way only on demand. Since a runtime sends no requests of its own, a client that sets `input` is sent an `exec.read` notification, in order with the output, when the script reads and nothing it has already received answers the read, and replies with an `exec.input` request. One piece is outstanding at a time, which keeps the order and leaves unread input with the client. The runtime splits the pieces into lines itself, so a piece can be any size up to the message limit. A read that is given up on keeps what arrives for the next one. Without `input` the script's standard input is empty. `exec.input` with nothing running does nothing, which lets a client learn before `exec` whether the runtime takes input. A runtime that has finished a program and stays quiet for two seconds collects its garbage, since nothing else would while it waits.
 
-`eval` without an instance and `call` with a file have no script of their own, so the gateway writes a small generated module into an `eval` folder under the state folder, starts it as a throwaway instance with a permission ceiling equal to what was allowed, runs the code and stops and deletes it. Going through a real instance keeps one execution path, so trust, permissions and logging behave as for any script. The price is that this generated module is itself subject to trust, and `test` likewise starts a headless instance per test so tests cannot affect each other.
+`eval` without an instance and `call` with a file have no script of their own, so the gateway writes a small generated module into an `eval` folder under the state folder, starts it as a throwaway instance, runs the code and stops and deletes it. Going through a real instance keeps one execution path, so logging and limits behave as for any script. `test` likewise starts a headless instance per test so tests cannot affect each other.
 
 `inspect` and `input` return text rendered from the live scene. `input` renders the window before and after the action and returns only the lines that changed, so the effect of a click is visible without a second call. A screenshot is written `0600` into a private folder under the cache folder unless a path is given.
 

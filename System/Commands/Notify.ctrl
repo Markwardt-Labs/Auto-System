@@ -1,4 +1,4 @@
-#!/usr/bin/env -S ctrl --runtime auto-tools --daemon --allow Compositor
+#!/usr/bin/env -S ctrl --runtime auto-tools --daemon
 
 import "../Lib/Auto" as Auto
 import "../Lib/Command" as Command
@@ -6,7 +6,6 @@ import "../Lib/Command" as Command
 application
   Name: "auto-notify"
   Description: "Shows a toast notification"
-  Permissions: [.Compositor]
 
 /// Shows a toast notification over everything.
 ///

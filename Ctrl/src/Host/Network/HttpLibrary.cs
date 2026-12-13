@@ -10,7 +10,7 @@ namespace Markwardt.ControlScript;
 /// <param name="json">The Json format.</param>
 internal sealed class HttpLibrary(IInstanceContextAccessor accessor, IHttpFetcher fetcher, IJsonFormat json) : IBuiltinLibrary
 {
-    private readonly string bodyOptions = "body = null, jsonBody = null, formFields = null, headers = null, query = null, timeout = 30Seconds, throwOnFailure = false, allowLocal = false, maximumBytes = 64000000";
+    private readonly string bodyOptions = "body = null, jsonBody = null, formFields = null, headers = null, query = null, timeout = 30Seconds, throwOnFailure = false, maximumBytes = 64000000";
 
     private Uri BuildUrl(string text, ScriptValue query)
     {
@@ -44,7 +44,7 @@ internal sealed class HttpLibrary(IInstanceContextAccessor accessor, IHttpFetche
 
     private async ValueTask<ScriptValue> Execute(string method, BoundArguments arguments, int urlIndex, int bodyIndex, CancellationToken cancellation = default)
     {
-        accessor.Current.Permissions.Require("Network", "Making an HTTP request");
+        accessor.Current.RequireMachine("Making an HTTP request");
         ReadOnlyMemory<byte>? body = null;
         string? contentType = null;
         Dictionary<string, string> headers = Headers(arguments, bodyIndex + 3);
@@ -82,8 +82,7 @@ internal sealed class HttpLibrary(IInstanceContextAccessor accessor, IHttpFetche
             Body = body,
             ContentType = contentType,
             Timeout = Timeout(arguments, bodyIndex + 5),
-            AllowLocal = arguments.Condition(bodyIndex + 7),
-            MaximumBytes = arguments.Integer(bodyIndex + 8),
+            MaximumBytes = arguments.Integer(bodyIndex + 7),
         };
         HttpResult result = await fetcher.Send(spec, null, cancellation);
         return arguments.Condition(bodyIndex + 6) && !result.Success ? throw Failure(result) : Response(result);
@@ -91,15 +90,14 @@ internal sealed class HttpLibrary(IInstanceContextAccessor accessor, IHttpFetche
 
     private async ValueTask<ScriptValue> ExecuteGet(BoundArguments arguments, CancellationToken cancellation = default)
     {
-        accessor.Current.Permissions.Require("Network", "Making an HTTP request");
+        accessor.Current.RequireMachine("Making an HTTP request");
         HttpRequestSpec spec = new()
         {
             Method = "GET",
             Url = BuildUrl(arguments.Text(0), arguments[2]),
             Headers = Headers(arguments, 1),
             Timeout = Timeout(arguments, 3),
-            AllowLocal = arguments.Condition(5),
-            MaximumBytes = arguments.Integer(6),
+            MaximumBytes = arguments.Integer(5),
         };
         HttpResult result = await fetcher.Send(spec, null, cancellation);
         return arguments.Condition(4) && !result.Success ? throw Failure(result) : Response(result);
@@ -108,9 +106,8 @@ internal sealed class HttpLibrary(IInstanceContextAccessor accessor, IHttpFetche
     private async ValueTask<ScriptValue> Download(BoundArguments arguments, CancellationToken cancellation = default)
     {
         IInstanceContext context = accessor.Current;
-        context.Permissions.Require("Network", "Downloading");
+        context.RequireMachine("Downloading");
         string path = Path.GetFullPath(arguments.Text(1), context.WorkingDirectory);
-        context.Permissions.RequireWrite(path, "Downloading to");
         bool overwrite = arguments.Condition(4);
         if ((Path.Exists(path) || new FileInfo(path).LinkTarget is not null) && !overwrite)
         {
@@ -129,7 +126,6 @@ internal sealed class HttpLibrary(IInstanceContextAccessor accessor, IHttpFetche
                 Url = BuildUrl(arguments.Text(0), NullValue.Instance),
                 Headers = Headers(arguments, 2),
                 Timeout = Timeout(arguments, 3),
-                AllowLocal = arguments.Condition(6),
                 MaximumBytes = arguments.Integer(5),
             };
             HttpResult result = await fetcher.Send(spec, status =>
@@ -179,26 +175,25 @@ internal sealed class HttpLibrary(IInstanceContextAccessor accessor, IHttpFetche
     {
         string owner = "Http";
         registry.Register(HostRecords.HttpResponse);
-        registry.FunctionTask(owner, "Get(url, headers = null, query = null, timeout = 30Seconds, throwOnFailure = false, allowLocal = false, maximumBytes = 64000000)", "Gets a URL and returns an HttpResponse.", ExecuteGet, true, "Network");
+        registry.FunctionTask(owner, "Get(url, headers = null, query = null, timeout = 30Seconds, throwOnFailure = false, maximumBytes = 64000000)", "Gets a URL and returns an HttpResponse.", ExecuteGet, true);
         registry.FunctionTaskSlot(owner, $"Post(url, {bodyOptions})", "Posts to a URL and returns an HttpResponse.", async (arguments, cancellation) =>
-            await Execute("POST", arguments, 0, 1, cancellation), true, "Network");
+            await Execute("POST", arguments, 0, 1, cancellation), true);
         registry.FunctionTaskSlot(owner, $"Send(method, url, {bodyOptions})", "Sends a request with any HttpMethod and returns an HttpResponse.", async (arguments, cancellation) =>
-            await Execute(arguments.Member(0, BuiltinEnumerations.Find("HttpMethod")!).Name.ToUpperInvariant(), arguments, 1, 2, cancellation), true, "Network");
-        registry.FunctionTaskSlot(owner, "GetJson(url, headers = null, query = null, timeout = 30Seconds, allowLocal = false, maximumBytes = 64000000)", "Gets a URL and parses its Json body; any non-success status is a NetworkError.", async (arguments, cancellation) =>
+            await Execute(arguments.Member(0, BuiltinEnumerations.Find("HttpMethod")!).Name.ToUpperInvariant(), arguments, 1, 2, cancellation), true);
+        registry.FunctionTaskSlot(owner, "GetJson(url, headers = null, query = null, timeout = 30Seconds, maximumBytes = 64000000)", "Gets a URL and parses its Json body; any non-success status is a NetworkError.", async (arguments, cancellation) =>
         {
-            accessor.Current.Permissions.Require("Network", "Making an HTTP request");
+            accessor.Current.RequireMachine("Making an HTTP request");
             HttpRequestSpec spec = new()
             {
                 Method = "GET",
                 Url = BuildUrl(arguments.Text(0), arguments[2]),
                 Headers = Headers(arguments, 1),
                 Timeout = Timeout(arguments, 3),
-                AllowLocal = arguments.Condition(4),
-                MaximumBytes = arguments.Integer(5),
+                MaximumBytes = arguments.Integer(4),
             };
             HttpResult result = await fetcher.Send(spec, null, cancellation);
             return result.Success ? json.Parse(result.Text()) : throw Failure(result);
-        }, true, "Network");
-        registry.FunctionTask(owner, "Download(url, path, headers = null, timeout = null, overwrite = false, maximumBytes = 1000000000, allowLocal = false)", "Streams a URL to a temporary file and renames it into place; returns the path.", Download, true, "Network");
+        }, true);
+        registry.FunctionTask(owner, "Download(url, path, headers = null, timeout = null, overwrite = false, maximumBytes = 1000000000)", "Streams a URL to a temporary file and renames it into place; returns the path.", Download, true);
     }
 }

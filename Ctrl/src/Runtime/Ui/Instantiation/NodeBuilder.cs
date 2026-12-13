@@ -66,11 +66,6 @@ internal sealed partial class NodeBuilder(IScriptProgram program, IReactiveGraph
         }
 
         ChildAssembly assembly = new(frame.Window, owner);
-        if (frame.Header is not null && ReferenceEquals(owner, frame.Window.Root))
-        {
-            assembly.Add(new StaticSegment([frame.Header]));
-        }
-
         await AddChildren(assembly, items, frame, string.Empty, widget);
         BuildSpecial(owner, behavior, widget, items, frame, scripted, assembly);
         if (ReferenceEquals(owner, frame.Window.Root))

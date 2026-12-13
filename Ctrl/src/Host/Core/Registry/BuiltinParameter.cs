@@ -16,7 +16,7 @@ internal sealed record BuiltinParameter
     public ScriptValue? Default { get; init; }
 
     /// <summary>
-    /// Gets the declared type name (<c>KeyStyle</c>, <c>List&lt;Permission&gt;</c>, <c>Duration?</c>), written <c>name: Type</c> in a signature, or <see langword="null" /> when the parameter is untyped. Only enumeration and record types are enforced by the interpreter, as the expected type of a <c>.Member</c> shorthand.
+    /// Gets the declared type name (<c>KeyStyle</c>, <c>List&lt;WindowButton&gt;</c>, <c>Duration?</c>), written <c>name: Type</c> in a signature, or <see langword="null" /> when the parameter is untyped. Only enumeration and record types are enforced by the interpreter, as the expected type of a <c>.Member</c> shorthand.
     /// </summary>
     public string? TypeName { get; init; }
 

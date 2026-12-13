@@ -32,6 +32,6 @@ The feed is an in-process publish and subscribe keyed by key prefix. Each commit
 
 ## Namespaces and claims
 
-Keys are partitioned by prefix, which is what the permission gate scopes. Everything under `app/<application>/` belongs to one application: `state/` for persisted states, `rejected/` for values that failed conversion, `storage/` for the `Storage` library, and `owner` for the claim. Any other key is shared. A script reaches its own `app/` area without declaring anything, reaches other applications' areas only if its `StorePaths` name them, and reaches shared keys subject to `StorePaths` and the `ReadStore` and `WriteStore` permissions.
+Keys are partitioned by prefix. Everything under `app/<application>/` belongs to one application: `state/` for persisted states, `rejected/` for values that failed conversion, `storage/` for the `Storage` library, and `owner` for the claim. Any other key is shared. The areas are a naming convention: any script can read and write any key, including another application's.
 
-The application name is normalized into a safe storage name, and an application claims it with an atomic update of the owner key. A second file claiming the same name is refused unless both declare shared storage, so two unrelated scripts cannot silently read each other's private data by choosing the same name.
+The application name is normalized into a safe storage name, and an application claims it with an atomic update of the owner key. A second file claiming the same name is refused unless both declare shared storage, so two unrelated scripts cannot silently share `Storage` by choosing the same name.

@@ -1,7 +1,6 @@
 application
   Name: "Csv Viewer"
   Description: "Opens a CSV file as a sortable table and exports it as Json"
-  Permissions: [.ReadFiles, .WriteFiles]
 
 state headers: List<Text> = []
 state rows: List = []

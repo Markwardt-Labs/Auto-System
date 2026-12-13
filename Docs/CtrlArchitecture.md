@@ -96,7 +96,7 @@ The costs are two casings to learn instead of one, which is the convention most 
 
 ## Enumerations instead of magic strings
 
-Every choice between fixed options is an enumeration member (`Alignment.Center`, `ButtonVariant.Primary`, `Key.Enter`, `Permission.Shell`), and scripts declare their own with `enumeration`. A string is never accepted in their place.
+Every choice between fixed options is an enumeration member (`Alignment.Center`, `ButtonVariant.Primary`, `Key.Enter`), and scripts declare their own with `enumeration`. A string is never accepted in their place.
 
 Text options are the easy design, and the usual one in scripting languages, but a mistyped string is a valid string: `"Centre"` is only found at run time, if at all, and an agent writing from memory has no signal that it guessed wrong. A member that does not exist is a name that does not resolve, which the analyzer reports at check time with the nearest matches, and a string in an enumeration position is reported with the member to use. Matches over enumerations can also be checked for exhaustiveness, so adding a member to an enumeration shows every place that needs to handle it.
 
@@ -159,19 +159,13 @@ An error in a handler affects that handler call, in a binding it affects that no
 
 The alternative of failing the instance on any uncaught error is predictable but turns every small mistake in a long-lived window into a full restart. The design instead surfaces the error where it happened, in the log, on the owning window, and on the failing node, and continues.
 
-## Trust before execution, with narrowing permissions
+## Scripts are unrestricted
 
-A script can run any command as the user, and the intended workflow has agents writing scripts that run immediately. The runtime therefore gates execution on trust: a content hash recorded after approval, or a directory the user chose to trust. A script can also declare the capabilities it needs, which the runtime enforces on host calls and shows during approval.
+A script runs as soon as it is started and can do whatever the user running `ctrl` can: there is no trust list, approval dialog or permission list. On this computer an agent that already has root writes and runs the scripts, and the user guides it. A runtime gate would protect nothing the agent cannot reach another way, while making scripts stop and wait for the user. Whether to ask the user before doing something is the agent's decision alone.
 
-Permissions are not a sandbox, because `Shell` reaches everything. They exist so that a script that does not need a shell cannot use one, and so approval has something concrete to show. The approval path is interactive on purpose: approval through the same channel an agent uses would be no check at all, and users who want agents to run scripts freely say so by trusting a folder.
+The features around scripts exist to recover from mistakes (analysis that keeps the old version running, resource limits, saved data that is never discarded) and to coordinate with the user (questions, notifications, windows), not to hold the agent back. The one refusal, under `ctrl test`, is of the same kind: a test cannot disturb the real machine by accident.
 
-## Permissions are ceilings, and nothing widens them silently
-
-The runtime hosts many scripts as one user, and most are written by agents that start them at once, so the weakest approval path decides the real security. The design therefore closes escalations instead of trusting each permission to be harmless alone: a smaller permission cannot reach a bigger one (a child starts with the intersection of its parent's permissions and its own, `Desktop.Launch` cannot take a command line, typing into other applications counts as `Shell`, writing a `.ctrl` file or the trust store needs `Shell`). A trusted directory is a ceiling and not a blank check, because the recommended setup for agents is exactly a folder that runs without asking. A hot reload cannot widen permissions, and approval is a surface scripts and agents cannot press, because input synthesis and accessibility are part of the same product.
-
-The costs are a longer list of permissions and an approval dialog that is more demanding than a button. The alternatives were a coarse `ControlDesktop` that mixes reading window titles with typing into a terminal, and a terminal prompt for `ctrl trust`, which agent harnesses can answer. Both are easier and both make the permission list decorative.
-
-Untrusted data is handled the same way: the language refuses the common injection forms outright (`E0410`, `E0411`), and the analyzer follows untrusted text to the places where it acts (`W0410`), because the author of a script is often a model that has just read that text.
+Untrusted data is a mistake an author can make, so it is still handled: the language refuses the common injection forms outright (`E0410`, `E0411`), and the analyzer follows untrusted text to the places where it acts (`W0410`), because the author of a script is often a model that has just read that text.
 
 ## Agent-first authoring surface
 
@@ -196,13 +190,13 @@ Options of built-in functions are named arguments instead of option maps, for th
 
 A script is useful in proportion to what it can reach. The runtime provides, as built-in namespaces with typed results, the things scripts otherwise assemble from shell tools: files, processes, system facts (memory, disks, processes, battery, network), HTTP, SQLite, Json, Yaml, Toml, Csv, Xml, D-Bus, the desktop session, other applications' windows and controls, input synthesis, screenshots, notifications and the tray.
 
-**Why not shell out to `xdotool`, `wmctrl`, `notify-send`, `df`, `ps` and `curl`?** They remain available through `Process`, and many scripts will use them. But parsing their text output is the part generated scripts get wrong, their behavior differs between distributions and between X11 and Wayland, and they are absent from minimal systems. A typed namespace gives structured results, one set of error kinds, permission checks, and one place that knows how each session type does the job.
+**Why not shell out to `xdotool`, `wmctrl`, `notify-send`, `df`, `ps` and `curl`?** They remain available through `Process`, and many scripts will use them. But parsing their text output is the part generated scripts get wrong, their behavior differs between distributions and between X11 and Wayland, and they are absent from minimal systems. A typed namespace gives structured results, one set of error kinds, and one place that knows how each session type does the job.
 
 **Desktop control is capability based.** Linux desktops differ sharply: X11 allows nearly everything, while Wayland deliberately restricts listing windows, injecting input and capturing the screen to portals and compositor-specific interfaces. The runtime probes what the session offers at startup and exposes it as `DesktopCapability` members. Calling something the session cannot do throws `UnsupportedError` that names the capability and the reason, and `Desktop.Supports` lets a script choose a fallback in advance. The documentation lists what each session type provides rather than pretending the platform is uniform.
 
 **Controlling other applications uses the accessibility interface first.** AT-SPI exposes applications' controls by role and name over D-Bus, on both X11 and Wayland. A script that clicks the button named "Save" in a text editor is robust to theme, size and position, which pixel coordinates and synthesized keystrokes are not. Input synthesis and screenshots are the fallback for applications without accessibility data.
 
-**D-Bus is a first-class namespace** because it is how the Linux desktop exposes media players, network state, power, notifications and system services. With introspection-based argument conversion and `Dbus.Introspect`, a script (or an agent) can discover and use a service without bindings. Everything that touches other applications, the bus or the network sits behind its own permission (`ReadWindows`, `ControlWindows`, `ControlInput`, `CaptureScreen`, `GlobalHotkeys`, `Dbus`, `Network`, `Power`), so an approval can show what a script reaches for.
+**D-Bus is a first-class namespace** because it is how the Linux desktop exposes media players, network state, power, notifications and system services. With introspection-based argument conversion and `Dbus.Introspect`, a script (or an agent) can discover and use a service without bindings.
 
 ## A verification loop built into the runtime
 
@@ -215,7 +209,7 @@ Authoring by an agent is a loop: change, check, observe, correct. The runtime is
 - **Keep what was learned** as `test` entities that run headless with a virtual clock, so they are fast and deterministic.
 - **Do all of it without disturbing the user**, on a named headless runtime whose windows exist only offscreen.
 
-The alternative is for the author to guess whether a window looks right and works, or for a person to run it and report back. The costs of this design are that the offscreen platform backend and the inspection model must be maintained alongside the real ones (they are the same code with a different surface), and that tests run the real host functions unless a test stubs them with `Automation.Stub`, so a test that touches the machine should stub it, or say so in its name and clean up after itself.
+The alternative is for the author to guess whether a window looks right and works, or for a person to run it and report back. The costs of this design are that the offscreen platform backend and the inspection model must be maintained alongside the real ones (they are the same code with a different surface), and that tests isolate only the calls that reach the real machine, which fail unless stubbed with `Automation.Stub` or run with `--live`, while others such as files and databases run for real, so a test that touches them should clean up after itself.
 
 ## Tests replace host functions instead of mocking layers
 
@@ -247,7 +241,7 @@ Scripts that run on one machine usually need to share small amounts of data: a t
 
 The runtime already hosts every script in one process, so the store is one SQLite file (write-ahead mode, so reads never block writes) with an in-process change feed. A write is durable, and every script watching the key sees it within a frame, which makes `shared` states behave like ordinary reactive state that happens to be common to the machine. Atomic update and transactions exist because the one thing two scripts sharing a counter cannot do safely is read, add one and write.
 
-Sharing is opt-in and bounded: `ReadStore` and `WriteStore` are permissions, `StorePaths` limits a script to key prefixes, other applications' private `app/` areas are unreachable by default, and values are capped. The store is plain readable data, so secrets do not belong in it, and a `secret` state cannot be shared. The cost is that everything in the store is visible to any script with `ReadStore`, which is why the permissions are separate from file access and shown in approvals.
+Keys are shared by convention: an application's own data lives under `app/<name>/`, which keeps scripts out of each other's way by naming, not by enforcement, and values are capped. The store is plain readable data that every script can read, so secrets do not belong in it, and a `secret` state cannot be shared.
 
 ## Persistence as a state modifier
 

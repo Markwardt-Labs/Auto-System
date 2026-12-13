@@ -15,7 +15,7 @@ internal sealed class TerminalLibrary(IInstanceContextAccessor accessor, IProces
     private ScriptValue Open(BoundArguments arguments)
     {
         IInstanceContext context = accessor.Current;
-        context.Permissions.Require("Shell", "Starting a terminal program");
+        context.RequireMachine("Starting a terminal program");
         IReadOnlyList<string> command = CommandOf(arguments);
         int columns = Size(arguments, 1, "columns");
         int rows = Size(arguments, 2, "rows");
@@ -131,7 +131,7 @@ internal sealed class TerminalLibrary(IInstanceContextAccessor accessor, IProces
             registry.Register(record);
         }
 
-        registry.Function(owner, "Open(command, columns = 80, rows = 24, workingDirectory = null, environment = null)", "Starts a program, given as a list of the program and its arguments, on a new pseudo-terminal with TERM xterm-256color and COLORTERM truecolor, and returns a TerminalSession handle that is closed with the instance.", Open, "Shell");
+        registry.Function(owner, "Open(command, columns = 80, rows = 24, workingDirectory = null, environment = null)", "Starts a program, given as a list of the program and its arguments, on a new pseudo-terminal with TERM xterm-256color and COLORTERM truecolor, and returns a TerminalSession handle that is closed with the instance.", Open);
 
         string type = "TerminalSession";
         registry.Property(type, "IsRunning", "Whether the program has not exited yet.", value => ((TerminalSessionValue)value).Session.IsRunning);

@@ -65,7 +65,7 @@ internal sealed class ScriptReset(RescuePaths paths, IScriptTree tree, IProcessR
         }
     }
 
-    // A script changed with sudo can end up owned by root or writable by everyone, and the shell does not run a folder anyone can write.
+    // A script changed with sudo can end up owned by root or writable by everyone, which stops the agent editing it or lets other accounts change the shell.
     private async Task Repair(CancellationToken cancellation = default)
     {
         await runner.Run("sudo", ["-n", "install", "-d", "-o", owner, "-m", "755", paths.Scripts], null, cancellation);

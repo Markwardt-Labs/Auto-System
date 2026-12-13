@@ -143,7 +143,7 @@ public sealed class HttpIntegrationTests : IDisposable
         => fixture.Call(context, "Http", name, arguments);
 
     private CallArguments Local(ScriptValue[] positional, params (string Name, ScriptValue Value)[] named)
-        => fixture.Named(positional, [("allowLocal", V.B(true)), .. named]);
+        => fixture.Named(positional, named);
 
     [Fact]
     public async Task GetReturnsAResponseRecord()
@@ -158,11 +158,12 @@ public sealed class HttpIntegrationTests : IDisposable
     }
 
     [Fact]
-    public async Task LoopbackIsRefusedWithoutAllowLocal()
+    public async Task LoopbackAddressesNeedNoArgument()
     {
-        ScriptException exception = await V.ThrowsTask("NetworkError", async () => await fixture.Call(context, "Http", "Get", V.S(baseUrl + "/json")));
-        Assert.Contains("allowLocal", exception.Message);
-        Assert.Empty(requests);
+        RecordValue response = (RecordValue)await fixture.Call(context, "Http", "Get", V.S(baseUrl + "/json"));
+
+        V.Eq(V.B(true), response.Get("Success"));
+        Assert.Single(requests);
     }
 
     [Fact]
@@ -282,30 +283,13 @@ public sealed class HttpIntegrationTests : IDisposable
     }
 
     [Fact]
-    public async Task DownloadFollowsTheProtectedLocationRules()
+    public async Task AnIsolatedInstanceMakesNoRequestAndDownloadsNothing()
     {
-        IInstanceContext limited = fixture.Context(new PermissionGrant { Permissions = new HashSet<string> { "Network", "WriteFiles" } }, "dl");
-        string bashrc = Path.Combine(fixture.Home, ".bashrc");
-        ScriptException exception = await V.ThrowsTask("PermissionError", async () => await fixture.Call(limited, "Http", "Download", Local([V.S(baseUrl + "/file"), V.S(bashrc)])));
-        Assert.Contains("Shell", exception.Message);
-        Assert.False(File.Exists(bashrc));
-        IInstanceContext offline = fixture.Context(new PermissionGrant { Permissions = new HashSet<string> { "WriteFiles" } }, "offline");
-        ScriptException network = await V.ThrowsTask("PermissionError", async () => await fixture.Call(offline, "Http", "Get", Local([V.S(baseUrl + "/json")])));
-        Assert.Contains("Network", network.Message);
-    }
-
-    [Fact]
-    public void AddressPolicyRefusesLocalAndPrivateRanges()
-    {
-        AddressPolicy policy = new();
-        foreach (string address in new[] { "127.0.0.1", "127.5.5.5", "10.1.2.3", "172.16.0.1", "172.31.255.255", "192.168.1.1", "169.254.169.254", "0.0.0.0", "100.64.0.1", "::1", "fe80::1", "fc00::1", "fd12:3456::1", "::ffff:127.0.0.1", "::ffff:10.0.0.1", "224.0.0.1" })
-        {
-            Assert.False(policy.IsPublic(IPAddress.Parse(address)), address);
-        }
-
-        foreach (string address in new[] { "8.8.8.8", "172.32.0.1", "172.15.0.1", "93.184.216.34", "2606:4700::1111", "100.63.0.1" })
-        {
-            Assert.True(policy.IsPublic(IPAddress.Parse(address)), address);
-        }
+        IInstanceContext isolated = fixture.Context(name: "isolated", isolated: true);
+        string target = Path.Combine(fixture.Work, "never");
+        await V.ThrowsTask("PermissionError", async () => await fixture.Call(isolated, "Http", "Get", V.S(baseUrl + "/json")));
+        await V.ThrowsTask("PermissionError", async () => await fixture.Call(isolated, "Http", "Download", V.S(baseUrl + "/file"), V.S(target)));
+        Assert.False(File.Exists(target));
+        Assert.Empty(requests);
     }
 }

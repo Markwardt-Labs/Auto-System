@@ -136,8 +136,8 @@ public sealed class DbusIntegrationTests : IDisposable
     {
         UnitHost unit = new();
         DbusTransport transport = Transport();
-        IBuiltinRegistry registry = unit.Registry(new DbusLibrary(unit.Accessor, transport, new DbusIntrospector(transport, new SystemClock()), new DbusConverter(), new DbusPolicy(transport)));
-        IInstanceContext context = unit.Context(new PermissionGrant { Permissions = UnitHost.Set("Dbus") });
+        IBuiltinRegistry registry = unit.Registry(new DbusLibrary(unit.Accessor, transport, new DbusIntrospector(transport, new SystemClock()), new DbusConverter()));
+        IInstanceContext context = unit.Context();
         ScriptValue session = BuiltinEnumerations.Find("MessageBus")!.Member("Session");
         ListValue services = (ListValue)await unit.Call(registry, context, "Dbus", "ListServices", session);
         Assert.Contains(services.Items, item => ((TextValue)item).Text == "org.freedesktop.DBus");
@@ -160,8 +160,8 @@ public sealed class DbusIntegrationTests : IDisposable
     {
         UnitHost unit = new();
         DbusTransport transport = Transport();
-        IBuiltinRegistry registry = unit.Registry(new DbusLibrary(unit.Accessor, transport, new DbusIntrospector(transport, new SystemClock()), new DbusConverter(), new DbusPolicy(transport)));
-        IInstanceContext context = unit.Context(new PermissionGrant { Permissions = UnitHost.Set("Dbus") });
+        IBuiltinRegistry registry = unit.Registry(new DbusLibrary(unit.Accessor, transport, new DbusIntrospector(transport, new SystemClock()), new DbusConverter()));
+        IInstanceContext context = unit.Context();
         ScriptValue session = BuiltinEnumerations.Find("MessageBus")!.Member("Session");
         StreamHandle stream = (StreamHandle)await unit.Call(registry, context, "Dbus", "Subscribe", session, new TextValue("org.freedesktop.DBus"), NullValue.Instance, NullValue.Instance, new TextValue("NameOwnerChanged"));
         await transport.Call("Session", BusCall("RequestName", DbusValue.String("org.example.Stream"), DbusValue.UInt32(0)));

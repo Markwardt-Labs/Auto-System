@@ -349,14 +349,6 @@ public sealed class ForegroundCommandTests
     }
 
     [Fact]
-    public async Task AllowIsPassedToTheRuntime()
-    {
-        await fixture.Invoke(Command(), OutputFormat.Compact, "--allow", "Shell,Network", "tool.ctrl");
-
-        Assert.Equal(["Shell", "Network"], options[0].Allow);
-    }
-
-    [Fact]
     public async Task UsesTheNamedRuntime()
     {
         await fixture.InvokeWith(Command(), OutputFormat.Compact, string.Empty, "agent", false, "tool.ctrl");
@@ -374,17 +366,6 @@ public sealed class ForegroundCommandTests
 
         Assert.Equal(1, result.Exit);
         Assert.Contains("E0100", result.Error);
-    }
-
-    [Fact]
-    public async Task DeclinedApprovalExitsSeventySeven()
-    {
-        manager.Setup(item => item.Start(It.IsAny<StartRequest>(), It.IsAny<CancellationToken>())).ThrowsAsync(new InstanceStartException(InstanceStartFailure.ApprovalDeclined, "approval declined"));
-
-        CliResult result = await fixture.Invoke(Command(), OutputFormat.Compact, "tool.ctrl");
-
-        Assert.Equal(77, result.Exit);
-        Assert.Contains("approval declined", result.Error);
     }
 
     [Theory]

@@ -1,4 +1,4 @@
-#!/usr/bin/env -S ctrl --runtime auto-tools --daemon --allow Compositor
+#!/usr/bin/env -S ctrl --runtime auto-tools --daemon
 
 import "../Lib/Command" as Command
 import "../Lib/Machine" as Machine
@@ -6,7 +6,6 @@ import "../Lib/Machine" as Machine
 application
   Name: "auto-volume"
   Description: "Reads or changes the speaker volume"
-  Permissions: [.Shell, .Environment]
 
 /// Reads or changes the speaker volume and prints it.
 ///

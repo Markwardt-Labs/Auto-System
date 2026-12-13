@@ -3,7 +3,6 @@ application
   Description: "Controls any MPRIS media player from the tray and a global hotkey"
   KeepAlive: true
   Singleton: true
-  Permissions: [.Dbus, .GlobalHotkeys]
 
 constant playerPath = "/org/mpris/MediaPlayer2"
 constant playerInterface = "org.mpris.MediaPlayer2.Player"

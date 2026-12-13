@@ -33,7 +33,7 @@ internal interface IIpcServer : IAsyncDisposable
 }
 
 /// <inheritdoc />
-internal sealed class IpcServer(IIpcMethodTable methods, IRemoteControlPolicy policy, IPeerCredentials credentials, IIpcWire wire, IpcLimits limits) : IIpcServer
+internal sealed class IpcServer(IIpcMethodTable methods, IPeerCredentials credentials, IIpcWire wire, IpcLimits limits) : IIpcServer
 {
     private readonly CancellationTokenSource stopping = new();
     private readonly ConcurrentDictionary<int, Task> connections = new();
@@ -232,7 +232,6 @@ internal sealed class IpcServer(IIpcMethodTable methods, IRemoteControlPolicy po
         JsonNode response;
         try
         {
-            policy.Authorize(request);
             IpcHandler handler = methods.Find(request.Method) ?? throw new IpcException(IpcErrorCode.MethodNotFound, $"The method '{request.Method}' does not exist", "UnsupportedError");
             JsonNode? result = await handler(request, session, session.Closed);
             response = wire.Response(request.Id, result);

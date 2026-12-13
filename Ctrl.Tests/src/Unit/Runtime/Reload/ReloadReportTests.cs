@@ -7,7 +7,6 @@ public sealed class ReloadReportTests
     {
         ReloadReport report = new() { Applied = true };
         Assert.Null(report.RejectedReason);
-        Assert.False(report.WaitingForApproval);
         Assert.Empty(report.Diagnostics);
         Assert.Empty(report.EntitiesAdded);
         Assert.Empty(report.EntitiesRemoved);
@@ -27,10 +26,9 @@ public sealed class ReloadReportTests
     [Fact]
     public void ARejectedReportCarriesItsReason()
     {
-        ReloadReport report = new() { Applied = false, RejectedReason = "bad", WaitingForApproval = true };
+        ReloadReport report = new() { Applied = false, RejectedReason = "bad" };
         Assert.False(report.Applied);
         Assert.Equal("bad", report.RejectedReason);
-        Assert.True(report.WaitingForApproval);
     }
 
     [Fact]

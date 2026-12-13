@@ -23,13 +23,10 @@ public sealed class CliEndToEndTests : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
-        string config = Path.Combine(cli.Folders.ConfigurationHome, "ctrl");
-        Directory.CreateDirectory(config);
         Directory.CreateDirectory(trusted);
         File.SetUnixFileMode(trusted, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        File.WriteAllText(Path.Combine(config, "config.json"), JsonSerializer.Serialize(new { trustedDirs = new[] { new { path = trusted, maximumPermissions = new[] { "Network", "ReadFiles" } } } }));
         IRuntimeLocations locations = new RuntimeLocations(cli.Folders, new PeerCredentials(), cli.Environment.Variable);
-        RuntimeDaemon runtime = new(new RuntimeHostFactory(), locations, new ProcessHardening(), TextWriter.Null, "9.9.9");
+        RuntimeDaemon runtime = new(new RuntimeHostFactory(), locations, TextWriter.Null, "9.9.9");
         daemon = runtime.Run(new RuntimeHostOptions { RuntimeName = "default", Headless = true, Folders = cli.Folders }, stop.Token).AsTask();
         string socket = locations.SocketPath("default");
         for (int attempt = 0; attempt < 400 && !File.Exists(socket); attempt++)
@@ -189,21 +186,6 @@ public sealed class CliEndToEndTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task AnUntrustedFileOnAHeadlessRuntimeExitsSeventySeven()
-    {
-        string other = Path.Combine(cli.Folder.Path, "outside");
-        Directory.CreateDirectory(other);
-        File.SetUnixFileMode(other, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        string file = Path.Combine(other, "untrusted.ctrl");
-        File.WriteAllText(file, Source(("A", "Assert(true)")));
-        File.SetUnixFileMode(file, UnixFileMode.UserRead | UnixFileMode.UserWrite);
-
-        CliResult result = await cli.Run("test", file);
-
-        Assert.Equal(77, result.Exit);
-    }
-
-    [Fact]
     public async Task HostCallsAreDeniedWithoutLive()
     {
         string file = Put("deny.ctrl", Source(("Runs", "Process.Run([\"true\"])")));
@@ -212,7 +194,7 @@ public sealed class CliEndToEndTests : IAsyncLifetime
 
         Assert.Equal(1, result.Exit);
         Assert.Contains("PermissionError: ", result.Output);
-        Assert.Contains("Shell", result.Output);
+        Assert.Contains("reaches the real machine", result.Output);
     }
 
     [Fact]

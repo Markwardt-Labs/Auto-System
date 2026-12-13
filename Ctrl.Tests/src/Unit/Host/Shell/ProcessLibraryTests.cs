@@ -92,17 +92,17 @@ public sealed class ProcessLibraryTests
     }
 
     [Fact]
-    public async Task EveryEntryPointChecksTheShellPermissionBeforeTouchingTheRunner()
+    public async Task AnIsolatedInstanceStartsNothingButMayLookForExecutables()
     {
-        IInstanceContext limited = host.Context(new PermissionGrant { Permissions = UnitHost.Set("ReadFiles") });
+        IInstanceContext isolated = host.Context(isolated: true);
         foreach (string name in new[] { "Run", "Output", "Start" })
         {
-            await V.ThrowsTask("PermissionError", async () => await host.Call(registry, limited, "Process", name, V.S("x")));
+            await V.ThrowsTask("PermissionError", async () => await host.Call(registry, isolated, "Process", name, V.S("x")));
         }
 
         runner.VerifyNoOtherCalls();
         runner.Setup(item => item.FindExecutable("git", "/usr/bin:/bin")).Returns("/usr/bin/git");
-        V.Eq(V.S("/usr/bin/git"), await host.Call(registry, limited, "Process", "FindExecutable", V.S("git")));
+        V.Eq(V.S("/usr/bin/git"), await host.Call(registry, isolated, "Process", "FindExecutable", V.S("git")));
     }
 
     [Fact]

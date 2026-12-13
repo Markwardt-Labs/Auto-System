@@ -6,7 +6,6 @@ import WorkerMode from "Worker.ctrl"
 application
   Name: "Worker Supervisor"
   Description: "Starts, watches and talks to a worker script"
-  Permissions: [.RunScripts]
 
 state worker: Instance? = null
 state keepRunning = false

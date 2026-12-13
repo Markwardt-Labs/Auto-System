@@ -66,7 +66,7 @@ internal sealed class DesktopServices : IDesktopServices
         Libraries =
         [
             new DesktopLibrary(accessor, Provider, applications, processes, doNotDisturb),
-            new DbusLibrary(accessor, Transport, introspector, new DbusConverter(), new DbusPolicy(Transport)),
+            new DbusLibrary(accessor, Transport, introspector, new DbusConverter()),
             new AccessibilityLibrary(accessor, Provider, accessible),
             new CompositorLibrary(accessor, Compositor, new JsonFormat(), new CompositorThumbnails(environment)),
         ];

@@ -118,7 +118,7 @@ public sealed class ProcessIntegrationTests : IDisposable
     }
 
     [Fact]
-    public async Task EnvironmentSetIsInheritedByLaterProcessesButTheRuntimeEnvironmentIsReduced()
+    public async Task LaterProcessesInheritTheWholeEnvironmentAndWhatWasSet()
     {
         string? before = Environment.GetEnvironmentVariable("CTRL_TEST_TOKEN");
         Environment.SetEnvironmentVariable("CTRL_TEST_TOKEN", "secret-value");
@@ -126,14 +126,15 @@ public sealed class ProcessIntegrationTests : IDisposable
         try
         {
             IInstanceContext fresh = fixture.Context(name: "env");
-            V.Eq(V.S(""), ((RecordValue)await fixture.Call(fresh, "Process", "Run", V.S("echo \"$CTRL_TEST_TOKEN$CTRL_TEST_PLAIN\""))).Get("Output") is TextValue text ? V.S(text.Text.Trim()) : V.Null);
+            V.Eq(V.S("secret-valueplain\n"), ((RecordValue)await fixture.Call(fresh, "Process", "Run", V.S("echo \"$CTRL_TEST_TOKEN$CTRL_TEST_PLAIN\""))).Get("Output"));
             await fixture.Call(fresh, "Environment", "Set", V.S("CTRL_API_TOKEN"), V.S("explicit"));
             V.Eq(V.S("explicit\n"), ((RecordValue)await fixture.Call(fresh, "Process", "Run", V.S("echo $CTRL_API_TOKEN"))).Get("Output"));
             MapValue all = (MapValue)await fixture.Call(fresh, "Environment", "GetAll");
             Assert.True(all.Entries.ContainsKey("PATH"));
-            Assert.False(all.Entries.ContainsKey("CTRL_API_TOKEN"));
+            Assert.True(all.Entries.ContainsKey("CTRL_API_TOKEN"));
+            Assert.True(all.Entries.ContainsKey("CTRL_TEST_TOKEN"));
             V.Eq(V.S("explicit"), await fixture.Call(fresh, "Environment", "Get", V.S("CTRL_API_TOKEN")));
-            V.Eq(V.S("fallback"), await fixture.Call(fresh, "Environment", "Get", V.S("CTRL_TEST_PLAIN"), V.S("fallback")));
+            V.Eq(V.S("plain"), await fixture.Call(fresh, "Environment", "Get", V.S("CTRL_TEST_PLAIN"), V.S("fallback")));
             Assert.Equal("secret-value", Environment.GetEnvironmentVariable("CTRL_TEST_TOKEN"));
             Assert.Null(Environment.GetEnvironmentVariable("CTRL_API_TOKEN"));
         }
@@ -259,16 +260,16 @@ public sealed class ProcessIntegrationTests : IDisposable
     }
 
     [Fact]
-    public async Task ProcessesNeedTheShellPermission()
+    public async Task AnIsolatedInstanceStartsNoProcess()
     {
-        IInstanceContext limited = fixture.Context(new PermissionGrant { Permissions = new HashSet<string> { "ReadFiles" } }, "nosh");
+        IInstanceContext isolated = fixture.Context(name: "isolated", isolated: true);
         foreach (string name in new[] { "Run", "Output", "Start" })
         {
-            ScriptException exception = await V.ThrowsTask("PermissionError", async () => await fixture.Call(limited, "Process", name, V.S("echo hi")));
-            Assert.Contains("Shell", exception.Message);
+            ScriptException exception = await V.ThrowsTask("PermissionError", async () => await fixture.Call(isolated, "Process", name, V.S("echo hi")));
+            Assert.Contains("real machine", exception.Message);
         }
 
-        V.Eq(V.S("/bin/sh"), await fixture.Call(limited, "Process", "FindExecutable", V.S("/bin/sh")));
+        V.Eq(V.S("/bin/sh"), await fixture.Call(isolated, "Process", "FindExecutable", V.S("/bin/sh")));
     }
 
     [Fact]

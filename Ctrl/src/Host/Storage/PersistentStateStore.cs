@@ -28,7 +28,7 @@ internal interface IPersistentStateStore : IStateStore, IAsyncDisposable
     interface IFactory
     {
         /// <summary>
-        /// Creates the state store of an instance, which checks its permissions for shared states, names it as the writer, and is released with the instance's resources.
+        /// Creates the state store of an instance, which names it as the writer, and is released with the instance's resources.
         /// </summary>
         /// <param name="context">The instance.</param>
         /// <returns>The store.</returns>
@@ -71,7 +71,7 @@ internal sealed class PersistentStateStore(IInstanceContext context, IStoreAcces
     private bool disposed;
 
     private string Application()
-        => context.Permissions.Grant.ApplicationName;
+        => context.ApplicationName;
 
     private string StoreKey(StateKey key, string name, string area = "state")
     {
@@ -97,17 +97,6 @@ internal sealed class PersistentStateStore(IInstanceContext context, IStoreAcces
         }
 
         keys.ValidateKey(full);
-        return full;
-    }
-
-    private string Authorize(StateKey key, string name, bool write)
-    {
-        string full = StoreKey(key, name);
-        if (key.Kind == StateStorageKind.Shared)
-        {
-            context.Permissions.RequireStoreKey(full, write);
-        }
-
         return full;
     }
 
@@ -150,7 +139,7 @@ internal sealed class PersistentStateStore(IInstanceContext context, IStoreAcces
     /// <inheritdoc />
     public async ValueTask<ScriptValue?> Load(StateKey key, CancellationToken cancellation = default)
     {
-        string primary = Authorize(key, key.Key, false);
+        string primary = StoreKey(key, key.Key);
         lock (gate)
         {
             if (pending.TryGetValue(primary, out ScriptValue? waiting))
@@ -164,13 +153,13 @@ internal sealed class PersistentStateStore(IInstanceContext context, IStoreAcces
             return value;
         }
 
-        return key.FormerKey is string former ? await access.Get(Authorize(key, former, false), cancellation) : null;
+        return key.FormerKey is string former ? await access.Get(StoreKey(key, former), cancellation) : null;
     }
 
     /// <inheritdoc />
     public async ValueTask Save(StateKey key, ScriptValue value, CancellationToken cancellation = default)
     {
-        string full = Authorize(key, key.Key, true);
+        string full = StoreKey(key, key.Key);
         if (key.Kind == StateStorageKind.Shared)
         {
             await access.Set(full, value, context.Name, cancellation);
@@ -208,7 +197,7 @@ internal sealed class PersistentStateStore(IInstanceContext context, IStoreAcces
     /// <inheritdoc />
     public IDisposable Watch(StateKey key, Action<ScriptValue> changed)
     {
-        string full = Authorize(key, key.Key, false);
+        string full = StoreKey(key, key.Key);
         return feed.Subscribe(full, change =>
         {
             if (change.Key == full && change.Json is not null)

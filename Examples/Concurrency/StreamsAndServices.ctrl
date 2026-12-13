@@ -4,7 +4,6 @@
 application
   Name: "Build Monitor"
   Description: "Follows a build watcher process and the files it builds"
-  Permissions: [.Shell, .ReadFiles]
 
 constant folder = Path.Expand("~/Projects/Site")
 

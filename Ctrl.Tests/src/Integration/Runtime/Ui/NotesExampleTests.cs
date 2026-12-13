@@ -162,28 +162,6 @@ public sealed class NotesExampleTests
     }
 
     [Fact]
-    public async Task ReadingAFileWithoutTheReadFilesPermissionFailsTheHandler()
-    {
-        Mock<IPlatformDialogs> dialogs = new();
-        string path = Path.Combine(Path.GetTempPath(), "ctrl-notes-" + Guid.NewGuid().ToString("N") + ".txt");
-        File.WriteAllText(path, "secret");
-        try
-        {
-            dialogs.Setup(mock => mock.OpenFiles(It.IsAny<FileDialogOptions>(), It.IsAny<CancellationToken>())).ReturnsAsync([path]);
-            await using UiHarness harness = await UiHarness.Example("Notes.ctrl", new UiHarnessOptions { Dialogs = dialogs.Object, Grant = new PermissionGrant { Permissions = new HashSet<string>(), ApplicationName = "Notes" } });
-
-            await harness.Press(Key.O, ModifierKey.Control);
-
-            Assert.Equal(string.Empty, ((TextValue)harness.State("content")).Text);
-            Assert.NotEmpty(harness.Failures);
-        }
-        finally
-        {
-            File.Delete(path);
-        }
-    }
-
-    [Fact]
     public async Task QuitMenuItemClosesTheWindow()
     {
         await using UiHarness harness = await Start(new Mock<IPlatformDialogs>());

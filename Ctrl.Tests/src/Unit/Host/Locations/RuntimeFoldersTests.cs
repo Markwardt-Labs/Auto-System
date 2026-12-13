@@ -8,7 +8,6 @@ public sealed class RuntimeFoldersTests
         SystemRuntimeFolders set = new(name => new Dictionary<string, string> { ["HOME"] = "/h", ["XDG_CONFIG_HOME"] = "/cfg/", ["XDG_DATA_HOME"] = "/data", ["XDG_STATE_HOME"] = "/state", ["XDG_CACHE_HOME"] = "/cache", ["XDG_RUNTIME_DIR"] = "/run/u" }.GetValueOrDefault(name));
         Assert.Equal("/h", set.HomeDirectory);
         Assert.Equal("/cfg", set.ConfigurationHome);
-        Assert.Equal(["/cfg/ctrl", "/state/ctrl", "/data/ctrl", "/run/u/ctrl"], set.RuntimeDirectories);
         SystemRuntimeFolders defaults = new(name => name == "HOME" ? "/h" : null);
         Assert.Equal("/h/.config", defaults.ConfigurationHome);
         Assert.Equal("/h/.local/share", defaults.DataHome);
@@ -16,19 +15,6 @@ public sealed class RuntimeFoldersTests
         Assert.Equal("/h/.cache", defaults.CacheHome);
         SystemRuntimeFolders relative = new(name => name == "HOME" ? "/h" : name == "XDG_DATA_HOME" ? "relative/dir" : null);
         Assert.Equal("/h/.local/share", relative.DataHome);
-    }
-
-    [Fact]
-    public void TrustedDirectoriesComeFromTheConfigurationFile()
-    {
-        using TemporaryFolder folder = new();
-        folder.Write("config/ctrl/config.json", "{\"trustedDirs\": [{\"path\": \"/a/b\", \"maximumPermissions\": [\"Network\"]}, {\"path\": \"/c\"}, {\"nope\": 1}], \"theme\": \"dark\"}");
-        SystemRuntimeFolders folders = new(name => name == "XDG_CONFIG_HOME" ? folder.Combine("config") : name == "HOME" ? folder.Path : null);
-        Assert.Equal(["/a/b", "/c"], folders.TrustedDirectories);
-        folder.Write("config/ctrl/config.json", "{ broken");
-        Assert.Empty(folders.TrustedDirectories);
-        File.Delete(folder.Combine("config", "ctrl", "config.json"));
-        Assert.Empty(folders.TrustedDirectories);
     }
 
     [Fact]

@@ -11,12 +11,6 @@ internal interface IDatabaseConnection : IAsyncDisposable
     bool IsClosed { get; }
 
     /// <summary>
-    /// Allows the next statements to attach one specific file, which only <c>VACUUM INTO</c> does internally; every other <c>ATTACH</c> and <c>DETACH</c> stays refused.
-    /// </summary>
-    /// <param name="file">The absolute file path, or <see langword="null" /> to allow none.</param>
-    void PermitAttach(string? file);
-
-    /// <summary>
     /// Runs a query and returns one map per row.
     /// </summary>
     /// <param name="sql">The statement.</param>
@@ -52,7 +46,7 @@ internal interface IDatabaseConnection : IAsyncDisposable
 }
 
 /// <summary>
-/// The default connection on <c>Microsoft.Data.Sqlite</c>, with an authorizer that refuses <c>ATTACH</c> and <c>DETACH</c> and extension loading switched off.
+/// The default connection on <c>Microsoft.Data.Sqlite</c>, with extension loading switched off.
 /// </summary>
 internal sealed class DatabaseConnection : IDatabaseConnection
 {
@@ -65,20 +59,15 @@ internal sealed class DatabaseConnection : IDatabaseConnection
         connection = new SqliteConnection(connectionString);
         connection.Open();
         connection.EnableExtensions(false);
-        SQLitePCL.raw.sqlite3_set_authorizer(connection.Handle, Authorize, null);
     }
 
     private readonly SqliteConnection connection;
     private readonly SemaphoreSlim gate = new(1, 1);
     private readonly AsyncLocal<bool> inside = new();
     private int closed;
-    private volatile string? permittedAttach;
 
     /// <inheritdoc />
     public bool IsClosed => Volatile.Read(ref closed) == 1;
-
-    private int Authorize(object? state, int action, string? first, string? second, string? database, string? trigger)
-        => action == 24 && permittedAttach is string permitted && string.Equals(first, permitted, StringComparison.Ordinal) ? 0 : action is 24 or 25 ? 1 : 0;
 
     private string Positional(string sql)
     {
@@ -217,10 +206,6 @@ internal sealed class DatabaseConnection : IDatabaseConnection
             }
         }
     }
-
-    /// <inheritdoc />
-    public void PermitAttach(string? file)
-        => permittedAttach = file;
 
     /// <inheritdoc />
     public ValueTask<IReadOnlyList<MapValue>> Query(string sql, ScriptValue parameters, CancellationToken cancellation = default)

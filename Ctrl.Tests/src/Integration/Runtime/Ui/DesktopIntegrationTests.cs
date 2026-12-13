@@ -34,18 +34,6 @@ public sealed class DesktopIntegrationTests
     }
 
     [Fact]
-    public async Task NotifyNeedsNoPermission()
-    {
-        await using UiHarness harness = await UiHarness.Script(
-            Script("Desktop.Notify(\"Hello\")"),
-            new UiHarnessOptions { Grant = new PermissionGrant { Permissions = new HashSet<string>(), ApplicationName = "Quiet" } });
-
-        await harness.Click("GoButton");
-        Assert.Single(harness.Notifier.Sent);
-        Assert.Empty(harness.Failures);
-    }
-
-    [Fact]
     public async Task NotifyUsesTheNotifierAbstraction()
     {
         Mock<INotifier> notifier = new();
@@ -80,79 +68,15 @@ public sealed class DesktopIntegrationTests
     }
 
     [Fact]
-    public async Task ClipboardReadNeedsClipboardRead()
+    public async Task AnIsolatedInstanceDoesNotWriteTheClipboard()
     {
         await using UiHarness harness = await UiHarness.Script(
-            Script("try\n  log.Add(Desktop.Clipboard.Read())\ncatch failure\n  log.Add(\"{failure.Kind}\")"),
-            new UiHarnessOptions { Grant = new PermissionGrant { Permissions = new HashSet<string> { "ClipboardWrite" }, ApplicationName = "Writer" } });
+            Script("try\n  Desktop.Clipboard.Write(\"x\")\ncatch failure\n  log.Add(\"{failure.Kind}\")\ntry\n  Desktop.Clipboard.Clear()\ncatch failure\n  log.Add(\"{failure.Kind}\")"),
+            new UiHarnessOptions { Isolated = true });
 
         await harness.Click("GoButton");
-        Assert.Equal(["PermissionError"], Log(harness));
-    }
-
-    [Fact]
-    public async Task ClipboardWriteNeedsClipboardWrite()
-    {
-        await using UiHarness harness = await UiHarness.Script(
-            Script("try\n  Desktop.Clipboard.Write(\"x\")\ncatch failure\n  log.Add(\"{failure.Kind}\")"),
-            new UiHarnessOptions { Grant = new PermissionGrant { Permissions = new HashSet<string> { "ClipboardRead" }, ApplicationName = "Reader" } });
-
-        await harness.Click("GoButton");
-        Assert.Equal(["PermissionError"], Log(harness));
+        Assert.Equal(["PermissionError", "PermissionError"], Log(harness));
         Assert.Equal(string.Empty, harness.Platform.Clipboard.Read());
-    }
-
-    [Fact]
-    public async Task ClipboardClearNeedsClipboardWrite()
-    {
-        await using UiHarness harness = await UiHarness.Script(
-            Script("try\n  Desktop.Clipboard.Clear()\ncatch failure\n  log.Add(\"{failure.Kind}\")"),
-            new UiHarnessOptions { Grant = new PermissionGrant { Permissions = new HashSet<string> { "ClipboardRead" }, ApplicationName = "Reader" } });
-
-        await harness.Click("GoButton");
-        Assert.Equal(["PermissionError"], Log(harness));
-    }
-
-    [Fact]
-    public async Task ClipboardWorksWhenBothPermissionsAreGranted()
-    {
-        await using UiHarness harness = await UiHarness.Script(
-            Script("Desktop.Clipboard.Write(\"ok\")\nlog.Add(Desktop.Clipboard.Read())"),
-            new UiHarnessOptions { Grant = new PermissionGrant { Permissions = new HashSet<string> { "ClipboardRead", "ClipboardWrite" }, ApplicationName = "Both" } });
-
-        await harness.Click("GoButton");
-        Assert.Equal(["ok"], Log(harness));
-    }
-
-    [Fact]
-    public async Task PermissionGateIsConsultedWithTheClipboardPermissionNames()
-    {
-        await using UiHarness harness = await UiHarness.Script(Script("Desktop.Clipboard.Write(\"x\")\nlog.Add(Desktop.Clipboard.Read())\nDesktop.Clipboard.Clear()"));
-
-        await harness.Click("GoButton");
-        harness.Gate.Verify(gate => gate.Require("ClipboardWrite", It.IsAny<string>()), Times.Exactly(2));
-        harness.Gate.Verify(gate => gate.Require("ClipboardRead", It.IsAny<string>()), Times.Once);
-    }
-
-    [Fact]
-    public async Task DeniedPermissionPropagatesTheGateException()
-    {
-        await using UiHarness harness = await UiHarness.Script(Script("try\n  Desktop.Clipboard.Write(\"x\")\ncatch failure\n  log.Add(failure.Message)"));
-        harness.Gate.Setup(gate => gate.Require("ClipboardWrite", It.IsAny<string>())).Throws(ScriptException.PermissionError("no clipboard for you"));
-
-        await harness.Click("GoButton");
-        Assert.Equal(["no clipboard for you"], Log(harness));
-    }
-
-    [Fact]
-    public async Task ClipboardFunctionsAreListedInTheRegistryWithTheirPermissions()
-    {
-        await using UiHarness harness = await UiHarness.Script("window MainWindow\n  Column\n    Text \"x\"\n");
-
-        Assert.Equal("ClipboardRead", harness.Registry.FindFunction("Desktop.Clipboard", "Read")!.Permission);
-        Assert.Equal("ClipboardWrite", harness.Registry.FindFunction("Desktop.Clipboard", "Write")!.Permission);
-        Assert.Equal("ClipboardWrite", harness.Registry.FindFunction("Desktop.Clipboard", "Clear")!.Permission);
-        Assert.Null(harness.Registry.FindFunction("Desktop", "Notify")!.Permission);
     }
 
     [Fact]

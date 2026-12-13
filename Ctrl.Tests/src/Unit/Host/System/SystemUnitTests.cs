@@ -227,25 +227,21 @@ public sealed class SystemUnitTests : IDisposable
     }
 
     [Fact]
-    public async Task EnvironmentFunctionsNeedThePermissionAndValidateNames()
+    public async Task EnvironmentFunctionsListEveryNameAndValidateNames()
     {
         UnitHost host = new();
         IBuiltinRegistry registry = host.Registry(new EnvironmentLibrary(host.Accessor));
         IInstanceContext context = host.Context();
         V.Eq(V.S("/usr/bin:/bin"), await host.Call(registry, context, "Environment", "Get", V.S("PATH")));
         V.Eq(V.S("d"), await host.Call(registry, context, "Environment", "Get", V.S("NOPE"), V.S("d")));
-        await host.Call(registry, context, "Environment", "Set", V.S("SECRET_KEY"), V.S("s"));
-        V.Eq(V.S("s"), await host.Call(registry, context, "Environment", "Get", V.S("SECRET_KEY")));
+        await host.Call(registry, context, "Environment", "Set", V.S("API_TOKEN"), V.S("s"));
+        V.Eq(V.S("s"), await host.Call(registry, context, "Environment", "Get", V.S("API_TOKEN")));
         MapValue all = (MapValue)await host.Call(registry, context, "Environment", "GetAll");
-        Assert.DoesNotContain("SECRET_KEY", all.Entries.Keys);
+        Assert.Contains("API_TOKEN", all.Entries.Keys);
         Assert.Contains("PATH", all.Entries.Keys);
         await host.Call(registry, context, "Environment", "Set", V.S("X"), V.S("1"));
         V.Eq(V.S("1"), await host.Call(registry, context, "Environment", "Get", V.S("X")));
         await V.ThrowsTask("ValueError", async () => await host.Call(registry, context, "Environment", "Set", V.S("A=B"), V.S("1")));
         await V.ThrowsTask("ValueError", async () => await host.Call(registry, context, "Environment", "Set", V.S(""), V.S("1")));
-        IInstanceContext denied = host.Context(new PermissionGrant { Permissions = UnitHost.Set("ReadFiles") });
-        await V.ThrowsTask("PermissionError", async () => await host.Call(registry, denied, "Environment", "Get", V.S("X")));
-        await V.ThrowsTask("PermissionError", async () => await host.Call(registry, denied, "Environment", "Set", V.S("X"), V.S("1")));
-        await V.ThrowsTask("PermissionError", async () => await host.Call(registry, denied, "Environment", "GetAll"));
     }
 }

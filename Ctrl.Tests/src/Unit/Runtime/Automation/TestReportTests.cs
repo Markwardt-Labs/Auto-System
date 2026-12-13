@@ -45,17 +45,11 @@ public sealed class TestReportTests
     }
 
     [Fact]
-    public async Task AutomaticApprovalApprovesEverything()
-        => Assert.True(await new AutomaticApproval().Ask(new ApprovalRequest { File = "/a.ctrl", Modules = [], Reason = "r" }));
-
-    [Fact]
     public void TestFoldersLiveUnderTheRoot()
     {
         TestRuntimeFolders folders = new("/tmp/x");
 
         Assert.All(new[] { folders.HomeDirectory, folders.ConfigurationHome, folders.DataHome, folders.CacheHome, folders.StateHome }, path => Assert.StartsWith("/tmp/x/", path));
-        Assert.All(folders.RuntimeDirectories, path => Assert.StartsWith("/tmp/x/", path));
-        Assert.Empty(folders.TrustedDirectories);
     }
 
     [Fact]

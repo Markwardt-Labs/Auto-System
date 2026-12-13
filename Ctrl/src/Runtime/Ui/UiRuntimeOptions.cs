@@ -36,19 +36,9 @@ internal sealed record UiRuntimeOptions
     public required GuiServices Services { get; init; }
 
     /// <summary>
-    /// Gets the context of the instance, whose permission gate the clipboard functions consult.
+    /// Gets the context of the instance, which the clipboard functions consult.
     /// </summary>
     public required IInstanceContext Context { get; init; }
-
-    /// <summary>
-    /// Gets the text of the runtime header strip drawn at the top of every script window (the instance name and file), or <see langword="null" /> for no strip.
-    /// </summary>
-    public string? InstanceLabel { get; init; }
-
-    /// <summary>
-    /// Gets the test that tells whether an approval is pending, or <see langword="null" /> for never.
-    /// </summary>
-    public Func<bool>? ApprovalPending { get; init; }
 
     /// <summary>
     /// Gets the function that makes the instance current (its host context and its UI runtime, through their accessors) for the flow of one handler task, or <see langword="null" /> when the host does that elsewhere. Event handlers start on the UI thread, which has no ambient instance.

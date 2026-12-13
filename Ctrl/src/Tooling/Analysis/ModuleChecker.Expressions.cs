@@ -402,11 +402,6 @@ internal sealed partial class ModuleChecker
 
     private StaticType ExpectedFor(string typeName, string property)
     {
-        if (property == "Permissions")
-        {
-            return StaticType.ListOf(StaticType.EnumerationOf("Permission"));
-        }
-
         if (property == "Buttons")
         {
             return StaticType.ListOf(StaticType.EnumerationOf("WindowButton"));

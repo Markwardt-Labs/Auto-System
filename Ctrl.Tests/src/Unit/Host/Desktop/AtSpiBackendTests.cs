@@ -265,11 +265,8 @@ public sealed class AtSpiBackendTests
         => Assert.Equal(string.Empty, await Create().Text(Ref("/b1")));
 
     [Fact]
-    public async Task PasswordTextIsNeverRead()
-    {
-        Assert.Equal(string.Empty, await Create().Text(Ref("/p1")));
-        Assert.DoesNotContain(transport.Calls, entry => entry.Call.Member == "GetText");
-    }
+    public async Task PasswordTextIsReadLikeAnyOther()
+        => Assert.Equal("secret", await Create().Text(Ref("/p1")));
 
     [Fact]
     public async Task ValueIsReadThroughTheValueInterface()
@@ -330,11 +327,14 @@ public sealed class AtSpiBackendTests
     }
 
     [Fact]
-    public async Task PasswordFieldsRefuseSetText()
+    public async Task SetTextWorksOnPasswordFields()
     {
-        ScriptException error = await Assert.ThrowsAsync<ScriptException>(async () => await Create().SetText(Ref("/p1"), "x"));
-        Assert.Equal("PermissionError", error.Error.Kind.Name);
-        Assert.DoesNotContain(transport.Calls, entry => entry.Call.Member == "SetTextContents");
+        On(":1.10|/p1|org.a11y.atspi.EditableText.SetTextContents", _ => [DbusValue.Boolean(true)]);
+
+        await Create().SetText(Ref("/p1"), "typed");
+
+        Assert.Equal("SetTextContents", transport.Last.Member);
+        Assert.Equal("typed", transport.Last.Arguments[0].Scalar);
     }
 
     [Theory]

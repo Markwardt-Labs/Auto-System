@@ -1,4 +1,4 @@
-/// The terminals of the control screen: tmux sessions that survive the shell restarting. They run as root through `sudo -n`, as the system's own tmux does. Needs the Shell permission.
+/// The terminals of the control screen: tmux sessions that survive the shell restarting. They run as root through `sudo -n`, as the system's own tmux does.
 
 /// One tmux session.
 record TmuxSession

@@ -156,7 +156,6 @@ internal sealed partial class ModuleChecker
         string description = qualified ?? (callee.Window is { } owner ? $"{owner.Name}.{callee.WindowMethod}" : methodName) ?? "this call";
         if (function is not null)
         {
-            NoteCall(function);
             if (function.Syntax is { } syntax && services.ImpureFunctions.TryGetValue(syntax, out string? reason))
             {
                 if (bindingDepth > 0)
@@ -177,20 +176,6 @@ internal sealed partial class ModuleChecker
             }
 
             NoteImpure(reason);
-        }
-
-        if (qualified is not null)
-        {
-            string[] permissions = callee.Function?.Permission is { } declared ? [declared] : [.. library.PermissionsFor(qualified)];
-            foreach (string permission in permissions)
-            {
-                Need(permission, qualified, call.Span);
-            }
-        }
-
-        if (methodName is "Click" or "Toggle" or "Select" or "Focus" or "SetText" && target.Type is { Kind: StaticTypeKind.Handle, Name: "AccessibleElement" })
-        {
-            Need("ControlInput", "AccessibleElement." + methodName, call.Span);
         }
 
         CheckSinks(callee, target, methodName, bound, results);

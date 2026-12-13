@@ -337,10 +337,6 @@ internal sealed partial class ModuleChecker
         symbol.Type = state.Type is not null ? declared : value.Type.Widen();
         symbol.IsTainted |= value.Tainted;
         CheckCasing(symbol, camel: true, "a state");
-        if (state.SharedKey is not null)
-        {
-            Need("ReadStore", "a shared state", nameSpan);
-        }
     }
 
     private void VisitDerive(DeriveDeclarationSyntax derive)
@@ -761,24 +757,6 @@ internal sealed partial class ModuleChecker
             }
 
             Visit(property.Value, ExpectedFor(type, property.Name));
-            if (property.Name == "Permissions" && property.Value is ListExpressionSyntax list)
-            {
-                module.DeclaredPermissions = [];
-                module.PermissionListSpan = parsed.Extent(property.Value);
-                foreach (ExpressionSyntax element in list.Elements)
-                {
-                    string? permission = element switch
-                    {
-                        EnumerationShorthandSyntax shorthand => shorthand.Name,
-                        MemberExpressionSyntax { Target: NameExpressionSyntax { Name: "Permission" } } member => member.Name,
-                        _ => null,
-                    };
-                    if (permission is not null)
-                    {
-                        module.DeclaredPermissions.Add(permission);
-                    }
-                }
-            }
         }
     }
 }

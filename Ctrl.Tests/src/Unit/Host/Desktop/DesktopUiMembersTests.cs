@@ -22,12 +22,11 @@ public sealed class DesktopUiMembersTests
         => Assert.NotNull(Create().FindProperty("Desktop", "Clipboard"));
 
     [Fact]
-    public void TheDeclarationsKeepTheirPermissions()
+    public void TheClipboardFunctionsAreDeclared()
     {
         IBuiltinRegistry registry = Create();
-        Assert.Equal("ClipboardRead", registry.FindFunction("Desktop.Clipboard", "Read")!.Permission);
-        Assert.Equal("ClipboardWrite", registry.FindFunction("Desktop.Clipboard", "Write")!.Permission);
-        Assert.Null(registry.FindFunction("Desktop", "Notify")!.Permission);
+        Assert.NotNull(registry.FindFunction("Desktop.Clipboard", "Read"));
+        Assert.NotNull(registry.FindFunction("Desktop", "Notify"));
     }
 
     [Fact]

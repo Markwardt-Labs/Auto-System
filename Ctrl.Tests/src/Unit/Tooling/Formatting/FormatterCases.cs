@@ -37,7 +37,7 @@ public sealed class FormatterCases : IEnumerable<object[]>
         ["list-short", "let items = [  1,2,   3 ]\n", "let items = [1, 2, 3]\n", true],
         ["map-call", "let m = Map( a:1,b: 2 )\n", "let m = Map(a: 1, b: 2)\n", true],
         ["import-forms", "import \"Helpers.ctrl\"\nimport \"Library/Theme\"   as   ThemeKit\nimport FormatSize,ParseSize as Parse from \"Units.ctrl\"\n", "import \"Helpers.ctrl\"\nimport \"Library/Theme\" as ThemeKit\nimport FormatSize, ParseSize as Parse from \"Units.ctrl\"\n", true],
-        ["application", "application\n    Name: \"Disk Usage\"\n    Permissions: [Permission.Shell,   Permission.ReadFiles]\n", "application\n  Name: \"Disk Usage\"\n  Permissions: [Permission.Shell, Permission.ReadFiles]\n", true],
+        ["application", "application\n    Name: \"Disk Usage\"\n    Buttons: [WindowButton.Minimize,   WindowButton.Close]\n", "application\n  Name: \"Disk Usage\"\n  Buttons: [WindowButton.Minimize, WindowButton.Close]\n", true],
         ["enumeration-members", "enumeration Priority\n  Low = 1\n  Normal = 5\n  High = 10\n", "enumeration Priority\n  Low = 1\n  Normal = 5\n  High = 10\n", true],
         ["enumeration-commas", "enumeration Page\n  Overview, Details,\n  Settings\n", "enumeration Page\n  Overview\n  Details\n  Settings\n", true],
         ["record-defs", "record TodoItem\n  Identifier: Integer key\n  Description: Text\n  Done: Condition = false formerly Finished\n", "record TodoItem\n  Identifier: Integer key\n  Description: Text\n  Done: Condition = false formerly Finished\n", true],

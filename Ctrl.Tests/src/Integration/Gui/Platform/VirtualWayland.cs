@@ -45,9 +45,6 @@ internal sealed class VirtualWayland : IAsyncDisposable
 
         File.SetUnixFileMode(folder.Combine("run"), UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         File.SetUnixFileMode(Scripts, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        string settings = folder.Combine("config", "ctrl", "config.json");
-        File.WriteAllText(settings, $$"""{"trustedDirs":[{"path":"{{Scripts}}","maximumPermissions":["ReadWindows"]}],"remoteControl":true}""");
-        File.SetUnixFileMode(settings, UnixFileMode.UserRead | UnixFileMode.UserWrite);
         File.WriteAllText(folder.Combine("bus.conf"), $"""
             <busconfig>
               <type>session</type>

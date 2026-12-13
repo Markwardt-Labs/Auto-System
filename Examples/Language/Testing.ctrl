@@ -3,7 +3,6 @@
 
 application
   Name: "Shopping List"
-  Permissions: [.Network]
 
 enumeration Section
   Food

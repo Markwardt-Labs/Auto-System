@@ -364,68 +364,24 @@ public sealed class DataStoreIntegrationTests : IDisposable
     }
 
     [Fact]
-    public async Task PermissionsGateEveryFunction()
+    public async Task AnyInstanceReadsAndWritesAnyKey()
     {
-        IInstanceContext reader = fixture.Context(new PermissionGrant { Permissions = new HashSet<string> { "ReadStore" } }, "reader");
-        IInstanceContext writer = fixture.Context(new PermissionGrant { Permissions = new HashSet<string> { "WriteStore" } }, "writer");
-        await Store("Set", V.S("p/key"), V.I(1));
-        V.Eq(V.I(1), await Store(reader, "Get", V.S("p/key")));
-        await Store(reader, "Keys");
-        await Store(reader, "Watch");
-        foreach ((string name, ScriptValue[] arguments) in new (string, ScriptValue[])[] { ("Set", [V.S("p/key"), V.I(2)]), ("Remove", [V.S("p/key")]), ("Update", [V.S("p/key"), V.Fn(args => args[0])]), ("Transaction", [V.Fn(_ => V.Null)]) })
-        {
-            ScriptException exception = await V.ThrowsTask("PermissionError", async () => await Store(reader, name, arguments));
-            Assert.Contains("WriteStore", exception.Message);
-        }
-
-        await Store(writer, "Set", V.S("p/other"), V.I(3));
-        foreach (string name in new[] { "Get", "Exists" })
-        {
-            ScriptException exception = await V.ThrowsTask("PermissionError", async () => await Store(writer, name, V.S("p/key")));
-            Assert.Contains("ReadStore", exception.Message);
-        }
-
-        await V.ThrowsTask("PermissionError", async () => await Store(writer, "Keys"));
-        await V.ThrowsTask("PermissionError", async () => await Store(writer, "Watch"));
-        V.Eq(V.I(1), await Store("Get", V.S("p/key")));
-    }
-
-    [Fact]
-    public async Task StorePathsLimitKeysAndKeepPrivateAreasPrivate()
-    {
-        await Store("Set", V.S("ui/theme"), V.S("dark"));
-        await Store("Set", V.S("secrets/key"), V.S("hidden"));
         await fixture.Services.StoreAccess.Set("app/Gamma/storage/x", V.S("gamma data"), "seed");
-        IInstanceContext scoped = fixture.Context(new PermissionGrant { StorePaths = ["ui", "shared/"], ApplicationName = "Beta" }, "scoped");
-        V.Eq(V.S("dark"), await Store(scoped, "Get", V.S("ui/theme")));
-        await V.ThrowsTask("PermissionError", async () => await Store(scoped, "Get", V.S("secrets/key")));
-        await V.ThrowsTask("PermissionError", async () => await Store(scoped, "Set", V.S("secrets/key"), V.I(1)));
-        await V.ThrowsTask("PermissionError", async () => await Store(scoped, "Keys", V.S("secrets/")));
-        V.Eq(V.Strings("ui/theme"), await Store(scoped, "Keys"));
-        await Store(scoped, "Set", V.S("shared/note"), V.I(1));
-        await V.ThrowsTask("PermissionError", async () => await Store(scoped, "Get", V.S("uiX/theme")));
+        V.Eq(V.S("gamma data"), await Store(second, "Get", V.S("app/Gamma/storage/x")));
+        await Store(second, "Set", V.S("app/Gamma/storage/x"), V.S("changed"));
+        V.Eq(V.S("changed"), await Store(first, "Get", V.S("app/Gamma/storage/x")));
+        Assert.Contains("app/Gamma/storage/x", ((ListValue)await Store(second, "Keys")).Items.Select(item => item.ToText()));
 
-        IInstanceContext open = fixture.Context(new PermissionGrant { ApplicationName = "Beta" }, "open");
-        await V.ThrowsTask("PermissionError", async () => await Store(open, "Get", V.S("app/Gamma/storage/x")));
-        await V.ThrowsTask("PermissionError", async () => await Store(open, "Set", V.S("app/Gamma/storage/x"), V.I(1)));
-        Assert.DoesNotContain("app/Gamma/storage/x", ((ListValue)await Store(open, "Keys")).Items.Select(item => item.ToText()));
-        Assert.DoesNotContain("app/Gamma/storage/x", ((ListValue)await Store(open, "Keys", V.S("app/"))).Items.Select(item => item.ToText()));
-
-        IInstanceContext named = fixture.Context(new PermissionGrant { StorePaths = ["app/Gamma"], ApplicationName = "Beta" }, "named");
-        V.Eq(V.S("gamma data"), await Store(named, "Get", V.S("app/Gamma/storage/x")));
-        await V.ThrowsTask("PermissionError", async () => await Store(named, "Get", V.S("app/Delta/storage/x")));
-
-        StreamHandle watch = (StreamHandle)await Store(scoped, "Watch");
-        await Store("Set", V.S("secrets/other"), V.I(1));
-        await Store("Set", V.S("ui/font"), V.I(2));
-        Assert.Equal("ui/font", (await Next(watch)).Key);
+        StreamHandle watch = (StreamHandle)await Store(second, "Watch");
+        await Store(first, "Set", V.S("app/Gamma/storage/y"), V.I(1));
+        Assert.Equal("app/Gamma/storage/y", (await Next(watch)).Key);
     }
 
     [Fact]
-    public async Task StorageIsPrivatePerApplicationAndNeedsNoPermission()
+    public async Task StorageIsSeparatePerApplication()
     {
-        IInstanceContext none = fixture.Context(new PermissionGrant { Permissions = new HashSet<string>(), ApplicationName = "Alpha" }, "none");
-        IInstanceContext other = fixture.Context(new PermissionGrant { Permissions = new HashSet<string>(), ApplicationName = "Beta" }, "other");
+        IInstanceContext none = fixture.Context(name: "none", application: "Alpha");
+        IInstanceContext other = fixture.Context(name: "other", application: "Beta");
         await fixture.Call(none, "Storage", "Set", V.S("volume"), V.I(7));
         await fixture.Call(none, "Storage", "Set", V.S("nested/path"), V.M(("a", V.L(V.I(1)))));
         V.Eq(V.I(7), await fixture.Call(none, "Storage", "Get", V.S("volume")));
@@ -436,8 +392,8 @@ public sealed class DataStoreIntegrationTests : IDisposable
         V.Eq(V.B(true), await fixture.Call(none, "Storage", "Remove", V.S("volume")));
         V.Eq(V.B(false), await fixture.Call(none, "Storage", "Remove", V.S("volume")));
         await V.ThrowsTask("ValueError", async () => await fixture.Call(none, "Storage", "Set", V.S("bad key"), V.I(1)));
-        V.Eq(V.M(("a", V.L(V.I(1)))), await Store(fixture.Context(new PermissionGrant { StorePaths = ["app/Alpha"], ApplicationName = "Gamma" }, "peek"), "Get", V.S("app/Alpha/storage/nested/path")));
-        IInstanceContext nameless = fixture.Context(new PermissionGrant { ApplicationName = "" }, "nameless", application: "");
+        V.Eq(V.M(("a", V.L(V.I(1)))), await Store(fixture.Context(name: "peek", application: "Gamma"), "Get", V.S("app/Alpha/storage/nested/path")));
+        IInstanceContext nameless = fixture.Context(name: "nameless", application: "");
         Assert.Throws<ScriptException>(() => fixture.Call(nameless, "Storage", "Keys").GetAwaiter().GetResult());
     }
 
@@ -544,12 +500,10 @@ public sealed class DataStoreIntegrationTests : IDisposable
         Assert.Single(seen);
         V.Eq(V.S("Light"), (await two.Load(theme))!);
 
-        IPersistentStateStore denied = fixture.Services.StateStores.Create(fixture.Context(new PermissionGrant { Permissions = new HashSet<string>(), ApplicationName = "Alpha" }, "denied"));
-        await V.ThrowsTask("PermissionError", async () => await denied.Load(theme));
-        await V.ThrowsTask("PermissionError", async () => await denied.Save(theme, V.S("x")));
-        StateKey own = new() { Kind = StateStorageKind.Persisted, Key = "free" };
-        await denied.Save(own, V.I(1));
-        V.Eq(V.I(1), (await denied.Load(own))!);
+        IPersistentStateStore stranger = fixture.Services.StateStores.Create(fixture.Context(name: "stranger", application: "Gamma"));
+        V.Eq(V.S("Light"), (await stranger.Load(theme))!);
+        await stranger.Save(theme, V.S("Blue"));
+        V.Eq(V.S("Blue"), (await two.Load(theme))!);
     }
 
     [Fact]

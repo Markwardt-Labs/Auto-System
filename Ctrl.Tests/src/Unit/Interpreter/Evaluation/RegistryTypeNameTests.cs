@@ -70,7 +70,7 @@ public sealed class RegistryTypeNameTests
     [InlineData("KeyStyle", "KeyStyle")]
     [InlineData("Integer", "Integer")]
     [InlineData("Integer?", "Integer?")]
-    [InlineData("List<Permission>", "List<Permission>")]
+    [InlineData("List<HttpMethod>", "List<HttpMethod>")]
     [InlineData("Map<Number>", "Map<Number>")]
     [InlineData("Duration | Integer", "Duration | Integer")]
     [InlineData("Window", "Window")]
@@ -98,11 +98,11 @@ public sealed class RegistryTypeNameTests
     [Fact]
     public async Task ARegisteredTypeNameResolvesShorthandsForPositionalRestAndListParameters()
     {
-        harness.Registry.Function("Test", "Perm(first: Permission, ...others: Permission)", "Permissions.", arguments => ListValue.Of([arguments[0], .. arguments.As<ListValue>(1).Items]));
-        harness.Registry.Function("Test", "Perms(values: List<Permission>)", "Permissions.", arguments => arguments[0]);
+        harness.Registry.Function("Test", "Pick(first: HttpMethod, ...others: HttpMethod)", "Picks.", arguments => ListValue.Of([arguments[0], .. arguments.As<ListValue>(1).Items]));
+        harness.Registry.Function("Test", "PickAll(values: List<HttpMethod>)", "Picks.", arguments => arguments[0]);
 
-        Assert.Equal("[Permission.Shell, Permission.Network]", await harness.Eval("Test.Perm(.Shell, .Network)"));
-        Assert.Equal("[Permission.Shell]", await harness.Eval("Test.Perms([.Shell])"));
+        Assert.Equal("[HttpMethod.Get, HttpMethod.Post]", await harness.Eval("Test.Pick(.Get, .Post)"));
+        Assert.Equal("[HttpMethod.Get]", await harness.Eval("Test.PickAll([.Get])"));
     }
 
     [Fact]
@@ -110,6 +110,6 @@ public sealed class RegistryTypeNameTests
     {
         harness.Registry.Function("Test", "Plain(value)", "Plain.", arguments => arguments[0]);
 
-        Assert.Equal("ValueError", await harness.FailureKind("Test.Plain(.Shell)"));
+        Assert.Equal("ValueError", await harness.FailureKind("Test.Plain(.Get)"));
     }
 }

@@ -10,10 +10,6 @@ public sealed class ScriptProgramTests
           Description: "Does things"
           Singleton: true
           KeepAlive: false
-          Callable: true
-          Permissions: [.Shell, Permission.Network]
-          StorePaths: ["settings/"]
-          Paths: ["~/Documents"]
           MaximumMemory: 1048576
 
         /// The main window.
@@ -152,18 +148,14 @@ public sealed class ScriptProgramTests
         Assert.Equal("Does things", application.Description);
         Assert.True(application.Singleton);
         Assert.False(application.KeepAlive);
-        Assert.True(application.Callable);
         Assert.False(application.SharedStorage);
-        Assert.Equal(["Permission.Shell", "Permission.Network"], application.Permissions!.Select(permission => permission.Describe()));
-        Assert.Equal(["settings/"], application.StorePaths);
-        Assert.Equal(["~/Documents"], application.Paths);
         Assert.Equal(1048576, application.MaximumMemory);
-        Assert.Equal(9, application.Values.Count);
+        Assert.Equal(5, application.Values.Count);
         Assert.Equal("/app/Everything.ctrl", application.ModulePath);
     }
 
     [Fact]
-    public async Task AnAbsentApplicationLeavesTheMetadataNullAndPermissionsAbsent()
+    public async Task AnAbsentApplicationLeavesTheMetadataNull()
     {
         IScriptProgram program = await harness.LoadText("function Main() => 1\n");
 
@@ -179,7 +171,6 @@ public sealed class ScriptProgramTests
         await program.Initialize();
 
         Assert.Equal("Computed", program.Application!.DisplayName);
-        Assert.Null(program.Application.Permissions);
     }
 
     [Fact]

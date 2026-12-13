@@ -6,7 +6,6 @@ public sealed class UiLibraryTests
     {
         windows.SetupGet(mock => mock.Registry).Returns(registry.Object);
         registry.SetupGet(mock => mock.Windows).Returns([]);
-        context.SetupGet(mock => mock.Permissions).Returns(gate.Object);
         runtime.SetupGet(mock => mock.Themes).Returns(themes.Object);
         runtime.SetupGet(mock => mock.Windows).Returns(windows.Object);
         runtime.SetupGet(mock => mock.Dialogs).Returns(dialogs.Object);
@@ -27,7 +26,6 @@ public sealed class UiLibraryTests
     private readonly Mock<INotifier> notifier = new();
     private readonly Mock<IReactiveGraph> graph = new();
     private readonly Mock<IInstanceContext> context = new();
-    private readonly Mock<IPermissionGate> gate = new();
     private readonly IBuiltinRegistry builtins = new IBuiltinRegistry.Factory().Create();
 
     private ValueTask<ScriptValue> Call(string owner, string name, params ScriptValue[] arguments)
@@ -108,56 +106,47 @@ public sealed class UiLibraryTests
     }
 
     [Fact]
-    public async Task ClipboardReadChecksTheClipboardReadPermission()
+    public async Task ClipboardReadDoesNotAskForTheMachine()
     {
         clipboard.Setup(mock => mock.Read(It.IsAny<CancellationToken>())).ReturnsAsync("text");
 
         ScriptValue read = await Call("Desktop.Clipboard", "Read");
 
         Assert.Equal("text", ((TextValue)read).Text);
-        gate.Verify(mock => mock.Require("ClipboardRead", It.IsAny<string>()), Times.Once);
+        context.Verify(mock => mock.RequireMachine(It.IsAny<string>()), Times.Never);
     }
 
     [Fact]
-    public async Task ClipboardReadIsRefusedWithoutThePermission()
-    {
-        gate.Setup(mock => mock.Require("ClipboardRead", It.IsAny<string>())).Throws(ScriptException.PermissionError("denied"));
-
-        ScriptException exception = await Assert.ThrowsAsync<ScriptException>(async () => await Call("Desktop.Clipboard", "Read"));
-
-        Assert.Equal("PermissionError", exception.Error.Kind.Name);
-        clipboard.Verify(mock => mock.Read(It.IsAny<CancellationToken>()), Times.Never);
-    }
-
-    [Fact]
-    public async Task ClipboardWriteChecksTheClipboardWritePermissionAndWrites()
+    public async Task ClipboardWriteAsksForTheMachineAndWrites()
     {
         clipboard.Setup(mock => mock.Write(It.IsAny<string>(), It.IsAny<CancellationToken>())).Returns(ValueTask.CompletedTask);
 
         await Call("Desktop.Clipboard", "Write", new TextValue("copied"));
 
-        gate.Verify(mock => mock.Require("ClipboardWrite", It.IsAny<string>()), Times.Once);
+        context.Verify(mock => mock.RequireMachine("Writing the clipboard"), Times.Once);
         clipboard.Verify(mock => mock.Write("copied", It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
-    public async Task ClipboardWriteIsRefusedWithoutThePermission()
+    public async Task ClipboardWriteIsRefusedInAnIsolatedInstance()
     {
-        gate.Setup(mock => mock.Require("ClipboardWrite", It.IsAny<string>())).Throws(ScriptException.PermissionError("denied"));
+        context.Setup(mock => mock.RequireMachine(It.IsAny<string>())).Throws(ScriptException.PermissionError("isolated"));
 
         await Assert.ThrowsAsync<ScriptException>(async () => await Call("Desktop.Clipboard", "Write", new TextValue("x")));
+        await Assert.ThrowsAsync<ScriptException>(async () => await Call("Desktop.Clipboard", "Clear"));
 
         clipboard.Verify(mock => mock.Write(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        clipboard.Verify(mock => mock.Clear(It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
-    public async Task ClipboardClearNeedsTheWritePermission()
+    public async Task ClipboardClearAsksForTheMachine()
     {
         clipboard.Setup(mock => mock.Clear(It.IsAny<CancellationToken>())).Returns(ValueTask.CompletedTask);
 
         await Call("Desktop.Clipboard", "Clear");
 
-        gate.Verify(mock => mock.Require("ClipboardWrite", It.IsAny<string>()), Times.Once);
+        context.Verify(mock => mock.RequireMachine("Clearing the clipboard"), Times.Once);
         clipboard.Verify(mock => mock.Clear(It.IsAny<CancellationToken>()), Times.Once);
     }
 
