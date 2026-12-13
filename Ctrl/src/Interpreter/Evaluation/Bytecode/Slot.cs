@@ -29,6 +29,31 @@ internal readonly struct Slot
         => new(integerTag, value);
 
     /// <summary>
+    /// Gives a register that already holds an integer another one. Only the bits are written, so the runtime has no reference to track.
+    /// </summary>
+    /// <param name="target">The register, which holds an integer.</param>
+    /// <param name="value">The integer.</param>
+    public static void Recount(ref Slot target, long value)
+        => Unsafe.AsRef(in target.bits) = value;
+
+    /// <summary>
+    /// Puts an integer in a register, writing only the bits when it holds an integer already.
+    /// </summary>
+    /// <param name="target">The register.</param>
+    /// <param name="value">The integer.</param>
+    public static void StoreInteger(ref Slot target, long value)
+    {
+        if (ReferenceEquals(target.reference, integerTag))
+        {
+            Unsafe.AsRef(in target.bits) = value;
+        }
+        else
+        {
+            target = new(integerTag, value);
+        }
+    }
+
+    /// <summary>
     /// Creates the slot of a number.
     /// </summary>
     /// <param name="value">The number.</param>

@@ -52,7 +52,7 @@ internal sealed partial class BytecodeEmitter
                 int owner = ChainOperand(member.Target, exits);
                 Optional(member.IsOptional, owner, exits);
                 span = member.Span;
-                Write(OpCode.GetMember, target, owner, 0, member.Name);
+                Write(OpCode.GetMember, target, owner, 0, new MemberSite(member.Name));
                 break;
             case IndexExpressionSyntax index:
                 int container = ChainOperand(index.Target, exits);

@@ -21,6 +21,11 @@ internal interface IScriptScope
     IEnumerable<string> VisibleNames { get; }
 
     /// <summary>
+    /// Gets a number that only grows, and does so whenever a name is declared in this scope or given another variable, so that a name found before is known to still mean the same.
+    /// </summary>
+    int Version { get; }
+
+    /// <summary>
     /// Finds a name declared in this scope only.
     /// </summary>
     /// <param name="name">The name.</param>
@@ -113,6 +118,9 @@ internal sealed class ScriptScope(IScriptScope? parent = null) : IScriptScope
 
     /// <inheritdoc />
     public string? Identity { get; set; }
+
+    /// <inheritdoc />
+    public int Version => count;
 
     /// <inheritdoc />
     public IEnumerable<string> VisibleNames => Variables.Select(variable => variable.Name).Concat(Parent?.VisibleNames ?? []);

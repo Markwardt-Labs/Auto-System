@@ -296,7 +296,8 @@ internal sealed partial class Evaluator
             throw ScriptException.StackError($"The call depth limit of {MaximumCallDepth} was exceeded in {function.Name}");
         }
 
-        if (!RuntimeHelpers.TryEnsureSufficientExecutionStack())
+        // Only a new run uses the native stack: a call from one compiled body to another stays in the same loop.
+        if (result < 0 && !RuntimeHelpers.TryEnsureSufficientExecutionStack())
         {
             throw ScriptException.StackError($"The native stack is exhausted at call depth {depth} in {function.Name}");
         }
@@ -380,13 +381,55 @@ internal sealed partial class Evaluator
         return new CallArguments { PositionalSlots = [.. positional], NamedSlots = [.. named] };
     }
 
-    private bool TryGetProperty(Slot target, string member, out Slot value)
+    private BuiltinProperty? FindProperty(MemberSite site, string owner, bool isStatic)
+    {
+        if (site.Property is { } known && known.IsStatic == isStatic && known.Owner == owner)
+        {
+            return known;
+        }
+
+        BuiltinProperty? found = isStatic ? registry.FindProperty(owner, site.Name) : registry.FindInstanceProperty(owner, site.Name);
+        if (found is not null)
+        {
+            site.Property = found;
+        }
+
+        return found;
+    }
+
+    private int FieldIndex(MemberSite site, RecordType type)
+    {
+        if (site.Field is { } known && ReferenceEquals(known.Type, type))
+        {
+            return known.Index;
+        }
+
+        int index = type.IndexOf(site.Name);
+        if (index >= 0)
+        {
+            site.Field = new(type, index);
+        }
+
+        return index;
+    }
+
+    private bool IsMapEntry(MemberSite site)
+    {
+        if (site.OnMap == MapMember.Unknown)
+        {
+            site.OnMap = registry.FindInstanceProperty("Map", site.Name) is null && registry.FindMethod("Map", site.Name) is null ? MapMember.Entry : MapMember.BuiltIn;
+        }
+
+        return site.OnMap == MapMember.Entry;
+    }
+
+    private bool TryGetProperty(Slot target, MemberSite site, out Slot value)
     {
         value = default;
         switch (target.Reference)
         {
             case NamespaceValue space:
-                if (registry.FindProperty(space.Name, member)?.SlotGetter is { } constant)
+                if (FindProperty(site, space.Name, true)?.SlotGetter is { } constant)
                 {
                     value = constant(null);
                     return true;
@@ -394,7 +437,7 @@ internal sealed partial class Evaluator
 
                 return false;
             case ScriptValue instance and not (RecordValue or TypeValue or ErrorValue or EnumerationMember):
-                if (registry.FindInstanceProperty(instance.TypeName, member)?.SlotGetter is { } getter)
+                if (FindProperty(site, instance.TypeName, false)?.SlotGetter is { } getter)
                 {
                     value = getter(instance);
                     return true;
@@ -456,7 +499,12 @@ internal sealed partial class Evaluator
         if (site.Names is null && site.Count <= parameters.Count && function.RestIndex < 0 && site.Count >= function.RequiredArgumentCount)
         {
             Activation direct = Start(machine, function, code, result);
-            Array.Copy(machine.Registers, first, machine.Registers, direct.Registers, site.Count);
+            Slot[] registers = machine.Registers;
+            for (int index = 0; index < site.Count; index++)
+            {
+                registers[direct.Registers + index] = registers[first + index];
+            }
+
             return;
         }
 
@@ -611,6 +659,8 @@ internal sealed partial class Evaluator
     private bool IsNamespaceFunction(string owner, string name)
         => registry.FindProperty(owner, name) is null && registry.FindFunction(owner, name) is not null;
 
+    // Step is too large for the runtime to inline helpers into it by itself. These three measured faster when forced, and forcing the comparisons too measured slower.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void ThrowIfCancelled(Machine machine)
     {
         if (machine.Cancellation.IsCancellationRequested)
@@ -660,11 +710,55 @@ internal sealed partial class Evaluator
         machine.Registers[machine.Target] = Slot.From(item);
     }
 
+    // The scopes of enclosing functions are small and searched every time. From the module scope out, what a name means only changes when one of those scopes declares something.
     private Variable Locate(NameSite site, IScriptScope scope)
-        => scope.Find(site.Name) ?? throw (site.IsImplicit
+    {
+        IScriptScope outer = scope;
+        while (outer.Parent is { Parent: not null } parent)
+        {
+            if (outer.FindLocal(site.Name) is { } near)
+            {
+                return near;
+            }
+
+            outer = parent;
+        }
+
+        int stamp = outer.Version + (outer.Parent?.Version ?? 0);
+        if (site.Cache is { } known && ReferenceEquals(known.Scope, outer) && known.Stamp == stamp)
+        {
+            return known.Variable;
+        }
+
+        Variable found = outer.Find(site.Name) ?? throw (site.IsImplicit
             ? ScriptException.ReferenceError("'_' is only valid as an argument of a call")
             : ScriptException.ReferenceError($"Unknown name '{site.Name}'.{site.Locals.Concat(scope.VisibleNames).DidYouMean(site.Name)}"));
+        site.Cache = new(outer, stamp, found);
+        return found;
+    }
 
+    // An end that is not an integer goes through the range itself, which raises the same error as when the range is made and walked.
+    private void StartCount(Span<Slot> r, in Instruction instruction)
+    {
+        Slot start = r[instruction.B];
+        Slot end = r[instruction.C];
+        bool isInclusive = (bool)instruction.Operand!;
+        long first = start.Integer;
+        long count = 0;
+        if (start.IsInteger && end.IsInteger)
+        {
+            count = RangeValue.Count(first, end.Integer, isInclusive);
+        }
+        else
+        {
+            operations.Iterate(operations.MakeRange(start.Value!, end.Value!, isInclusive)).GetEnumerator().MoveNext();
+        }
+
+        r[instruction.A] = Slot.FromInteger(first);
+        r[instruction.A + 1] = Slot.FromInteger(count);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private Slot Add(Slot left, Slot right)
     {
         if (left.IsInteger && right.IsInteger)
@@ -683,6 +777,7 @@ internal sealed partial class Evaluator
         return Slot.From(operations.Add(left.Value!, right.Value!));
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private Slot Subtract(Slot left, Slot right)
     {
         if (left.IsInteger && right.IsInteger)
@@ -878,8 +973,8 @@ internal sealed partial class Evaluator
             int depth = machine.Depth;
             Span<Slot> r = machine.Registers.AsSpan(activation.Registers, activation.Code.Registers);
 
-            // This inner loop runs one call; it is left when a call starts or ends, which moves the registers.
-            while (machine.Depth == depth)
+            // This inner loop runs one call; a call that starts or ends jumps out of it, because that moves the registers.
+            while (true)
             {
                 ref readonly Instruction instruction = ref instructions[activation.Next++];
                 switch (instruction.Code)
@@ -1109,8 +1204,8 @@ internal sealed partial class Evaluator
                         break;
                     case OpCode.GetMember:
                         {
-                            string member = (string)instruction.Operand!;
-                            if (member is "Length")
+                            MemberSite site = (MemberSite)instruction.Operand!;
+                            if (site.IsLength)
                             {
                                 if (r[instruction.B].Reference is ListValue counted)
                                 {
@@ -1125,32 +1220,32 @@ internal sealed partial class Evaluator
                                 }
                             }
 
-                            if (r[instruction.B].Reference is RecordValue fielded && fielded.Type.IndexOf(member) is int field and >= 0)
+                            if (r[instruction.B].Reference is RecordValue fielded && FieldIndex(site, fielded.Type) is int field and >= 0)
                             {
                                 r[instruction.A] = fielded.GetSlotAt(field);
                                 break;
                             }
 
-                            if (TryGetProperty(r[instruction.B], member, out Slot property))
+                            if (TryGetProperty(r[instruction.B], site, out Slot property))
                             {
                                 r[instruction.A] = property;
                                 break;
                             }
 
-                            if (r[instruction.B].Reference is MapValue keyed && registry.FindInstanceProperty("Map", member) is null && registry.FindMethod("Map", member) is null)
+                            if (r[instruction.B].Reference is MapValue keyed && IsMapEntry(site))
                             {
-                                r[instruction.A] = keyed.GetSlot(member);
+                                r[instruction.A] = keyed.GetSlot(site.Name);
                                 break;
                             }
 
-                            r[instruction.A] = Slot.From(operations.GetMember(r[instruction.B].Value!, member));
+                            r[instruction.A] = Slot.From(operations.GetMember(r[instruction.B].Value!, site.Name));
                             break;
                         }
 
                     case OpCode.SetMember:
                         {
-                            string member = (string)instruction.Operand!;
-                            if (r[instruction.B].Reference is RecordValue fielded && fielded.Type.IndexOf(member) is int field and >= 0)
+                            MemberSite site = (MemberSite)instruction.Operand!;
+                            if (r[instruction.B].Reference is RecordValue fielded && FieldIndex(site, fielded.Type) is int field and >= 0)
                             {
                                 fielded.SetSlotAt(field, r[instruction.C]);
                                 break;
@@ -1158,11 +1253,11 @@ internal sealed partial class Evaluator
 
                             if (r[instruction.B].Reference is MapValue mapped)
                             {
-                                mapped.SetSlot(member, r[instruction.C]);
+                                mapped.SetSlot(site.Name, r[instruction.C]);
                                 break;
                             }
 
-                            operations.SetMember(r[instruction.B].Value!, member, r[instruction.C].Value!);
+                            operations.SetMember(r[instruction.B].Value!, site.Name, r[instruction.C].Value!);
                             break;
                         }
 
@@ -1302,6 +1397,11 @@ internal sealed partial class Evaluator
                             return Pause.Value;
                         }
 
+                        if (machine.Depth != depth)
+                        {
+                            goto Moved;
+                        }
+
                         break;
                     case OpCode.CallMethod:
                         {
@@ -1311,6 +1411,11 @@ internal sealed partial class Evaluator
                                 if (!CallValue(machine, member, site, activation.Registers + instruction.C, activation.Registers + instruction.A))
                                 {
                                     return Pause.Value;
+                                }
+
+                                if (machine.Depth != depth)
+                                {
+                                    goto Moved;
                                 }
 
                                 break;
@@ -1363,7 +1468,7 @@ internal sealed partial class Evaluator
                             }
 
                             machine.Registers[target] = result;
-                            break;
+                            goto Moved;
                         }
 
                     case OpCode.EnterScope:
@@ -1427,6 +1532,25 @@ internal sealed partial class Evaluator
                             }
 
                             Take(machine, next.GetAwaiter().GetResult());
+                            break;
+                        }
+
+                    case OpCode.CountStart:
+                        StartCount(r, in instruction);
+                        break;
+                    case OpCode.CountNext:
+                        {
+                            long remaining = r[instruction.A + 1].Integer;
+                            if (remaining > 0)
+                            {
+                                ThrowIfCancelled(machine);
+                                long current = r[instruction.A].Integer;
+                                Slot.StoreInteger(ref r[instruction.B], current);
+                                Slot.Recount(ref r[instruction.A], unchecked(current + 1));
+                                Slot.Recount(ref r[instruction.A + 1], remaining - 1);
+                                activation.Next = instruction.C;
+                            }
+
                             break;
                         }
 
@@ -1500,6 +1624,11 @@ internal sealed partial class Evaluator
                                 return Pause.Value;
                             }
 
+                            if (machine.Depth != depth)
+                            {
+                                goto Moved;
+                            }
+
                             break;
                         }
 
@@ -1514,6 +1643,11 @@ internal sealed partial class Evaluator
                                 if (!CallBound(machine, prepared, site.Name, arguments, activation.Registers + instruction.A))
                                 {
                                     return Pause.Value;
+                                }
+
+                                if (machine.Depth != depth)
+                                {
+                                    goto Moved;
                                 }
 
                                 break;
@@ -1595,6 +1729,8 @@ internal sealed partial class Evaluator
                         throw new InvalidOperationException($"The instruction {instruction.Code} is not known");
                 }
             }
+
+        Moved:;
         }
     }
 }

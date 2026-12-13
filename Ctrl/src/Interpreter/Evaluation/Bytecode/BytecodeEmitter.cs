@@ -122,7 +122,7 @@ internal sealed partial class BytecodeEmitter(IEvaluator evaluator, ISyntaxWalke
     private void Aim(int jump, int target)
     {
         Instruction instruction = instructions[jump];
-        instructions[jump] = instruction.Code == OpCode.Next ? instruction with { C = target } : instruction with { A = target };
+        instructions[jump] = instruction.Code is OpCode.Next or OpCode.CountNext ? instruction with { C = target } : instruction with { A = target };
     }
 
     private int Allocate()
@@ -368,7 +368,7 @@ internal sealed partial class BytecodeEmitter(IEvaluator evaluator, ISyntaxWalke
                 break;
             case MemberExpressionSyntax member:
                 int owner = Operand(member.Target);
-                Assign(assignment, into => Write(OpCode.GetMember, into, owner, 0, member.Name), value => Write(OpCode.SetMember, 0, owner, value, member.Name), new Expectation { Kind = ExpectationKind.Field, Register = owner, Name = member.Name });
+                Assign(assignment, into => Write(OpCode.GetMember, into, owner, 0, new MemberSite(member.Name)), value => Write(OpCode.SetMember, 0, owner, value, new MemberSite(member.Name)), new Expectation { Kind = ExpectationKind.Field, Register = owner, Name = member.Name });
                 break;
             case IndexExpressionSyntax index:
                 int container = Operand(index.Target);
@@ -567,8 +567,59 @@ internal sealed partial class BytecodeEmitter(IEvaluator evaluator, ISyntaxWalke
         }
     }
 
+    // A range written in the loop itself is counted in two registers, so no range or iterator is made and each round is one instruction.
+    private void Count(ForStatementSyntax statement, BindingPatternSyntax binding, RangeExpressionSyntax range)
+    {
+        int mark = registers;
+        int next = Allocate();
+        int remaining = Allocate();
+        int first = Operand(range.Start!);
+        int end = Operand(range.End!);
+        Write(OpCode.CountStart, next, first, end, range.IsInclusive);
+        registers = remaining + 1;
+        int item = Allocate();
+        int enter = Write(OpCode.Jump);
+        int head = Next;
+        BytecodeLoop loop = new() { Scopes = scopes, Iterator = -1, Order = nesting++ };
+        loops.Add(loop);
+        EnterBlock(captured.Contains(binding.Name) || Declares(statement.Body.Statements));
+        Declare(binding.Name, item, VariableKind.Let, null);
+        Block(statement.Body.Statements, -1, null);
+        LeaveBlock();
+        loops.RemoveAt(loops.Count - 1);
+        int test = Next;
+        span = statement.Span;
+        Write(OpCode.CountNext, next, item, head);
+        Aim(enter, test);
+        foreach (int jump in loop.Breaks)
+        {
+            Aim(jump, Next);
+        }
+
+        foreach (int jump in loop.Continues)
+        {
+            Aim(jump, test);
+        }
+
+        registers = mark;
+    }
+
+    private RangeExpressionSyntax? Counted(ExpressionSyntax iterable)
+        => iterable switch
+        {
+            GroupExpressionSyntax group => Counted(group.Inner),
+            RangeExpressionSyntax { Start: not null, End: not null } range => range,
+            _ => null,
+        };
+
     private void For(ForStatementSyntax statement)
     {
+        if (statement.Pattern is BindingPatternSyntax simple && Counted(statement.Iterable) is { } counted)
+        {
+            Count(statement, simple, counted);
+            return;
+        }
+
         int mark = registers;
         int iterable = Operand(statement.Iterable);
         int iterator = iterators++;

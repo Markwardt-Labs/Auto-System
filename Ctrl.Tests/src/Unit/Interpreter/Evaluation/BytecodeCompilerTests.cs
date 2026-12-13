@@ -84,4 +84,22 @@ public sealed class BytecodeCompilerTests
         Assert.Contains(body.Instructions, instruction => instruction is { Code: OpCode.SubtractInteger, C: 1 });
         Assert.DoesNotContain(body.Instructions, instruction => instruction.Code == OpCode.Constant);
     }
+
+    [Fact]
+    public async Task ARangeWrittenInTheLoopIsCountedWithoutAnIterator()
+    {
+        CompiledBody body = (await Compile("function Sum(count)\n  let total = 0\n  for i in 0..count\n    total += i\n  total"))!;
+
+        Assert.Equal(0, body.Iterators);
+        Assert.Single(body.Instructions, instruction => instruction.Code == OpCode.CountNext);
+        Assert.DoesNotContain(body.Instructions, instruction => instruction.Code is OpCode.Range or OpCode.Iterate);
+    }
+
+    [Fact]
+    public async Task ARangeHeldInAVariableIsIterated()
+    {
+        CompiledBody body = (await Compile("function Sum(range)\n  for i in range\n    i"))!;
+
+        Assert.Single(body.Instructions, instruction => instruction.Code == OpCode.Iterate);
+    }
 }

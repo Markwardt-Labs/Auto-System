@@ -5,7 +5,7 @@ namespace Markwardt.ControlScript;
 /// </summary>
 internal sealed class Machine
 {
-    private readonly List<Activation> activations = [];
+    private Activation[] activations = new Activation[8];
     private Slot[] registers = new Slot[32];
     private Variable?[] cells = new Variable?[8];
     private object?[] iterators = new object?[4];
@@ -102,12 +102,12 @@ internal sealed class Machine
     public Activation Push(ScriptFunction function, CompiledBody code)
     {
         Activation? caller = Depth == 0 ? null : Top;
-        if (Depth == activations.Count)
+        if (Depth == activations.Length)
         {
-            activations.Add(new Activation());
+            Grow(ref activations, Depth + 1);
         }
 
-        Activation activation = activations[Depth];
+        Activation activation = activations[Depth] ??= new Activation();
         activation.Function = function;
         activation.Code = code;
         activation.Next = 0;
@@ -128,9 +128,18 @@ internal sealed class Machine
     public void Pop()
     {
         Activation activation = Top;
-        Array.Clear(registers, activation.Registers, activation.Code.Registers);
-        Array.Clear(cells, activation.Cells, activation.Code.Cells);
-        Array.Clear(iterators, activation.Iterators, activation.Code.Iterators);
+        CompiledBody code = activation.Code;
+        registers.AsSpan(activation.Registers, code.Registers).Clear();
+        if (code.Cells > 0)
+        {
+            cells.AsSpan(activation.Cells, code.Cells).Clear();
+        }
+
+        if (code.Iterators > 0)
+        {
+            iterators.AsSpan(activation.Iterators, code.Iterators).Clear();
+        }
+
         activation.Function = null!;
         activation.Code = null!;
         activation.Scope = null!;

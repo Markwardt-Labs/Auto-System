@@ -10,6 +10,31 @@ namespace Markwardt.ControlScript;
 internal sealed class RangeValue(long? start, long? end, bool isInclusive, long step = 1) : ScriptValue
 {
     /// <summary>
+    /// Counts the values of a closed range without making it.
+    /// </summary>
+    /// <param name="start">The first value.</param>
+    /// <param name="end">The end.</param>
+    /// <param name="isInclusive">Whether the end is part of the range.</param>
+    /// <param name="step">The step, a range with a step of zero having no values.</param>
+    /// <returns>The number of values.</returns>
+    public static long Count(long start, long end, bool isInclusive, long step = 1)
+    {
+        if (step == 0)
+        {
+            return 0;
+        }
+
+        long span = step > 0 ? end - start : start - end;
+        long magnitude = Math.Abs(step);
+        if (span < 0 || (span == 0 && !isInclusive))
+        {
+            return 0;
+        }
+
+        return isInclusive ? (span / magnitude) + 1 : ((span - 1) / magnitude) + 1;
+    }
+
+    /// <summary>
     /// Gets the first value, or <see langword="null" /> when open.
     /// </summary>
     public long? Start { get; } = start;
@@ -37,30 +62,7 @@ internal sealed class RangeValue(long? start, long? end, bool isInclusive, long 
     /// <summary>
     /// Gets the number of values of a closed range.
     /// </summary>
-    public long Length
-    {
-        get
-        {
-            if (!IsClosed)
-            {
-                throw ScriptException.ValueError("An open range has no length");
-            }
-
-            if (Step == 0)
-            {
-                return 0;
-            }
-
-            long span = Step > 0 ? End!.Value - Start!.Value : Start!.Value - End!.Value;
-            long magnitude = Math.Abs(Step);
-            if (span < 0 || (span == 0 && !IsInclusive))
-            {
-                return 0;
-            }
-
-            return IsInclusive ? (span / magnitude) + 1 : ((span - 1) / magnitude) + 1;
-        }
-    }
+    public long Length => IsClosed ? Count(Start!.Value, End!.Value, IsInclusive, Step) : throw ScriptException.ValueError("An open range has no length");
 
     /// <inheritdoc />
     public override string TypeName => "Range";

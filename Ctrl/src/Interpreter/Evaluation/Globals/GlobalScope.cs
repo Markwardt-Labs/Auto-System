@@ -43,6 +43,9 @@ internal sealed class GlobalScope : IScriptScope
     public IScriptScope? Parent => null;
 
     /// <inheritdoc />
+    public int Version { get; private set; }
+
+    /// <inheritdoc />
     public IEnumerable<string> VisibleNames => variables.Keys
         .Concat(registry.Namespaces)
         .Concat(registry.Functions.Where(function => function.Owner.Length == 0).Select(function => function.Name))
@@ -59,6 +62,7 @@ internal sealed class GlobalScope : IScriptScope
         Variable variable = new(name, VariableKind.Definition);
         variable.Initialize(value);
         variables[name] = variable;
+        Version++;
     }
 
     /// <inheritdoc />
@@ -89,6 +93,7 @@ internal sealed class GlobalScope : IScriptScope
     public Variable Add(Variable variable)
     {
         variables[variable.Name] = variable;
+        Version++;
         return variable;
     }
 

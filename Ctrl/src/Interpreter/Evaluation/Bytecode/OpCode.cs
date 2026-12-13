@@ -188,6 +188,12 @@ internal enum OpCode
     /// <summary>Register <c>B</c> takes the next item of iterator <c>A</c>, or execution continues at <c>C</c> when there is none.</summary>
     Next,
 
+    /// <summary>Registers <c>A</c> and <c>A + 1</c> take the first value and the number of values of the range from register <c>B</c> to register <c>C</c>.</summary>
+    CountStart,
+
+    /// <summary>While register <c>A + 1</c> says values remain, register <c>B</c> takes the one in register <c>A</c> and execution continues at <c>C</c>.</summary>
+    CountNext,
+
     /// <summary>Iterator <c>A</c> is closed.</summary>
     Close,
 

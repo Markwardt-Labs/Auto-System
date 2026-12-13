@@ -346,7 +346,7 @@ internal sealed partial class BytecodeEmitter
         Load(segments[0], current, false);
         for (int index = 1; index < segments.Length; index++)
         {
-            Write(OpCode.GetMember, current, current, 0, segments[index]);
+            Write(OpCode.GetMember, current, current, 0, new MemberSite(segments[index]));
         }
 
         int test = Allocate();
