@@ -94,6 +94,41 @@ public sealed class GraphicsGuardTests
     }
 
     [Fact]
+    public async Task ArmingWaitsForUpdatesThatAreInstalling()
+    {
+        string root = Prepare(out _, out _);
+        Directory.CreateDirectory(Path.Combine(root, "run", "lock"));
+        try
+        {
+            Task<(int Code, string Output)> begin;
+            using (System.Diagnostics.Process holder = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("flock")
+            {
+                ArgumentList = { Path.Combine(root, "run", "lock", "auto-system-update.lock"), "-c", "echo held; read -r _" },
+                RedirectStandardInput = true,
+                RedirectStandardOutput = true,
+                UseShellExecute = false,
+            })!)
+            {
+                await holder.StandardOutput.ReadLineAsync();
+                begin = Run(root, "begin");
+                await Task.Delay(TimeSpan.FromSeconds(1));
+                Assert.False(begin.IsCompleted);
+                await holder.StandardInput.WriteLineAsync();
+                await holder.WaitForExitAsync();
+            }
+
+            (int code, string output) = await begin;
+            Assert.Equal(0, code);
+            Assert.Contains("waiting for the updates", output, StringComparison.Ordinal);
+            Assert.Equal("armed", (await Run(root, "status")).Output.Trim());
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task ReachingTheFirstFrameKeepsAHardwareChangeArmedUntilConfirmed()
     {
         string root = Prepare(out string grub, out _);

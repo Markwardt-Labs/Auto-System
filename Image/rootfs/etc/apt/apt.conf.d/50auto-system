@@ -1,0 +1,2 @@
+// Updates install in the background: an apt command waits for them instead of failing on the lock.
+DPkg::Lock::Timeout "600";

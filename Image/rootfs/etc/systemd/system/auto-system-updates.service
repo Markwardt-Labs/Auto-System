@@ -1,0 +1,14 @@
+[Unit]
+Description=Install package updates
+Wants=network-online.target
+After=network-online.target
+ConditionACPower=true
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/auto-system/update-packages
+Nice=10
+IOSchedulingClass=idle
+# A shutdown waits for the install that is running instead of cutting dpkg off.
+KillMode=mixed
+TimeoutStopSec=30min

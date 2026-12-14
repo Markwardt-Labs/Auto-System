@@ -39,7 +39,7 @@ if [ -z "$2" ]; then
 fi
 
 # Each unit is enabled once, when the package first brings it; what the user turned off later stays off.
-units="auto-system.service auto-system-setup-dirs.service auto-system-graphics-guard.service auto-system-console.service auto-system-script-history.service auto-system-rescue.service auto-agent.service auto-system-grow.service NetworkManager.service"
+units="auto-system.service auto-system-setup-dirs.service auto-system-graphics-guard.service auto-system-console.service auto-system-script-history.service auto-system-rescue.service auto-agent.service auto-system-grow.service NetworkManager.service auto-system-updates.timer"
 if [ -n "$2" ] && [ ! -f "$offered" ]; then
 	# Versions without the record enabled these at their first install. This list never grows.
 	printf '%s\n' auto-system.service auto-system-setup-dirs.service auto-system-graphics-guard.service auto-system-console.service auto-system-script-history.service auto-system-rescue.service auto-agent.service auto-system-grow.service NetworkManager.service > "$offered"

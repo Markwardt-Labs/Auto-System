@@ -58,7 +58,14 @@ configure_packages() {
 }
 
 begin() {
-  mkdir -p "$state" || return 1
+  mkdir -p "$state" "$root/run/lock" || return 1
+  # What the background updates install from here on would be purged by a rollback: they skip an armed guard, and a
+  # running one is waited for. The lock is let go when this script ends.
+  exec 8> "$root/run/lock/auto-system-update.lock"
+  if ! flock -n 8; then
+    log "waiting for the updates that are installing"
+    flock -w 600 8 || { log "updates are still installing; try again later"; return 1; }
+  fi
   rm -f "$state/pending" "$state/unfinished" "$state/files.tar" "$state/files.list"
   present=()
   for path in "${tracked[@]}"; do

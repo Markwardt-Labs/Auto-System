@@ -1,0 +1,80 @@
+#!/bin/bash
+# Installs package updates by itself (auto-system-updates.timer): nothing is shown and nothing waits for anyone.
+# It installs what the configured apt sources offer without removing packages to make room, keeps configuration files
+# that were changed here and never restarts the computer, so a new kernel runs from the next start.
+# AUTOSYS_UPDATE_ROOT prefixes the files it reads and writes, AUTOSYS_SNAPSHOT replaces the snapshot script (tests).
+set -u
+root="${AUTOSYS_UPDATE_ROOT:-}"
+snapshot="${AUTOSYS_SNAPSHOT:-/usr/libexec/auto-system/snapshot}"
+state="$root/var/lib/auto-system/updates"
+pins="$root/etc/apt/preferences.d/auto-system-undone"
+remember=$((14 * 24 * 60 * 60))
+export DEBIAN_FRONTEND=noninteractive UCF_FORCE_CONFFOLD=1 LC_ALL=C.UTF-8
+log() { echo "update-packages: $*" >&2; }
+
+# Descriptor 9 is the lock, which a daemon started by a package script must not inherit and keep.
+apt() {
+  apt-get -o DPkg::Lock::Timeout=600 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold "$@" 9>&-
+}
+
+# "package version" for everything an upgrade would install.
+pending() {
+  apt -s upgrade --with-new-pkgs | awk '$1 == "Inst" { version = $0; sub(/^[^(]*\(/, "", version); sub(/ .*/, "", version); print $2, version }'
+}
+
+# A stop (the computer shutting down) waits for the step that is running, so that dpkg is not cut off half way.
+trap 'exit 0' TERM
+
+# Held while updating: graphics-guard begin waits for it, so that what its rollback purges never includes an update.
+mkdir -p "$root/run/lock" "$state" || exit 1
+exec 9> "$root/run/lock/auto-system-update.lock"
+flock -n 9 || exit 0
+
+# The first run installs packages in front of the user and must not wait for this.
+grep -q '"complete": true' "$root/var/lib/auto-system/setup-state.json" 2>/dev/null || exit 0
+# A rollback of the guard purges what was installed after it was armed.
+[ -f "$root/var/lib/auto-system/graphics-guard/pending" ] && exit 0
+# A restored snapshot replaces this system at the next start.
+case "$(findmnt -no FSROOT /)" in /@replaced-*) exit 0 ;; esac
+# NetworkManager says 1 for a metered connection and 3 for one that probably is.
+case "$(busctl get-property org.freedesktop.NetworkManager /org/freedesktop/NetworkManager org.freedesktop.NetworkManager Metered 2>/dev/null)" in
+  "u 1" | "u 3") exit 0 ;;
+esac
+
+# Finishes what a power cut interrupted.
+dpkg --configure -a --force-confdef --force-confold 9>&-
+apt update || log "the package lists could not be refreshed"
+
+# A version that this installed and that is missing again was undone, with a snapshot or by hand: leave it out for a
+# while. The record lies with the data, which a restored snapshot does not take back.
+now=$(date +%s)
+touch "$state/installed"
+awk -v since=$((now - remember)) '$1 >= since' "$state/installed" > "$state/installed.new" && mv "$state/installed.new" "$state/installed"
+rm -f "$pins"
+pending | awk 'FILENAME != "-" { had[$2 " " $3] = 1; next } had[$0] { printf "Package: %s\nPin: version %s\nPin-Priority: -1\n\n", $1, $2 }' "$state/installed" - > "$state/undone"
+if [ -s "$state/undone" ]; then
+  mkdir -p "${pins%/*}" && cp "$state/undone" "$pins"
+fi
+
+list=$(pending)
+[ -n "$list" ] || exit 0
+apt -y --download-only upgrade --with-new-pkgs || exit 1
+# One saved state for each set of updates, so that one that keeps failing does not push the other states out.
+if [ "$list" != "$(cat "$state/saved-before" 2>/dev/null)" ]; then
+  "$snapshot" take "Before updating packages" > /dev/null 9>&- && printf '%s\n' "$list" > "$state/saved-before"
+fi
+
+result=0
+apt -y upgrade --with-new-pkgs || result=1
+# What is no longer pending was installed.
+printf '%s\n' "$list" | grep -vxF -f <(pending) | awk -v now="$now" '{ print now, $0 }' >> "$state/installed"
+[ "$result" = 0 ] || exit 1
+rm -f "$state/saved-before"
+
+# Kernels nothing needs any more would fill the disk; apt never offers the running and the newest one.
+old=$(apt -s autoremove | awk '$1 == "Remv" && $2 ~ /^linux-(image|headers|modules|kbuild)-[0-9]/ { print $2 }')
+if [ -n "$old" ]; then
+  # shellcheck disable=SC2086
+  apt -y purge $old
+fi
+apt clean

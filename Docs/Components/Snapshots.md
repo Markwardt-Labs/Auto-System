@@ -16,6 +16,17 @@ A system that no longer starts cannot run that script, so every `take` writes a 
 
 The image is a system that can copy itself: `auto-system-install /dev/<disk> --erase` partitions the disk, makes the subvolumes, copies the running system with the user's files, and makes it bootable with an identity of its own. It refuses the disk it runs from. `auto-system-grow.service` grows the partition and file system at start to fill the disk, for an image written to a larger one.
 
+## Package updates
+
+`auto-system-updates.timer` runs `/usr/libexec/auto-system/update-packages` after each start and every six hours, so fixes arrive without anyone asking. It installs what the configured apt sources offer, without removing packages to make room for one, keeps changed configuration files, purges old kernels and never restarts the computer: a new kernel runs from the next start. It depends on neither `ctrl`, the shell nor the agent, and its output goes to the journal only.
+
+A background install needs to stay undoable and out of the way:
+
+- A snapshot is taken once the updates are downloaded, one for each set of them, however often installing it fails.
+- A version that it installed and that is missing again (a restored snapshot, a downgrade) is pinned out for 14 days, or undoing a bad update would only last until the next run. The record lies in `/var/lib/auto-system`, which a restore keeps.
+- It does nothing before the first run is complete, on battery or a metered connection, after a restore that has not taken effect, or while the graphics guard is armed, whose rollback would purge what it installed. `graphics-guard begin` waits for a running update.
+- apt commands wait for its lock instead of failing (`DPkg::Lock::Timeout`), and a shutdown waits for the install that is running.
+
 ## Updating
 
 Everything Auto System adds is one Debian package (`auto-system`, built by `Scripts/Package.cs`), which the image installs and an installed machine is updated with: `auto-system-update <file or https address>` saves the system and installs it with apt. Where such packages are published is up to whoever distributes them.
