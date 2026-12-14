@@ -67,6 +67,9 @@ void seat_focus_view(struct server *s, struct view *v) {
 }
 
 static bool role_visible(struct server *s, struct view *v) {
+	if (v->role == ROLE_ACTIVITY) {
+		return s->mode != MODE_CONTROL;
+	}
 	if (v->role == ROLE_QUERY) {
 		return s->query_open && !strcmp(v->output_name, s->query_output);
 	}
@@ -292,6 +295,10 @@ static void process_cursor_motion(struct server *s, uint32_t time) {
 		wlr_seat_pointer_clear_focus(s->seat);
 		return;
 	}
+	if (s->region.active) {
+		region_motion(s);
+		return;
+	}
 	if (s->cursor_mode != CURSOR_PASSTHROUGH && s->grabbed) {
 		process_grab(s);
 		return;
@@ -363,6 +370,14 @@ static void handle_button(struct server *s, uint32_t time, uint32_t button, bool
 	if (s->locked) {
 		return;
 	}
+	if (s->region.active) {
+		if (button == BTN_LEFT) {
+			region_button(s, pressed);
+		} else if (pressed) {
+			region_cancel(s);
+		}
+		return;
+	}
 	if (!pressed) {
 		wlr_seat_pointer_notify_button(s->seat, time, button, WL_POINTER_BUTTON_STATE_RELEASED);
 		snap_at_edge(s);
@@ -380,6 +395,10 @@ static void handle_button(struct server *s, uint32_t time, uint32_t button, bool
 	}
 	if (v && v->role == ROLE_NORMAL && s->mode == MODE_CONTROL) {
 		mode_focus_view(s, v);
+	}
+	/* The activity window takes the keyboard only when it is clicked, so that it never takes it from what is being typed. */
+	if (v && v->role == ROLE_ACTIVITY) {
+		seat_focus_view(s, v);
 	}
 	struct wlr_keyboard *kb = wlr_seat_get_keyboard(s->seat);
 	uint32_t mods = kb ? wlr_keyboard_get_modifiers(kb) : 0;
@@ -510,6 +529,10 @@ static void keyboard_handle_key(struct wl_listener *listener, void *data) {
 			s->esc_swallowed = true;
 			rescue_open(s);
 			handled = true;
+		} else if (pressed && sym == XKB_KEY_Escape && s->region.active) {
+			region_cancel(s);
+			s->esc_swallowed = true;
+			handled = true;
 		} else if (pressed && sym == XKB_KEY_Escape && (s->switcher.active || s->query_open)) {
 			if (s->switcher.active) {
 				switcher_cancel(s);
@@ -561,9 +584,10 @@ static void keyboard_handle_key(struct wl_listener *listener, void *data) {
 				s->super_down = true;
 				s->super_dirty = false;
 				s->super_swallowed = true;
+				assist_super_pressed(s);
 			} else if (s->super_down) {
 				s->super_down = false;
-				if (!s->super_dirty) {
+				if (!assist_super_released(s) && !s->super_dirty) {
 					mode_super_tap(s);
 				}
 			}

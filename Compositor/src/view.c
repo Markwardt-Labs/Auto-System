@@ -29,6 +29,10 @@ static bool match_role(const char *text, enum view_role *role, char *output_name
 		snprintf(output_name, size, "%s", text + 21);
 		return true;
 	}
+	if (!strcmp(text, "auto-system.activity")) {
+		*role = ROLE_ACTIVITY;
+		return true;
+	}
 	if (!strncmp(text, "auto-system.query.", 18)) {
 		*role = ROLE_QUERY;
 		snprintf(output_name, size, "%s", text + 18);
@@ -117,7 +121,7 @@ json_object *view_to_json(struct view *v) {
 	json_object_object_add(j, "pid", json_object_new_int(v->pid));
 	json_object_object_add(j, "uid", json_object_new_int(v->uid));
 	json_object_object_add(j, "kind", json_object_new_string(v->kind == VIEW_XDG ? "wayland" : "x11"));
-	const char *role = v->role == ROLE_CONTROL ? "control" : v->role == ROLE_OVERVIEW ? "overview" : v->role == ROLE_QUERY ? "query" : "normal";
+	const char *role = v->role == ROLE_CONTROL ? "control" : v->role == ROLE_OVERVIEW ? "overview" : v->role == ROLE_QUERY ? "query" : v->role == ROLE_ACTIVITY ? "activity" : "normal";
 	json_object_object_add(j, "role", json_object_new_string(role));
 	json_object_object_add(j, "x", json_object_new_int(v->geo.x));
 	json_object_object_add(j, "y", json_object_new_int(v->geo.y));
@@ -218,6 +222,15 @@ void view_refit(struct view *v) {
 		output_box(o, &ob);
 		apply_states(v);
 		view_set_box(v, ob.x + (ob.width - 800) / 2, ob.y + ob.height * 28 / 100, 800, 76);
+		break;
+	case ROLE_ACTIVITY:
+		o = output_primary(s);
+		if (!o) {
+			return;
+		}
+		output_box(o, &ob);
+		apply_states(v);
+		view_set_box(v, ob.x + ob.width - v->geo.width - 16, ob.y + ob.height - v->geo.height - 16, v->geo.width, v->geo.height);
 		break;
 	case ROLE_NORMAL:
 		o = view_output(v);
@@ -453,6 +466,8 @@ void view_classify(struct view *v) {
 			layer = s->layer_overview;
 		} else if (role == ROLE_QUERY) {
 			layer = s->layer_query;
+		} else if (role == ROLE_ACTIVITY) {
+			layer = s->layer_activity;
 		}
 		wlr_scene_node_reparent(&v->tree->node, layer);
 		if (role != ROLE_NORMAL) {
@@ -485,6 +500,8 @@ static void view_initial_configure(struct view *v) {
 		wlr_xdg_toplevel_set_size(v->xdg, ob.width, ob.height);
 	} else if (v->role == ROLE_QUERY) {
 		wlr_xdg_toplevel_set_size(v->xdg, 800, 76);
+	} else if (v->role == ROLE_ACTIVITY) {
+		wlr_xdg_toplevel_set_size(v->xdg, 0, 0);
 	} else if (!v->is_dialog && s->cfg.default_maximize && o) {
 		int th = view_deco_height(v);
 		wlr_xdg_toplevel_set_maximized(v->xdg, true);
@@ -639,6 +656,9 @@ static void xdg_commit(struct wl_listener *listener, void *data) {
 		v->geo.height = g.height;
 		decor_update(v);
 		view_state_changed(v);
+		if (v->role == ROLE_ACTIVITY) {
+			view_refit(v);
+		}
 	}
 	view_mark_dirty(v);
 }

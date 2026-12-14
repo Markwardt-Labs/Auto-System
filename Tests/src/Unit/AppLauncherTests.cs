@@ -15,7 +15,7 @@ public sealed class AppLauncherTests
         ProcessStartInfo info = launcher.BuildStartInfo("steam", ["-silent"]);
         Assert.Equal("sudo", info.FileName);
         Assert.Equal(
-            ["-n", "-u", "apps", "env", "GTK_THEME=Adwaita:dark", "ADW_DEBUG_COLOR_SCHEME=prefer-dark", "QT_STYLE_OVERRIDE=Fusion", "WAYLAND_DISPLAY=/run/auto-system/wayland-0", "DISPLAY=:1", "XDG_RUNTIME_DIR=/run/user/1001", "steam", "-silent"],
+            ["-n", "-u", "apps", "env", "GTK_THEME=Adwaita:dark", "ADW_DEBUG_COLOR_SCHEME=prefer-dark", "QT_STYLE_OVERRIDE=Fusion", "GNOME_ACCESSIBILITY=1", "QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1", "WAYLAND_DISPLAY=/run/auto-system/wayland-0", "DISPLAY=:1", "XDG_RUNTIME_DIR=/run/user/1001", "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1001/bus", "steam", "-silent"],
             info.ArgumentList);
     }
 

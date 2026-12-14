@@ -14,4 +14,7 @@ public enum WindowRole
 
     /// <summary>One of the shell's per-monitor agent query boxes.</summary>
     Query,
+
+    /// <summary>The shell's overlay showing what the agents are doing.</summary>
+    Activity,
 }

@@ -1,3 +1,4 @@
+global using System.Diagnostics;
 global using Markwardt.LiveAi;
 global using System.Collections.Concurrent;
 global using System.Net.Sockets;

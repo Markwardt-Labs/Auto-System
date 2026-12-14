@@ -8,6 +8,10 @@ The machine has a single user interface, the shell, and an agent behind it. The 
 
 Super and Escape are handled inside the compositor, not the shell, so a hung or crashed shell never traps the user in a fullscreen application. The shell is told about every transition and draws; it asks for changes (focus a window, set a mode) over the control socket. The compositor starts the shell as a child and restarts it with a back-off, and applications keep running when the shell restarts.
 
+## The agent runs the computer and the user guides it
+
+Nothing restricts the agent or makes it wait: no permissions, approvals or sandboxes, and only the agent decides when to ask. What surrounds it serves the two things the user needs: to direct it (say, point, arrange for later, watch and stop it, from the screen or a phone) and to recover when something went wrong (undo, repair, another agent when one is unavailable).
+
 ## The agent does not live in the shell
 
 Sessions, their turns and the questions for the user belong to the agent service, a C# program of its own under systemd. The shell only shows them, so the agent can rewrite and restart the shell while it works, and there is still a way to talk to it when the shell is broken. Protected here means protected from breakage: the service limits nothing the agent does.

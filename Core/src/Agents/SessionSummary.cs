@@ -20,4 +20,7 @@ public sealed record SessionSummary
 
     /// <summary>Gets a value indicating whether its agent is working.</summary>
     public bool Working { get; init; }
+
+    /// <summary>Gets what its agent is doing right now, or null.</summary>
+    public string? Step { get; init; }
 }

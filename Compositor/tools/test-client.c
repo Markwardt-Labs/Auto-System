@@ -35,6 +35,8 @@ struct client {
 	uint32_t color;
 	uint32_t frames;
 	int exit_after;
+	struct wl_data_device_manager *data_manager;
+	const char *copy;
 };
 
 static void buffer_release(void *data, struct wl_buffer *buffer) {
@@ -146,7 +148,36 @@ static void keyboard_keymap(void *data, struct wl_keyboard *k, uint32_t format, 
 	close(fd);
 }
 
+static void source_target(void *data, struct wl_data_source *source, const char *type) {}
+
+static void source_send(void *data, struct wl_data_source *source, const char *type, int32_t fd) {
+	struct client *c = data;
+	if (write(fd, c->copy, strlen(c->copy)) < 0) {
+		perror("write");
+	}
+	close(fd);
+}
+
+static void source_cancelled(void *data, struct wl_data_source *source) {
+	wl_data_source_destroy(source);
+}
+
+static const struct wl_data_source_listener source_listener = {
+	.target = source_target,
+	.send = source_send,
+	.cancelled = source_cancelled,
+};
+
 static void keyboard_enter(void *data, struct wl_keyboard *k, uint32_t serial, struct wl_surface *surface, struct wl_array *keys) {
+	struct client *c = data;
+	if (c->copy && c->data_manager && c->seat) {
+		struct wl_data_source *source = wl_data_device_manager_create_data_source(c->data_manager);
+		wl_data_source_add_listener(source, &source_listener, c);
+		wl_data_source_offer(source, "text/plain;charset=utf-8");
+		struct wl_data_device *device = wl_data_device_manager_get_data_device(c->data_manager, c->seat);
+		wl_data_device_set_selection(device, source, serial);
+		printf("COPIED\n");
+	}
 	printf("KEYBOARD_ENTER\n");
 	fflush(stdout);
 }
@@ -249,6 +280,8 @@ static void registry_global(void *data, struct wl_registry *registry, uint32_t n
 	} else if (!strcmp(interface, wl_seat_interface.name)) {
 		c->seat = wl_registry_bind(registry, name, &wl_seat_interface, version < 8 ? version : 8);
 		wl_seat_add_listener(c->seat, &seat_listener, c);
+	} else if (!strcmp(interface, wl_data_device_manager_interface.name)) {
+		c->data_manager = wl_registry_bind(registry, name, &wl_data_device_manager_interface, 1);
 	} else if (!strcmp(interface, zxdg_decoration_manager_v1_interface.name)) {
 		c->deco_manager = wl_registry_bind(registry, name, &zxdg_decoration_manager_v1_interface, 1);
 	}
@@ -275,10 +308,11 @@ int main(int argc, char **argv) {
 		{"decoration", required_argument, NULL, 'd'},
 		{"fullscreen", no_argument, NULL, 'f'},
 		{"exit-after", required_argument, NULL, 'x'},
+		{"copy", required_argument, NULL, 'y'},
 		{0},
 	};
 	int opt;
-	while ((opt = getopt_long(argc, argv, "a:t:w:h:c:d:fx:", options, NULL)) != -1) {
+	while ((opt = getopt_long(argc, argv, "a:t:w:h:c:d:fx:y:", options, NULL)) != -1) {
 		switch (opt) {
 		case 'a': app_id = optarg; break;
 		case 't': title = optarg; break;
@@ -288,6 +322,7 @@ int main(int argc, char **argv) {
 		case 'd': deco_mode = optarg; break;
 		case 'f': c.fullscreen = true; break;
 		case 'x': c.exit_after = atoi(optarg); break;
+		case 'y': c.copy = optarg; break;
 		default: return 2;
 		}
 	}

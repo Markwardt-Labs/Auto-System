@@ -1,0 +1,68 @@
+#!/bin/sh
+# Brings the shell scripts of a new version to a machine whose own scripts may have been changed.
+#   merge-scripts <previous factory> <new factory> <live>
+# An unchanged script is replaced; a changed one is merged line by line, and where that fails (or the result does not
+# pass ctrl check) the machine's script is kept, the new one is put under <kept> and its name is printed.
+set -eu
+
+previous=$1
+factory=$2
+live=$3
+kept=${AUTOSYS_MERGE_KEPT:-/var/lib/auto-system/update}
+ctrl=${AUTOSYS_CTRL:-ctrl}
+
+same() {
+	[ -f "$1" ] && [ -f "$2" ] && cmp -s "$1" "$2"
+}
+
+(cd "$factory" && find . -type f) | sort | while read -r name; do
+	new=$factory/$name
+	old=$previous/$name
+	mine=$live/$name
+	if [ ! -f "$mine" ]; then
+		# A script the user removed stays removed.
+		if [ ! -f "$old" ]; then
+			mkdir -p "$(dirname "$mine")"
+			cp -p "$new" "$mine"
+		fi
+		continue
+	fi
+	if same "$mine" "$new" || same "$old" "$new"; then
+		continue
+	fi
+	if same "$mine" "$old"; then
+		cp "$new" "$mine"
+		continue
+	fi
+	backup=$(mktemp)
+	cp "$mine" "$backup"
+	merged=$(mktemp)
+	if [ -f "$old" ] && diff3 -m "$backup" "$old" "$new" > "$merged"; then
+		cat "$merged" > "$mine"
+		case $name in
+			*.ctrl)
+				if ! "$ctrl" check "$mine" >/dev/null 2>&1; then
+					cat "$backup" > "$mine"
+					: > "$merged"
+				fi
+				;;
+		esac
+	else
+		: > "$merged"
+	fi
+	if [ ! -s "$merged" ]; then
+		mkdir -p "$(dirname "$kept/$name")"
+		cp "$new" "$kept/$name"
+		echo "${name#./}"
+	fi
+	rm -f "$backup" "$merged"
+done
+
+# Scripts the new version no longer has are removed unless they were changed.
+if [ -d "$previous" ]; then
+	(cd "$previous" && find . -type f) | while read -r name; do
+		if [ ! -f "$factory/$name" ] && same "$live/$name" "$previous/$name"; then
+			rm "$live/$name"
+		fi
+	done
+fi

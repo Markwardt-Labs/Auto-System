@@ -345,7 +345,7 @@ const struct wlr_drm_format *render_format(struct server *s) {
 	return &fallback;
 }
 
-bool output_screenshot(struct server *s, struct output *o, const char *path) {
+bool output_screenshot(struct server *s, struct output *o, const char *path, const struct wlr_box *crop) {
 	int w = o->wlr_output->width;
 	int h = o->wlr_output->height;
 	const struct wlr_drm_format *format = render_format(s);
@@ -358,7 +358,7 @@ bool output_screenshot(struct server *s, struct output *o, const char *path) {
 	struct wlr_scene_output_state_options options = { .swapchain = swapchain };
 	bool ok = wlr_scene_output_build_state(o->scene_output, &state, &options) && state.buffer;
 	if (ok) {
-		ok = buffer_write_png(s, state.buffer, path);
+		ok = buffer_write_png(s, state.buffer, path, crop);
 	}
 	wlr_output_state_finish(&state);
 	wlr_swapchain_destroy(swapchain);

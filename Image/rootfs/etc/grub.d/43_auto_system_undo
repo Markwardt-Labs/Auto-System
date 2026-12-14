@@ -1,0 +1,7 @@
+#!/bin/sh
+# The entry that undoes the last change to the system is written beside the boot loader with every snapshot.
+cat <<'CFG'
+if search --no-floppy --file --set=autosys_undo /auto-system-undo.cfg; then
+  source ($autosys_undo)/auto-system-undo.cfg
+fi
+CFG

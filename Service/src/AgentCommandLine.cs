@@ -10,8 +10,10 @@ internal interface IAgentCommandLine
 }
 
 /// <inheritdoc />
-internal sealed class AgentCommandLine(IAgentService service, IQuestionAsker asker, TextWriter output, TextWriter error) : IAgentCommandLine
+internal sealed class AgentCommandLine(IAgentService service, IQuestionAsker asker, TextWriter output, TextWriter error, IStandingRequests? standing = null, IBenchRunner? bench = null, IAgentAdder? adder = null) : IAgentCommandLine
 {
+    private readonly TurnWaiter turns = new(service);
+
     private string Usage => """
         Auto System agent service: the sessions of the agents, without the shell.
           auto-agent list                      the sessions, newest first
@@ -25,6 +27,14 @@ internal sealed class AgentCommandLine(IAgentService service, IQuestionAsker ask
           auto-agent questions                 the questions that wait for an answer
           auto-agent answer <number> <text>    answer one
           auto-agent ask <question>            ask the user and print what they answer
+          auto-agent standing                  what the agent is asked again by itself
+          auto-agent standing add <trigger> <request>
+                                               arrange one; quote the trigger, such as "daily 03:00"
+          auto-agent standing remove|enable|disable <number>
+          auto-agent agent-add <provider> [--model <id>] [--api-key-env <variable>]
+                                               install and set up an agent without the shell
+          auto-agent bench <tasks.json> [--only <name>] [--agent <id>] [--out <file>] [--dry-run]
+                                               really do a list of requests and measure them
           auto-agent serve                     run the service (systemd does this)
         --wait prints the replies and returns when the agent is done.
         """;
@@ -86,12 +96,18 @@ internal sealed class AgentCommandLine(IAgentService service, IQuestionAsker ask
                 case "ask" when rest.Length > 0:
                     output.WriteLine(await asker.Ask(string.Join(' ', rest), cancellation: cancellation));
                     return 0;
+                case "standing" when standing is not null:
+                    return await Standing(rest, cancellation);
+                case "agent-add" when adder is not null && rest.Length > 0:
+                    return await AddAgent(rest, cancellation);
+                case "bench" when bench is not null && rest.Length > 0:
+                    return await Bench(rest, cancellation);
                 default:
                     output.WriteLine(Usage);
                     return command is "--help" or "-h" ? 0 : 2;
             }
         }
-        catch (AgentServiceException exception)
+        catch (Exception exception) when (exception is AgentServiceException or ArgumentException or IOException or JsonException)
         {
             error.WriteLine(exception.Message);
             return 1;
@@ -136,47 +152,91 @@ internal sealed class AgentCommandLine(IAgentService service, IQuestionAsker ask
             return 0;
         }
 
-        TaskCompletionSource<int> ended = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        bool failed = false;
-        Action<AgentEvent> follow = entry =>
+        TurnOutcome turn = await turns.Send(
+            session,
+            text,
+            Print,
+            question => error.WriteLine($"The agent asks: {question.Text} (auto-agent answer {question.Id} <text>)"),
+            cancellation);
+        return turn.Failed ? 1 : 0;
+    }
+
+    private async Task<int> Standing(string[] arguments, CancellationToken cancellation)
+    {
+        if (arguments.Length == 0 || arguments is ["list"])
         {
-            if (entry.Kind == "reconnected")
+            foreach (StandingRequest request in await standing!.List(cancellation))
             {
-                error.WriteLine("The agent service was restarted; follow the work with auto-agent watch.");
-                ended.TrySetResult(1);
+                output.WriteLine($"{request.Id}. [{request.Trigger}]{(request.Enabled ? "" : " (off)")} {request.Request}");
             }
 
-            if (entry.Session != session || entry.Kind == "input")
+            return 0;
+        }
+
+        if (arguments[0] == "add" && arguments.Length > 2)
+        {
+            StandingRequest added = await standing!.Add(string.Join(' ', arguments[2..]), arguments[1], cancellation);
+            output.WriteLine(added.Id);
+            return 0;
+        }
+
+        if (arguments.Length == 2 && int.TryParse(arguments[1], out int number) && arguments[0] is "remove" or "enable" or "disable")
+        {
+            bool found = arguments[0] == "remove"
+                ? await standing!.Remove(number, cancellation)
+                : await standing!.Change(number, request => request with { Enabled = arguments[0] == "enable" }, cancellation);
+            if (!found)
             {
-                return;
+                error.WriteLine($"There is no standing request {number}.");
             }
 
-            Print(entry);
-            failed |= entry.Kind == "failure";
-            if (entry is { Kind: "state", Working: false })
-            {
-                ended.TrySetResult(failed ? 1 : 0);
-            }
-        };
-        Action<IReadOnlyList<PendingQuestion>> asks = pending =>
-        {
-            foreach (PendingQuestion question in pending.Where(question => question.Session == session))
-            {
-                error.WriteLine($"The agent asks: {question.Text} (auto-agent answer {question.Id} <text>)");
-            }
-        };
-        service.Activity += follow;
-        service.QuestionsChanged += asks;
-        try
-        {
-            await service.Send(session, text, cancellation: cancellation);
-            return await ended.Task.WaitAsync(cancellation);
+            return found ? 0 : 1;
         }
-        finally
+
+        output.WriteLine(Usage);
+        return 2;
+    }
+
+    private async Task<int> AddAgent(string[] arguments, CancellationToken cancellation)
+    {
+        string? model = Option(arguments, "--model");
+        string? variable = Option(arguments, "--api-key-env");
+        string? key = variable is null ? null : Environment.GetEnvironmentVariable(variable);
+        if (variable is not null && string.IsNullOrEmpty(key))
         {
-            service.Activity -= follow;
-            service.QuestionsChanged -= asks;
+            error.WriteLine($"The variable {variable} is empty.");
+            return 1;
         }
+
+        AgentEntry agent = await adder!.Add(arguments[0], model, key, output.WriteLine, cancellation);
+        output.WriteLine($"{agent.Name} is set up.");
+        return 0;
+    }
+
+    private async Task<int> Bench(string[] arguments, CancellationToken cancellation)
+    {
+        List<BenchTask> tasks = JsonSerializer.Deserialize<List<BenchTask>>(await File.ReadAllTextAsync(arguments[0], cancellation), AgentProtocol.Json) ?? [];
+        if (Option(arguments, "--only") is string only)
+        {
+            tasks = [.. tasks.Where(task => task.Name.Contains(only, StringComparison.OrdinalIgnoreCase))];
+        }
+
+        Action<BenchResult> print = result => output.WriteLine($"{result.Outcome,-7} {result.Seconds,7:0.0}s  {result.Name}");
+        IReadOnlyList<BenchResult> results = arguments.Contains("--dry-run") ? await bench!.Verify(tasks, print, cancellation) : await bench!.Run(tasks, Option(arguments, "--agent"), print, cancellation);
+        double[] passed = [.. results.Where(result => result.Outcome == "pass").Select(result => result.Seconds).Order()];
+        output.WriteLine($"{passed.Length} of {results.Count} passed{(passed.Length > 0 ? $", median {passed[passed.Length / 2]:0.0}s" : "")}.");
+        if (Option(arguments, "--out") is string file)
+        {
+            await File.WriteAllTextAsync(file, JsonSerializer.Serialize(results, AgentProtocol.Json), cancellation);
+        }
+
+        return passed.Length == results.Count ? 0 : 1;
+    }
+
+    private string? Option(string[] arguments, string name)
+    {
+        int index = Array.IndexOf(arguments, name);
+        return index >= 0 && index + 1 < arguments.Length ? arguments[index + 1] : null;
     }
 
     private async Task<int> Watch(string? session, CancellationToken cancellation = default)

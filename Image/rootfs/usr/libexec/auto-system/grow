@@ -1,0 +1,12 @@
+#!/bin/sh
+# Makes the root partition and its file system fill the disk, such as after the image was written to a larger one.
+set -eu
+
+[ "$(findmnt -no FSTYPE /)" = btrfs ] || exit 0
+device=$(findmnt -no SOURCE / | sed 's/\[.*//')
+disk=$(lsblk -ndo PKNAME "$device")
+[ -n "$disk" ] || exit 0
+number=$(cat "/sys/class/block/${device##*/}/partition")
+# growpart ends with 1 when there is nothing to grow.
+growpart "/dev/$disk" "$number" || [ $? = 1 ]
+btrfs filesystem resize max / >/dev/null

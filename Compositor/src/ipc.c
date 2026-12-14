@@ -351,18 +351,38 @@ static json_object *handle_command(struct server *s, struct ipc_client *client, 
 		if (!path) {
 			return err("path required");
 		}
+		int64_t window = 0;
+		if (get_int(req, "window", &window)) {
+			struct view *v = req_view(s, req);
+			if (!v || !view_screenshot(s, v, path)) {
+				return err("screenshot failed");
+			}
+			json_object *r = ok();
+			json_object_object_add(r, "path", json_object_new_string(path));
+			return r;
+		}
 		struct output *o = name ? output_by_name(s, name) : output_primary(s);
 		if (!o) {
 			return err("no such output");
 		}
-		if (!output_screenshot(s, o, path)) {
+		int64_t x = 0, y = 0, width = 0, height = 0;
+		bool cropped = get_int(req, "x", &x) && get_int(req, "y", &y) && get_int(req, "width", &width) && get_int(req, "height", &height);
+		struct wlr_box crop = { (int)x, (int)y, (int)width, (int)height };
+		if (!output_screenshot(s, o, path, cropped ? &crop : NULL)) {
 			return err("screenshot failed");
 		}
 		json_object *r = ok();
 		json_object_object_add(r, "path", json_object_new_string(path));
-		json_object_object_add(r, "width", json_object_new_int(o->wlr_output->width));
-		json_object_object_add(r, "height", json_object_new_int(o->wlr_output->height));
+		json_object_object_add(r, "width", json_object_new_int(cropped ? (int)width : o->wlr_output->width));
+		json_object_object_add(r, "height", json_object_new_int(cropped ? (int)height : o->wlr_output->height));
 		return r;
+	}
+	if (!strcmp(cmd, "select_region")) {
+		return region_begin(s) ? ok() : err("a region cannot be selected now");
+	}
+	if (!strcmp(cmd, "request_selection")) {
+		selection_request(s);
+		return ok();
 	}
 	if (!strcmp(cmd, "thumbnail")) {
 		struct view *v = req_view(s, req);

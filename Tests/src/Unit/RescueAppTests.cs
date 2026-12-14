@@ -35,6 +35,7 @@ public sealed class RescueAppTests
     private readonly Mock<IScriptHistory> history = new();
     private readonly Mock<IScriptReset> reset = new();
     private readonly Mock<IRepairNotes> notes = new();
+    private readonly Mock<ISnapshots> snapshots = new();
     private readonly List<Mock<IRescueConversation>> opened = [];
     private readonly List<string> said = [];
 
@@ -84,6 +85,32 @@ public sealed class RescueAppTests
         reset.Verify(r => r.Reset(It.IsAny<CancellationToken>()), Times.Once);
         Assert.Contains("Repair the ownership", string.Join('\n', console.Prompts));
         Assert.Contains("The reset could not be written down: full", console.Text);
+    }
+
+    [Fact]
+    public async Task UndoShowsWhatChangedAsksAndTellsTheAgent()
+    {
+        snapshots.Setup(s => s.List(It.IsAny<CancellationToken>())).ReturnsAsync([new Snapshot { Id = "20261213-1", Taken = DateTimeOffset.UnixEpoch, Label = "install a printer" }]);
+        snapshots.Setup(s => s.Changes("20261213-1", It.IsAny<CancellationToken>())).ReturnsAsync("package added cups");
+
+        await Run("", "/undo", "1", "n", "/undo", "", "/undo", "1", "y", "what now", "/quit");
+
+        snapshots.Verify(s => s.Restore("20261213-1", It.IsAny<CancellationToken>()), Times.Once);
+        Assert.Contains("package added cups", console.Text);
+        Assert.Contains("Restart the computer", console.Text);
+        notes.Verify(n => n.Add(It.Is<string>(text => text.Contains("install a printer")), It.IsAny<CancellationToken>()));
+        Assert.Contains("the user just ran /undo", said.Single());
+    }
+
+    [Fact]
+    public async Task UndoSaysWhenNothingWasSaved()
+    {
+        snapshots.Setup(s => s.List(It.IsAny<CancellationToken>())).ReturnsAsync([]);
+
+        await Run("", "/undo", "/quit");
+
+        Assert.Contains("There is no saved state", console.Text);
+        snapshots.Verify(s => s.Restore(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
@@ -143,7 +170,7 @@ public sealed class RescueAppTests
             console.Lines.Enqueue(line);
         }
 
-        RescueApp app = new(console, agents.Object, new AgentProviders([provider.Object]), briefings.Object, wizard.Object, menu.Object, network.Object, chat.Object, history.Object, reset.Object, notes.Object, false);
+        RescueApp app = new(console, agents.Object, new AgentProviders([provider.Object]), briefings.Object, wizard.Object, menu.Object, network.Object, chat.Object, history.Object, reset.Object, notes.Object, snapshots.Object, false);
         await app.Run().WaitAsync(TimeSpan.FromSeconds(10));
     }
 
@@ -163,7 +190,7 @@ public sealed class RescueAppTests
             console.Lines.Enqueue(line);
         }
 
-        RescueApp app = new(console, agents.Object, new AgentProviders([provider.Object]), briefings.Object, wizard.Object, menu.Object, network.Object, chat.Object, history.Object, reset.Object, notes.Object, false, shell);
+        RescueApp app = new(console, agents.Object, new AgentProviders([provider.Object]), briefings.Object, wizard.Object, menu.Object, network.Object, chat.Object, history.Object, reset.Object, notes.Object, snapshots.Object, false, shell);
         using CancellationTokenSource limit = new(TimeSpan.FromSeconds(10));
         await app.Run(limit.Token);
     }
@@ -185,7 +212,7 @@ public sealed class RescueAppTests
     {
         Mock<IAgentService> shell = Shell();
         shell.Setup(s => s.Questions(It.IsAny<CancellationToken>())).ReturnsAsync([]);
-        shell.Setup(s => s.Send("s1", "try again", null, It.IsAny<CancellationToken>())).Callback(() =>
+        shell.Setup(s => s.Send("s1", "try again", null, null, It.IsAny<CancellationToken>())).Callback(() =>
         {
             shell.Raise(s => s.Activity += null, new AgentEvent { Session = "s1", Kind = "message", Text = "It prints now." });
             shell.Raise(s => s.Activity += null, new AgentEvent { Session = "s1", Kind = "state", Working = false });

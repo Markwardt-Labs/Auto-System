@@ -46,6 +46,16 @@ internal interface IAutoSystemServices
     AutoSystem.IAgentService AgentService { get; }
 
     /// <summary>
+    /// Gets the requests the agent is asked again by itself.
+    /// </summary>
+    AutoSystem.IStandingRequests Standing { get; }
+
+    /// <summary>
+    /// Gets the saved states of the system.
+    /// </summary>
+    AutoSystem.ISnapshots Snapshots { get; }
+
+    /// <summary>
     /// Gets the network manager.
     /// </summary>
     AutoSystem.INetworkManager Network { get; }
@@ -107,6 +117,8 @@ internal sealed class AutoSystemServices : IAutoSystemServices
         Models = new AutoSystem.AgentModels(Credentials);
         Agents = stack.Agents;
         AgentService = (AutoSystem.IAgentService?)remote ?? new AutoSystem.AgentService(stack.Sessions, stack.SessionNames, stack.SessionStates, stack.Agents, questions);
+        Standing = stack.Standing;
+        Snapshots = stack.Snapshots;
         Network = new AutoSystem.NetworkManager(Runner);
         Power = new AutoSystem.PowerController(Runner);
         Orchestrator = new AutoSystem.SetupOrchestrator(new AutoSystem.SetupInstructions(Paths), new AutoSystem.SetupStateStore(Paths), Runner, new AutoSystem.ProgressEstimator(clock));
@@ -118,6 +130,12 @@ internal sealed class AutoSystemServices : IAutoSystemServices
 
     /// <inheritdoc />
     public AutoSystem.AutoSystemPaths Paths { get; }
+
+    /// <inheritdoc />
+    public AutoSystem.IStandingRequests Standing { get; }
+
+    /// <inheritdoc />
+    public AutoSystem.ISnapshots Snapshots { get; }
 
     /// <inheritdoc />
     public AutoSystem.IProcessRunner Runner { get; }

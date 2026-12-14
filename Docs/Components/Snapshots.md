@@ -1,0 +1,23 @@
+# Saved states, undo, installing and updating
+
+The agent changes the system freely, so what lets a change be taken back is below it: btrfs snapshots, made by shell scripts in the image that depend on neither `ctrl` nor the shell.
+
+## Layout
+
+The disk has the subvolumes `@` (the system), `@home`, `@data` (`/var/lib/auto-system`), `@log` and `@snapshots`. Only `@` is saved and rolled back, so going back keeps the user's files, the conversations, the standing requests and the logs. The shell's scripts are part of the system and go back with it; their history lies in `@data`.
+
+## Snapshots
+
+`/usr/libexec/auto-system/snapshot` (`take`, `list`, `changes`, `restore`) keeps the newest 20. `restore` renames the running `@` aside and puts a writable copy of the snapshot in its place, which the next start mounts; the replaced one is deleted once the computer runs the restored one. On another file system the script fails and `ISnapshots` takes and lists nothing, so nothing else depends on it.
+
+A system that no longer starts cannot run that script, so every `take` writes a GRUB entry to the boot partition that loads the newest snapshot's kernel with `auto-system.restore=<id>`, and an initramfs script does the same swap before the root is mounted. The user reaches the same from `/undo` in Rescue and from the Configuration page.
+
+## Installing
+
+The image is a system that can copy itself: `auto-system-install /dev/<disk> --erase` partitions the disk, makes the subvolumes, copies the running system with the user's files, and makes it bootable with an identity of its own. It refuses the disk it runs from. `auto-system-grow.service` grows the partition and file system at start to fill the disk, for an image written to a larger one.
+
+## Updating
+
+Everything Auto System adds is one Debian package (`auto-system`, built by `Scripts/Package.cs`), which the image installs and an installed machine is updated with: `auto-system-update <file or https address>` saves the system and installs it with apt. Where such packages are published is up to whoever distributes them.
+
+The shell's scripts belong to the user and the agent, so an update does not overwrite changed ones. The package keeps the previous shipped copy, and `merge-scripts` replaces an unchanged script, merges a changed one line by line, and, where that fails or the result does not pass `ctrl check`, keeps the machine's script, puts the new one under `/var/lib/auto-system/update` and asks the agent to merge the two.

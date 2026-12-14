@@ -78,6 +78,21 @@ SQLite (bundled in SQLitePCLRaw.lib.e_sqlite3)
   License: public domain
   Project: https://www.sqlite.org/copyright.html
 
+== .NET packages and native libraries used by the speech recognizer (auto-voice) ==
+
+Whisper.net 1.9.1, Whisper.net.Runtime 1.9.1 and Whisper.net.Runtime.Metal 1.9.1
+  License: MIT
+  Copyright: Copyright (c) 2024 sandrohanea
+  Project: https://github.com/sandrohanea/whisper.net
+
+Whisper.net.Runtime bundles whisper.cpp and ggml (MIT, Copyright (c) 2023-2024 The ggml authors). The speech
+model (OpenAI Whisper, MIT) is downloaded on the user's machine at first use and is not redistributed.
+
+Microsoft.Extensions.AI.Abstractions 10.2.0
+  License: MIT
+  Copyright: © Microsoft Corporation. All rights reserved.
+  Project: https://dot.net/
+
 == Other components ==
 
 Markwardt.LiveAi (the Live AI library, used as a NuGet package)
@@ -85,10 +100,15 @@ Markwardt.LiveAi (the Live AI library, used as a NuGet package)
   Copyright: Copyright (c) Chris Markwardt
   Project: https://github.com/Markwardt-Labs/Live-Ai
 
-.NET runtime (self-contained ctrl and auto-rescue)
+.NET runtime (self-contained ctrl, auto-rescue, auto-agent, auto-voice and auto-remote)
   License: MIT
   Copyright: Copyright (c) .NET Foundation and Contributors
   Project: https://github.com/dotnet/runtime
+
+ASP.NET Core runtime (self-contained auto-remote)
+  License: MIT
+  Copyright: Copyright (c) .NET Foundation and Contributors
+  Project: https://github.com/dotnet/aspnetcore
 
 wlroots 0.18 (linked into auto-system-compositor)
   License: MIT

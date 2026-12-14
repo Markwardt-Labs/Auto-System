@@ -483,12 +483,13 @@ Sessions stay open until closed, so a script can look at another one while an ag
 
 | Function | Description |
 | --- | --- |
-| `Sessions.List()` | *Suspends.* The stored sessions, newest first: `id`, `name` (null when the user gave none), `created` (Iso8601 text or null), `isStarted`, `completed`, `completedAt`, `working`. |
+| `Sessions.List()` | *Suspends.* The stored sessions, newest first: `id`, `name` (null when the user gave none), `created` (Iso8601 text or null), `isStarted`, `completed`, `completedAt`, `working`, `step` (what a working agent is doing right now, or null). |
 | `Sessions.Create(agent = null)` | *Suspends.* Starts a session with the agent of that identifier or the default agent, keeps it open and returns its identifier. |
 | `Sessions.Open(session)` | *Suspends.* Opens a stored session unless open and returns the `Map` of its agent or null. |
 | `Sessions.History(session, limit = 80)` | *Suspends.* The newest events of an open session, oldest first, as event maps of the kinds `input`, `message`, `toolCall`, `toolResult` and `failure`. |
 | `Sessions.Prepare()` | *Suspends.* Starts a session for the default agent ahead of the next request, and again whenever an agent finishes, so a request does not wait for the agent's process. `Create` hands it out; it is not listed until then. |
-| `Sessions.Send(session, text, note = null)` | *Suspends.* Sends a message, opening the session first and moving it out of the completed ones. The agent is told the note with the message, outside the conversation shown. |
+| `Sessions.Send(session, text, note = null, attachments = null)` | *Suspends.* Sends a message, opening the session first and moving it out of the completed ones. The agent is told the note with the message, outside the conversation shown. The attachments are file paths that go with it: pictures are shown to the agent, other files are named to it, and a missing file throws `ProcessError`. |
+| `Sessions.Retry(session, agent)` | *Suspends.* Gives the last message of the session to the agent and returns the identifier of the session that has it: the same one for an agent of the same provider, else a new one, and the old one is completed. |
 | `Sessions.Interrupt(session)` | *Suspends.* Interrupts the agent. |
 | `Sessions.Close(session)` | *Suspends.* Stops keeping the session open; it stays stored. |
 | `Sessions.Delete(session)` | *Suspends.* Deletes the session with its name and completion mark. |
@@ -498,8 +499,14 @@ Sessions stay open until closed, so a script can look at another one while an ag
 | `Sessions.Agent(session)` | *Suspends.* The `Map` of the agent a session runs with (the default agent when unknown) or null. |
 | `Sessions.SwitchAgent(session, agent)` | *Suspends.* Runs an open session with another agent of the same provider; another provider throws `ProcessError`. |
 | `Sessions.IsWorking(session)` | Whether the agent of an open session is working. |
-| `Sessions.Events(session = null)` | A `Stream` of the live events of one or every open session: `session`, `kind` (`delta`, `message`, `input`, `toolCall`, `toolResult`, `failure`, `state`, `interrupted`, `escalated` when a large request goes on at high effort, `resumed` when work that a restart cut off goes on, or `reconnected`, with an empty `session`, when the service was lost for a while and what is shown has to be read again) and the fields the kind uses (`text`, `id`, `name`, `input`, `output`, `isError`, `working`). |
+| `Sessions.Events(session = null)` | A `Stream` of the live events of one or every open session: `session`, `kind` (`delta`, `message`, `input`, `toolCall`, `toolResult`, `failure`, `state`, `interrupted`, `escalated` when a large request goes on at high effort, `resumed` when work that a restart cut off goes on, or `reconnected`, with an empty `session`, when the service was lost for a while and what is shown has to be read again) and the fields the kind uses (`text`, `id`, `name`, `input`, `output`, `isError`, `working`, and on a `failure` `reason`: `signIn`, `limit`, `offline` or null). |
 | `Sessions.Changes()` | A `Stream` of `Map`s with `session`, one whenever a session was created, renamed, completed, reopened or deleted (an empty `session` after a lost connection). |
+| `Sessions.Standing()` | *Suspends.* The requests the agent is asked again by itself: `id`, `request`, `trigger`, `enabled`, `lastRun` (Iso8601 text or null), `lastSession`. |
+| `Sessions.AddStanding(request, trigger)` | *Suspends.* Arranges one and returns its number. A trigger is `every 30m` (or `2h`, `1d`), `daily 03:00`, `weekly sun 03:00`, `boot`, `service-failed`, `disk-low 10`, `drive-added [LABEL]` or `file-changes /path`; another text throws `ProcessError`. |
+| `Sessions.RemoveStanding(id)`, `Sessions.EnableStanding(id, enabled)` | *Suspends.* Removes one, or turns it on or off. |
+| `Sessions.Snapshots()` | *Suspends.* The saved states of the system, newest first: `id`, `taken` (Iso8601 text), `label`, `session` (or null). Empty on a system without snapshots. |
+| `Sessions.Altered(snapshot)` | *Suspends.* What changed since a snapshot (packages, system settings, shell scripts), as text. |
+| `Sessions.Undo(snapshot)` | *Suspends.* Makes the next start use the system as saved; the user's files stay. |
 
 ### Agents, providers and questions
 

@@ -167,6 +167,7 @@ internal sealed class AgentValues(IJsonFormat json) : IAgentValues
             ["output"] = agentEvent.Output,
             ["isError"] = agentEvent.IsError,
             ["working"] = agentEvent.Working,
+            ["reason"] = agentEvent.Reason,
         };
 
     /// <inheritdoc />

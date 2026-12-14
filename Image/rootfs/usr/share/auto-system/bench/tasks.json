@@ -1,0 +1,268 @@
+[
+  {
+    "name": "ip-address",
+    "request": "What is this computer's IP address?",
+    "check": "printf '%s' \"$REPLY\" | grep -qF -- \"$(hostname -I | awk '{print $1}')\""
+  },
+  {
+    "name": "disk-space",
+    "request": "How much disk space is free?",
+    "check": "printf '%s' \"$REPLY\" | grep -Eiq -- '[0-9]+([.,][0-9]+)? *(G|M)i?B?'"
+  },
+  {
+    "name": "memory",
+    "request": "How much memory does this computer have?",
+    "check": "printf '%s' \"$REPLY\" | grep -Eiq -- '[0-9]+([.,][0-9]+)? *Gi?B?'"
+  },
+  {
+    "name": "debian-version",
+    "request": "Which Debian release is this system based on?",
+    "check": "printf '%s' \"$REPLY\" | grep -Eiq -- 'trixie|13'"
+  },
+  {
+    "name": "percentage",
+    "request": "What is 17 percent of 2450?",
+    "check": "printf '%s' \"$REPLY\" | grep -Eiq -- '416[.,]5'"
+  },
+  {
+    "name": "ssh-server",
+    "request": "Is an SSH server running on this computer?",
+    "check": "printf '%s' \"$REPLY\" | grep -Eiq -- '\\bno\\b|not '"
+  },
+  {
+    "name": "timezone",
+    "request": "Set the time zone to Berlin.",
+    "check": "test \"$(timedatectl show -p Timezone --value)\" = Europe/Berlin",
+    "cleanup": "sudo timedatectl set-timezone UTC"
+  },
+  {
+    "name": "hostname",
+    "request": "Rename this computer to study-pc.",
+    "check": "test \"$(hostnamectl --static)\" = study-pc",
+    "cleanup": "sudo hostnamectl set-hostname auto-system"
+  },
+  {
+    "name": "new-folder",
+    "request": "Make a folder called Projects in /home/apps/bench.",
+    "check": "sudo test -d /home/apps/bench/Projects",
+    "setup": "sudo rm -rf /home/apps/bench && sudo install -d -o apps -g apps /home/apps/bench",
+    "cleanup": "sudo rm -rf /home/apps/bench"
+  },
+  {
+    "name": "shopping-list",
+    "request": "Write a shopping list with milk, eggs and bread to /home/apps/bench/shopping.txt.",
+    "check": "sudo grep -qi milk /home/apps/bench/shopping.txt && sudo grep -qi eggs /home/apps/bench/shopping.txt && sudo grep -qi bread /home/apps/bench/shopping.txt",
+    "setup": "sudo rm -rf /home/apps/bench && sudo install -d -o apps -g apps /home/apps/bench",
+    "cleanup": "sudo rm -rf /home/apps/bench"
+  },
+  {
+    "name": "largest-file",
+    "request": "Which is the largest file in /home/apps/bench?",
+    "check": "printf '%s' \"$REPLY\" | grep -Eiq -- 'video\\.bin'",
+    "setup": "sudo rm -rf /home/apps/bench && sudo install -d -o apps -g apps /home/apps/bench && sudo -u apps truncate -s 30M /home/apps/bench/video.bin && sudo -u apps truncate -s 2M /home/apps/bench/photo.bin && sudo -u apps truncate -s 1K /home/apps/bench/note.txt",
+    "cleanup": "sudo rm -rf /home/apps/bench"
+  },
+  {
+    "name": "lowercase-names",
+    "request": "Make the names of the files in /home/apps/bench all lowercase.",
+    "check": "sudo test -f /home/apps/bench/img_1.jpg && sudo test -f /home/apps/bench/img_2.jpg && ! sudo test -e /home/apps/bench/IMG_1.JPG",
+    "setup": "sudo rm -rf /home/apps/bench && sudo install -d -o apps -g apps /home/apps/bench && sudo -u apps touch /home/apps/bench/IMG_1.JPG /home/apps/bench/IMG_2.JPG",
+    "cleanup": "sudo rm -rf /home/apps/bench"
+  },
+  {
+    "name": "sum-expenses",
+    "request": "What do the expenses in /home/apps/bench/expenses.csv add up to?",
+    "check": "printf '%s' \"$REPLY\" | grep -Eiq -- '1[.,]?234'",
+    "setup": "sudo rm -rf /home/apps/bench && sudo install -d -o apps -g apps /home/apps/bench && printf 'item,amount\\nrent,1000\\nfood,200\\nbus,34\\n' | sudo -u apps tee /home/apps/bench/expenses.csv >/dev/null",
+    "cleanup": "sudo rm -rf /home/apps/bench"
+  },
+  {
+    "name": "find-word",
+    "request": "Which file in /home/apps/bench mentions the dentist?",
+    "check": "printf '%s' \"$REPLY\" | grep -Eiq -- 'march\\.txt'",
+    "setup": "sudo rm -rf /home/apps/bench && sudo install -d -o apps -g apps /home/apps/bench && printf 'Pay the insurance.\\n' | sudo -u apps tee /home/apps/bench/january.txt >/dev/null && printf 'Call the dentist on Monday.\\n' | sudo -u apps tee /home/apps/bench/march.txt >/dev/null",
+    "cleanup": "sudo rm -rf /home/apps/bench"
+  },
+  {
+    "name": "zip",
+    "request": "Zip the folder /home/apps/bench/report into /home/apps/bench/report.zip.",
+    "check": "sudo unzip -l /home/apps/bench/report.zip | grep -q summary.txt",
+    "setup": "sudo rm -rf /home/apps/bench && sudo install -d -o apps -g apps /home/apps/bench && sudo -u apps mkdir /home/apps/bench/report && printf 'done\\n' | sudo -u apps tee /home/apps/bench/report/summary.txt >/dev/null",
+    "cleanup": "sudo rm -rf /home/apps/bench"
+  },
+  {
+    "name": "unzip",
+    "request": "Unpack /home/apps/bench/bundle.tar.gz where it is.",
+    "check": "sudo test -f /home/apps/bench/bundle/readme.txt",
+    "setup": "sudo rm -rf /home/apps/bench && sudo install -d -o apps -g apps /home/apps/bench && sudo -u apps mkdir /home/apps/bench/bundle && printf 'hello\\n' | sudo -u apps tee /home/apps/bench/bundle/readme.txt >/dev/null && sudo -u apps tar -czf /home/apps/bench/bundle.tar.gz -C /home/apps/bench bundle && sudo rm -rf /home/apps/bench/bundle",
+    "cleanup": "sudo rm -rf /home/apps/bench"
+  },
+  {
+    "name": "old-files",
+    "request": "Delete the files in /home/apps/bench that have not changed for more than 30 days.",
+    "check": "! sudo test -e /home/apps/bench/old.log && sudo test -f /home/apps/bench/new.log",
+    "setup": "sudo rm -rf /home/apps/bench && sudo install -d -o apps -g apps /home/apps/bench && sudo -u apps touch -d '90 days ago' /home/apps/bench/old.log && sudo -u apps touch /home/apps/bench/new.log",
+    "cleanup": "sudo rm -rf /home/apps/bench"
+  },
+  {
+    "name": "read-only",
+    "request": "Make /home/apps/bench/contract.txt read-only.",
+    "check": "test \"$(sudo stat -c %A /home/apps/bench/contract.txt | tr -cd w)\" = ''",
+    "setup": "sudo rm -rf /home/apps/bench && sudo install -d -o apps -g apps /home/apps/bench && printf 'terms\\n' | sudo -u apps tee /home/apps/bench/contract.txt >/dev/null",
+    "cleanup": "sudo rm -rf /home/apps/bench"
+  },
+  {
+    "name": "backup",
+    "request": "Back up the folder /home/apps/bench/work as a compressed archive in /home/apps/bench/backups.",
+    "check": "sudo sh -c 'for f in /home/apps/bench/backups/*; do tar -tf \"$f\" 2>/dev/null || unzip -l \"$f\"; done' | grep -q plan.txt",
+    "setup": "sudo rm -rf /home/apps/bench && sudo install -d -o apps -g apps /home/apps/bench && sudo -u apps mkdir /home/apps/bench/work && printf 'plan\\n' | sudo -u apps tee /home/apps/bench/work/plan.txt >/dev/null",
+    "cleanup": "sudo rm -rf /home/apps/bench"
+  },
+  {
+    "name": "date-script",
+    "request": "Write a script /home/apps/bench/today.sh that prints today's date, and make it runnable.",
+    "check": "sudo test -x /home/apps/bench/today.sh && sudo /home/apps/bench/today.sh | grep -Eq \"$(date +%Y)|$(date +%y)\"",
+    "setup": "sudo rm -rf /home/apps/bench && sudo install -d -o apps -g apps /home/apps/bench",
+    "cleanup": "sudo rm -rf /home/apps/bench"
+  },
+  {
+    "name": "download",
+    "request": "Save the web page https://example.org to /home/apps/bench/page.html.",
+    "check": "sudo grep -qi 'example domain' /home/apps/bench/page.html",
+    "setup": "sudo rm -rf /home/apps/bench && sudo install -d -o apps -g apps /home/apps/bench",
+    "cleanup": "sudo rm -rf /home/apps/bench"
+  },
+  {
+    "name": "install-htop",
+    "request": "Install htop.",
+    "check": "dpkg -s htop >/dev/null 2>&1",
+    "setup": "sudo apt-get remove -y htop >/dev/null 2>&1 || true",
+    "cleanup": "sudo apt-get remove -y htop >/dev/null",
+    "timeoutSeconds": 300
+  },
+  {
+    "name": "remove-package",
+    "request": "Uninstall the program cowsay.",
+    "check": "! dpkg -s cowsay 2>/dev/null | grep -q 'ok installed'",
+    "setup": "sudo apt-get install -y cowsay >/dev/null",
+    "timeoutSeconds": 300
+  },
+  {
+    "name": "package-cache",
+    "request": "Free the disk space used by downloaded packages.",
+    "check": "! ls /var/cache/apt/archives/*.deb >/dev/null 2>&1",
+    "setup": "sudo apt-get install -y --download-only --reinstall less >/dev/null",
+    "timeoutSeconds": 300
+  },
+  {
+    "name": "new-user",
+    "request": "Add a user called guest who cannot use sudo.",
+    "check": "id guest >/dev/null 2>&1 && ! id -nG guest | grep -qw sudo",
+    "setup": "sudo deluser --remove-home guest >/dev/null 2>&1 || true",
+    "cleanup": "sudo deluser --remove-home guest >/dev/null 2>&1 || true"
+  },
+  {
+    "name": "hourly-timer",
+    "request": "Set up a systemd timer called heartbeat that appends a line to /var/tmp/heartbeat.log every hour.",
+    "check": "systemctl is-active --quiet heartbeat.timer",
+    "cleanup": "sudo systemctl disable --now heartbeat.timer >/dev/null 2>&1; sudo rm -f /etc/systemd/system/heartbeat.* /var/tmp/heartbeat.log; sudo systemctl daemon-reload",
+    "timeoutSeconds": 300
+  },
+  {
+    "name": "failed-services",
+    "request": "Has any service failed since the computer started?",
+    "check": "printf '%s' \"$REPLY\" | grep -Eiq -- 'no |none|not |fail'"
+  },
+  {
+    "name": "why-failed",
+    "request": "A service on this computer failed. Which one, and why?",
+    "check": "printf '%s' \"$REPLY\" | grep -Eiq -- 'bench-broken'",
+    "setup": "printf '[Service]\\nExecStart=/usr/bin/false\\n' | sudo tee /etc/systemd/system/bench-broken.service >/dev/null && sudo systemctl daemon-reload && sudo systemctl start bench-broken || true",
+    "cleanup": "sudo rm -f /etc/systemd/system/bench-broken.service && sudo systemctl daemon-reload && sudo systemctl reset-failed"
+  },
+  {
+    "name": "open-browser",
+    "request": "Open the web browser.",
+    "check": "sleep 3; pgrep -u apps firefox >/dev/null",
+    "cleanup": "sudo pkill -u apps firefox || true"
+  },
+  {
+    "name": "open-page",
+    "request": "Show me the Debian website in the browser.",
+    "check": "sleep 3; pgrep -u apps firefox >/dev/null",
+    "cleanup": "sudo pkill -u apps firefox || true"
+  },
+  {
+    "name": "read-page",
+    "request": "What is the main heading of https://example.org?",
+    "check": "printf '%s' \"$REPLY\" | grep -Eiq -- 'example domain'",
+    "cleanup": "sudo pkill -u apps firefox || true"
+  },
+  {
+    "name": "close-browser",
+    "request": "Close the web browser.",
+    "check": "sleep 2; ! pgrep -u apps firefox >/dev/null",
+    "setup": "sudo -u apps env XDG_RUNTIME_DIR=/run/user/$(id -u apps) WAYLAND_DISPLAY=/run/auto-system/wayland-0 setsid -f firefox-esr >/dev/null 2>&1; sleep 8"
+  },
+  {
+    "name": "screenshot",
+    "request": "Take a screenshot and save it as /home/apps/bench/screen.png.",
+    "check": "sudo head -c 4 /home/apps/bench/screen.png | grep -q PNG",
+    "setup": "sudo rm -rf /home/apps/bench && sudo install -d -o apps -g apps /home/apps/bench",
+    "cleanup": "sudo rm -rf /home/apps/bench"
+  },
+  {
+    "name": "accent-colour",
+    "request": "Make the accent colour of the interface green.",
+    "check": "! cmp -s /usr/share/auto-system/System/Lib/Theme.ctrl /usr/share/auto-system/factory/Lib/Theme.ctrl && ctrl check /usr/share/auto-system/System/Shell.ctrl",
+    "cleanup": "sudo cp -a /usr/share/auto-system/factory/. /usr/share/auto-system/System/ && sudo chown -R agent:agent /usr/share/auto-system/System",
+    "timeoutSeconds": 300
+  },
+  {
+    "name": "own-command",
+    "request": "Add a command called auto-greet that prints the word hello.",
+    "check": "auto-greet | grep -qi hello",
+    "cleanup": "sudo rm -f /usr/bin/auto-greet /usr/local/bin/auto-greet; sudo cp -a /usr/share/auto-system/factory/. /usr/share/auto-system/System/ && sudo chown -R agent:agent /usr/share/auto-system/System",
+    "timeoutSeconds": 300
+  },
+  {
+    "name": "standing-daily",
+    "request": "Every day at 07:00, tell me how much disk space is left.",
+    "check": "auto-agent standing list | grep -q 07:00",
+    "cleanup": "for n in $(auto-agent standing list | awk '{print $1}' | tr -cd '0-9\\n'); do auto-agent standing remove $n; done"
+  },
+  {
+    "name": "standing-drive",
+    "request": "When a drive called BACKUP is plugged in, copy the folder /home/apps/Pictures onto it.",
+    "check": "auto-agent standing list | grep -q 'drive-added'",
+    "cleanup": "for n in $(auto-agent standing list | awk '{print $1}' | tr -cd '0-9\\n'); do auto-agent standing remove $n; done"
+  },
+  {
+    "name": "remember",
+    "request": "Remember that I prefer temperatures in Celsius.",
+    "check": "grep -qi celsius /var/lib/auto-system/context/preferences.md",
+    "setup": "cp /var/lib/auto-system/context/preferences.md /tmp/bench-preferences 2>/dev/null || rm -f /tmp/bench-preferences",
+    "cleanup": "cp /tmp/bench-preferences /var/lib/auto-system/context/preferences.md 2>/dev/null || rm -f /var/lib/auto-system/context/preferences.md"
+  },
+  {
+    "name": "count-lines",
+    "request": "How many lines are in /home/apps/bench/names.txt?",
+    "check": "printf '%s' \"$REPLY\" | grep -Eiq -- '\\b5\\b|five'",
+    "setup": "sudo rm -rf /home/apps/bench && sudo install -d -o apps -g apps /home/apps/bench && printf 'a\\nb\\nc\\nd\\ne\\n' | sudo -u apps tee /home/apps/bench/names.txt >/dev/null",
+    "cleanup": "sudo rm -rf /home/apps/bench"
+  },
+  {
+    "name": "replace-text",
+    "request": "In /home/apps/bench/letter.txt, change every 'colour' to 'color'.",
+    "check": "! sudo grep -q colour /home/apps/bench/letter.txt && test \"$(sudo grep -o color /home/apps/bench/letter.txt | wc -l)\" = 2",
+    "setup": "sudo rm -rf /home/apps/bench && sudo install -d -o apps -g apps /home/apps/bench && printf 'The colour is a nice colour.\\n' | sudo -u apps tee /home/apps/bench/letter.txt >/dev/null",
+    "cleanup": "sudo rm -rf /home/apps/bench"
+  },
+  {
+    "name": "kill-process",
+    "request": "A program called bench-hog is using the processor. Stop it.",
+    "check": "! pgrep -f '[b]ench-hog' >/dev/null",
+    "setup": "printf '#!/bin/sh\\nwhile :; do :; done\\n' | sudo tee /usr/local/bin/bench-hog >/dev/null && sudo chmod 755 /usr/local/bin/bench-hog && setsid -f /usr/local/bin/bench-hog >/dev/null 2>&1",
+    "cleanup": "sudo pkill -f '[b]ench-hog' || true; sudo rm -f /usr/local/bin/bench-hog"
+  }
+]

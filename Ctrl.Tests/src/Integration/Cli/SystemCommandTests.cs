@@ -123,7 +123,7 @@ public sealed class SystemCommandTests : IAsyncLifetime
     [Fact]
     public async Task EveryCommandHasTheSameFirstLineAndExplainsItself()
     {
-        Assert.Equal(12, commands.Length);
+        Assert.Equal(13, commands.Length);
         foreach (string command in commands)
         {
             Assert.Equal(firstLine, File.ReadLines(command).First());

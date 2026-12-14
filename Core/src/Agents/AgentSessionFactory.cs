@@ -66,7 +66,9 @@ public sealed class AgentSessionFactory(
     IAppTools appTools,
     ISessionStates states,
     IContextFolder context,
-    IAgentExtensions? extensions = null) : IAgentSessionFactory
+    IAgentExtensions? extensions = null,
+    IReadOnlyList<IAgentToolSource>? sources = null,
+    ISnapshots? snapshots = null) : IAgentSessionFactory
 {
     private readonly ConcurrentDictionary<string, Lazy<IPromptProvider>> tools = new();
     private readonly ConcurrentDictionary<string, bool> continuations = new();
@@ -288,6 +290,11 @@ public sealed class AgentSessionFactory(
             "large_task",
             "Gives you more time to think for work that is large or complex. Call it first, before doing anything else, when the request means writing or changing scripts, code or configuration files, installing or removing software, finding the cause of a fault, or anything that needs a plan or more than a few steps. Do not call it for quick, simple requests: opening an application or a folder, changing the volume, wallpaper, a monitor or the network, closing or arranging windows, or answering a question.",
             async (_, cancellation) => await StartLargeTask(session, cancellation)));
+        foreach (PromptTool tool in (sources ?? []).SelectMany(source => source.Create(session.Id)))
+        {
+            configuration.Tools.Add(tool);
+        }
+
         foreach (PromptTool tool in extensions is null ? [] : await extensions.Tools(cancellation))
         {
             configuration.Tools.Add(tool);
@@ -336,6 +343,12 @@ public sealed class AgentSessionFactory(
 
     private async Task<LargeTaskOutput> StartLargeTask(IPromptSession session, CancellationToken cancellation = default)
     {
+        // Large work is what breaks things, so the system as it is now is kept to go back to.
+        if (snapshots is not null)
+        {
+            await snapshots.Take("large work", session.Id, cancellation);
+        }
+
         if (!HasEffortTiers(session.Configuration.Model) || await states.IsEscalated(session.Id, cancellation))
         {
             return new LargeTaskOutput("Go on with the work.");

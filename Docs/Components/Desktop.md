@@ -40,6 +40,10 @@ Arguments are converted by introspection: the object is introspected (cached for
 
 The AT-SPI backend asks the session bus for the accessibility bus address, then talks to applications over it through the same client. Applications are the children of the registry root, and this runtime's own process is excluded by the connection's process id. `Find` walks breadth first from every application or a given element, bounded to 4000 nodes and 30 levels so a huge tree cannot hang a call, and returns the first match or all of them. An element is a bus name and an object path, so it can go stale: when the application or object is gone, a call on it fails with `NotFoundError`. Password fields are recognized by role (`IsPassword`).
 
+## Operating other programs
+
+`auto-accessibility` (a script over the `Accessibility` namespace) is how the agent reads and presses the controls of the running programs. Their session bus belongs to the applications' user, so the command runs itself again as that user. Programs are started with the variables that make GTK and Qt expose their controls.
+
 ## Launching applications
 
 `Desktop.Applications` reads `.desktop` entries from the XDG data directories, with localized names, and hides entries that are hidden, marked `NoDisplay`, restricted to another desktop or whose `TryExec` program is missing. The list is cached for five seconds. A script launches an entry by identifier only. The `Exec` line is parsed into an argument vector following the specification (quoting, `%c`, `%k`, `%i`, and the file and URL field codes dropped), resolved against `PATH`, and passed as positional parameters to a fixed wrapper script whose only job is to detach the child. No script-supplied text is ever interpreted by a shell. Entries marked `Terminal` run inside the first available terminal emulator, and entries that only offer D-Bus activation use `org.freedesktop.Application.Activate`. Matching a window back to an entry uses the window class, the entry's startup class and the program name.

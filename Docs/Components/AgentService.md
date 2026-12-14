@@ -14,6 +14,18 @@ The service is C# built into the image and depends only on `Core`, so no edit of
 
 A Unix socket that only the `agent` account can open, one JSON object per line. A request has `cmd` and `id`; its response has `id`, `ok` and `result`, or `error` and `kind` (`notFound` or `failed`). Events (`activity`, `session`, `questions`) are pushed to every client. `hello` comes first and compares protocol versions, `cancel` withdraws a request that is still running, and `ask` runs until the question is answered. A client takes up a lost connection while something listens to it, then raises `reconnected` so that pages read again what they missed.
 
+## What goes with a request
+
+The service adds, as notes outside the shown conversation, what the sender said about the computer and what the other sessions at work are doing, since they share it. Attached pictures are given to the agent as pictures; other files are named to it. A `failure` event says why when the user can act on it (`signin`, `limit`, `offline`), sorted from the tool's message, and `Retry` hands the last message to another agent: in the same conversation when it runs on the same provider, else in a new one. Before large work, and before more work of a session that does large work, the system is saved (where it can be), so that the work can be undone.
+
+## Standing requests
+
+`standing.json` holds requests the agent is asked again by itself: at times, at boot, when a service fails, the disk runs low, a drive is plugged in or a file changes. The service looks every few seconds and gives a due one a new session of its own, never a second while the last still works. The user, the shell, the command line and the agent (the `standing_requests` tool) all arrange them. None exist by default.
+
+## The agent's browser
+
+The `browser` tool drives a Firefox of the agent's own, run as the applications' user with a profile of its own and visible to the user, over WebDriver BiDi on a local port. It reads a page as text with numbered elements that `click` and `type` name. It is signed in to nothing until the user signs in there, and the user's own browser is left alone. Other programs are operated through their accessibility interface with `auto-accessibility`.
+
 ## Restarts
 
 - The sessions at work are recorded in `turns.json`. On start each is told that its turn was cut off and goes on, at most three times in a row, so that a request that itself brings the service down ends.
@@ -39,4 +51,8 @@ Read for every session from `extensions/` in the data folder: `instructions.md` 
 
 ## Command line
 
-`auto-agent` without `serve` is a client: it lists, starts, follows, stops and removes sessions, shows and answers questions, and `ask` puts a question to the user from any script. `--help` lists the forms.
+`auto-agent` without `serve` is a client: it lists, starts, follows, stops and removes sessions, shows and answers questions, arranges standing requests, and `ask` puts a question to the user from any script. `--help` lists the forms.
+
+## Benchmark
+
+`auto-agent bench <tasks.json>` measures how well and how fast an agent does everyday requests, by really doing them: each task prepares the computer, sends the request to a new session, then checks the end state (and the reply) with a shell command and cleans up. A question is answered with "nobody can answer", and a task that asked passes only as `asked`. `--dry-run` uses no agent and finds checks that succeed though nothing was done. The tasks ship in `/usr/share/auto-system/bench/tasks.json`; they change the computer, so run them on a throwaway one (`Scripts/Benchmark.cs` does, in a VM).

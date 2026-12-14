@@ -76,8 +76,12 @@ public sealed class RemoteAgentService(string socketPath, bool isInterface = fal
         => await Call<List<AgentEvent>>("history", new() { ["session"] = id, ["limit"] = limit }, cancellation);
 
     /// <inheritdoc />
-    public Task Send(string id, string text, string? note = null, CancellationToken cancellation = default)
-        => Call("send", new() { ["session"] = id, ["text"] = text, ["note"] = note }, cancellation);
+    public Task Send(string id, string text, string? note = null, IReadOnlyList<string>? attachments = null, CancellationToken cancellation = default)
+        => Call("send", new() { ["session"] = id, ["text"] = text, ["note"] = note, ["attachments"] = attachments is null ? null : new JsonArray([.. attachments.Select(path => (JsonNode?)JsonValue.Create(path))]) }, cancellation);
+
+    /// <inheritdoc />
+    public Task<string> Retry(string id, string agentId, CancellationToken cancellation = default)
+        => Call<string>("retry", new() { ["session"] = id, ["agent"] = agentId }, cancellation);
 
     /// <inheritdoc />
     public Task Interrupt(string id, CancellationToken cancellation = default)

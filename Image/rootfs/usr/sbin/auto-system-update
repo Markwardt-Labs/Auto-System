@@ -1,0 +1,27 @@
+#!/bin/sh
+# Installs a newer Auto System package over this one. The system is saved first, so that it can be undone, and the
+# shell scripts that were changed on this machine are merged with the new ones.
+#   sudo auto-system-update <package.deb or https address of one>
+set -eu
+
+fail() {
+	echo "$1" >&2
+	exit 1
+}
+
+[ "$(id -u)" = 0 ] || fail "Run it with sudo."
+[ $# = 1 ] || fail "usage: auto-system-update <package.deb or https address>"
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+chmod 755 "$work"
+case $1 in
+	https://*) curl -fsSL --proto '=https' -o "$work/auto-system.deb" "$1" || fail "The package could not be downloaded." ;;
+	*) cp -- "$1" "$work/auto-system.deb" || fail "There is no file $1." ;;
+esac
+[ "$(dpkg-deb -f "$work/auto-system.deb" Package)" = auto-system ] || fail "$1 is not an Auto System package."
+
+/usr/libexec/auto-system/snapshot take "before updating Auto System" >/dev/null 2>&1 || echo "The system could not be saved first; updating without a way back." >&2
+apt-get update || echo "The package lists could not be refreshed." >&2
+DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold --allow-downgrades "$work/auto-system.deb"
+echo "Updated. Restart the computer to run the new version."

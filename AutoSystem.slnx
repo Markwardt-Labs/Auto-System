@@ -1,8 +1,10 @@
 <Solution>
   <Project Path="Core/Core.csproj" />
   <Project Path="Ctrl/Ctrl.csproj" />
+  <Project Path="Remote/Remote.csproj" />
   <Project Path="Rescue/Rescue.csproj" />
   <Project Path="Service/Service.csproj" />
   <Project Path="Tests/Tests.csproj" />
   <Project Path="Ctrl.Tests/Ctrl.Tests.csproj" />
+  <Project Path="Voice/Voice.csproj" />
 </Solution>

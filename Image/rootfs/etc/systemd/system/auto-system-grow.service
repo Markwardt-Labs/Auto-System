@@ -1,0 +1,13 @@
+[Unit]
+Description=Make the root file system fill the disk
+DefaultDependencies=no
+After=systemd-remount-fs.service
+Before=local-fs.target shutdown.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/auto-system/grow
+
+[Install]
+WantedBy=local-fs.target

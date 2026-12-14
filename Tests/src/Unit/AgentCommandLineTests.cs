@@ -27,7 +27,7 @@ public sealed class AgentCommandLineTests
     public async Task ANewRequestStartsASessionAndWaitingPrintsTheReplies()
     {
         service.Setup(item => item.Create(null, It.IsAny<CancellationToken>())).ReturnsAsync("s1");
-        service.Setup(item => item.Send("s1", "open notes", null, It.IsAny<CancellationToken>()))
+        service.Setup(item => item.Send("s1", "open notes", null, null, It.IsAny<CancellationToken>()))
             .Callback(() =>
             {
                 service.Raise(item => item.QuestionsChanged += null, (IReadOnlyList<PendingQuestion>)[new PendingQuestion(4, "Which notes?", DateTimeOffset.UnixEpoch, "s1")]);
@@ -74,7 +74,7 @@ public sealed class AgentCommandLineTests
         Assert.Equal(0, await Run("delete", "s1"));
 
         Assert.Equal("> hi\n  $ ls\n", output.ToString());
-        service.Verify(item => item.Send("s1", "more", null, It.IsAny<CancellationToken>()));
+        service.Verify(item => item.Send("s1", "more", null, null, It.IsAny<CancellationToken>()));
         service.Verify(item => item.Interrupt("s1", It.IsAny<CancellationToken>()));
         service.Verify(item => item.Complete("s1", It.IsAny<CancellationToken>()));
         service.Verify(item => item.Delete("s1", It.IsAny<CancellationToken>()));

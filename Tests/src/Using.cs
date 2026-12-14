@@ -13,3 +13,5 @@ global using Moq;
 global using Xunit;
 global using System.IO.Compression;
 global using Markwardt.AutoSystem.Service;
+global using Markwardt.AutoSystem.Remote;
+global using Markwardt.AutoSystem.Voice;

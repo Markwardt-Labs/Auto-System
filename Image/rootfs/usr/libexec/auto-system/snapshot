@@ -1,0 +1,135 @@
+#!/bin/sh
+# Saved states of the system: read-only btrfs snapshots of the root subvolume (@). The user's files, the agent's
+# data and the logs are subvolumes of their own, so going back leaves them as they are.
+#   snapshot take <label> [session]    snapshot list    snapshot changes <id>    snapshot restore <id>
+# A line of take and list is "id<tab>unix time<tab>session<tab>label".
+set -eu
+
+top=/run/auto-system-btrfs
+keep=20
+esp=${AUTOSYS_ESP:-/boot/efi}
+
+fail() {
+	echo "$1" >&2
+	exit 1
+}
+
+[ "$(id -u)" = 0 ] || fail "Only root can work with snapshots."
+[ "$(findmnt -no FSTYPE /)" = btrfs ] || fail "The root file system is not btrfs, so there are no snapshots."
+device=$(findmnt -no SOURCE / | sed 's/\[.*//')
+
+mkdir -p "$top"
+exec 9> "$top.lock"
+flock 9
+mountpoint -q "$top" || mount -t btrfs -o subvolid=5 "$device" "$top"
+trap 'umount "$top" 2>/dev/null || true' EXIT
+store=$top/@snapshots
+[ -d "$store" ] || btrfs subvolume create "$store" >/dev/null
+
+# Newest first.
+ids() {
+	ls "$store" 2>/dev/null | grep -E '^[0-9]+-[0-9]+$' | sort -t- -k1,1nr -k2,2nr || true
+}
+
+describe() {
+	printf '%s\t%s\n' "$1" "$(cat "$store/$1.info")"
+}
+
+known() {
+	case $1 in
+		*[!0-9-]* | '') fail "There is no snapshot '$1'." ;;
+	esac
+	[ -d "$store/$1" ] && [ -f "$store/$1.info" ] || fail "There is no snapshot '$1'."
+}
+
+# The boot menu entry that goes back to the newest snapshot, for a system that no longer starts. It loads the kernel
+# of the snapshot, and the initramfs script swaps the subvolumes before the root is mounted.
+boot_entry() {
+	mountpoint -q "$esp" || return 0
+	id=$(ids | head -n 1)
+	kernel=
+	[ -n "$id" ] && kernel=$(ls "$store/$id"/boot/vmlinuz-* 2>/dev/null | sort -V | tail -n 1)
+	if [ -z "$kernel" ]; then
+		# Left in place when empty, because GRUB complains about a file it looks for and does not find.
+		: > "$esp/auto-system-undo.cfg"
+		return 0
+	fi
+	version=${kernel##*/vmlinuz-}
+	uuid=$(blkid -s UUID -o value "$device")
+	when=$(date -d "@$(cut -f1 "$store/$id.info")" '+%Y-%m-%d %H:%M')
+	cat > "$esp/auto-system-undo.cfg.new" <<CFG
+menuentry 'Auto System (undo: put the system back to $when)' --id auto-system-undo {
+	search --no-floppy --fs-uuid --set=root $uuid
+	linux /@snapshots/$id/boot/vmlinuz-$version root=UUID=$uuid ro rootflags=subvol=@ auto-system.restore=$id quiet
+	initrd /@snapshots/$id/boot/initrd.img-$version
+}
+CFG
+	mv "$esp/auto-system-undo.cfg.new" "$esp/auto-system-undo.cfg"
+}
+
+prune() {
+	ids | tail -n +$((keep + 1)) | while read -r old; do
+		btrfs subvolume delete "$store/$old" >/dev/null
+		rm -f "$store/$old.info"
+	done
+	# A root that a restore replaced is kept until the computer runs the restored one.
+	current=$(findmnt -no FSROOT /)
+	for replaced in "$top"/@replaced-*; do
+		[ -d "$replaced" ] && [ "/${replaced##*/}" != "$current" ] && btrfs subvolume delete "$replaced" >/dev/null 2>&1 || true
+	done
+}
+
+case ${1:-} in
+	take)
+		label=$(printf '%s' "${2:-}" | tr '\t\n' '  ' | cut -c1-120)
+		session=$(printf '%s' "${3:-}" | tr '\t\n' '  ')
+		now=$(date +%s)
+		number=1
+		while [ -e "$store/$now-$number" ]; do
+			number=$((number + 1))
+		done
+		id=$now-$number
+		btrfs subvolume snapshot -r / "$store/$id" >/dev/null
+		printf '%s\t%s\t%s\n' "$now" "$session" "$label" > "$store/$id.info"
+		prune
+		boot_entry
+		describe "$id"
+		;;
+	list)
+		ids | while read -r id; do
+			[ -f "$store/$id.info" ] && describe "$id"
+		done
+		;;
+	changes)
+		known "${2:-}"
+		was=$store/$2
+		old=$(mktemp)
+		new=$(mktemp)
+		dpkg-query --admindir="$was/var/lib/dpkg" -W -f='${db:Status-Status} ${binary:Package} ${Version}\n' | awk '$1 == "installed" { print $2, $3 }' | sort > "$old"
+		dpkg-query -W -f='${db:Status-Status} ${binary:Package} ${Version}\n' | awk '$1 == "installed" { print $2, $3 }' | sort > "$new"
+		awk 'NR == FNR { had[$1] = $2; next }
+			{ has[$1] = 1; if (!($1 in had)) print "installed " $1 " " $2; else if (had[$1] != $2) print "changed " $1 " " had[$1] " -> " $2 }
+			END { for (name in had) if (!(name in has)) print "removed " name }' "$old" "$new" | sort
+		rm -f "$old" "$new"
+		for folder in etc usr/share/auto-system/System usr/local; do
+			# Caches that change by themselves say nothing about what was done.
+			diff -rq --no-dereference -x ld.so.cache -x '*.dpkg-*' -x .updated "$was/$folder" "/$folder" 2>/dev/null |
+				sed -e "s|^Files $was/.* and \(.*\) differ$|edited \1|" -e "s|^Only in $was\(.*\): \(.*\)$|deleted \1/\2|" -e "s|^Only in \(.*\): \(.*\)$|added \1/\2|" || true
+		done | head -n 200
+		;;
+	restore)
+		known "${2:-}"
+		replaced=$top/@replaced-$(date +%s)
+		# The running system keeps the subvolume it mounted; the next start mounts the one now named @.
+		mv "$top/@" "$replaced"
+		if ! btrfs subvolume snapshot "$store/$2" "$top/@" >/dev/null; then
+			mv "$replaced" "$top/@"
+			fail "The snapshot could not be restored."
+		fi
+		sync
+		echo "The system is put back at the next start of the computer."
+		;;
+	*)
+		fail "usage: snapshot take <label> [session] | list | changes <id> | restore <id>"
+		;;
+esac

@@ -1,0 +1,95 @@
+#!/bin/sh
+# Installs the running system onto another disk, with the user's files and settings. Everything on that disk is lost.
+#   auto-system-install                     lists the disks
+#   auto-system-install /dev/sdX --erase    installs onto that disk
+set -eu
+
+fail() {
+	echo "$1" >&2
+	exit 1
+}
+
+root=$(findmnt -no SOURCE / | sed 's/\[.*//')
+running=/dev/$(lsblk -ndo PKNAME "$root")
+
+if [ $# = 0 ]; then
+	echo "Disks (the running system is on $running):"
+	lsblk -dpo NAME,SIZE,MODEL,TRAN -e 7,11
+	echo "Install with: sudo auto-system-install /dev/NAME --erase"
+	exit 0
+fi
+
+[ "$(id -u)" = 0 ] || fail "Run it with sudo."
+[ $# = 2 ] && [ "$2" = --erase ] || fail "usage: auto-system-install /dev/NAME --erase"
+target=$(readlink -f "$1")
+[ -b "$target" ] && [ "$(lsblk -dno TYPE "$target")" = disk ] || fail "$1 is not a disk."
+[ "$target" != "$running" ] || fail "$target holds the running system."
+[ -z "$(lsblk -nro MOUNTPOINTS "$target" | tr -d '[:space:]')" ] || fail "A partition of $target is in use; unmount it first."
+used=$(df -B1 --output=used / | tail -n 1)
+size=$(blockdev --getsize64 "$target")
+[ "$size" -gt $((used + 2 * 1073741824)) ] || fail "$target is too small."
+
+work=$(mktemp -d)
+cleanup() {
+	umount -R "$work" 2>/dev/null || true
+	rmdir "$work" 2>/dev/null || true
+}
+trap cleanup EXIT
+
+echo "Partitioning $target..."
+wipefs -aq "$target"
+sgdisk -Z "$target" >/dev/null
+sgdisk -n 1:0:+512M -t 1:EF00 -c 1:ESP -n 2:0:0 -t 2:8300 -c 2:root "$target" >/dev/null
+partprobe "$target" 2>/dev/null || blockdev --rereadpt "$target"
+udevadm settle
+case $target in
+	*[0-9]) part=${target}p ;;
+	*) part=$target ;;
+esac
+mkfs.vfat -F 32 -n ESP "${part}1" >/dev/null
+mkfs.btrfs -q -f -L autosys-root "${part}2"
+
+mount "${part}2" "$work"
+for subvolume in @ @home @data @log @snapshots; do
+	btrfs subvolume create "$work/$subvolume" >/dev/null
+done
+umount "$work"
+
+mount -o subvol=@ "${part}2" "$work"
+mkdir -p "$work/home" "$work/var/lib/auto-system" "$work/var/log" "$work/.snapshots"
+mount -o subvol=@home "${part}2" "$work/home"
+mount -o subvol=@data "${part}2" "$work/var/lib/auto-system"
+mount -o subvol=@log "${part}2" "$work/var/log"
+
+echo "Copying the system..."
+# -x keeps to one subvolume at a time, which leaves out what is mounted: the other disks, /proc and the like.
+for folder in / /home/ /var/lib/auto-system/ /var/log/; do
+	# The system is in use while it is copied: files that are gone before their turn (24) are no failure.
+	rsync -aHAXx --exclude='/boot/efi/*' --exclude='/var/log/journal/*' --exclude='/.snapshots/*' "$folder" "$work$folder" || [ $? = 24 ] || fail "The files could not be copied."
+done
+
+mkdir -p "$work/boot/efi" "$work/.snapshots"
+mount "${part}1" "$work/boot/efi"
+# The boot menu looks for this file; the first snapshot fills it.
+: > "$work/boot/efi/auto-system-undo.cfg"
+uuid=$(blkid -s UUID -o value "${part}2")
+esp=$(blkid -s UUID -o value "${part}1")
+cat > "$work/etc/fstab" <<CFG
+UUID=$uuid / btrfs subvol=@,noatime,compress=zstd 0 0
+UUID=$uuid /home btrfs subvol=@home,noatime,compress=zstd 0 0
+UUID=$uuid /var/lib/auto-system btrfs subvol=@data,noatime,compress=zstd 0 0
+UUID=$uuid /var/log btrfs subvol=@log,noatime,compress=zstd 0 0
+UUID=$esp /boot/efi vfat umask=0077 0 2
+CFG
+# The new machine gets an identity of its own.
+: > "$work/etc/machine-id"
+
+echo "Making it bootable..."
+for bound in dev dev/pts proc sys; do
+	mount --bind "/$bound" "$work/$bound"
+done
+chroot "$work" update-initramfs -u -k all >/dev/null
+chroot "$work" grub-install --target=x86_64-efi --efi-directory=/boot/efi --removable --no-nvram --no-floppy
+chroot "$work" /usr/local/sbin/update-grub
+sync
+echo "Installed on $target. Turn the computer off, remove the old disk or choose $target in the firmware, and start."

@@ -1,0 +1,224 @@
+/// What keeps the computer as the user wants it, shown on the Configuration page: the requests the agent is asked again by itself, the saved states of the system and the access from a phone.
+
+import "../Lib/Kit.ctrl" as Kit
+
+record Standing
+  Id: Integer key
+  Request: Text
+  Trigger: Text
+  Enabled: Condition
+  LastRun: Text? = null
+
+record Saved
+  Id: Text key
+  Taken: Text
+  Label: Text
+
+/// The day and time of an Iso8601 text.
+function When(moment: Text) -> Text
+  Time.Format(Time.Parse(moment, useUtc: true), pattern: "MMM d HH:mm")
+
+/// The standing requests, each with its trigger, a switch and a button that removes it, and the fields that add one.
+component StandingCard
+  state requests: List<Standing> = []
+  state request = ""
+  state trigger = ""
+  state problem: Text? = null
+
+  function Refresh()
+    requests = Sessions.Standing().Select(map => Standing.FromMap(map))
+
+  function Attempt(action: Function())
+    problem = null
+    try
+      action()
+      Refresh()
+    catch failure
+      problem = failure.Message
+
+  function Add()
+    if request.Trim() == "" || trigger.Trim() == ""
+      problem = "Say what to do and when."
+      return
+    Attempt(() => Sessions.AddStanding(request.Trim(), trigger.Trim()))
+    if problem == null
+      request = ""
+      trigger = ""
+
+  function Watch()
+    while true
+      Attempt(() => null)
+      Time.Sleep(10Seconds)
+
+  effect
+    constant task = Task.Start(Watch)
+    OnCleanup(() => task.Cancel())
+
+  Kit.Card
+    Text "Standing requests"
+      FontSize: 16
+      FontWeight: .SemiBold
+    if requests.Length == 0
+      Text "Nothing is asked by itself yet. Add one here, or ask the agent to do something every day or whenever something happens."
+        Color: Theme.TextMuted
+    for item in requests key item.Id
+      Row
+        Gap: 8
+        Align: .Center
+        Column
+          Grow: 1
+          Basis: 0
+          Text(item.Request)
+          Text("{item.Trigger}{if item.LastRun == null then "" else ", last run {When(item.LastRun)}"}")
+            FontSize: 12
+            Color: Theme.TextMuted
+        Switch
+          Checked: item.Enabled
+          on Change(checked) => Attempt(() => Sessions.EnableStanding(item.Id, checked))
+        Button "Remove" => Attempt(() => Sessions.RemoveStanding(item.Id))
+          Variant: .Flat
+    Input "What the agent should do"
+      Name: StandingRequestInput
+      Value <=> request
+    Row
+      Gap: 8
+      Input "When, such as daily 03:00"
+        Name: StandingTriggerInput
+        Grow: 1
+        Value <=> trigger
+        on Submit(value) => Add()
+      Button "Add" => Add()
+    Text "When can be: every 30m, daily 03:00, weekly sun 03:00, boot, service-failed, disk-low 10, drive-added, file-changes /path"
+      FontSize: 12
+      Color: Theme.TextMuted
+    if problem != null
+      Text(problem)
+        Color: Theme.Danger
+
+/// The saved states of the system, with what changed since each and a button that puts the system back.
+component UndoCard
+  state saved: List<Saved> = []
+  state shown: Text? = null
+  state changes = ""
+  state confirming: Text? = null
+  state problem: Text? = null
+
+  function Refresh()
+    try
+      saved = Sessions.Snapshots()
+        .Take(8)
+        .Select(map => Saved(Id: map.id, Taken: map.taken, Label: map.label))
+    catch failure
+      problem = failure.Message
+
+  function Show(id: Text)
+    if shown == id
+      shown = null
+      return
+    shown = id
+    changes = "Looking..."
+    try
+      changes = Sessions.Altered(id)
+    catch failure
+      changes = failure.Message
+
+  function PutBack(id: Text)
+    confirming = null
+    try
+      Sessions.Undo(id)
+      System.Reboot()
+    catch failure
+      problem = failure.Message
+
+  effect
+    constant task = Task.Start(Refresh)
+    OnCleanup(() => task.Cancel())
+
+  Kit.Card
+    Text "Undo"
+      FontSize: 16
+      FontWeight: .SemiBold
+    Text "The system is saved before an agent starts large work. Going back leaves your files as they are."
+      Color: Theme.TextMuted
+    if saved.Length == 0
+      Text "There is no saved state yet."
+        Color: Theme.TextMuted
+    for item in saved key item.Id
+      Column
+        Gap: 6
+        Row
+          Gap: 8
+          Align: .Center
+          Text("{When(item.Taken)}  {item.Label}")
+            Grow: 1
+            Basis: 0
+          Button(if shown == item.Id then "Hide" else "What changed") => Show(item.Id)
+            Variant: .Flat
+          Button "Undo" => confirming = item.Id
+            Variant: .Flat
+        if shown == item.Id
+          Text(changes)
+            Font: Theme.MonospaceFont
+            FontSize: 12
+            Selectable: true
+        if confirming == item.Id
+          Row
+            Gap: 8
+            Align: .Center
+            Text "Put the system back to how it was then? The computer restarts."
+              Grow: 1
+              Basis: 0
+            Button "Put back and restart" => PutBack(item.Id)
+              Variant: .Danger
+            Button "Cancel" => confirming = null
+    if problem != null
+      Text(problem)
+        Color: Theme.Danger
+
+/// Access from a phone on the same network: off until the user turns it on, and each phone is paired with a code.
+component PhoneCard
+  state isServing = false
+  state told = ""
+  state problem: Text? = null
+
+  function Refresh()
+    isServing = Process.Run(["systemctl", "is-active", "--quiet", "auto-remote"]).Success
+
+  function Run(command: List<Text>)
+    problem = null
+    try
+      told = Process.Output(command)
+      Refresh()
+    catch failure
+      problem = failure.Message
+
+  function Switch(wanted: Condition)
+    Run(["sudo", "-n", "systemctl", if wanted then "enable" else "disable", "--now", "auto-remote"])
+    told = ""
+
+  effect
+    constant task = Task.Start(Refresh)
+    OnCleanup(() => task.Cancel())
+
+  if Process.FindExecutable("auto-remote") != null
+    Kit.Card
+      Text "Phone access"
+        FontSize: 16
+        FontWeight: .SemiBold
+      Text "Follow and steer your tasks and answer the agent from a phone on the same network. A paired phone can do anything you can ask the agent for, so pair only your own."
+        Color: Theme.TextMuted
+      Row
+        Gap: 8
+        if isServing
+          Button "Pair a phone" => Run(["auto-remote", "pair"])
+            Variant: .Primary
+          Button "Unpair all" => Run(["auto-remote", "unpair"])
+          Button "Turn off" => Switch(false)
+        else
+          Button "Turn on" => Switch(true)
+      if told != ""
+        Text(told)
+          Selectable: true
+      if problem != null
+        Text(problem)
+          Color: Theme.Danger

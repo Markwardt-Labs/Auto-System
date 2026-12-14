@@ -1,0 +1,23 @@
+/// Speech recognised on this computer: what is said while Super is held becomes the text of the request.
+
+import "Machine" as Machine
+
+/// Starts recording and returns the process that writes down what was said once its input is closed, or null on a machine without speech.
+function Listen() -> Process?
+  if Process.FindExecutable("auto-voice") == null
+    return null
+  constant recorder = Machine.AppCommand(
+    "pw-record",
+    ["--rate", "16000", "--channels", "1", "--format", "s16", "-"])
+  Process.Start(["auto-voice", "listen", "--", ...recorder])
+
+/// Ends the recording and returns what was said.
+function Heard(listener: Process) -> Text
+  listener.CloseInput()
+  constant lines: List<Text> = []
+  for line in listener.Lines
+    lines.Add(line)
+  constant result = listener.Wait()
+  if !result.Success
+    throw "Speech could not be written down."
+  lines.Join(" ").Trim()

@@ -46,8 +46,19 @@ public sealed class ProcessRunner : IProcessRunner
         using Process process = new() { StartInfo = info };
         StringBuilder output = new();
         StringBuilder error = new();
-        process.OutputDataReceived += (_, e) => Collect(e.Data, output, options?.OnLine);
-        process.ErrorDataReceived += (_, e) => Collect(e.Data, error, options?.OnLine);
+        Lock lines = new();
+        // The two streams arrive on their own threads, and whoever listens is told one line at a time.
+        Action<string>? onLine = options?.OnLine is { } listener
+            ? line =>
+            {
+                lock (lines)
+                {
+                    listener(line);
+                }
+            }
+        : null;
+        process.OutputDataReceived += (_, e) => Collect(e.Data, output, onLine);
+        process.ErrorDataReceived += (_, e) => Collect(e.Data, error, onLine);
         try
         {
             process.Start();

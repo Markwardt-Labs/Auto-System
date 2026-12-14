@@ -43,20 +43,70 @@ static bool read_buffer(struct server *s, struct wlr_buffer *buffer, uint32_t fo
 	return ok;
 }
 
-bool buffer_write_png(struct server *s, struct wlr_buffer *buffer, const char *path) {
+bool buffer_write_png(struct server *s, struct wlr_buffer *buffer, const char *path, const struct wlr_box *crop) {
 	uint32_t stride = (uint32_t)buffer->width * 4;
 	void *data = calloc(1, (size_t)stride * buffer->height);
 	if (!data) {
 		return false;
 	}
+	struct wlr_box all = { 0, 0, buffer->width, buffer->height }, part = all;
+	if (crop && !wlr_box_intersection(&part, crop, &all)) {
+		free(data);
+		return false;
+	}
 	bool ok = read_buffer(s, buffer, DRM_FORMAT_XRGB8888, data, stride);
 	if (ok) {
-		cairo_surface_t *surface = cairo_image_surface_create_for_data(data, CAIRO_FORMAT_RGB24,
-			buffer->width, buffer->height, (int)stride);
+		cairo_surface_t *surface = cairo_image_surface_create_for_data(
+			(unsigned char *)data + (size_t)part.y * stride + (size_t)part.x * 4, CAIRO_FORMAT_RGB24,
+			part.width, part.height, (int)stride);
 		ok = cairo_surface_write_to_png(surface, path) == CAIRO_STATUS_SUCCESS;
 		cairo_surface_destroy(surface);
 	}
 	free(data);
+	return ok;
+}
+
+struct window_draw {
+	struct wlr_render_pass *pass;
+};
+
+static void draw_surface(struct wlr_surface *surface, int sx, int sy, void *data) {
+	struct window_draw *draw = data;
+	struct wlr_texture *texture = wlr_surface_get_texture(surface);
+	if (!texture) {
+		return;
+	}
+	struct wlr_render_texture_options options = {
+		.texture = texture,
+		.dst_box = { sx, sy, surface->current.width, surface->current.height },
+		.filter_mode = WLR_SCALE_FILTER_BILINEAR,
+	};
+	wlr_render_pass_add_texture(draw->pass, &options);
+}
+
+/* One window at its own size, also when another one covers it. */
+bool view_screenshot(struct server *s, struct view *v, const char *path) {
+	struct wlr_surface *surface = view_surface(v);
+	if (!surface || !wlr_surface_has_buffer(surface) || surface->current.width < 1 || surface->current.height < 1) {
+		return false;
+	}
+	struct wlr_buffer *buffer = wlr_allocator_create_buffer(s->allocator, surface->current.width,
+		surface->current.height, render_format(s));
+	if (!buffer) {
+		return false;
+	}
+	struct window_draw draw = { .pass = wlr_renderer_begin_buffer_pass(s->renderer, buffer, NULL) };
+	if (!draw.pass) {
+		wlr_buffer_drop(buffer);
+		return false;
+	}
+	wlr_render_pass_add_rect(draw.pass, &(struct wlr_render_rect_options){
+		.box = { 0, 0, surface->current.width, surface->current.height },
+		.color = { 0, 0, 0, 1 },
+	});
+	wlr_surface_for_each_surface(surface, draw_surface, &draw);
+	bool ok = wlr_render_pass_submit(draw.pass) && buffer_write_png(s, buffer, path, NULL);
+	wlr_buffer_drop(buffer);
 	return ok;
 }
 

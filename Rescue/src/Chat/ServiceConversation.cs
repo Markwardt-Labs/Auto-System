@@ -42,7 +42,7 @@ internal sealed class ServiceConversation(IRescueConsole console, IAgentService 
 
     /// <inheritdoc />
     public Task Say(string text, IReadOnlyList<string> notes, CancellationToken cancellation = default)
-        => Watch(() => service.Send(session, text, notes.Count == 0 ? null : string.Join("\n\n", notes), cancellation), cancellation);
+        => Watch(() => service.Send(session, text, notes.Count == 0 ? null : string.Join("\n\n", notes), cancellation: cancellation), cancellation);
 
     /// <inheritdoc />
     public Task Follow(CancellationToken cancellation = default)

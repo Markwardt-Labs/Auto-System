@@ -12,7 +12,7 @@ The terminal reads no configuration file (`--config=/dev/null`), and every progr
 
 ## A session
 
-The app shows what looks wrong, then the agents with the default marked; Enter starts a conversation with it. With no agent it offers to set one up, going to the network menu first when offline. `/agents`, `/network` and `/reset` work at any time, including when no agent can run. Agents and sign-ins are the shell's own (`agents.json`, `agent.json`), set up through the same providers. Sign-in uses the flow that needs no local browser callback (Codex's device code; Claude's pasted code); in the desktop window the page is opened in the browser.
+The app shows what looks wrong, then the agents with the default marked; Enter starts a conversation with it. With no agent it offers to set one up, going to the network menu first when offline. `/agents`, `/network`, `/reset` and `/undo` work at any time, including when no agent can run. Agents and sign-ins are the shell's own (`agents.json`, `agent.json`), set up through the same providers. Sign-in uses the flow that needs no local browser callback (Codex's device code; Claude's pasted code); in the desktop window the page is opened in the browser.
 
 Besides its own, the app can go on with the shell's conversations (`/chats`) and answer the agents' questions (`/questions`) through the agent service, without the shell; `/new` goes back to repairing. Repairing never needs that service: a conversation of the app's own runs in the app.
 
@@ -30,6 +30,8 @@ The live scripts in `/usr/share/auto-system/System` belong to `agent`, who edits
 
 `/reset` is for emergencies: after asking, it saves the present versions, restores every shipped script that was edited or removed, repairs the folder's ownership and modes, and notes what it did. Scripts of the user's own are left alone, also when one of them is what is broken.
 
+`/undo` goes further: it lists the system states saved before large work and updates, shows what changed since the chosen one and, after asking, makes the next start use it. The user's files stay.
+
 ## Not covered
 
-Rolling back an agent tool update that breaks it, and merging new shipped scripts with edited ones on an OS update.
+Rolling back an agent tool update that breaks it on its own, without taking the rest of the system back with it.

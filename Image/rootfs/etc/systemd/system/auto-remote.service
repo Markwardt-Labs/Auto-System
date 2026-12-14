@@ -1,0 +1,19 @@
+# Access from a phone. Off until the user turns it on in the Configuration page.
+[Unit]
+Description=Auto System phone access
+After=network-online.target auto-agent.service
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=agent
+Environment=AUTOSYS_DATA=/var/lib/auto-system
+Environment=AUTOSYS_AGENT_SOCKET=/run/auto-agent/agent.sock
+Environment=LANG=C.UTF-8
+ExecStart=/usr/bin/auto-remote serve
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

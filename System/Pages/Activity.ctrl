@@ -1,0 +1,76 @@
+/// The overlay that shows what the agents are doing while the user is somewhere else.
+
+import "../Lib/Computer" as Computer
+
+/// A session an agent is working in.
+record Working
+  Id: Text key
+  Name: Text
+  Step: Text
+  Reply: Text = ""
+
+/// The sessions with an agent at work: what each does now, a button that stops it and a box that says something to it.
+component ActivityList(items: List<Working>, onHide: Function())
+  state problem: Text? = null
+
+  function Stop(id: Text)
+    try
+      Sessions.Interrupt(id)
+    catch failure
+      problem = failure.Message
+
+  function Say(item: Working)
+    constant text = item.Reply.Trim()
+    if text == ""
+      return
+    item.Reply = ""
+    try
+      Sessions.Send(item.Id, text, Computer.CurrentState())
+    catch failure
+      problem = failure.Message
+
+  Column
+    Padding: 10
+    Gap: 8
+    Background: Theme.Surface
+    BorderWidth: 1
+    BorderColor: Theme.Border
+    CornerRadius: 8
+    Grow: 1
+    Row
+      Gap: 8
+      Align: .Center
+      Text "AGENTS AT WORK"
+        Grow: 1
+        FontSize: 11
+        FontWeight: .SemiBold
+        Color: Theme.TextMuted
+      Button "Hide" => onHide()
+        Variant: .Flat
+        Tooltip: "Until another task starts"
+    for item in items key item.Id
+      Column
+        Gap: 4
+        Row
+          Gap: 8
+          Align: .Center
+          Text(item.Name)
+            Grow: 1
+            Basis: 0
+            MaximumLines: 1
+            Ellipsis: true
+            FontWeight: .SemiBold
+          Button "Stop" => Stop(item.Id)
+            Variant: .Danger
+        Text(item.Step)
+          FontSize: 12
+          Color: Theme.TextMuted
+          MaximumLines: 1
+          Ellipsis: true
+        Input "Say something to it"
+          Value <=> item.Reply
+          on Submit(value) => Say(item)
+    if problem != null
+      Text(problem)
+        FontSize: 12
+        Color: Theme.Danger

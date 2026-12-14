@@ -22,7 +22,12 @@ internal sealed class ServiceProgram
             interrupted.Cancel();
         };
         await using RemoteAgentService service = new(Socket, patience: TimeSpan.FromSeconds(3));
-        return await new AgentCommandLine(service, service, Console.Out, Console.Error).Run(args, interrupted.Token);
+        AutoSystemPaths paths = AutoSystemPaths.FromEnvironment();
+        ProcessRunner runner = new();
+        AgentStack stack = new(paths, runner, new AppLauncher(runner, () => AppLaunchOptions.FromEnvironment(Environment.GetEnvironmentVariable)), service, TimeProvider.System);
+        BenchRunner bench = new(service, new TurnWaiter(service), runner);
+        AgentAdder adder = new(stack.Providers, stack.Credentials, stack.Agents);
+        return await new AgentCommandLine(service, service, Console.Out, Console.Error, stack.Standing, bench, adder).Run(args, interrupted.Token);
     }
 
     private async Task<int> Serve()
@@ -35,7 +40,7 @@ internal sealed class ServiceProgram
         string published = Path.Combine(paths.RuntimeDirectory, "desktop.env");
         DesktopEnvironment desktop = new(published);
         TurnStore turns = new(paths);
-        AgentService service = new(stack.Sessions, stack.SessionNames, stack.SessionStates, stack.Agents, questions, turns, desktop);
+        AgentService service = new(stack.Sessions, stack.SessionNames, stack.SessionStates, stack.Agents, questions, turns, desktop, stack.Snapshots);
         await using AgentServer server = new(service, questions, Socket);
         server.Unattended += (title, body) => _ = Task.Run(() => Notify(paths, desktop, title, body));
         ServiceHealth health = new(Environment.GetEnvironmentVariable("AUTOSYS_AGENT_STATE") ?? Path.Combine(paths.DataDirectory, "agent-service"), Environment.ProcessPath, TimeSpan.FromSeconds(30));
@@ -61,7 +66,20 @@ internal sealed class ServiceProgram
             }
 
             await service.Start(stop.Token);
-            await Task.Delay(Timeout.Infinite, stop.Token);
+            StandingRunner standing = new(stack.Standing, service, new SystemWatch(runner), TimeProvider.System);
+            using PeriodicTimer timer = new(TimeSpan.FromSeconds(20));
+            do
+            {
+                try
+                {
+                    await standing.Tick(stop.Token);
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException or AgentServiceException)
+                {
+                    Console.Error.WriteLine("The standing requests could not be looked at: " + exception.Message);
+                }
+            }
+            while (await timer.WaitForNextTickAsync(stop.Token));
         }
         catch (OperationCanceledException)
         {

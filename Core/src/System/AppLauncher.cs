@@ -96,7 +96,8 @@ public sealed class AppLauncher(IProcessRunner runner, Func<AppLaunchOptions> op
     internal ProcessStartInfo BuildStartInfo(string command, IReadOnlyList<string> arguments)
     {
         AppLaunchOptions options = optionsProvider();
-        List<string> environment = ["GTK_THEME=Adwaita:dark", "ADW_DEBUG_COLOR_SCHEME=prefer-dark", "QT_STYLE_OVERRIDE=Fusion"];
+        // The accessibility variables let the agent read and operate the controls of what it starts.
+        List<string> environment = ["GTK_THEME=Adwaita:dark", "ADW_DEBUG_COLOR_SCHEME=prefer-dark", "QT_STYLE_OVERRIDE=Fusion", "GNOME_ACCESSIBILITY=1", "QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1"];
         if (options.WaylandDisplay is not null)
         {
             environment.Add($"WAYLAND_DISPLAY={options.WaylandDisplay}");
@@ -110,6 +111,10 @@ public sealed class AppLauncher(IProcessRunner runner, Func<AppLaunchOptions> op
         if (options.RuntimeDirectory is not null)
         {
             environment.Add($"XDG_RUNTIME_DIR={options.RuntimeDirectory}");
+            if (options.AppsUser is not null)
+            {
+                environment.Add($"DBUS_SESSION_BUS_ADDRESS=unix:path={options.RuntimeDirectory}/bus");
+            }
         }
 
         ProcessStartInfo info = new() { UseShellExecute = false, CreateNoWindow = true };

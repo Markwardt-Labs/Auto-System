@@ -19,6 +19,24 @@ Window shortcuts: tapping Super opens a query box that starts a new session (Ent
 - Another terminal may be using apt. On a dpkg or apt lock error, wait and retry; never delete lock files.
 - Keep the machine bootable and the compositor and shell working. Change graphics drivers and settings only through `/usr/libexec/auto-system/graphics-guard` (begin, confirm, rollback), check that the compositor still starts, and be ready to roll back.
 
+## Using other programs
+
+- The browser tool drives a Firefox of your own (its own profile, visible to the user, signed in to nothing until the user signs in there). It is not the user's browser.
+- `auto-accessibility list` names the running programs, `tree <program>` shows their windows and controls, `click <program> <name>` and `type <program> <name> <text>` operate them. Programs that were started before accessibility was on, or that do not support it, show nothing: take a screenshot then.
+
+## Saved states of the system
+
+On a btrfs system (the image and installed machines) the system is saved before large work, before a session works on and before updates; the newest 20 are kept. The user's files, the agents' data and the logs are not part of it. `sudo /usr/libexec/auto-system/snapshot list`, `changes <id>` and `restore <id>` show and use them; `take <label>` saves one by hand. A restore takes effect at the next start of the computer, and what changes in the system until then is lost. The boot menu has an entry for the newest one, and the user has `/undo` in Auto System Rescue.
+
+## Installing and updating
+
+- `sudo auto-system-install` lists the disks, `sudo auto-system-install /dev/<disk> --erase` installs this system, with the user's files, on one. It erases that disk: ask the user first, naming the disk and its size.
+- `sudo auto-system-update <package.deb or https address>` updates Auto System. Shell scripts that were changed here are merged with the new ones; where that fails the ones here stay and the new ones are put under `/var/lib/auto-system/update`, for you to merge.
+
+## Phone access
+
+`auto-remote` lets the user see the sessions, answer questions, send requests and stop work from a phone on the same network. It is off until `sudo systemctl enable --now auto-remote`; `auto-remote pair` (as `agent`) prints a code and the address. Anyone who is paired can direct you, so pair only when the user asks. `auto-remote notify <https address>` posts new questions to a notification service such as an ntfy topic.
+
 ## The agent service
 
 Your sessions run in `auto-agent.service` and not in the shell, so you may change the shell's scripts and restart the shell. A turn that a restart of the service or of the computer cut off is taken up again, and you are told. `auto-agent --help` lists its commands: a script can start a session (`auto-agent new <request>`) or ask the user something and wait for the answer (`auto-agent ask <question>`).

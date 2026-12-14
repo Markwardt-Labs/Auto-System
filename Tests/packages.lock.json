@@ -65,6 +65,11 @@
         "resolved": "17.13.0",
         "contentHash": "9LIUy0y+DvUmEPtbRDw6Bay3rzwqFV8P4efTrK4CZhQle3M/QwLPjISghfcolmEGAPWxuJi6m98ZEfk4VR4Lfg=="
       },
+      "Microsoft.Extensions.AI.Abstractions": {
+        "type": "Transitive",
+        "resolved": "10.2.0",
+        "contentHash": "ONGlIBht0ygEdKc0bCt9XWUiq19/460dAu7fCKzPM34OFJSMQIohEDTJwjCJ8vVp8znNakloc9xFF9+R/eDCYQ=="
+      },
       "Microsoft.Extensions.DependencyInjection.Abstractions": {
         "type": "Transitive",
         "resolved": "10.0.0",
@@ -106,6 +111,27 @@
         "type": "Transitive",
         "resolved": "0.4.5",
         "contentHash": "sw98Ddp4v2fMtmtPU9DQhU6tKfGYoOOLYIF33mCKc8TfNvyQWl5vB6HgGc1hT1IJ4RLrzAMFQg2BlCy5hU3Nmg=="
+      },
+      "Whisper.net": {
+        "type": "Transitive",
+        "resolved": "1.9.1",
+        "contentHash": "82WAKyyMun44cAXE80sP7vIra1oYhbVp2WrnqJm0CISTfMAvint1k/umt0SvsQH+IkDyekZ3BgMdS3Rag9SZ5A==",
+        "dependencies": {
+          "Microsoft.Extensions.AI.Abstractions": "10.2.0"
+        }
+      },
+      "Whisper.net.Runtime": {
+        "type": "Transitive",
+        "resolved": "1.9.1",
+        "contentHash": "TipPJkry69VwJ3XL38U082QK5Trqte6NgSOoosuyj/C1eRHabmBbLQ3ujjcDryg5pkXT7wXwAKU5+PxGIJyxkQ==",
+        "dependencies": {
+          "Whisper.net.Runtime.Metal": "1.9.1"
+        }
+      },
+      "Whisper.net.Runtime.Metal": {
+        "type": "Transitive",
+        "resolved": "1.9.1",
+        "contentHash": "Ut5tZyCUwXMVdThoLvdvQ7GyLwjRMreR/p3LuMJvRiXidQ2AXxx2Tv8UOGtMxvL395AC3+IkHdN/kMfd+EPSEw=="
       },
       "xunit.abstractions": {
         "type": "Transitive",
@@ -153,10 +179,23 @@
           "Markwardt.AutoSystem": "[1.0.0, )"
         }
       },
+      "auto-remote": {
+        "type": "Project",
+        "dependencies": {
+          "Markwardt.AutoSystem": "[1.0.0, )"
+        }
+      },
       "auto-rescue": {
         "type": "Project",
         "dependencies": {
           "Markwardt.AutoSystem": "[1.0.0, )"
+        }
+      },
+      "auto-voice": {
+        "type": "Project",
+        "dependencies": {
+          "Whisper.net": "[1.9.1, )",
+          "Whisper.net.Runtime": "[1.9.1, )"
         }
       },
       "Markwardt.AutoSystem": {

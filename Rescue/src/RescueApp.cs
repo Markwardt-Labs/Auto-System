@@ -21,6 +21,7 @@ internal sealed class RescueApp(
     IScriptHistory history,
     IScriptReset reset,
     IRepairNotes notes,
+    ISnapshots snapshots,
     bool inWindow,
     IAgentService? chats = null) : IRescueApp
 {
@@ -200,6 +201,7 @@ internal sealed class RescueApp(
                 console.WriteLine("/new      back to a new repair conversation");
                 console.WriteLine("/questions  answer what your agents wait to hear");
                 console.WriteLine("/reset    restore the shell scripts the system shipped with");
+                console.WriteLine("/undo     put the system back to an earlier saved state");
                 console.WriteLine("/quit     close this program");
                 break;
             case "/agents":
@@ -210,6 +212,9 @@ internal sealed class RescueApp(
                 break;
             case "/reset":
                 await Reset(cancellation);
+                break;
+            case "/undo":
+                await Undo(cancellation);
                 break;
             case "/chats":
                 await Chats(cancellation);
@@ -387,5 +392,44 @@ internal sealed class RescueApp(
         {
             console.WriteLine("The reset could not be written down: " + exception.Message.OneLine(200));
         }
+    }
+
+    private async Task Undo(CancellationToken cancellation = default)
+    {
+        Snapshot[] saved = [.. (await snapshots.List(cancellation)).Take(10)];
+        if (saved.Length == 0)
+        {
+            console.WriteLine("There is no saved state of the system to go back to.");
+            return;
+        }
+
+        for (int i = 0; i < saved.Length; i++)
+        {
+            console.WriteLine($"  {i + 1}. {saved[i].Taken.ToLocalTime():yyyy-MM-dd HH:mm}  {saved[i].Label.OneLine(60)}");
+        }
+
+        string? choice = (await console.ReadLine("Go back to (Enter = none): ", false, cancellation))?.Trim();
+        if (!int.TryParse(choice, out int number) || number < 1 || number > saved.Length)
+        {
+            return;
+        }
+
+        Snapshot chosen = saved[number - 1];
+        console.WriteLine("Changed since then:");
+        foreach (string line in (await snapshots.Changes(chosen.Id, cancellation)).Split('\n').Take(30))
+        {
+            console.WriteLine("  " + line.OneLine(100));
+        }
+
+        if (!await Confirm("Put the system back to that state? Software and system changes made since are undone. Your own files stay as they are.", cancellation))
+        {
+            return;
+        }
+
+        await snapshots.Restore(chosen.Id, cancellation);
+        console.WriteLine("Done. Restart the computer to go back. What is changed in the system before that is lost.");
+        string summary = $"the system goes back to the state saved {chosen.Taken:u} ({chosen.Label.OneLine(60)}) at the next restart";
+        news = $"Note: the user just ran /undo: {summary}.";
+        await notes.Add($"The user ran /undo: {summary}.", cancellation);
     }
 }

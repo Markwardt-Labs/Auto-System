@@ -74,6 +74,7 @@ internal sealed class RescueProgram
             history,
             reset,
             notes,
+            new Snapshots(runner),
             inWindow,
             chats);
 

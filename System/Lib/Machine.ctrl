@@ -30,7 +30,9 @@ function AppEnvironment() -> List<Text>
   constant pairs = [
     "GTK_THEME=Adwaita:dark",
     "ADW_DEBUG_COLOR_SCHEME=prefer-dark",
-    "QT_STYLE_OVERRIDE=Fusion"]
+    "QT_STYLE_OVERRIDE=Fusion",
+    "GNOME_ACCESSIBILITY=1",
+    "QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1"]
   constant wayland = Environment.Get("WAYLAND_DISPLAY")
   if wayland != null && wayland != ""
     pairs.Add("WAYLAND_DISPLAY={wayland}")
@@ -40,6 +42,8 @@ function AppEnvironment() -> List<Text>
   constant runtime = AppsRuntime()
   if runtime != null
     pairs.Add("XDG_RUNTIME_DIR={runtime}")
+    if AppsUser() != null
+      pairs.Add("DBUS_SESSION_BUS_ADDRESS=unix:path={runtime}/bus")
   return pairs
 
 function AppsRuntime() -> Text?

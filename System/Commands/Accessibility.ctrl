@@ -1,0 +1,68 @@
+#!/usr/bin/env -S ctrl --runtime auto-tools --daemon
+
+import "../Lib/Command" as Command
+import "../Lib/Machine" as Machine
+
+application
+  Name: "auto-accessibility"
+  Description: "Reads and operates the controls of the running applications"
+
+/// Reads and operates the controls of the applications through their accessibility interface.
+///
+/// auto-accessibility list
+/// auto-accessibility tree <application> [depth]
+/// auto-accessibility click <application> <name>
+/// auto-accessibility type <application> <name> <text>
+/// name: a part of the control's name, as tree shows it
+/// depth: how many levels of controls to show, 6 when left out
+function Main(action: Text = "list", ...arguments: List<Text>) -> ExitCode
+  // The applications run as a user of their own, whose session bus only that user can use.
+  constant user = Machine.AppsUser()
+  if user != null && user != System.UserName
+    return Inside([action, ...arguments])
+  return Command.Guard("auto-accessibility", () => Act(action, arguments))
+
+function Inside(arguments: List<Text>) -> ExitCode
+  constant command = Machine.AppCommand("ctrl", [Runtime.File, ...arguments])
+  constant result = Process.Run([...command])
+  if result.Output != ""
+    Print(result.Output.TrimEnd())
+  if result.ErrorOutput != ""
+    Console.WriteError(result.ErrorOutput.TrimEnd())
+  return if result.Success then .Success else .Failure
+
+function Act(action: Text, arguments: List<Text>) -> ExitCode
+  if action == "list" && arguments.Length == 0
+    Print(Accessibility.Applications().Join("\n"))
+    return .Success
+  if action == "tree" && arguments.Length >= 1
+    constant depth = if arguments.Length > 1 then Command.WholeNumber(arguments[1]) else 6
+    constant program = Accessibility.Find(application: arguments[0])
+    if program == null
+      throw "There is no program {arguments[0]} to read."
+    // Its windows and dialogs, whatever they are called.
+    for element in program.Children()
+      Show(element, 0, depth)
+    return .Success
+  if action == "click" && arguments.Length == 2
+    Locate(arguments[0], arguments[1]).Click()
+    return .Success
+  if action == "type" && arguments.Length == 3
+    Locate(arguments[0], arguments[1]).SetText(arguments[2])
+    return .Success
+  return Command.Misused("auto-accessibility")
+
+function Locate(application: Text, name: Text) -> AccessibleElement
+  constant element = Accessibility.Find(application: application, name: name)
+  if element == null
+    throw "{application} has no control named {name}."
+  return element
+
+function Show(element: AccessibleElement, level: Integer, depth: Integer)
+  constant text = element.Text ?? ""
+  constant shown = if text == "" || text == element.Name then "" else " = {text}"
+  constant role = if element.Role == null then "Other" else "{element.Role}"
+  Print("{"  ".Repeat(level)}{role} \"{element.Name}\"{shown}")
+  if level < depth
+    for child in element.Children()
+      Show(child, level + 1, depth)

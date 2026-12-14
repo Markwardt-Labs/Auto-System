@@ -29,4 +29,7 @@ public sealed record AgentEvent
 
     /// <summary>Gets a value indicating whether the agent is working, for a <c>state</c> event.</summary>
     public bool Working { get; init; }
+
+    /// <summary>Gets why a <c>failure</c> happened when the user can do something about it: <c>signin</c>, <c>limit</c> or <c>offline</c>.</summary>
+    public string? Reason { get; init; }
 }

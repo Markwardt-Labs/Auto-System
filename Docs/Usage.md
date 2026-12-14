@@ -10,9 +10,21 @@ When the control screen first appears after the setup, a few slides explain how 
 
 The agent keeps a `context` folder (in the data directory, `/var/lib/auto-system/context`) that describes the computer, its programs, your preferences, your rules (`rules.md`: ask the agent to add, remove or list rules and it edits that file) and quick recipes for common requests. Every agent session is told to read it before large work (the rules and preferences go along with every message), and the agent's global instruction file (`~/.claude/CLAUDE.md` for Claude) carries the same operating rules.
 
+## Pointing, speaking and keeping an eye on it
+
+Hold Super and speak to fill the query box, then correct it and press Enter (the first time downloads the speech model). The buttons of the query box and the chat attach a picture of the window in front, a region you drag, the marked text or a file. While an agent works elsewhere a small box in the corner says what it is doing, with Stop and a reply field.
+
+## Later, undo and phone
+
+Ask for something "every morning" or "when a drive is plugged in" and the agent arranges it; the Configuration page lists and removes these. The system is saved before large work: the Configuration page shows what changed since and goes back, as do `/undo` in Rescue and the undo entry of the boot menu when the computer no longer starts. Your files are never rolled back. Phone access is turned on there too: pair with the shown code at the shown address on the same network.
+
+## Installing and updating
+
+`sudo auto-system-install` lists the disks and `sudo auto-system-install /dev/<disk> --erase` installs the running system, with your files, on one of them. `sudo auto-system-update <package or https address>` updates it. You can ask the agent to do either.
+
 ## When something is broken
 
-Press Super+Escape (or Ctrl+Alt+F3 when the screen no longer works) for Auto System Rescue. It says what looks wrong, you pick an agent (Enter for the default) and say what happened. Escape stops the agent while it works. `/network` gets you online, `/reset` restores the shipped shell scripts and leaves your own, `/agents` switches or adds an agent. Signing in to Claude from the text console means copying a long address to another device by hand, so an API key may be easier there. Earlier versions of every shell script are in `/var/lib/auto-system/script-history`.
+Press Super+Escape (or Ctrl+Alt+F3 when the screen no longer works) for Auto System Rescue. It says what looks wrong, you pick an agent (Enter for the default) and say what happened. Escape stops the agent while it works. `/network` gets you online, `/undo` goes back to an earlier state of the system, `/reset` restores the shipped shell scripts and leaves your own, `/agents` switches or adds an agent. Signing in to Claude from the text console means copying a long address to another device by hand, so an API key may be easier there. Earlier versions of every shell script are in `/var/lib/auto-system/script-history`.
 
 Your agents do not run in the shell: they keep working while it restarts or when it is broken, and go on after the computer restarts. Their questions wait until you answer, on the control screen, in Rescue (`/questions`, and `/chats` for the conversations) or in a terminal with `sudo -u agent auto-agent questions` (`--help` lists the rest).
 
@@ -48,6 +60,7 @@ auto-volume up | auto-volume 40 | auto-volume mute
 auto-wifi | auto-wifi connect <ssid> [password]
 auto-power suspend                        # or poweroff, reboot
 auto-status                               # network, volume and battery
+auto-accessibility list                   # programs; tree, click and type operate their controls
 auto-input key Return | auto-input type "hello" | auto-input scroll 0 -3
 ```
 

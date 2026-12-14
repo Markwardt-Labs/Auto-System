@@ -91,6 +91,7 @@ compositor_sources = files(
   'src/popup.c',
   'src/lock.c',
   'src/rescue.c',
+  'src/assist.c',
 )
 
 executable('auto-system-compositor',

@@ -19,7 +19,9 @@ public sealed class AgentStack
         SessionStates = new SessionStates(paths, clock);
         SessionNames = new SessionNames(paths);
         Context = new ContextFolder(paths, Providers, Agents);
-        Sessions = new AgentSessionFactory(Providers, Agents, Credentials, SessionAgents, asker, new AppTools(launcher), SessionStates, Context, new AgentExtensions(paths, runner));
+        Standing = new StandingRequests(paths, clock);
+        Snapshots = new Snapshots(runner);
+        Sessions = new AgentSessionFactory(Providers, Agents, Credentials, SessionAgents, asker, new AppTools(launcher), SessionStates, Context, new AgentExtensions(paths, runner), [new StandingTools(Standing), new BrowserTools(new AgentBrowser(launcher))], Snapshots);
     }
 
     /// <summary>Gets the providers an agent can run on.</summary>
@@ -42,6 +44,12 @@ public sealed class AgentStack
 
     /// <summary>Gets the folder of the agent's notes and instructions.</summary>
     public IContextFolder Context { get; }
+
+    /// <summary>Gets the requests the agent is asked again by itself.</summary>
+    public IStandingRequests Standing { get; }
+
+    /// <summary>Gets the saved states of the system.</summary>
+    public ISnapshots Snapshots { get; }
 
     /// <summary>Gets the factory of agent sessions.</summary>
     public IAgentSessionFactory Sessions { get; }

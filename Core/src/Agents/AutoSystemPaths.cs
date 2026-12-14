@@ -65,6 +65,9 @@ public sealed record AutoSystemPaths
     /// <summary>Gets the file recording which sessions have an agent at work.</summary>
     public string Turns => Path.Combine(DataDirectory, "turns.json");
 
+    /// <summary>Gets the file with the standing requests.</summary>
+    public string Standing => Path.Combine(DataDirectory, "standing.json");
+
     /// <summary>Gets the folder with the instructions and tools that were added to every session.</summary>
     public string ExtensionDirectory => Path.Combine(DataDirectory, "extensions");
 

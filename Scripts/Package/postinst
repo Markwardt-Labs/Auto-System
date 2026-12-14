@@ -1,0 +1,40 @@
+#!/bin/sh
+set -e
+[ "$1" = configure ] || exit 0
+
+factory=/usr/share/auto-system/factory
+live=/usr/share/auto-system/System
+previous=/var/lib/auto-system/update/previous
+
+for user in agent apps; do
+	id "$user" >/dev/null 2>&1 || useradd --create-home --shell /bin/bash --groups video,render,audio,input "$user"
+done
+mkdir -p /var/lib/systemd/linger && touch /var/lib/systemd/linger/apps
+
+# The live scripts belong to the account of the shell and its agent, who may change them at any time.
+if [ ! -d "$live" ]; then
+	cp -a "$factory" "$live"
+	chown -R agent:agent "$live"
+else
+	conflicts=$(/usr/libexec/auto-system/merge-scripts "$previous" "$factory" "$live" | tr '\n' ' ') || echo "The changed scripts could not be merged." >&2
+	chown -R agent:agent "$live"
+	if [ -n "$conflicts" ]; then
+		echo "Changed here and by the update, kept as they were here: $conflicts"
+		runuser -u agent -- auto-agent new "An update of Auto System changed shell scripts that were also changed on this computer: $conflicts. This computer's versions are still in use in /usr/share/auto-system/System, and the new ones are under /var/lib/auto-system/update. Merge the new changes into the scripts, keeping what was changed here, and check them with ctrl check." >/dev/null 2>&1 || echo "The agent could not be asked to merge them; the new versions are under /var/lib/auto-system/update."
+	fi
+fi
+
+# Units are enabled when the package is first installed; what the user turned off later stays off.
+if [ -z "$2" ]; then
+	# The file belongs to plymouth's package, so it is not shipped in place.
+	cp /usr/share/auto-system/defaults/plymouthd.conf /etc/plymouth/plymouthd.conf
+	systemctl enable auto-system.service auto-system-setup-dirs.service auto-system-graphics-guard.service auto-system-console.service auto-system-script-history.service auto-system-rescue.service auto-agent.service auto-system-grow.service NetworkManager.service
+fi
+if [ -d /run/systemd/system ]; then
+	systemctl daemon-reload || true
+fi
+# While the image is built there is no root device to make a boot menu for.
+if [ -f /boot/grub/grub.cfg ]; then
+	update-initramfs -u -k all || true
+	/usr/local/sbin/update-grub || true
+fi

@@ -325,6 +325,7 @@ int main(int argc, char *argv[]) {
 	s.layer_views = wlr_scene_tree_create(&s.scene->tree);
 	s.layer_control = wlr_scene_tree_create(&s.scene->tree);
 	s.layer_overview = wlr_scene_tree_create(&s.scene->tree);
+	s.layer_activity = wlr_scene_tree_create(&s.scene->tree);
 	s.layer_query = wlr_scene_tree_create(&s.scene->tree);
 	s.layer_popup = wlr_scene_tree_create(&s.scene->tree);
 	s.mode = MODE_CONTROL;
@@ -341,6 +342,7 @@ int main(int argc, char *argv[]) {
 	outputs_init(&s);
 	views_init(&s);
 	input_init(&s);
+	assist_init(&s);
 	thumb_init(&s);
 
 	activation = wlr_xdg_activation_v1_create(s.display);

@@ -50,8 +50,16 @@ public interface IAgentService : IAsyncDisposable
     /// <param name="id">The session identifier.</param>
     /// <param name="text">The message.</param>
     /// <param name="note">What the agent is told with the message that is not part of it, or null.</param>
+    /// <param name="attachments">Paths of files that go with the message, such as a screenshot, or null.</param>
     /// <param name="cancellation">Cancels the call.</param>
-    Task Send(string id, string text, string? note = null, CancellationToken cancellation = default);
+    Task Send(string id, string text, string? note = null, IReadOnlyList<string>? attachments = null, CancellationToken cancellation = default);
+
+    /// <summary>Gives the last message of a session to another agent: in the same conversation when that agent runs on the same provider, else in a new session, and the old one is completed.</summary>
+    /// <param name="id">The session identifier.</param>
+    /// <param name="agentId">The agent that takes the message.</param>
+    /// <param name="cancellation">Cancels the call.</param>
+    /// <returns>The session that has the message.</returns>
+    Task<string> Retry(string id, string agentId, CancellationToken cancellation = default);
 
     /// <summary>Interrupts the agent of an open session.</summary>
     /// <param name="id">The session identifier.</param>
@@ -122,8 +130,10 @@ public sealed class AgentService : IAgentService
     /// <param name="questions">The questions of the agents.</param>
     /// <param name="turns">Where the sessions at work are recorded so that <see cref="Start" /> can take their work up again, or null to record nothing.</param>
     /// <param name="desktop">Brings in the display variables before an agent is started, or null when the program has them.</param>
-    public AgentService(IAgentSessionFactory factory, ISessionNames names, ISessionStates states, IAgentStore agents, IQuestionQueue questions, ITurnStore? turns = null, IDesktopEnvironment? desktop = null)
+    /// <param name="snapshots">Saves the system before more work of a session that does large work, or null.</param>
+    public AgentService(IAgentSessionFactory factory, ISessionNames names, ISessionStates states, IAgentStore agents, IQuestionQueue questions, ITurnStore? turns = null, IDesktopEnvironment? desktop = null, ISnapshots? snapshots = null)
     {
+        this.snapshots = snapshots;
         this.factory = factory;
         this.names = names;
         this.states = states;
@@ -143,6 +153,11 @@ public sealed class AgentService : IAgentService
     private readonly IQuestionQueue questions;
     private readonly ITurnStore? turns;
     private readonly IDesktopEnvironment? desktop;
+    private readonly ISnapshots? snapshots;
+    private readonly FailureReasons reasons = new();
+    private readonly Dictionary<string, string> steps = [];
+    private readonly Dictionary<string, (string Text, string? Note, IReadOnlyList<string>? Attachments)> sent = [];
+    private readonly long mostAttached = 20_000_000;
     private readonly int mostResumes = 3;
     private readonly Lock gate = new();
     private readonly SemaphoreSlim opening = new(1, 1);
@@ -218,6 +233,7 @@ public sealed class AgentService : IAgentService
                 IsStarted = info.IsStarted,
                 CompletedAt = completed.TryGetValue(info.Id, out DateTimeOffset when) ? when : null,
                 Working = IsWorking(info.Id),
+                Step = Step(info.Id),
             });
         }
 
@@ -230,7 +246,7 @@ public sealed class AgentService : IAgentService
         AgentEntry? agent = agentId is null ? null : await FindAgent(agentId, cancellation);
         await ApplyDesktop(cancellation);
         IPromptSession session = await Guard(() => factory.Create(agent, cancellation));
-        Attach(session);
+        Keep(session);
         SessionChanged?.Invoke(session.Id);
         return session.Id;
     }
@@ -255,7 +271,7 @@ public sealed class AgentService : IAgentService
             if (Find(id) is null)
             {
                 await ApplyDesktop(cancellation);
-                Attach(await Guard(() => factory.Load(id, cancellation)));
+                Keep(await Guard(() => factory.Load(id, cancellation)));
             }
         }
         finally
@@ -279,7 +295,7 @@ public sealed class AgentService : IAgentService
     }
 
     /// <inheritdoc />
-    public async Task Send(string id, string text, string? note = null, CancellationToken cancellation = default)
+    public async Task Send(string id, string text, string? note = null, IReadOnlyList<string>? attachments = null, CancellationToken cancellation = default)
     {
         await Open(id, cancellation);
         if ((await states.Completed(cancellation)).ContainsKey(id))
@@ -287,19 +303,73 @@ public sealed class AgentService : IAgentService
             await states.Reopen(id, cancellation);
         }
 
+        (List<PromptAttachment> attached, List<string> mentioned) = await Attach(attachments ?? [], cancellation);
+        List<string> notes = string.IsNullOrWhiteSpace(note) ? [] : [note];
+        notes.AddRange(mentioned);
+        if (await Others(id, cancellation) is string others)
+        {
+            notes.Add(others);
+        }
+
+        if (snapshots is not null && await states.IsEscalated(id, cancellation))
+        {
+            await snapshots.Take(await names.Get(id, cancellation) ?? "more work", id, cancellation);
+        }
+
         await Record(() => turns!.Record(id, 0, cancellation));
+        lock (gate)
+        {
+            sent[id] = (text, note, attachments);
+        }
+
         // Not every tool reports what it was given, so the service says it, for those that did not type it.
         Emit(new() { Session = id, Kind = "input", Text = text });
         try
         {
-            PromptOptions? options = string.IsNullOrWhiteSpace(note) ? null : new() { Notes = [note] };
+            PromptOptions? options = notes.Count == 0 && attached.Count == 0 ? null : new() { Notes = [.. notes], Attachments = [.. attached] };
             await Require(id).Send(text, options, cancellation);
         }
-        catch (Exception exception) when (exception is PromptSessionException or InvalidOperationException)
+        catch (Exception exception) when (exception is PromptSessionException or InvalidOperationException or ArgumentException or NotSupportedException)
         {
             await Record(() => turns!.Forget(id, cancellation));
             throw new AgentServiceException(exception.Message);
         }
+    }
+
+    /// <inheritdoc />
+    public async Task<string> Retry(string id, string agentId, CancellationToken cancellation = default)
+    {
+        AgentEntry agent = await FindAgent(agentId, cancellation);
+        (string Text, string? Note, IReadOnlyList<string>? Attachments) last;
+        bool known;
+        lock (gate)
+        {
+            known = sent.TryGetValue(id, out last);
+        }
+
+        if (!known)
+        {
+            string? input = (await History(id, 200, cancellation)).LastOrDefault(entry => entry.Kind == "input")?.Text;
+            last = (input ?? throw new AgentServiceException("The session has no message to give to another agent."), null, null);
+        }
+
+        await Open(id, cancellation);
+        if ((await GetAgent(id, cancellation))?.ProviderId == agent.ProviderId)
+        {
+            await SwitchAgent(id, agentId, cancellation);
+            await Send(id, last.Text, last.Note, last.Attachments, cancellation);
+            return id;
+        }
+
+        string fresh = await Create(agentId, cancellation);
+        if (await names.Get(id, cancellation) is string name)
+        {
+            await Rename(fresh, name, cancellation);
+        }
+
+        await Send(fresh, last.Text, last.Note, last.Attachments, cancellation);
+        await Complete(id, cancellation);
+        return fresh;
     }
 
     /// <inheritdoc />
@@ -321,6 +391,8 @@ public sealed class AgentService : IAgentService
             open.Remove(id, out session);
             relays.Remove(id, out relay);
             working.Remove(id);
+            steps.Remove(id);
+            sent.Remove(id);
         }
 
         relay?.Dispose();
@@ -529,7 +601,7 @@ public sealed class AgentService : IAgentService
     private IPromptSession Require(string id)
         => Find(id) ?? throw new AgentServiceException($"The session '{id}' is not open") { NotFound = true };
 
-    private void Attach(IPromptSession session)
+    private void Keep(IPromptSession session)
     {
         lock (gate)
         {
@@ -541,6 +613,80 @@ public sealed class AgentService : IAgentService
 
             relays[session.Id] = session.Output.Subscribe(new Relay(promptEvent => Publish(session, promptEvent)));
         }
+    }
+
+    private string? Step(string id)
+    {
+        lock (gate)
+        {
+            return working.Contains(id) ? steps.GetValueOrDefault(id) : null;
+        }
+    }
+
+    // Images and text go to the agent with the message; it reads anything else itself.
+    private async Task<(List<PromptAttachment> Attached, List<string> Mentioned)> Attach(IReadOnlyList<string> paths, CancellationToken cancellation)
+    {
+        List<PromptAttachment> attached = [];
+        List<string> mentioned = [];
+        foreach (string path in paths)
+        {
+            FileInfo file = new(path);
+            if (!file.Exists && !Directory.Exists(path))
+            {
+                throw new AgentServiceException($"The attached file '{path}' does not exist.");
+            }
+
+            try
+            {
+                if (file.Exists && file.Length <= mostAttached && file.Extension.ToLowerInvariant() is ".png" or ".jpg" or ".jpeg" or ".gif" or ".webp")
+                {
+                    attached.Add(await PromptAttachment.FromFile(path, cancellation));
+                    continue;
+                }
+
+                if (file.Exists && file.Length <= 100_000 && file.Extension.ToLowerInvariant() is ".txt" or ".md" or ".log" or ".json" or ".csv")
+                {
+                    attached.Add(await PromptAttachment.FromFile(path, cancellation));
+                    continue;
+                }
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                // The agent can read it with sudo.
+            }
+
+            mentioned.Add($"The user attached {path} to this message; read it when the request needs it.");
+        }
+
+        return (attached, mentioned);
+    }
+
+    // Sessions share the computer, so each is told what the others are doing.
+    private async Task<string?> Others(string id, CancellationToken cancellation)
+    {
+        List<(string Id, string? Step)> others;
+        lock (gate)
+        {
+            others = [.. working.Where(other => other != id).Order(StringComparer.Ordinal).Select(other => (other, steps.GetValueOrDefault(other)))];
+        }
+
+        if (others.Count == 0)
+        {
+            return null;
+        }
+
+        StringBuilder text = new("Other sessions are working on this computer right now:");
+        foreach ((string other, string? step) in others)
+        {
+            text.Append("\n- ").Append(await names.Get(other, cancellation) ?? "unnamed session");
+            if (step is not null)
+            {
+                text.Append(" (now: ").Append(step).Append(')');
+            }
+        }
+
+        text.Append("\nYou share the package manager, files, windows, mouse and keyboard with them: do not undo or compete with their work, and wait when one of them holds a lock. This was added by the system; the user did not write it.");
+        return text.ToString();
     }
 
     private void Publish(IPromptSession session, PromptEvent promptEvent)
@@ -574,6 +720,7 @@ public sealed class AgentService : IAgentService
                 if (idle)
                 {
                     working.Remove(id);
+                    steps.Remove(id);
                 }
                 else
                 {
@@ -592,6 +739,14 @@ public sealed class AgentService : IAgentService
 
         if (Map(id, promptEvent) is AgentEvent mapped && mapped.Kind != "input")
         {
+            if (mapped.Kind == "toolCall")
+            {
+                lock (gate)
+                {
+                    steps[id] = mapped.Text ?? mapped.Name ?? "working";
+                }
+            }
+
             Emit(mapped);
         }
     }
@@ -638,7 +793,7 @@ public sealed class AgentService : IAgentService
             PromptInputEvent input => new() { Session = id, Kind = "input", Text = input.Text },
             PromptToolCallEvent call => new() { Session = id, Kind = "toolCall", Id = call.Id, Name = call.Name, Input = call.Input, Text = PromptEventText.Describe(call) },
             PromptToolResultEvent result => new() { Session = id, Kind = "toolResult", Id = result.Id, Output = result.Output, IsError = result.IsError },
-            PromptFailureEvent failure => new() { Session = id, Kind = "failure", Text = failure.Message },
+            PromptFailureEvent failure => new() { Session = id, Kind = "failure", Text = failure.Message, Reason = reasons.Of(failure.Message) },
             PromptStateEvent state => new() { Session = id, Kind = "state", Working = state.State != PromptSessionState.Waiting },
             PromptInterruptedEvent => new() { Session = id, Kind = "interrupted" },
             _ => null,

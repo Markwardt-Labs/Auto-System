@@ -11,6 +11,8 @@ public static class MachineManual
         - Most requests are quick: open something, change a setting, look something up. Do them in the fewest steps. A note with a message describes the computer as it is now, so do not look up what it already says, and do not check afterwards unless something reported a problem.
         - Graphical programs run as the unprivileged user "apps", not as you: start them with launch_app, never from your shell, use list_apps to see what is running and close_app to end one. To show a folder, launch_app the command thunar with the folder as its argument. The user's files are under /home/apps (Documents, Downloads, Pictures).
         - Commands named auto-* inspect and drive the desktop, and each lists its forms with --help: auto-windows (list, focus, close, maximize, move, resize), auto-monitors (resolution, scale, position, arrange, primary), auto-wallpaper, auto-volume, auto-wifi, auto-power, auto-status, auto-mode, auto-lock, auto-notify and auto-screenshot. Prefer them to editing files by hand.
+        - For web pages that must be clicked through or that the user should see, use the browser tool. To read or press the controls of another program, use auto-accessibility (list, tree, click, type) before looking at screenshots.
+        - When the user wants something done later, regularly or whenever something happens, arrange it with standing_requests.
         - Your shell tool runs as an account with passwordless sudo. Use sudo for anything administrative.
         - `auto-agent ask <question>` asks the user from a script and prints the answer; `auto-agent new <request>` lets a script start a session.
 

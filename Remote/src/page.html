@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Auto System</title>
+<style>
+body { font-family: system-ui, sans-serif; margin: 0; padding: 12px; background: #15171c; color: #e8e8ea; }
+h2 { font-size: 13px; text-transform: uppercase; color: #9aa0aa; margin: 18px 0 8px; }
+.card { background: #20232b; border-radius: 10px; padding: 12px; margin-bottom: 10px; }
+.row { display: flex; gap: 8px; align-items: center; }
+.grow { flex: 1; min-width: 0; }
+.muted { color: #9aa0aa; font-size: 13px; }
+.entry { white-space: pre-wrap; overflow-wrap: anywhere; margin: 6px 0; }
+.input { color: #9fc2ff; }
+.failure { color: #ff8b8b; }
+input { flex: 1; min-width: 0; font-size: 16px; padding: 9px; border-radius: 8px; border: 1px solid #383c47; background: #15171c; color: inherit; }
+button { font-size: 15px; padding: 9px 14px; border: 0; border-radius: 8px; background: #3d6fd8; color: white; }
+button.stop { background: #b8434b; }
+#error { color: #ff8b8b; }
+</style>
+</head>
+<body>
+<div id="error"></div>
+<div id="pairing" class="card" hidden>
+  <p>Enter the code shown by "Pair a phone" on the computer.</p>
+  <form id="pair" class="row"><input id="code" inputmode="numeric" autocomplete="one-time-code" placeholder="8 digits"><button>Pair</button></form>
+</div>
+<div id="main" hidden>
+  <div id="questions"></div>
+  <h2>New task</h2>
+  <form id="new" class="row"><input id="task" placeholder="Ask the agent"><button>Send</button></form>
+  <h2>Tasks</h2>
+  <div id="sessions"></div>
+</div>
+<script>
+"use strict";
+const byId = id => document.getElementById(id);
+const boxes = new Map();
+const asked = new Map();
+let token = localStorage.getItem("token");
+let open = null;
+
+function element(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+async function call(method, path, body) {
+  const response = await fetch("/api/" + path, {
+    method,
+    headers: token ? { "Authorization": "Bearer " + token, "Content-Type": "application/json" } : { "Content-Type": "application/json" },
+    body: body ? JSON.stringify(body) : undefined
+  });
+  const content = await response.json();
+  if (response.status === 401) { token = null; localStorage.removeItem("token"); show(); }
+  if (!response.ok) throw new Error(content.error || "The request failed.");
+  return content;
+}
+
+async function attempt(action) {
+  try { byId("error").textContent = ""; await action(); }
+  catch (failure) { byId("error").textContent = failure.message; }
+}
+
+function show() {
+  byId("pairing").hidden = !!token;
+  byId("main").hidden = !token;
+}
+
+function form(placeholder, label, send) {
+  const node = element("form", "row");
+  const input = element("input");
+  input.placeholder = placeholder;
+  node.append(input, element("button", "", label));
+  node.addEventListener("submit", event => {
+    event.preventDefault();
+    const text = input.value.trim();
+    if (!text) return;
+    attempt(async () => { await send(text); input.value = ""; await refresh(); });
+  });
+  return node;
+}
+
+function sessionBox(session) {
+  const card = element("div", "card");
+  const head = element("div", "row");
+  const title = element("div", "grow");
+  const name = element("div");
+  const step = element("div", "muted");
+  const stop = element("button", "stop", "Stop");
+  const history = element("div");
+  title.append(name, step);
+  head.append(title, stop);
+  const reply = form("Reply or steer", "Send", text => call("POST", "sessions/" + session.id + "/send", { text }));
+  card.append(head, history, reply);
+  title.addEventListener("click", () => { open = open === session.id ? null : session.id; attempt(refresh); });
+  stop.addEventListener("click", () => attempt(async () => { await call("POST", "sessions/" + session.id + "/stop"); await refresh(); }));
+  return { card, name, step, stop, history, reply };
+}
+
+async function refresh() {
+  if (!token) return;
+  const state = await call("GET", "state");
+  const questions = byId("questions");
+  for (const [id, card] of asked) {
+    if (!state.questions.some(question => question.id === id)) { card.remove(); asked.delete(id); }
+  }
+  for (const question of state.questions) {
+    if (asked.has(question.id)) continue;
+    const card = element("div", "card");
+    card.append(element("div", "muted", "The agent asks"), element("div", "entry", question.text), form("Your answer", "Answer", answer => call("POST", "questions/" + question.id, { answer })));
+    asked.set(question.id, card);
+    questions.append(card);
+  }
+  const list = byId("sessions");
+  for (const [id, box] of boxes) {
+    if (!state.sessions.some(session => session.id === id)) { box.card.remove(); boxes.delete(id); }
+  }
+  for (const [index, session] of state.sessions.entries()) {
+    let box = boxes.get(session.id);
+    if (!box) { box = sessionBox(session); boxes.set(session.id, box); }
+    // Moving a box that is in place would take the keyboard from the field being typed in.
+    if (list.children[index] !== box.card) list.insertBefore(box.card, list.children[index] || null);
+    box.name.textContent = session.name;
+    box.step.textContent = session.working ? (session.step || "Working...") : "";
+    box.stop.hidden = !session.working;
+    box.reply.hidden = open !== session.id && !session.working;
+    if (open === session.id) {
+      const history = await call("GET", "sessions/" + session.id);
+      box.history.replaceChildren(...history.entries.map(entry => element("div", "entry " + entry.kind, entry.text)));
+    } else {
+      box.history.replaceChildren();
+    }
+  }
+}
+
+byId("pair").addEventListener("submit", event => {
+  event.preventDefault();
+  attempt(async () => {
+    const reply = await call("POST", "pair", { code: byId("code").value, name: navigator.userAgent.slice(0, 60) });
+    token = reply.token;
+    localStorage.setItem("token", token);
+    show();
+    await refresh();
+  });
+});
+byId("new").addEventListener("submit", event => {
+  event.preventDefault();
+  const text = byId("task").value.trim();
+  if (!text) return;
+  attempt(async () => { await call("POST", "sessions", { text }); byId("task").value = ""; await refresh(); });
+});
+
+show();
+attempt(refresh);
+setInterval(() => { if (!document.hidden) attempt(refresh); }, 3000);
+</script>
+</body>
+</html>

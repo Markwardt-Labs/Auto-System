@@ -45,6 +45,110 @@ public sealed class CompositorTests
         => await client.Grab(id, key, modifiers);
 
     [CompositorFact]
+    public async Task HoldingSuperAsksForSpeechAndLeavesATapATap()
+    {
+        CompositorHarness harness = new();
+        await using (harness)
+        {
+            await harness.Start("1280x720", "voice_hold_ms = 150");
+            await using CompositorRawClient events = CompositorRawClient.Connect(harness);
+            await events.Ok("subscribe");
+
+            await harness.Client.InjectKey("super", "press");
+            Assert.Equal("started", (await events.NextEvent("voice"))!["state"]!.GetValue<string>());
+            Assert.True(await harness.Client.IsQueryOpen());
+            await harness.Client.InjectKey("super", "release");
+            Assert.Equal("stopped", (await events.NextEvent("voice"))!["state"]!.GetValue<string>());
+            Assert.True(await harness.Client.IsQueryOpen());
+            Assert.NotEqual(DesktopMode.Overview, await harness.Client.GetMode());
+
+            await harness.Client.CloseQuery();
+            await harness.Client.InjectKey("super");
+            Assert.True(await harness.Client.IsQueryOpen());
+            Assert.Null(await events.NextEvent("voice", 400));
+        }
+    }
+
+    [CompositorFact]
+    public async Task ADraggedRegionIsReportedAndCanBeSavedOnItsOwn()
+    {
+        CompositorHarness harness = new();
+        await using (harness)
+        {
+            await harness.Start("1280x720");
+            harness.StartClient("--app-id", "test.region", "--title", "Region", "--color", "3366cc");
+            WindowInfo window = await harness.WaitForWindow(w => w.AppId == "test.region");
+            await using CompositorRawClient events = CompositorRawClient.Connect(harness);
+            await events.Ok("subscribe");
+
+            await events.Ok("select_region");
+            await harness.Client.InjectMotion(100, 100);
+            await harness.Client.InjectButton("left", "press");
+            await harness.Client.InjectMotion(300, 250);
+            await harness.Client.InjectButton("left", "release");
+            JsonObject region = (await events.NextEvent("region"))!;
+            Assert.False(region["cancelled"]!.GetValue<bool>());
+            Assert.Equal((100, 100, 200, 150), (region["x"]!.GetValue<int>(), region["y"]!.GetValue<int>(), region["width"]!.GetValue<int>(), region["height"]!.GetValue<int>()));
+
+            await events.Ok("screenshot", new JsonObject { ["path"] = "/run/autosys/part.png", ["x"] = 100, ["y"] = 100, ["width"] = 200, ["height"] = 150 });
+            PngImage part = PngImage.Load(Path.Combine(harness.RunDirectory, "part.png"));
+            Assert.Equal((200, 150, "3366CC"), (part.Width, part.Height, part.Pixel(50, 50)));
+
+            await events.Ok("screenshot", new JsonObject { ["path"] = "/run/autosys/window.png", ["window"] = window.Id });
+            PngImage whole = PngImage.Load(Path.Combine(harness.RunDirectory, "window.png"));
+            Assert.Equal((window.Width, window.Height, "3366CC"), (whole.Width, whole.Height, whole.Pixel(50, 50)));
+
+            await events.Ok("select_region");
+            await harness.Client.InjectKey("esc");
+            Assert.True((await events.NextEvent("region"))!["cancelled"]!.GetValue<bool>());
+        }
+    }
+
+    [CompositorFact]
+    public async Task TheSelectedTextIsReportedWhenAskedFor()
+    {
+        CompositorHarness harness = new();
+        await using (harness)
+        {
+            await harness.Start("1280x720");
+            await using CompositorRawClient events = CompositorRawClient.Connect(harness);
+            await events.Ok("subscribe");
+            await events.Ok("request_selection");
+            Assert.Equal(string.Empty, (await events.NextEvent("selection"))!["text"]!.GetValue<string>());
+
+            System.Diagnostics.Process client = harness.StartClient("--app-id", "test.copy", "--title", "Copy", "--copy", "words to work on");
+            CompositorClientOutput output = new(client);
+            await output.WaitFor("COPIED");
+            await events.Ok("request_selection");
+            Assert.Equal("words to work on", (await events.NextEvent("selection"))!["text"]!.GetValue<string>());
+        }
+    }
+
+    [CompositorFact]
+    public async Task TheActivityWindowSitsInACornerAndDoesNotTakeTheKeyboard()
+    {
+        CompositorHarness harness = new();
+        await using (harness)
+        {
+            await harness.Start("1280x720");
+            System.Diagnostics.Process app = harness.StartClient("--app-id", "test.app", "--title", "App", "--color", "3366cc");
+            CompositorClientOutput output = new(app);
+            await harness.WaitForWindow(w => w.AppId == "test.app");
+            await output.WaitFor("KEYBOARD_ENTER");
+            harness.StartClient("--app-id", "auto-system.activity", "--title", "auto-system.activity", "--width", "300", "--height", "90", "--color", "aa2222");
+            await harness.WaitForWindow(w => w.Role == WindowRole.Activity);
+            await Task.Delay(500);
+            await using CompositorRawClient raw = CompositorRawClient.Connect(harness);
+            await raw.Ok("screenshot", new JsonObject { ["path"] = "/run/autosys/corner.png" });
+            PngImage screen = PngImage.Load(Path.Combine(harness.RunDirectory, "corner.png"));
+            Assert.Equal("AA2222", screen.Pixel(1280 - 100, 720 - 50));
+            Assert.Equal("3366CC", screen.Pixel(100, 300));
+            await harness.Client.InjectKey("enter");
+            await output.WaitFor("KEY 28 pressed");
+        }
+    }
+
+    [CompositorFact]
     public async Task PublishesTheDesktopForProgramsItDidNotStartAndRemovesItOnQuit()
     {
         CompositorHarness harness = new();

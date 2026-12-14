@@ -1,6 +1,6 @@
 // Builds the bootable Auto System disk image (.build/image/auto-system.raw and .vdi) from Debian trixie `main`
-// only: mmdebstrap root file system, the compositor, the ctrl runtime with the System scripts (the shell and the auto-* commands), the rescue app, the agent service and the files under Image/rootfs, then a
-// GPT disk with an EFI system partition and GRUB. With --test it boots a copy of the image headlessly in VirtualBox (a
+// only: mmdebstrap root file system, then the Auto System package (Scripts/Package.cs), and a GPT disk with an EFI
+// system partition, a btrfs root split into subvolumes, and GRUB. With --test it boots a copy of the image headlessly in VirtualBox (a
 // throwaway VM that is deleted afterwards), waits for the shell's first-run screen, and drives it with keys,
 // saving screenshots to .build/image/test/. Needs passwordless sudo, mmdebstrap, rsync, sgdisk, losetup and
 // VirtualBox; build the compositor first with Scripts/Compositor.cs. Options: --test, --rebuild-rootfs,
@@ -46,6 +46,8 @@ string[] baseSet = ["ca-certificates", "systemd", "systemd-sysv", "udev", "dbus"
     ("connectivity", ["network-manager-config-connectivity-debian"]),
     ("wayland", ["libwayland-cursor0", "libwayland-egl1", "libglib2.0-0t64"]),
     ("system", ["dbus-user-session", "libpam-systemd", "network-manager", "wpasupplicant", "curl", "unzip", "tmux", "nano", "pciutils", "usbutils"]),
+    ("storage", ["btrfs-progs", "cloud-guest-utils", "gdisk", "parted", "rsync", "diffutils"]),
+    ("devices", ["pipewire-bin", "at-spi2-core", "libgomp1"]),
     ("splash", ["plymouth", "kbd"]),
     ("rescue", ["foot"]),
     ("graphics", ["xwayland", "libwlroots-0.18", "libseat1", "libinput10", "libxkbcommon0", "xkb-data", "libgbm1", "libegl1", "libgles2", "libgl1-mesa-dri", "libvulkan1", "mesa-vulkan-drivers", "libdrm2"]),
@@ -146,16 +148,7 @@ void WithMounts(Action action)
 }
 
 void BuildArtifacts()
-{
-    if (!File.Exists(Path.Combine(repo, ".build", "cbuild", "auto-system-compositor")))
-    {
-        Fail("The compositor is not built. Run `dotnet run Scripts/Compositor.cs` first.");
-    }
-
-    Run("dotnet", "publish", "Ctrl/Ctrl.csproj", "-c", "Release", "-r", "linux-x64", "-o", ".build/ctrl-publish");
-    Run("dotnet", "publish", "Rescue/Rescue.csproj", "-c", "Release", "-r", "linux-x64", "-o", ".build/rescue-publish");
-    Run("dotnet", "publish", "Service/Service.csproj", "-c", "Release", "-r", "linux-x64", "-o", ".build/service-publish");
-}
+    => Run("dotnet", "run", "Scripts/Package.cs");
 
 void BuildBase()
 {
@@ -186,54 +179,21 @@ void BuildBase()
 
 void InstallOverlay()
 {
-    Log("Installing the Auto System files.");
-    foreach (string owned in new[] { "setup", "guides", "firefox-signin" })
+    Log("Installing the Auto System package.");
+    string package = Directory.GetFiles(Path.Combine(repo, ".build", "package"), "*.deb").Order(StringComparer.Ordinal).LastOrDefault()
+        ?? throw new StopException(1, "There is no package. Run without --skip-artifacts.");
+    Run("sudo", "-n", "install", "-m", "644", package, Path.Combine(rootfs, "var", "tmp", "auto-system.deb"));
+    WithMounts(() =>
     {
-        Run("sudo", "-n", "rm", "-rf", Path.Combine(rootfs, "usr", "share", "auto-system", owned));
-    }
-
-    Run("sudo", "-n", "rsync", "-a", "--chown=root:root", Path.Combine(repo, "Image", "rootfs") + "/", rootfs + "/");
-    Run("sudo", "-n", "install", "-D", "-m", "755", Path.Combine(repo, ".build", "cbuild", "auto-system-compositor"), Path.Combine(rootfs, "usr", "bin", "auto-system-compositor"));
-    Run("sudo", "-n", "install", "-D", "-m", "755", Path.Combine(repo, ".build", "cbuild", "auto-system-notifyd"), Path.Combine(rootfs, "usr", "bin", "auto-system-notifyd"));
-    Run("sudo", "-n", "install", "-D", "-m", "755", Path.Combine(repo, ".build", "ctrl-publish", "ctrl"), Path.Combine(rootfs, "usr", "bin", "ctrl"));
-    Run("sudo", "-n", "install", "-D", "-m", "755", Path.Combine(repo, ".build", "rescue-publish", "auto-rescue"), Path.Combine(rootfs, "usr", "bin", "auto-rescue"));
-    Run("sudo", "-n", "install", "-D", "-m", "755", Path.Combine(repo, ".build", "service-publish", "auto-agent"), Path.Combine(rootfs, "usr", "bin", "auto-agent"));
-    string systemTarget = Path.Combine(rootfs, "usr", "share", "auto-system", "System");
-    Run("sudo", "-n", "rm", "-rf", systemTarget);
-    Run("sudo", "-n", "mkdir", "-p", systemTarget);
-    Run("sudo", "-n", "cp", "-a", Path.Combine(repo, "System") + "/.", systemTarget);
-    Run("sudo", "-n", "chown", "-R", "root:root", systemTarget);
-    Run("sudo", "-n", "chmod", "-R", "go-w", systemTarget);
-    // Each script of System/Commands is the command auto-<name>; the links of an earlier build are removed first.
-    Run("sudo", "-n", "find", Path.Combine(rootfs, "usr", "bin"), "-maxdepth", "1", "(", "-name", "autoctl", "-o", "-lname", "/usr/share/auto-system/System/Commands/*", ")", "-delete");
-    foreach (string script in Directory.GetFiles(Path.Combine(repo, "System", "Commands"), "*.ctrl"))
-    {
-        string installed = $"/usr/share/auto-system/System/Commands/{Path.GetFileName(script)}";
-        Run("sudo", "-n", "chmod", "755", rootfs + installed);
-        Run("sudo", "-n", "ln", "-s", installed, Path.Combine(rootfs, "usr", "bin", "auto-" + Path.GetFileNameWithoutExtension(script).ToLowerInvariant()));
-    }
-
-    // The scripts as shipped stay with root, for the rescue app to compare with and to restore.
-    string factory = Path.Combine(rootfs, "usr", "share", "auto-system", "factory");
-    Run("sudo", "-n", "rm", "-rf", factory);
-    Run("sudo", "-n", "cp", "-a", systemTarget, factory);
-    Run("sudo", "-n", "install", "-D", "-m", "644", Path.Combine(repo, "THIRD-PARTY-NOTICES.txt"), Path.Combine(rootfs, "usr", "share", "doc", "auto-system", "THIRD-PARTY-NOTICES.txt"));
-    Run("sudo", "-n", "install", "-D", "-m", "644", Path.Combine(repo, "LICENSE"), Path.Combine(rootfs, "usr", "share", "doc", "auto-system", "LICENSE"));
-    Run("sudo", "-n", "chmod", "755", Path.Combine(rootfs, "usr", "libexec", "auto-system", "start-compositor"));
-    Run("sudo", "-n", "chmod", "-R", "a+x", Path.Combine(rootfs, "usr", "libexec", "auto-system"), Path.Combine(rootfs, "etc", "grub.d"), Path.Combine(rootfs, "usr", "local", "sbin"));
-    Run("sudo", "-n", "chmod", "440", Path.Combine(rootfs, "etc", "sudoers.d", "auto-system"));
-    Run("sudo", "-n", "chroot", rootfs, "sh", "-c", "id agent >/dev/null 2>&1 || useradd --create-home --shell /bin/bash --groups video,render,audio,input agent; passwd -l agent >/dev/null; id apps >/dev/null 2>&1 || useradd --create-home --shell /bin/bash --groups video,render,audio,input apps; passwd -l apps >/dev/null; passwd -l root >/dev/null; mkdir -p /var/lib/systemd/linger && touch /var/lib/systemd/linger/apps");
-    // The live scripts belong to the account of the shell and its agent, who may change them at any time.
-    Run("sudo", "-n", "chroot", rootfs, "chown", "-R", "agent:agent", "/usr/share/auto-system/System");
+        Run("sudo", "-n", "chroot", rootfs, "apt-get", "update");
+        Run("sudo", "-n", "chroot", rootfs, "env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "-y", "--no-install-recommends", "--reinstall", "-o", "Dpkg::Options::=--force-confnew", "/var/tmp/auto-system.deb");
+    });
+    Run("sudo", "-n", "rm", "-f", Path.Combine(rootfs, "var", "tmp", "auto-system.deb"));
+    Run("sudo", "-n", "chroot", rootfs, "sh", "-c", "passwd -l agent >/dev/null; passwd -l apps >/dev/null; passwd -l root >/dev/null");
     WriteAsRoot(Path.Combine(rootfs, "etc", "hostname"), "auto-system\n");
     WriteAsRoot(Path.Combine(rootfs, "etc", "hosts"), "127.0.0.1 localhost\n127.0.1.1 auto-system\n::1 localhost ip6-localhost ip6-loopback\n");
     WriteAsRoot(Path.Combine(rootfs, "etc", "default", "locale"), "LANG=C.UTF-8\n");
     WriteAsRoot(Path.Combine(rootfs, "usr", "lib", "os-release"), "PRETTY_NAME=\"Auto System\"\nNAME=\"Auto System\"\nID=auto-system\nID_LIKE=debian\nVERSION_ID=\"0.1\"\nHOME_URL=\"https://github.com/Markwardt-Labs/Auto-System\"\n");
-    foreach (string service in new[] { "auto-system.service", "auto-system-setup-dirs.service", "auto-system-graphics-guard.service", "auto-system-console.service", "auto-system-script-history.service", "auto-system-rescue.service", "auto-agent.service", "NetworkManager.service" })
-    {
-        Run("sudo", "-n", "systemctl", $"--root={rootfs}", "enable", service);
-    }
-
     Run("sudo", "-n", "systemctl", $"--root={rootfs}", "set-default", "graphical.target");
     foreach (string tty in new[] { "tty1", "tty2", "tty3", "tty4", "tty5", "tty6" })
     {
@@ -268,17 +228,55 @@ void CreateDisk()
         }
 
         Run("sudo", "-n", "mkfs.vfat", "-F", "32", "-n", "ESP", loop + "p1");
-        Run("sudo", "-n", "mkfs.ext4", "-q", "-L", "autosys-root", loop + "p2");
-        Run("sudo", "-n", "mount", loop + "p2", mount);
+        // The host need not have the btrfs tools; those of the image work on the same kernel.
+        foreach (string bind in new[] { "dev", "proc" })
+        {
+            Run("sudo", "-n", "mount", "--bind", "/" + bind, Path.Combine(rootfs, bind));
+        }
+
+        string inside = Path.Combine(rootfs, "mnt");
+        try
+        {
+            Run("sudo", "-n", "chroot", rootfs, "mkfs.btrfs", "-q", "-f", "-L", "autosys-root", loop + "p2");
+            Run("sudo", "-n", "mount", loop + "p2", inside);
+            try
+            {
+                foreach (string subvolume in new[] { "@", "@home", "@data", "@log", "@snapshots" })
+                {
+                    Run("sudo", "-n", "chroot", rootfs, "btrfs", "subvolume", "create", "/mnt/" + subvolume);
+                }
+            }
+            finally
+            {
+                Run("sudo", "-n", "umount", inside);
+            }
+        }
+        finally
+        {
+            Quiet("sudo", "-n", "umount", Path.Combine(rootfs, "proc"));
+            Quiet("sudo", "-n", "umount", Path.Combine(rootfs, "dev"));
+        }
+
+        Run("sudo", "-n", "mount", "-o", "subvol=@,compress=zstd", loop + "p2", mount);
         cleanup.Add(() => Quiet("sudo", "-n", "umount", mount));
-        Run("sudo", "-n", "mkdir", "-p", Path.Combine(mount, "boot", "efi"));
+        foreach ((string subvolume, string folder) in new[] { ("@home", "home"), ("@data", "var/lib/auto-system"), ("@log", "var/log") })
+        {
+            Run("sudo", "-n", "mkdir", "-p", Path.Combine(mount, folder));
+            Run("sudo", "-n", "mount", "-o", $"subvol={subvolume},compress=zstd", loop + "p2", Path.Combine(mount, folder));
+            cleanup.Add(() => Quiet("sudo", "-n", "umount", Path.Combine(mount, folder)));
+        }
+
+        Run("sudo", "-n", "mkdir", "-p", Path.Combine(mount, "boot", "efi"), Path.Combine(mount, ".snapshots"));
         Run("sudo", "-n", "mount", loop + "p1", Path.Combine(mount, "boot", "efi"));
         cleanup.Add(() => Quiet("sudo", "-n", "umount", Path.Combine(mount, "boot", "efi")));
-        Run("sudo", "-n", "rsync", "-aHAXx", "--exclude=/boot/efi/*", rootfs + "/", mount + "/");
+        Run("sudo", "-n", "rsync", "-aHAX", "--exclude=/boot/efi/*", rootfs + "/", mount + "/");
 
         string rootUuid = Capture("sudo", "-n", "blkid", "-s", "UUID", "-o", "value", loop + "p2").Trim();
+        // The boot menu looks for this file; the first snapshot fills it.
+        WriteAsRoot(Path.Combine(mount, "boot", "efi", "auto-system-undo.cfg"), string.Empty);
         string espUuid = Capture("sudo", "-n", "blkid", "-s", "UUID", "-o", "value", loop + "p1").Trim();
-        WriteAsRoot(Path.Combine(mount, "etc", "fstab"), $"UUID={rootUuid} / ext4 errors=remount-ro 0 1\nUUID={espUuid} /boot/efi vfat umask=0077 0 2\n");
+        WriteAsRoot(Path.Combine(mount, "etc", "fstab"), string.Concat(new[] { ("@", "/"), ("@home", "/home"), ("@data", "/var/lib/auto-system"), ("@log", "/var/log") }
+            .Select(entry => $"UUID={rootUuid} {entry.Item2} btrfs subvol={entry.Item1},noatime,compress=zstd 0 0\n")) + $"UUID={espUuid} /boot/efi vfat umask=0077 0 2\n");
         string cmdline = debug
             ? "quiet console=tty0 console=ttyS0,115200 systemd.journald.forward_to_console=1"
             : "quiet splash loglevel=3 systemd.show_status=auto rd.systemd.show_status=auto plymouth.ignore-serial-consoles vt.global_cursor_default=0 console=tty0 console=ttyS0,115200";
@@ -293,7 +291,8 @@ void CreateDisk()
         Run("sudo", "-n", "chroot", mount, "update-initramfs", "-u", "-k", "all");
         Run("sudo", "-n", "chroot", mount, "grub-install", "--target=x86_64-efi", "--efi-directory=/boot/efi", "--removable", "--no-nvram", "--no-floppy");
         Run("sudo", "-n", "chroot", mount, "/usr/local/sbin/update-grub");
-        Run("sync");
+        // Only what was written here: a slow drive elsewhere on the host is none of the build's business.
+        Run("sync", "--file-system", mount, Path.Combine(mount, "boot", "efi"));
     }
     finally
     {

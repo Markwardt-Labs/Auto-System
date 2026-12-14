@@ -1,8 +1,9 @@
 import "../Lib/Kit.ctrl" as Kit
 import "../Lib/Agents.ctrl"
 import AgentSetupPage from "../Lib/AgentSetup.ctrl"
+import "Upkeep" as Upkeep
 
-/// The Configuration page: the agents of the machine on the left, and on the right the selected agent with the buttons to edit it, make it the default or delete it. Adding and editing run the same pages as the first run.
+/// The Configuration page: the agents of the machine on the left, and on the right the selected agent with the buttons to edit it, make it the default or delete it, above the standing requests, the saved states of the system and the phone access. Adding and editing run the same pages as the first run.
 component ConfigurationPage
   state agents: List<AgentInfo> = []
   state providers: List<ProviderInfo> = []
@@ -149,6 +150,10 @@ component ConfigurationPage
               Text "Select an agent to see its settings, or add a new one."
                 Color: Theme.TextMuted
                 TextAlign: .Center
+            if setupFlow == null
+              Upkeep.StandingCard()
+              Upkeep.UndoCard()
+              Upkeep.PhoneCard()
       if message != null
         Column
           Position: .Absolute

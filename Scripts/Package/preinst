@@ -1,0 +1,10 @@
+#!/bin/sh
+# Keeps the scripts as the installed version shipped them, to merge the new ones with what was changed here.
+set -e
+factory=/usr/share/auto-system/factory
+previous=/var/lib/auto-system/update/previous
+if [ -d "$factory" ]; then
+	rm -rf "$previous"
+	mkdir -p "$previous"
+	cp -a "$factory/." "$previous/"
+fi

@@ -1,0 +1,36 @@
+#!/bin/sh
+# Puts the system back to a snapshot before the root is mounted, when the boot menu entry for it was chosen.
+PREREQ="btrfs"
+case $1 in
+	prereqs)
+		echo "$PREREQ"
+		exit 0
+		;;
+esac
+. /scripts/functions
+
+id=
+for word in $(cat /proc/cmdline); do
+	case $word in
+		auto-system.restore=*) id=${word#*=} ;;
+	esac
+done
+[ -n "$id" ] || exit 0
+case $id in
+	*[!0-9-]*) exit 0 ;;
+esac
+
+device=$(resolve_device "$ROOT") || device=
+[ -n "$device" ] || exit 0
+mkdir -p /run/auto-system-btrfs
+mount -t btrfs -o subvolid=5 "$device" /run/auto-system-btrfs || exit 0
+if [ -d "/run/auto-system-btrfs/@snapshots/$id" ]; then
+	replaced=/run/auto-system-btrfs/@replaced-$(date +%s)
+	if mv /run/auto-system-btrfs/@ "$replaced"; then
+		btrfs subvolume snapshot "/run/auto-system-btrfs/@snapshots/$id" /run/auto-system-btrfs/@ || mv "$replaced" /run/auto-system-btrfs/@
+		log_success_msg "The system was put back to snapshot $id"
+	fi
+else
+	log_warning_msg "Snapshot $id does not exist"
+fi
+umount /run/auto-system-btrfs

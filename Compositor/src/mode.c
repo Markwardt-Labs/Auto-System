@@ -104,6 +104,7 @@ void mode_apply_layers(struct server *s) {
 	wlr_scene_node_set_enabled(&s->layer_views->node, open && s->mode != MODE_DESKTOP);
 	wlr_scene_node_set_enabled(&s->layer_control->node, open && s->mode == MODE_CONTROL);
 	wlr_scene_node_set_enabled(&s->layer_overview->node, open && s->mode == MODE_OVERVIEW);
+	wlr_scene_node_set_enabled(&s->layer_activity->node, open && s->mode != MODE_CONTROL);
 	wlr_scene_node_set_enabled(&s->layer_query->node, open && s->query_open);
 	view_update_query_visibility(s);
 }

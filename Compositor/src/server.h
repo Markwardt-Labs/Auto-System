@@ -41,6 +41,8 @@ enum view_role {
 	ROLE_CONTROL,
 	ROLE_OVERVIEW,
 	ROLE_QUERY,
+	/* The shell's small window that shows what the agents are doing, in a corner above everything else. */
+	ROLE_ACTIVITY,
 };
 
 /* DESKTOP: every window is minimized so that only the wallpapers show. */
@@ -96,6 +98,7 @@ struct config {
 	bool xwayland;
 	bool splash;
 	char x11_allow_user[64];
+	int voice_hold_ms;
 	int wallpaper_interval_s;
 	int thumb_interval_ms;
 	int overview_thumb_interval_ms;
@@ -240,6 +243,7 @@ struct server {
 	struct wlr_scene_tree *layer_views;
 	struct wlr_scene_tree *layer_control;
 	struct wlr_scene_tree *layer_overview;
+	struct wlr_scene_tree *layer_activity;
 	struct wlr_scene_tree *layer_query;
 	struct wlr_scene_tree *layer_popup;
 	struct wlr_output_layout *output_layout;
@@ -336,6 +340,21 @@ struct server {
 	bool esc_swallowed;
 	bool super_swallowed;
 
+	bool voice_active;
+	struct wl_event_source *voice_timer;
+	struct {
+		bool active;
+		bool dragging;
+		int start_x, start_y;
+		struct wlr_scene_rect *node;
+	} region;
+	struct {
+		int fd;
+		struct wl_event_source *source;
+		char *data;
+		size_t length;
+	} selection;
+
 	struct config cfg;
 	char runtime_dir[256];
 	char thumb_dir[320];
@@ -387,7 +406,7 @@ void outputs_state_load(struct server *s);
 const char *output_configure(struct server *s, struct output *o, int width, int height, int refresh_mhz,
 		double scale, bool has_pos, int x, int y);
 const struct wlr_drm_format *render_format(struct server *s);
-bool output_screenshot(struct server *s, struct output *o, const char *path);
+bool output_screenshot(struct server *s, struct output *o, const char *path, const struct wlr_box *crop);
 json_object *outputs_to_json(struct server *s);
 
 /* view.c */
@@ -509,7 +528,8 @@ bool ipc_send(struct ipc_client *c, json_object *event);
 /* thumb.c */
 void thumb_init(struct server *s);
 bool thumb_render(struct server *s, struct view *v);
-bool buffer_write_png(struct server *s, struct wlr_buffer *buffer, const char *path);
+bool buffer_write_png(struct server *s, struct wlr_buffer *buffer, const char *path, const struct wlr_box *crop);
+bool view_screenshot(struct server *s, struct view *v, const char *path);
 struct view *view_from_surface(struct server *s, struct wlr_surface *surface);
 
 /* xwl.c */
@@ -519,6 +539,16 @@ void xwl_kill_client(struct server *s, uint32_t window);
 /* main.c */
 void server_spawn_shell(struct server *s);
 pid_t server_spawn(struct server *s, const char *command);
+
+/* assist.c */
+void assist_init(struct server *s);
+void assist_super_pressed(struct server *s);
+bool assist_super_released(struct server *s);
+bool region_begin(struct server *s);
+void region_cancel(struct server *s);
+void region_motion(struct server *s);
+void region_button(struct server *s, bool pressed);
+void selection_request(struct server *s);
 
 /* rescue.c */
 bool view_is_rescue(struct view *v);

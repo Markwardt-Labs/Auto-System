@@ -47,6 +47,7 @@ void config_defaults(struct config *c) {
 			"--term=xterm-256color --font=monospace:size=12 --override=colors.background=101418 /usr/bin/auto-rescue");
 	parse_color("#1e1e1e", c->background);
 	c->title_height = 28;
+	c->voice_hold_ms = 500;
 	c->border = 4;
 	c->default_maximize = true;
 	c->focus_new_windows = true;
@@ -163,6 +164,8 @@ bool config_load(struct config *c, const char *path) {
 			c->splash = parse_bool(value);
 		} else if (!strcmp(key, "xwayland")) {
 			c->xwayland = parse_bool(value);
+		} else if (!strcmp(key, "voice_hold_ms")) {
+			c->voice_hold_ms = atoi(value);
 		} else if (!strcmp(key, "x11_allow_user")) {
 			snprintf(c->x11_allow_user, sizeof(c->x11_allow_user), "%s", value);
 		} else if (!strcmp(key, "wallpaper_interval")) {

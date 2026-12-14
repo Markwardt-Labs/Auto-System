@@ -3,6 +3,9 @@
 import "Lib/Auto" as Auto
 import "Lib/Theme" as Look
 import "Lib/Machine" as Machine
+import "Lib/Attach" as Attach
+import "Lib/Speech" as Speech
+import "Pages/Activity" as Activity
 import "Pages/Overview" as Pages
 import "Lib/TerminalView.ctrl" as Screen
 import "Lib/Tmux.ctrl" as Tmux
@@ -32,6 +35,16 @@ state overviews: Map = Map()
 state queries: Map = Map()
 state tab = 0
 state queryDraft = ""
+state queryAttachments: List<Attach.Attachment> = []
+// The application window the user was last in, which is what the query box attaches.
+state lastFocused = 0
+state working: List<Activity.Working> = []
+state activity: Window? = null
+// The tasks the user hid the overlay for; it comes back when another one starts.
+state hidden: List<Text> = []
+// The recording while Super is held, and what the query box says about it.
+state listener: Process? = null
+state speech: Text? = null
 state terminal: TerminalSession? = null
 state request: Map? = null
 state setupDone = FirstRun.State().step == "Done"
@@ -46,6 +59,9 @@ function WindowsOf(output: Text) -> List<Auto.WindowInfo>
 
 function Refresh()
   windows = Auto.Applications()
+  constant focused = windows.Find(window => window.IsFocused)
+  if focused != null
+    lastFocused = focused.Id
   monitors = Auto.Monitors()
   mode = Auto.GetMode()
   SyncOverviews()
@@ -117,6 +133,9 @@ service Events restart 1Seconds
     constant name = event.Get("event", "")
     if name == "thumbnail"
       continue
+    if name == "voice"
+      OnVoice(event.Get("state", ""))
+      continue
     if name == "mode_changed"
       mode = event.Get("mode", mode)
       if mode == "overview"
@@ -132,6 +151,43 @@ timer Sampler every 2Seconds
     RefreshThumbnails()
 
 timer StatusSampler every 15Seconds => SampleStatus()
+
+timer ActivitySampler every 2Seconds => SampleActivity()
+
+// What the agents are doing is shown over the applications; the compositor keeps the overlay in a corner and out of the control screen.
+function SampleActivity()
+  if !setupDone
+    return
+  try
+    constant busy = Sessions.List().Where(session => session.working)
+    working = busy.Select(session => Activity.Working(
+      Id: session.id,
+      Name: session.name ?? "Task",
+      Step: session.Get("step") ?? "Thinking...",
+      Reply: working.Find(item => item.Id == session.id)?.Reply ?? ""))
+    hidden = hidden.Where(id => busy.Any(session => session.id == id))
+    ShowActivity(busy.Any(session => !hidden.Contains(session.id)))
+  catch failure
+    Log.Warning("What the agents are doing cannot be shown: {failure.Message}")
+
+function ShowActivity(wanted: Condition)
+  if wanted && (activity == null || !activity.IsOpen)
+    activity = ActivityOverlay.Open()
+  else if !wanted && activity != null
+    activity.Close()
+    activity = null
+
+function HideActivity()
+  hidden = working.Select(item => item.Id)
+  ShowActivity(false)
+
+window ActivityOverlay hidden
+  Title: "auto-system.activity"
+  Decorated: false
+  Width: 360
+  Height: 56 + 96 * Math.Maximum(1, working.Length)
+
+  Activity.ActivityList(working, HideActivity)
 
 window Overview(output: Text) hidden
   Title: "auto-system.overview.{output}"
@@ -159,8 +215,9 @@ function ShowControl()
 function ShowAgent(text: Text, select: Condition)
   if text.Trim() == ""
     return
-  request = Map(text: text, select: select)
+  request = Map(text: text, select: select, attachments: queryAttachments)
   queryDraft = ""
+  queryAttachments = []
   if select
     tab = 0
     ShowControl()
@@ -172,24 +229,85 @@ function AskAndShow(text: Text)
 function AskInBackground(text: Text)
   ShowAgent(text, false)
 
+function OnVoice(phase: Text)
+  if phase == "started"
+    listener = Speech.Listen()
+    speech = if listener == null then "Speech is not available" else "Listening, let go of Super when done"
+  else if listener != null
+    constant current = listener
+    listener = null
+    if phase == "stopped"
+      speech = "Writing it down..."
+      Task.Start(WriteDown, current)
+    else
+      current.Kill()
+      speech = null
+
+function WriteDown(current: Process)
+  try
+    constant heard = Speech.Heard(current)
+    if heard != ""
+      queryDraft = if queryDraft == "" then heard else "{queryDraft} {heard}"
+    speech = null
+  catch failure
+    speech = failure.Message
+
+function AttachFocused()
+  constant window = windows.Find(window => window.Id == lastFocused) ?? windows.First()
+  if window == null
+    Auto.Notify("There is no window to attach")
+  else
+    queryAttachments.Add(Attach.WindowPicture(window))
+
+// The query box is out of the way while the user marks an area.
+function AttachArea()
+  Auto.CloseQuery()
+  constant picture = Attach.AreaPicture()
+  if picture != null
+    queryAttachments.Add(picture)
+  Auto.OpenQuery()
+
+function AttachSelection()
+  constant selected = Attach.SelectedText()
+  if selected == null
+    Auto.Notify("Nothing is selected")
+  else
+    queryAttachments.Add(selected)
+
 window Query(output: Text) hidden
   Title: "auto-system.query.{output}"
   Decorated: false
-  Width: 640
-  Height: 56
+  Width: 800
+  Height: 76
 
   shortcut .Escape => Auto.CloseQuery()
   shortcut Key.Enter with ModifierKey.Shift => AskInBackground(queryDraft)
 
   Row
-    Padding: 8
+    Grow: 1
+    Padding: 12
+    Gap: 4
+    Align: .Center
     Background: Theme.Surface
 
-    Input "Ask the agent"
+    Input(speech ?? "Ask the agent")
       Name: QueryInput
       Grow: 1
       Value <=> queryDraft
       on Submit(value) => AskAndShow(value)
+    if queryAttachments.Length > 0
+      Button "{queryAttachments.Length} attached  x" => queryAttachments = []
+        Variant: .Flat
+        Tooltip: queryAttachments.Select(item => item.Label).Join("\n")
+    Button "Window" => AttachFocused()
+      Variant: .Flat
+      Tooltip: "Send a picture of the window you were in along"
+    Button "Area" => AttachArea()
+      Variant: .Flat
+      Tooltip: "Mark an area of the screen to send along"
+    Button "Selection" => AttachSelection()
+      Variant: .Flat
+      Tooltip: "Send the selected text along"
 
 window ControlWindow
   Title: "auto-system.control"

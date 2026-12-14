@@ -12,7 +12,7 @@ public sealed record WindowInfo
             Pid = json["pid"]?.GetValue<int>() ?? 0,
             Uid = json["uid"]?.GetValue<int>() ?? 0,
             Kind = string.Equals(json["kind"]?.GetValue<string>(), "x11", StringComparison.Ordinal) ? WindowKind.X11 : WindowKind.Wayland,
-            Role = json["role"]?.GetValue<string>() switch { "control" => WindowRole.Control, "overview" => WindowRole.Overview, "query" => WindowRole.Query, _ => WindowRole.Normal },
+            Role = json["role"]?.GetValue<string>() switch { "control" => WindowRole.Control, "overview" => WindowRole.Overview, "query" => WindowRole.Query, "activity" => WindowRole.Activity, _ => WindowRole.Normal },
             X = json["x"]?.GetValue<int>() ?? 0,
             Y = json["y"]?.GetValue<int>() ?? 0,
             Width = json["width"]?.GetValue<int>() ?? 0,

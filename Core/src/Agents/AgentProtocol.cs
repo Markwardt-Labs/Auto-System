@@ -4,7 +4,7 @@ namespace Markwardt.AutoSystem;
 public static class AgentProtocol
 {
     /// <summary>Gets the version of the messages; a client and a service of different versions do not talk.</summary>
-    public static int Version => 1;
+    public static int Version => 2;
 
     /// <summary>Gets where the service of the image listens.</summary>
     public static string DefaultSocket => "/run/auto-agent/agent.sock";

@@ -112,6 +112,17 @@ public sealed class AtSpiBackendTests
         => Assert.True(await Create().Probe());
 
     [Fact]
+    public async Task AnElementWithoutTextOrValueHasNoneRatherThanFailing()
+    {
+        On(":1.10|/b1|prop:org.a11y.atspi.Text.CharacterCount", _ => throw new DbusException("org.freedesktop.DBus.Error.InvalidArgs", "No such interface"));
+        On(":1.10|/b1|prop:org.a11y.atspi.Value.CurrentValue", _ => throw new DbusException("org.freedesktop.DBus.Error.InvalidArgs", "No such interface"));
+        AtSpiBackend backend = Create();
+
+        Assert.Equal(string.Empty, await backend.Text(Ref("/b1")));
+        Assert.Null(await backend.Value(Ref("/b1")));
+    }
+
+    [Fact]
     public async Task ProbeFailsWhenTheBusHasNoAddress()
     {
         handlers.Remove("org.a11y.Bus|/org/a11y/bus|org.a11y.Bus.GetAddress");

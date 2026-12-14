@@ -260,7 +260,8 @@ internal sealed class AtSpiBackend(IDbusTransport transport, IAtSpiRoles roles, 
             int count = (int)(await Property(element, "org.a11y.atspi.Text", "CharacterCount", cancellation)).Scalar!;
             return count == 0 ? string.Empty : (string?)(await Call(element, "org.a11y.atspi.Text", "GetText", [DbusValue.Int32(0), DbusValue.Int32(count)], cancellation))[0].Scalar ?? string.Empty;
         }
-        catch (ScriptException)
+        // Asking an element for an interface it does not have is refused in ways that differ between toolkits.
+        catch (Exception exception) when (exception is ScriptException or DbusException)
         {
             return string.Empty;
         }
@@ -273,7 +274,8 @@ internal sealed class AtSpiBackend(IDbusTransport transport, IAtSpiRoles roles, 
         {
             return (double)(await Property(element, "org.a11y.atspi.Value", "CurrentValue", cancellation)).Scalar!;
         }
-        catch (ScriptException)
+        // Asking an element for an interface it does not have is refused in ways that differ between toolkits.
+        catch (Exception exception) when (exception is ScriptException or DbusException)
         {
             return null;
         }

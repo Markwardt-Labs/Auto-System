@@ -1,0 +1,227 @@
+/// What goes along with a message, so that the user can point instead of describing: a window or an area of the screen as a picture, the selected text, or a file.
+
+import "Auto" as Auto
+import "Machine" as Machine
+
+/// One thing sent with a message. Note is what the agent is told about it.
+record Attachment
+  Path: Text key
+  Label: Text
+  Note: Text = ""
+
+/// The folder the pictures and copies are kept in, which the agent service reads. What is older than a week is removed.
+function Folder() -> Text
+  constant folder = Path.Within(
+    "/",
+    Path.Combine(Environment.Get("AUTOSYS_DATA", "/var/lib/auto-system"), "attachments"))
+  FileSystem.CreateDirectory(folder)
+  constant old = Time.UnixMilliseconds() - 604800000
+  for entry in FileSystem.ListDirectory(folder)
+    if entry.IsFile && entry.Modified < old
+      FileSystem.Remove(Path.Within(folder, entry.Path))
+  folder
+
+function NewPath(name: Text) -> Text
+  constant folder = Folder()
+  Path.Within(folder, Path.Combine(folder, "{Time.UnixMilliseconds()}-{name}"))
+
+/// The beginning of the first line of a text, for a label.
+function Short(text: Text) -> Text
+  constant line = text.Trim().Replace("\n", " ")
+  if line.Length > 28 then line[0..28] + "..." else line
+
+/// A picture of one window, also when others cover it.
+function WindowPicture(window: Auto.WindowInfo) -> Attachment
+  constant path = NewPath("window.png")
+  Compositor.Call("screenshot", Map(path: path, window: window.Id))
+  Attachment(
+    Path: path,
+    Label: "Window: {Short(if window.Title == "" then window.AppId else window.Title)}",
+    Note: "{path} is a picture of the window the user pointed at: id {window.Id}, {window.AppId} \"{window.Title}\".")
+
+/// Lets the user drag a rectangle over the screen and returns a picture of it, or null when they gave up. The applications are shown while they do.
+function AreaPicture() -> Attachment?
+  constant before = Auto.GetMode()
+  if before != "app"
+    Auto.SetMode("app")
+  constant events = Compositor.Events()
+  try
+    Compositor.Call("select_region")
+    for event in events
+      if event.Get("event", "") != "region"
+        continue
+      if event.Get("cancelled", false)
+        return null
+      constant path = NewPath("area.png")
+      Compositor.Call("screenshot", Map(
+        path: path,
+        output: event.output,
+        x: event.x,
+        y: event.y,
+        width: event.width,
+        height: event.height))
+      return Attachment(
+        Path: path,
+        Label: "Area of the screen",
+        Note: "{path} is a picture of the area the user marked on monitor {event.output}: {event.width}x{event.height} at {event.x},{event.y}.")
+    return null
+  finally
+    events.Close()
+    if before != "app"
+      Auto.SetMode(before)
+
+/// The text the user has selected, or null when nothing is selected.
+function SelectedText() -> Attachment?
+  constant events = Compositor.Events()
+  try
+    Compositor.Call("request_selection")
+    for event in events
+      if event.Get("event", "") != "selection"
+        continue
+      constant text = event.Get("text", "")
+      if text.Trim() == ""
+        return null
+      constant path = NewPath("selected.txt")
+      FileSystem.WriteText(path, text)
+      return Attachment(
+        Path: path,
+        Label: "Selected: {Short(text)}",
+        Note: "{path} holds the text the user had selected.")
+    return null
+  finally
+    events.Close()
+
+/// A file of the user. One that only the applications can read is copied, and the agent is told where the original is.
+function FileAttachment(file: Text) -> Attachment
+  if FileSystem.IsFile(file)
+    return Attachment(Path: file, Label: Path.FileName(file))
+  constant copy = NewPath(Path.FileName(file))
+  constant copied = Process.Run(
+    ["sudo", "-n", "install", "-m", "600", "-o", System.UserName, "--", file, copy])
+  if !copied.Success
+    throw "The file {file} cannot be read."
+  Attachment(
+    Path: copy,
+    Label: Path.FileName(file),
+    Note: "{copy} is a copy of {file}; work on the original, not on the copy.")
+
+/// The files the applications changed most recently whose path contains the filter.
+function RecentFiles(filter: Text = "", limit: Integer = 12) -> List<Text>
+  constant user = Machine.AppsUser()
+  constant home = if user == null then System.HomeDirectory else "/home/{user}"
+  constant elevate = if user == null then [] else ["sudo", "-n"]
+  constant found = Process.Run(
+    [
+      ...elevate,
+      "find",
+      home,
+      "-maxdepth",
+      "5",
+      "-name",
+      ".*",
+      "-prune",
+      "-o",
+      "-type",
+      "f",
+      "-printf",
+      "%T@\t%p\n"])
+  found.Output
+    .Lines()
+    .Select(line => line.Split("\t", limit: 2))
+    .Where(parts => parts.Length == 2 && parts[1].ToLowerCase().Contains(filter.ToLowerCase()))
+    .Sorted(parts => 0 - parts[0].ToNumber(0))
+    .Take(limit)
+    .Select(parts => parts[1])
+
+/// What the agent is told about the things sent with a message, or an empty text.
+function NoteOf(attachments: List<Attachment>) -> Text
+  attachments.Where(item => item.Note != "").Select(item => item.Note).Join("\n")
+
+/// The things about to be sent with a message, each with a button that takes it off again.
+component AttachmentChips(items: List<Attachment>)
+  for item in items key item.Path
+    Row
+      Gap: 4
+      Align: .Center
+      PaddingHorizontal: 8
+      Background: Theme.SurfaceAlternate
+      CornerRadius: 10
+      Text(item.Label)
+        FontSize: 12
+        MaximumLines: 1
+      Button "x" => items.RemoveAt(items.FindIndex(other => other.Path == item.Path))
+        Variant: .Flat
+        Tooltip: "Leave it out"
+
+/// The attachments of a message and the button that adds one: a window, an area of the screen, the selected text or a file. The list given is changed as the user adds and removes.
+component AttachmentPicker(items: List<Attachment>)
+  state step = ""
+  state open: List<Auto.WindowInfo> = []
+  state files: List<Text> = []
+  state filter = ""
+  state problem: Text? = null
+
+  function Add(make: Function())
+    problem = null
+    step = ""
+    try
+      constant item = make()
+      if item == null
+        problem = "There was nothing to attach."
+      else
+        items.Add(item)
+    catch failure
+      problem = failure.Message
+
+  function ChooseWindow()
+    open = Auto.Applications()
+    if open.Length == 1
+      Add(() => WindowPicture(open[0]))
+    else if open.Length == 0
+      problem = "No window is open."
+    else
+      step = "window"
+
+  function ChooseFile()
+    filter = ""
+    step = "file"
+    Search()
+
+  function Search()
+    files = RecentFiles(filter)
+
+  Column
+    Gap: 6
+    Row
+      Gap: 6
+      Align: .Center
+      Button(if step == "" then "Attach" else "Close") => step = if step == "" then "kind" else ""
+        Variant: .Flat
+        Tooltip: "Send a window, an area, the selected text or a file along"
+      if step == "kind"
+        Button "Window" => ChooseWindow()
+        Button "Area" => Add(AreaPicture)
+        Button "Selected text" => Add(SelectedText)
+        Button "File" => ChooseFile()
+      AttachmentChips(items)
+      if problem != null
+        Text(problem)
+          FontSize: 12
+          Color: Theme.TextMuted
+    if step == "window"
+      Column
+        Gap: 2
+        Align: .Start
+        for window in open key window.Id
+          Button("{window.Title} ({window.AppId})") => Add(() => WindowPicture(window))
+            Variant: .Flat
+    if step == "file"
+      Column
+        Gap: 2
+        Input "Search the recent files"
+          Name: FileFilter
+          Value <=> filter
+          on Change(value) => Search()
+        for file in files key file
+          Button(file) => Add(() => FileAttachment(file))
+            Variant: .Flat
