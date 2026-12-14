@@ -31,6 +31,11 @@ internal interface IEntityContext
     IEvaluator Evaluator { get; }
 
     /// <summary>
+    /// Gets the operations on script values of the running program.
+    /// </summary>
+    IValueOperations Operations { get; }
+
+    /// <summary>
     /// Makes the instance current (its host context) for the flow of execution until the result is disposed.
     /// </summary>
     /// <returns>The scope that restores the previous state.</returns>

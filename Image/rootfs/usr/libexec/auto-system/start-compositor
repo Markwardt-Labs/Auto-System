@@ -18,6 +18,8 @@ count=0
 if [ -f "$failures" ]; then
   read -r count < "$failures"
 fi
+# Only what this start draws with counts: the graphics guard compares it with what was used before a change.
+rm -f "$runtime/software-render"
 if [ "$count" -ge 3 ]; then
   export WLR_RENDERER=pixman
   touch "$runtime/software-render" "$runtime/software-fallback"

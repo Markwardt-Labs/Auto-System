@@ -6,6 +6,7 @@ public sealed class WindowViewTests
     {
         window.SetupGet(mock => mock.Title).Returns("Window title");
         window.SetupGet(mock => mock.Values).Returns(values);
+        window.SetupGet(mock => mock.Updates).Returns(new Mock<ISceneUpdateQueue>().Object);
         platform.SetupGet(mock => mock.Width).Returns(300);
         platform.SetupGet(mock => mock.Height).Returns(200);
         view = new WindowView(window.Object, scheduler.Object, platform.Object, controller.Object, observer.Object, themes.Object, new InlineUiThread());

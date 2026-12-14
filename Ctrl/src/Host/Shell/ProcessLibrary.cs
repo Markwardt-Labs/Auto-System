@@ -5,7 +5,9 @@ namespace Markwardt.ControlScript;
 /// </summary>
 /// <param name="accessor">Finds the calling instance.</param>
 /// <param name="runner">Starts processes.</param>
-internal sealed class ProcessLibrary(IInstanceContextAccessor accessor, IProcessRunner runner) : IBuiltinLibrary
+/// <param name="sink">Takes the warning that streamed output was lost, or <see langword="null" /> to give none.</param>
+/// <param name="clock">Dates that warning.</param>
+internal sealed class ProcessLibrary(IInstanceContextAccessor accessor, IProcessRunner runner, ILogSink? sink = null, IClock? clock = null) : IBuiltinLibrary
 {
     private readonly string options = "workingDirectory = null, environment = null, input = null, timeout = null, throwOnFailure = false, mergeErrorOutput = false, detached = false, maximumOutput = 16777216";
 
@@ -60,8 +62,14 @@ internal sealed class ProcessLibrary(IInstanceContextAccessor accessor, IProcess
             MergeErrorOutput = arguments.Condition(6),
             Detached = arguments.Condition(7),
             MaximumOutput = arguments.Integer(8),
+            Overflowed = OverflowWarning(context.Name),
         };
     }
+
+    private Action<string>? OverflowWarning(string instance)
+        => sink is null || clock is null
+            ? null
+            : message => _ = sink.Write(new LogEntry { Time = clock.Now, Instance = instance, Level = "Warning", Message = message }).AsTask();
 
     private ScriptValue ResultOf(ProcessOutcome outcome)
         => HostRecords.ProcessResult.Create(

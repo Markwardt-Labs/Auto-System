@@ -20,12 +20,12 @@ public interface ISessionStates
     /// <param name="cancellation">Cancels the call.</param>
     Task Reopen(string id, CancellationToken cancellation = default);
 
-    /// <summary>Tells whether a session runs at high effort.</summary>
+    /// <summary>Tells whether a session does large work, and so runs at high effort where its model has such a level.</summary>
     /// <param name="id">The session identifier.</param>
     /// <param name="cancellation">Cancels the call.</param>
     Task<bool> IsEscalated(string id, CancellationToken cancellation = default);
 
-    /// <summary>Marks a session as one that runs at high effort from now on.</summary>
+    /// <summary>Marks a session as one that does large work from now on.</summary>
     /// <param name="id">The session identifier.</param>
     /// <param name="cancellation">Cancels the call.</param>
     Task Escalate(string id, CancellationToken cancellation = default);

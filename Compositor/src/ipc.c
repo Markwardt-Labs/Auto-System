@@ -15,6 +15,11 @@
 
 #include "server.h"
 
+/* The longest request line: typed text and notifications for the compositor's own programs, and much less for the
+ * socket that other users can reach. */
+#define LINE_LIMIT (1024 * 1024)
+#define RESTRICTED_LINE_LIMIT (64 * 1024)
+
 static void client_destroy(struct ipc_client *c) {
 	hotkey_client_gone(c->server, c);
 	wl_event_source_remove(c->source);
@@ -24,7 +29,11 @@ static void client_destroy(struct ipc_client *c) {
 	free(c);
 }
 
+/* A client is never destroyed here: it may be the one whose request is being handled, or the next one of a broadcast. */
 static bool client_send(struct ipc_client *c, json_object *obj) {
+	if (c->dead || c->mute) {
+		return false;
+	}
 	const char *str = json_object_to_json_string_ext(obj, JSON_C_TO_STRING_PLAIN);
 	size_t len = strlen(str);
 	char *line = malloc(len + 1);
@@ -45,6 +54,14 @@ static bool client_send(struct ipc_client *c, json_object *obj) {
 		}
 		off += (size_t)n;
 	}
+	if (!ok && (errno == EPIPE || errno == ECONNRESET)) {
+		/* It has stopped listening, but what it sent before is still to be done. */
+		c->mute = true;
+	} else if (!ok) {
+		/* It does not take its messages, or has half of one: shutting down makes its own handler drop it. */
+		c->dead = true;
+		shutdown(c->fd, SHUT_RDWR);
+	}
 	free(line);
 	return ok;
 }
@@ -54,10 +71,10 @@ bool ipc_send(struct ipc_client *c, json_object *event) {
 }
 
 void ipc_broadcast(struct server *s, json_object *event) {
-	struct ipc_client *c, *tmp;
-	wl_list_for_each_safe(c, tmp, &s->ipc_clients, link) {
-		if (c->subscribed && !client_send(c, event)) {
-			client_destroy(c);
+	struct ipc_client *c;
+	wl_list_for_each(c, &s->ipc_clients, link) {
+		if (c->subscribed) {
+			client_send(c, event);
 		}
 	}
 	json_object_put(event);
@@ -342,6 +359,8 @@ static json_object *handle_command(struct server *s, struct ipc_client *client, 
 		if (v->maximized) {
 			view_set_maximized(v, false);
 		}
+		w = w < 1 ? 1 : w > VIEW_MAX_SIZE ? VIEW_MAX_SIZE : w;
+		h = h < 1 ? 1 : h > VIEW_MAX_SIZE ? VIEW_MAX_SIZE : h;
 		view_set_box(v, v->geo.x, v->geo.y, (int)w, (int)h);
 		return ok();
 	}
@@ -368,13 +387,14 @@ static json_object *handle_command(struct server *s, struct ipc_client *client, 
 		int64_t x = 0, y = 0, width = 0, height = 0;
 		bool cropped = get_int(req, "x", &x) && get_int(req, "y", &y) && get_int(req, "width", &width) && get_int(req, "height", &height);
 		struct wlr_box crop = { (int)x, (int)y, (int)width, (int)height };
-		if (!output_screenshot(s, o, path, cropped ? &crop : NULL)) {
+		struct wlr_box all = { 0, 0, o->wlr_output->width, o->wlr_output->height }, part = all;
+		if ((cropped && !wlr_box_intersection(&part, &crop, &all)) || !output_screenshot(s, o, path, cropped ? &part : NULL)) {
 			return err("screenshot failed");
 		}
 		json_object *r = ok();
 		json_object_object_add(r, "path", json_object_new_string(path));
-		json_object_object_add(r, "width", json_object_new_int(cropped ? (int)width : o->wlr_output->width));
-		json_object_object_add(r, "height", json_object_new_int(cropped ? (int)height : o->wlr_output->height));
+		json_object_object_add(r, "width", json_object_new_int(part.width));
+		json_object_object_add(r, "height", json_object_new_int(part.height));
 		return r;
 	}
 	if (!strcmp(cmd, "select_region")) {
@@ -404,6 +424,8 @@ static json_object *handle_command(struct server *s, struct ipc_client *client, 
 			return err("no such output");
 		}
 		snprintf(s->cfg.primary, sizeof(s->cfg.primary), "%s", name);
+		s->primary_chosen = true;
+		outputs_state_save(s);
 		outputs_arrange(s);
 		json_object *ev = json_object_new_object();
 		json_object_object_add(ev, "event", json_object_new_string("outputs_changed"));
@@ -558,42 +580,55 @@ static void process_line(struct server *s, struct ipc_client *c, char *line) {
 	}
 }
 
-static int client_readable(int fd, uint32_t mask, void *data) {
-	struct ipc_client *c = data;
-	struct server *s = c->server;
-	bool hangup = (mask & (WL_EVENT_HANGUP | WL_EVENT_ERROR)) != 0;
-	char tmp[4096];
-	ssize_t n = read(fd, tmp, sizeof(tmp));
-	if (n <= 0) {
-		if (n < 0 && (errno == EAGAIN || errno == EINTR)) {
-			return 0;
+/* Keeps what was read until a line is complete. False when the client has to be dropped. */
+static bool client_receive(struct ipc_client *c, const char *data, size_t n) {
+	if (c->len + n > c->cap) {
+		size_t cap = (c->len + n) * 2;
+		char *grown = realloc(c->buf, cap);
+		if (!grown) {
+			return false;
 		}
-		client_destroy(c);
-		return 0;
+		c->buf = grown;
+		c->cap = cap;
 	}
-	if (c->len + (size_t)n + 1 > c->cap) {
-		c->cap = (c->len + (size_t)n + 1) * 2;
-		c->buf = realloc(c->buf, c->cap);
-	}
-	memcpy(c->buf + c->len, tmp, (size_t)n);
-	c->len += (size_t)n;
-	for (;;) {
+	memcpy(c->buf + c->len, data, n);
+	c->len += n;
+	size_t limit = c->restricted ? RESTRICTED_LINE_LIMIT : LINE_LIMIT;
+	while (!c->dead) {
 		char *nl = memchr(c->buf, '\n', c->len);
 		if (!nl) {
 			break;
 		}
 		*nl = 0;
 		size_t line_len = (size_t)(nl - c->buf);
+		if (line_len > limit) {
+			return false;
+		}
 		char *line = strndup(c->buf, line_len);
+		if (!line) {
+			return false;
+		}
 		memmove(c->buf, nl + 1, c->len - line_len - 1);
 		c->len -= line_len + 1;
 		if (line[0]) {
-			process_line(s, c, line);
+			process_line(c->server, c, line);
 		}
 		free(line);
-		/* process_line may have destroyed nothing, but quit commands stop the loop elsewhere */
 	}
-	if (hangup) {
+	return !c->dead && c->len <= limit;
+}
+
+/* One read for each call, so that no client keeps the compositor to itself. A client that has closed is still read to
+ * the end, as the loop calls again until then. */
+static int client_readable(int fd, uint32_t mask, void *data) {
+	struct ipc_client *c = data;
+	bool hangup = (mask & (WL_EVENT_HANGUP | WL_EVENT_ERROR)) != 0;
+	char tmp[4096];
+	ssize_t n = c->dead ? 0 : read(fd, tmp, sizeof(tmp));
+	if (n < 0 && (errno == EAGAIN || errno == EINTR) && !hangup) {
+		return 0;
+	}
+	if (n <= 0 || !client_receive(c, tmp, (size_t)n)) {
 		client_destroy(c);
 	}
 	return 0;

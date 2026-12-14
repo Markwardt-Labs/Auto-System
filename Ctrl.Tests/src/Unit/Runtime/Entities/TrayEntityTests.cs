@@ -139,6 +139,62 @@ public sealed class TrayEntityTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ControlFlowAndDeclarationsBuildTheMenuAndFollowState()
+    {
+        await Show("""
+            record Track
+              Id: Integer key
+              Title: Text
+
+            state tracks = [Track(Id: 1, Title: "one")]
+            state muted = false
+            state log = ""
+
+            tray Status
+              let prefix = "Play "
+
+              MenuItem "Start"
+              for Track(Id: number, Title: title) in tracks key number
+                MenuItem "{prefix}{title}" => log += title
+              if muted
+                MenuItem "Unmute"
+              else
+                Separator
+              match tracks.Length
+                1 => MenuItem "Single"
+                _ =>
+                  Menu "Many"
+                    for track in tracks
+                      MenuItem track.Title
+            """);
+        Assert.Equal(["Start", "Play one", string.Empty, "Single"], Icon.Model.Items.Select(item => item.Label));
+        string first = Icon.Model.Items[1].Id;
+
+        await Run("tracks = [Track(Id: 1, Title: \"uno\"), Track(Id: 2, Title: \"two\")]\nmuted = true\n");
+
+        Assert.Equal(["Start", "Play uno", "Play two", "Unmute", "Many"], Icon.Model.Items.Select(item => item.Label));
+        Assert.Equal(first, Icon.Model.Items[1].Id);
+        Assert.Equal(["uno", "two"], Icon.Model.Items[4].Children.Select(item => item.Label));
+        Assert.Equal(Icon.Model.Items.Count, Icon.Model.Items.Select(item => item.Id).Distinct().Count());
+
+        Icon.Raise(new TrayEvent { Kind = TrayEventKind.MenuItem, ItemId = Icon.Model.Items[2].Id });
+        await harness.Scheduler.Settle();
+        Assert.Equal("two", harness.State("log").ToText());
+
+        await Run("tracks = []\nmuted = false\n");
+
+        Assert.Equal(["Start", string.Empty, "Many"], Icon.Model.Items.Select(item => item.Label));
+        Assert.Empty(Icon.Model.Items[2].Children);
+        Assert.Empty(harness.Errors);
+    }
+
+    private async Task Run(string statements)
+    {
+        await harness.OnScheduler(async () => await harness.Evaluator.Execute(((ModuleSyntax)new ISourceParser.Factory().Create().Parse(new SourceText("x", statements), ParseMode.Module).Tree).Statements, harness.Program.Entry.Scope));
+        await harness.Scheduler.Settle();
+    }
+
+    [Fact]
     public async Task LaunchTwiceShowsOneIcon()
     {
         await Show("tray Status\n  Icon: \"x\"\n");

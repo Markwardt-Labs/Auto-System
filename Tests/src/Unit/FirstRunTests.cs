@@ -201,6 +201,33 @@ public sealed class FirstRunTests : IDisposable
     }
 
     [Fact]
+    public async Task ASetupThatIsRunningIsNotStartedASecondTime()
+    {
+        FakePromptSession session = new();
+        sessions.Setup(s => s.Create(It.IsAny<AgentEntry?>(), It.IsAny<CancellationToken>())).ReturnsAsync(session);
+        TaskCompletionSource<SetupOutcome> outcome = new();
+        orchestrator.Setup(o => o.Run(session, It.IsAny<CancellationToken>())).Returns(outcome.Task);
+        FirstRun flow = Create();
+        List<Task> again = [];
+        flow.Changed += () =>
+        {
+            if (again.Count == 0)
+            {
+                again.Add(Task.CompletedTask);
+                again.Add(flow.RunSetup());
+            }
+        };
+
+        Task running = flow.RunSetup();
+        await flow.RunSetup();
+        outcome.SetResult(SetupOutcome.Completed);
+        await running;
+        await Task.WhenAll(again);
+
+        orchestrator.Verify(o => o.Run(It.IsAny<IPromptSession>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
     public async Task ARebootOutcomeRestartsTheMachine()
     {
         FakePromptSession session = new();

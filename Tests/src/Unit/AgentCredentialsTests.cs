@@ -6,6 +6,8 @@ public sealed class AgentCredentialsTests
     {
         store.Setup(s => s.Load(It.IsAny<CancellationToken>())).ReturnsAsync(settings);
         store.Setup(s => s.Save(It.IsAny<AgentSettings>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        store.Setup(s => s.Update(It.IsAny<Func<AgentSettings, bool>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Func<AgentSettings, bool> change, CancellationToken _) => change(settings));
         provider.SetupGet(p => p.Id).Returns("claude");
         provider.SetupGet(p => p.RequiresSignIn).Returns(true);
         provider.Setup(p => p.GetAuthStatus(It.IsAny<CancellationToken>())).ReturnsAsync(new AgentAuthStatus(false, null, null));
@@ -61,6 +63,7 @@ public sealed class AgentCredentialsTests
         Assert.Equal("sk-new", settings.ApiKeys["claude"]);
         Assert.Equal("sk-codex", settings.ApiKeys["codex"]);
         Assert.Equal(["sk-new"], tool.Tests);
+        store.Verify(s => s.Save(It.IsAny<AgentSettings>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
@@ -74,6 +77,24 @@ public sealed class AgentCredentialsTests
 
         Assert.Contains("bad key", problem, StringComparison.Ordinal);
         Assert.Empty(settings.ApiKeys);
-        store.Verify(s => s.Save(It.IsAny<AgentSettings>(), It.IsAny<CancellationToken>()), Times.Never);
+        store.Verify(s => s.Update(It.IsAny<Func<AgentSettings, bool>>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task KeysSavedAtTheSameTimeByTwoProgramsAreBothKept()
+    {
+        using TempFolder folder = new();
+        AutoSystemPaths paths = new() { DataDirectory = folder.Path, SetupDirectory = folder.Path, CompositorSocket = folder.File("sock") };
+        Task<string?>[] saving = [.. Enumerable.Range(0, 8).Select(number =>
+        {
+            Mock<IAgentProvider> one = new();
+            one.SetupGet(p => p.Id).Returns($"provider{number}");
+            one.Setup(p => p.CreateProvider()).Returns(new FakePromptProvider());
+            return new AgentCredentials(new AgentSettingsStore(paths)).SaveApiKey(one.Object, "key");
+        })];
+
+        await Task.WhenAll(saving);
+
+        Assert.Equal(8, (await new AgentSettingsStore(paths).Load()).ApiKeys.Count);
     }
 }

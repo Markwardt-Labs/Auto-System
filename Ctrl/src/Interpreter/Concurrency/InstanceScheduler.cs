@@ -3,7 +3,7 @@ namespace Markwardt.ControlScript;
 /// <summary>
 /// The cooperative scheduler of one instance. All script code of the instance runs on it, one slice at a time, and tasks interleave only at suspension points.
 /// </summary>
-internal interface IInstanceScheduler : ISettlement, IAsyncDisposable
+internal interface IInstanceScheduler : ISettlement, IExecutionInterrupt, IAsyncDisposable
 {
     /// <summary>
     /// Raised after every task slice, before the next one starts, on the scheduler; batching of reactive writes hangs on it.
@@ -129,7 +129,15 @@ internal interface IInstanceScheduler : ISettlement, IAsyncDisposable
     ValueTask WhenIdle(CancellationToken cancellation = default);
 
     /// <summary>
-    /// Cancels every task, waits for them to finish (their <c>finally</c> blocks run), and abandons any that outlast the grace period.
+    /// Watches, until the result is disposed, for a slice that does not end: one that has run longer than the patience is interrupted through <see cref="IExecutionInterrupt.Flag"/>, so that the work queued behind it, cancellation included, gets its turn.
+    /// </summary>
+    /// <param name="patience">How long one slice may run, in real time.</param>
+    /// <param name="interrupted">Called from a pool thread each time a slice is interrupted, or <see langword="null" />.</param>
+    /// <returns>The handle that ends the supervision.</returns>
+    IDisposable Supervise(TimeSpan patience, Action? interrupted = null);
+
+    /// <summary>
+    /// Cancels every task, waits for them to finish (their <c>finally</c> blocks run), and abandons any that outlast the grace period. No wait is unbounded: a slice that runs longer than the grace period is interrupted, and code of abandoned tasks is interrupted from then on.
     /// </summary>
     /// <param name="grace">How long to wait for tasks to wind down, five seconds by default.</param>
     /// <param name="cancellation">Stops waiting.</param>
@@ -207,6 +215,8 @@ internal sealed class InstanceScheduler : IInstanceScheduler
     private bool disposed;
     private int ownerThread;
     private int activities;
+    private long slices;
+    private volatile bool halted;
     private volatile bool idleRaised = true;
     private volatile bool shuttingDown;
 
@@ -236,6 +246,9 @@ internal sealed class InstanceScheduler : IInstanceScheduler
 
     /// <inheritdoc />
     public bool IsShuttingDown => shuttingDown;
+
+    /// <inheritdoc />
+    public InterruptFlag Flag { get; } = new();
 
     /// <inheritdoc />
     public int LiveTaskCount
@@ -412,10 +425,52 @@ internal sealed class InstanceScheduler : IInstanceScheduler
     }
 
     /// <inheritdoc />
+    public IDisposable Supervise(TimeSpan patience, Action? interrupted = null)
+    {
+        long observed = -1;
+        long since = 0;
+        TimeSpan period = TimeSpan.FromMilliseconds(Math.Max(10, patience.TotalMilliseconds / 8));
+        return new Timer(
+            _ =>
+            {
+                lock (gate)
+                {
+                    if (!draining || observed != slices)
+                    {
+                        observed = draining ? slices : -1;
+                        since = Environment.TickCount64;
+                        return;
+                    }
+
+                    if (Flag.IsRaised || Environment.TickCount64 - since < patience.TotalMilliseconds)
+                    {
+                        return;
+                    }
+
+                    Flag.IsRaised = true;
+                }
+
+                interrupted?.Invoke();
+            },
+            null,
+            period,
+            period);
+    }
+
+    /// <inheritdoc />
     public async ValueTask Shutdown(TimeSpan? grace = null, CancellationToken cancellation = default)
     {
+        TimeSpan limit = grace ?? TimeSpan.FromSeconds(5);
         shuttingDown = true;
-        await Run(CancelRoots, cancellation);
+        using IDisposable supervision = Supervise(limit);
+        if (!await Within(Run(CancelRoots, cancellation).AsTask(), limit + TimeSpan.FromSeconds(5), cancellation))
+        {
+            // The thread is stuck in code that cannot be interrupted; nothing more can be done on it.
+            Halt();
+            Abandon();
+            return;
+        }
+
         ContextCompletion<bool>? drained = null;
         lock (gate)
         {
@@ -426,16 +481,17 @@ internal sealed class InstanceScheduler : IInstanceScheduler
             }
         }
 
-        if (drained is not null)
+        if (drained is not null && !await Within(drained.Completion, limit, cancellation))
         {
-            Task finished = await Task.WhenAny(drained.Completion, Task.Delay(grace ?? TimeSpan.FromSeconds(5), cancellation));
-            if (!ReferenceEquals(finished, drained.Completion))
-            {
-                await Run(Abandon, cancellation);
-            }
+            Halt();
+            await Within(Run(Abandon, cancellation).AsTask(), limit, cancellation);
         }
 
-        await Settle(cancellation);
+        if (!await Within(Settle(cancellation).AsTask(), limit, cancellation))
+        {
+            Halt();
+            await Within(Settle(cancellation).AsTask(), limit, cancellation);
+        }
     }
 
     /// <inheritdoc />
@@ -450,6 +506,28 @@ internal sealed class InstanceScheduler : IInstanceScheduler
         {
             disposed = true;
             Monitor.PulseAll(gate);
+        }
+    }
+
+    private async ValueTask<bool> Within(Task work, TimeSpan limit, CancellationToken cancellation = default)
+    {
+        try
+        {
+            await work.WaitAsync(limit, cancellation);
+            return true;
+        }
+        catch (TimeoutException)
+        {
+            return false;
+        }
+    }
+
+    private void Halt()
+    {
+        lock (gate)
+        {
+            halted = true;
+            Flag.IsRaised = true;
         }
     }
 
@@ -729,6 +807,8 @@ internal sealed class InstanceScheduler : IInstanceScheduler
         bool empty;
         lock (gate)
         {
+            slices++;
+            Flag.IsRaised = halted;
             empty = queue.Count == 0;
         }
 

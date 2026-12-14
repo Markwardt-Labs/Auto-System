@@ -154,4 +154,23 @@ public sealed class AgentServiceTests : IAsyncDisposable
         Assert.True((await Assert.ThrowsAsync<AgentServiceException>(() => service.Create("nobody"))).NotFound);
         Assert.True((await Assert.ThrowsAsync<AgentServiceException>(() => service.Interrupt("nothing"))).NotFound);
     }
+
+    [Fact]
+    public async Task TheConversationIsNotCrowdedOutByTheToolsUsed()
+    {
+        AgentService service = await fixture.Build();
+        ConcurrentQueue<AgentEvent> events = Watch(service);
+        string id = await service.Create();
+        fixture.Session(id).ReplyWith(prompt =>
+        [
+            new PromptMessageEvent { Text = "done" },
+            .. Enumerable.Range(0, 5).Select(number => new PromptToolCallEvent { Id = $"{number}", Name = "shell", Input = "{}" }),
+        ]);
+        await service.Send(id, "open notes");
+        await AgentServiceFixture.Until(() => Ended(events));
+
+        Assert.Contains(await service.Conversation(id, 2), entry => entry.Kind == "message");
+        Assert.All(await service.History(id, 2), entry => Assert.Equal("toolCall", entry.Kind));
+        Assert.Equal(2, (await service.History(id, 2)).Count);
+    }
 }

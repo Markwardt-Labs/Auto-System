@@ -29,5 +29,6 @@ dotnet run Scripts/Image.cs -- --test                # builds the disk image and
 | [Docs/Usage.md](Docs/Usage.md) | Using the system, the `auto-*` commands and the first-run flow |
 | [Docs/Guide.md](Docs/Guide.md), [Docs/Language.md](Docs/Language.md), [Docs/Library.md](Docs/Library.md) | The Control Script language and library the whole shell is written in |
 | [Docs/Architecture.md](Docs/Architecture.md) | High-level design decisions |
+| [Docs/CtrlApi.md](Docs/CtrlApi.md), [Docs/CtrlArchitecture.md](Docs/CtrlArchitecture.md), [Docs/CtrlUsage.md](Docs/CtrlUsage.md) | The `ctrl` command line and protocol, the design of its runtime, and examples of the language |
 | [Docs/Project.md](Docs/Project.md) | Repository tooling: scripts, tests, the image build |
 | [Docs/Components/](Docs/Components) | One file per complex component |

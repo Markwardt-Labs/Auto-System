@@ -18,6 +18,8 @@ The combinators are built on a watcher that queues finished tasks. `All` and `Se
 
 Shutdown cancels all root tasks, waits a grace period for them to drain, then abandons what is left, so a script that ignores cancellation cannot keep an instance alive.
 
+Cancellation is delivered as work on the scheduler, so a loop that never suspends would block its own cancellation. While an instance stops, the scheduler is supervised: a slice that runs longer than the patience is interrupted through a flag that the evaluator checks, compiled or interpreted, wherever it checks the task's token, and the flag is cleared when the slice ends, so `on Stop` and `finally` blocks still run. Code of abandoned tasks stays interrupted. Every wait of a shutdown is bounded; a slice stuck inside one built-in cannot be interrupted and is left behind.
+
 ## Reactive graph
 
 The graph connects three kinds of node. State cells hold values and notify observers when assigned an unequal value; assigning an equal primitive does nothing, while containers always notify. Derived cells are lazy and cached: they record what they read, recompute only when a dependency's version changed, and report an error by rethrowing it on read. Effects and bindings are the observers at the edge.

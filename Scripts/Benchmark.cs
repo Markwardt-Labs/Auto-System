@@ -86,8 +86,9 @@ void Prepare()
                 # The shell reads these when it starts; until then it shows the first run and locks the window shortcuts.
                 systemctl restart auto-system
                 sleep 15
-                . /root/bench.env; rm -f /root/bench.env
+                # The trace would write the key to the serial log, which is kept.
                 set +x
+                . /root/bench.env; rm -f /root/bench.env
                 {{setup}}
                 unset BENCH_KEY
                 runuser -u agent -- env AUTOSYS_DATA=/var/lib/auto-system auto-agent bench /usr/share/auto-system/bench/tasks.json{{arguments}}{{(dry ? " --dry-run" : "")}} --out /tmp/bench.json
@@ -128,9 +129,21 @@ void Prepare()
 void Write(string path, string content, string mode)
 {
     string staged = Path.Combine(work, "staged");
-    File.WriteAllText(staged, content.ReplaceLineEndings("\n") + "\n");
-    Run("sudo", "-n", "install", "-D", "-m", mode, staged, Path.Combine(mount, path));
+    // The staged copy may hold the key.
     File.Delete(staged);
+    try
+    {
+        using (StreamWriter writer = new(staged, new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite }))
+        {
+            writer.Write(content.ReplaceLineEndings("\n") + "\n");
+        }
+
+        Run("sudo", "-n", "install", "-D", "-m", mode, staged, Path.Combine(mount, path));
+    }
+    finally
+    {
+        File.Delete(staged);
+    }
 }
 
 int Boot()

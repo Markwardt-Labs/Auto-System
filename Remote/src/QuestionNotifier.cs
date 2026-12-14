@@ -15,27 +15,32 @@ internal interface IQuestionNotifier
 internal sealed class QuestionNotifier(string settings, HttpClient client) : IQuestionNotifier
 {
     private readonly HashSet<(int, DateTimeOffset)> known = [];
+    private readonly SemaphoreSlim gate = new(1, 1);
 
     /// <inheritdoc />
     public async Task Look(IReadOnlyList<PendingQuestion> questions, CancellationToken cancellation = default)
     {
-        bool added = false;
-        lock (known)
+        await gate.WaitAsync(cancellation);
+        try
         {
-            foreach (PendingQuestion question in questions)
+            (int, DateTimeOffset)[] added = [.. questions.Select(question => (question.Id, question.Asked)).Where(question => !known.Contains(question))];
+            if (added.Length == 0)
             {
-                added |= known.Add((question.Id, question.Asked));
+                return;
             }
-        }
 
-        if (!added || !File.Exists(settings))
-        {
-            return;
-        }
+            if (File.Exists(settings) && Uri.TryCreate((await File.ReadAllTextAsync(settings, cancellation)).Trim(), UriKind.Absolute, out Uri? address) && address.Scheme is "http" or "https")
+            {
+                using HttpResponseMessage response = await client.PostAsync(address, new StringContent("The agent on your computer asks something."), cancellation);
+                response.EnsureSuccessStatusCode();
+            }
 
-        if (Uri.TryCreate((await File.ReadAllTextAsync(settings, cancellation)).Trim(), UriKind.Absolute, out Uri? address) && address.Scheme is "http" or "https")
+            // Only now, so that a notification that could not be sent is tried again.
+            known.UnionWith(added);
+        }
+        finally
         {
-            using HttpResponseMessage response = await client.PostAsync(address, new StringContent("The agent on your computer asks something."), cancellation);
+            gate.Release();
         }
     }
 }

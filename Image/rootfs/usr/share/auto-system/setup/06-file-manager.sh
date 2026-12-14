@@ -4,7 +4,7 @@
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
 echo "@progress 5 Installing the file manager"
-apt-get install -y --no-install-recommends thunar gvfs
+apt-get -o DPkg::Lock::Timeout=600 install -y --no-install-recommends thunar gvfs
 echo "@progress 75 Making it the program that opens folders"
 mkdir -p /etc/xdg
 if [ ! -f /etc/xdg/mimeapps.list ]; then

@@ -278,6 +278,13 @@ internal sealed class WindowController : IWindowController, IWindowHitTest
     public void Focus(SceneNode? node)
     {
         EnsureLayout();
+
+        // What is typed must not go to a node nobody can see, such as one on a tab that is not selected.
+        if (node is not null && !node.IsReachable)
+        {
+            return;
+        }
+
         SceneNode? before = Focused;
         focus.SetFocus(Root, node);
         NotifyFocus(before);

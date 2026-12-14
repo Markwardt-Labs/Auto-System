@@ -31,6 +31,9 @@ static void state_save(struct server *s) {
 	fprintf(f, "wallpaper_interval = %d\n", s->cfg.wallpaper_interval_s);
 	struct output_conf *c;
 	wl_list_for_each(c, &s->cfg.outputs, link) {
+		if (c->wallpaper_count == 0 && c->wallpaper_cleared) {
+			fprintf(f, "output.%s.wallpaper_cleared = true\n", c->name);
+		}
 		for (int i = 0; i < c->wallpaper_count; i++) {
 			fprintf(f, "output.%s.wallpaper = %s\n", c->name, c->wallpapers[i]);
 		}
@@ -128,6 +131,7 @@ bool wallpaper_set(struct server *s, const char *output_name, const char *path, 
 	if (path && path[0]) {
 		snprintf(c->wallpapers[c->wallpaper_count++], sizeof(c->wallpapers[0]), "%s", path);
 	}
+	c->wallpaper_cleared = c->wallpaper_count == 0;
 	changed(s, o);
 	return true;
 }
@@ -153,6 +157,7 @@ bool wallpaper_add(struct server *s, const char *output_name, const char *path, 
 		return false;
 	}
 	snprintf(c->wallpapers[c->wallpaper_count++], sizeof(c->wallpapers[0]), "%s", path);
+	c->wallpaper_cleared = false;
 	changed(s, o);
 	return true;
 }
@@ -171,6 +176,7 @@ bool wallpaper_remove(struct server *s, const char *output_name, const char *pat
 			if (c->wallpaper_index >= c->wallpaper_count) {
 				c->wallpaper_index = 0;
 			}
+			c->wallpaper_cleared = c->wallpaper_count == 0;
 			changed(s, o);
 			return true;
 		}
@@ -231,6 +237,12 @@ void wallpaper_init(struct server *s) {
 			continue;
 		}
 		char name[64], file[512];
+		if (sscanf(line, "output.%63[^.].wallpaper_cleared = %511s", name, file) == 2) {
+			struct output_conf *c = config_output(&s->cfg, name);
+			c->wallpaper_count = 0;
+			c->wallpaper_cleared = true;
+			continue;
+		}
 		if (sscanf(line, "output.%63[^.].wallpaper = %511[^\n]", name, file) == 2) {
 			struct output_conf *c = config_output(&s->cfg, name);
 			bool first = true;

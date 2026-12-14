@@ -37,6 +37,8 @@ static void output_destroy(struct wl_listener *listener, void *data) {
 	wl_list_remove(&output->request_state.link);
 	wl_list_remove(&output->destroy.link);
 	wl_list_remove(&output->link);
+	/* The layout drops it only after this handler, and nothing may be arranged onto it. */
+	wlr_output_layout_remove(s->output_layout, output->wlr_output);
 	wlr_scene_node_destroy(&output->background->node);
 	if (output->splash_bg) {
 		wlr_scene_node_destroy(&output->splash_bg->node);
@@ -48,10 +50,28 @@ static void output_destroy(struct wl_listener *listener, void *data) {
 		wlr_scene_node_destroy(&output->wallpaper->node);
 	}
 	free(output);
+	if (s->quitting) {
+		return;
+	}
 	outputs_arrange(s);
 	json_object *ev = json_object_new_object();
 	json_object_object_add(ev, "event", json_object_new_string("outputs_changed"));
 	ipc_broadcast(s, ev);
+}
+
+/* The mode of a size whose refresh rate is closest to the wanted one, or the highest when none is wanted. */
+static struct wlr_output_mode *find_mode(struct wlr_output *output, int width, int height, int refresh_mhz) {
+	struct wlr_output_mode *best = NULL, *m;
+	wl_list_for_each(m, &output->modes, link) {
+		if (m->width != width || m->height != height) {
+			continue;
+		}
+		if (!best || (refresh_mhz > 0 ? abs(m->refresh - refresh_mhz) < abs(best->refresh - refresh_mhz)
+				: m->refresh > best->refresh)) {
+			best = m;
+		}
+	}
+	return best;
 }
 
 static void server_new_output(struct wl_listener *listener, void *data) {
@@ -67,14 +87,9 @@ static void server_new_output(struct wl_listener *listener, void *data) {
 	wlr_output_state_set_enabled(&state, true);
 	struct wlr_output_mode *mode = NULL;
 	if (conf->has_mode) {
-		struct wlr_output_mode *m;
-		wl_list_for_each(m, &wlr_output->modes, link) {
-			if (m->width == conf->width && m->height == conf->height && (!mode || m->refresh > mode->refresh)) {
-				mode = m;
-			}
-		}
+		mode = find_mode(wlr_output, conf->width, conf->height, conf->refresh_mhz);
 		if (!mode && wl_list_empty(&wlr_output->modes)) {
-			wlr_output_state_set_custom_mode(&state, conf->width, conf->height, 0);
+			wlr_output_state_set_custom_mode(&state, conf->width, conf->height, conf->refresh_mhz);
 		}
 	}
 	if (!mode) {
@@ -132,12 +147,20 @@ static void outputs_state_path(char *buf, size_t size) {
 void outputs_state_load(struct server *s) {
 	char path[400];
 	outputs_state_path(path, sizeof(path));
-	if (path[0]) {
-		config_load(&s->cfg, path);
+	if (!path[0]) {
+		return;
+	}
+	char configured[sizeof(s->cfg.primary)];
+	memcpy(configured, s->cfg.primary, sizeof(configured));
+	s->cfg.primary[0] = 0;
+	config_load(&s->cfg, path);
+	s->primary_chosen = s->cfg.primary[0] != 0;
+	if (!s->primary_chosen) {
+		memcpy(s->cfg.primary, configured, sizeof(configured));
 	}
 }
 
-static void outputs_state_save(struct server *s) {
+void outputs_state_save(struct server *s) {
 	char path[400];
 	outputs_state_path(path, sizeof(path));
 	if (!path[0]) {
@@ -149,9 +172,14 @@ static void outputs_state_save(struct server *s) {
 		wlr_log(WLR_ERROR, "cannot save the output settings to %s", path);
 		return;
 	}
+	if (s->primary_chosen) {
+		fprintf(f, "primary = %s\n", s->cfg.primary);
+	}
 	struct output_conf *c;
 	wl_list_for_each(c, &s->cfg.outputs, link) {
-		if (c->has_mode) {
+		if (c->has_mode && c->refresh_mhz > 0) {
+			fprintf(f, "output.%s.mode = %dx%d@%.3f\n", c->name, c->width, c->height, c->refresh_mhz / 1000.0);
+		} else if (c->has_mode) {
 			fprintf(f, "output.%s.mode = %dx%d\n", c->name, c->width, c->height);
 		}
 		if (c->has_pos) {
@@ -170,24 +198,14 @@ const char *output_configure(struct server *s, struct output *o, int width, int 
 	struct output_conf *conf = config_output(&s->cfg, wo->name);
 	struct wlr_output_state state;
 	wlr_output_state_init(&state);
+	int chosen_refresh = refresh_mhz > 0 ? refresh_mhz : 0;
 	if (width > 0 && height > 0) {
-		struct wlr_output_mode *best = NULL, *m;
-		wl_list_for_each(m, &wo->modes, link) {
-			if (m->width != width || m->height != height) {
-				continue;
-			}
-			if (refresh_mhz > 0) {
-				if (!best || abs(m->refresh - refresh_mhz) < abs(best->refresh - refresh_mhz)) {
-					best = m;
-				}
-			} else if (!best || m->refresh > best->refresh) {
-				best = m;
-			}
-		}
+		struct wlr_output_mode *best = find_mode(wo, width, height, refresh_mhz);
 		if (best) {
+			chosen_refresh = best->refresh;
 			wlr_output_state_set_mode(&state, best);
 		} else if (wl_list_empty(&wo->modes)) {
-			wlr_output_state_set_custom_mode(&state, width, height, refresh_mhz > 0 ? refresh_mhz : 0);
+			wlr_output_state_set_custom_mode(&state, width, height, chosen_refresh);
 		} else {
 			wlr_output_state_finish(&state);
 			return "this monitor has no such mode";
@@ -204,6 +222,7 @@ const char *output_configure(struct server *s, struct output *o, int width, int 
 	if (width > 0 && height > 0) {
 		conf->width = width;
 		conf->height = height;
+		conf->refresh_mhz = chosen_refresh;
 		conf->has_mode = true;
 	}
 	if (scale > 0) {

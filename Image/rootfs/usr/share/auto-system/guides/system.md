@@ -17,7 +17,7 @@ Window shortcuts: tapping Super opens a query box that starts a new session (Ent
 - Restarting the shell or the compositor does not interrupt you (see below). Restarting `auto-agent` or the computer cuts your turn off, so do that as the last step, and start anything long with `systemd-run`, then check on it.
 - Commands time out after two minutes by default; pass a longer timeout for installs.
 - Another terminal may be using apt. On a dpkg or apt lock error, wait and retry; never delete lock files.
-- Keep the machine bootable and the compositor and shell working. Change graphics drivers and settings only through `/usr/libexec/auto-system/graphics-guard` (begin, confirm, rollback), check that the compositor still starts, and be ready to roll back.
+- Keep the machine bootable and the compositor and shell working. Change graphics drivers and settings only through `sudo /usr/libexec/auto-system/graphics-guard` (begin, confirm, rollback), check that the compositor still starts, and be ready to roll back.
 
 ## Using other programs
 

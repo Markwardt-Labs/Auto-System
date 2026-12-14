@@ -16,6 +16,11 @@ internal interface IPlatform : IDisposable
     bool IsHeadless { get; }
 
     /// <summary>
+    /// Gets a value indicating whether the connection to the display is gone for good, after which no window can be shown and no event arrives.
+    /// </summary>
+    bool IsLost { get; }
+
+    /// <summary>
     /// Gets the monotonic clock in milliseconds.
     /// </summary>
     double NowMilliseconds { get; }

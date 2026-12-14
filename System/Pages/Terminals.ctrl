@@ -1,0 +1,196 @@
+/// The root terminals of the control screen: tmux sessions that survive the shell restarting.
+
+import "../Lib/Tmux.ctrl" as Tmux
+import "../Lib/TerminalView.ctrl" as Screen
+
+/// One terminal in the list on the left: its name (a box while it is renamed) and, on the selected one, the buttons to rename and delete it.
+component TerminalRow(
+  name: Text,
+  selected: Condition,
+  onSelect: Function(Text),
+  onRename: Function(Text, Text),
+  onDelete: Function(Text))
+  state isEditing = false
+  state draft = ""
+
+  function Begin()
+    draft = name
+    isEditing = true
+
+  function Commit()
+    isEditing = false
+    onRename(name, draft)
+
+  Row
+    Gap: 6
+    Align: .Center
+    PaddingHorizontal: 10
+    PaddingVertical: 4
+    CornerRadius: 4
+    Background: if selected then Theme.Accent.Darken(0.35) else null
+    Hover
+      Background: if selected then Theme.Accent.Darken(0.35) else Theme.SurfaceAlternate
+    on Click => onSelect(name)
+
+    if isEditing
+      effect
+        RenameTerminalInput.Focus()
+      Input
+        Name: RenameTerminalInput
+        Value <=> draft
+        Grow: 1
+        on Submit(value) => Commit()
+    else
+      Text(name)
+        Grow: 1
+        Basis: 0
+        MaximumLines: 1
+        Ellipsis: true
+
+    if selected
+      Button "Rename" => Begin()
+        Variant: .Flat
+      Button "Delete" => onDelete(name)
+        Variant: .Flat
+
+/// The Terminal page. A terminal is attached, and one is made when there is none, each time the page becomes active.
+///
+/// isActive: whether the page is the one being looked at
+/// isSingle: shows one terminal without the list, as the first run does
+component TerminalPage(isActive: Condition = true, isSingle: Condition = false)
+  state sessions: List<Tmux.TmuxSession> = []
+  state selected: Text? = null
+  state terminal: TerminalSession? = null
+  state problem: Text? = null
+
+  function Refresh()
+    sessions = Tmux.ListSessions()
+
+  function Detach()
+    constant old = terminal
+    terminal = null
+    selected = null
+    old?.Close()
+
+  function Connect(name: Text)
+    Detach()
+    selected = name
+    terminal = Terminal.Open(Tmux.AttachCommand(name))
+
+  function Attempt(action: Function())
+    problem = null
+    try
+      action()
+      Refresh()
+    catch failure
+      problem = failure.Message
+
+  function IsAttached() -> Condition
+    terminal != null && terminal.IsRunning
+
+  function Ensure()
+    Refresh()
+    if !IsAttached()
+      Connect(if sessions.Length > 0 then sessions[0].Name else Tmux.CreateSession())
+
+  function Select(name: Text)
+    if name != selected || !IsAttached()
+      Attempt(() => Connect(name))
+
+  function Create()
+    Attempt(() => Connect(Tmux.CreateSession()))
+
+  function Rename(name: Text, wanted: Text)
+    // tmux does not allow dots and colons in a name.
+    constant chosen = wanted.Trim().Replace(".", "_").Replace(":", "_")
+    if chosen == "" || chosen == name
+      return
+    Attempt(() => RenameTo(name, chosen))
+
+  function RenameTo(name: Text, chosen: Text)
+    if !Tmux.RenameSession(name, chosen)
+      throw Error(ErrorKind.ProcessError, "The terminal could not be renamed.")
+    if selected == name
+      selected = chosen
+
+  function Delete(name: Text)
+    Attempt(() => Remove(name))
+
+  function Remove(name: Text)
+    Tmux.DeleteSession(name)
+    if selected == name
+      Detach()
+      Refresh()
+      if sessions.Length > 0
+        Connect(sessions[0].Name)
+
+  // A terminal whose shell ended gives way to another one, and what others create or remove shows up.
+  function Sync()
+    Refresh()
+    if terminal != null && !terminal.IsRunning
+      Detach()
+      if sessions.Length > 0
+        Connect(sessions[0].Name)
+
+  function Follow()
+    Attempt(Ensure)
+    while true
+      Time.Sleep(2Seconds)
+      try
+        Sync()
+      catch failure
+        problem = failure.Message
+
+  effect
+    if isActive
+      constant task = Task.Start(Follow)
+      OnCleanup(() => task.Cancel())
+
+  Splitter
+    Orientation: .Horizontal
+    Ratio: 0.25
+    Grow: 1
+
+    if !isSingle
+      Column
+        Background: Theme.Surface
+        Row
+          PaddingHorizontal: 12
+          PaddingVertical: 8
+          Gap: 6
+          Align: .Center
+          Text "TERMINALS"
+            Grow: 1
+            FontSize: 11
+            FontWeight: .SemiBold
+            Color: Theme.TextMuted
+          Button "+ New" => Create()
+            Variant: .Flat
+        ScrollView
+          Grow: 1
+          Column
+            PaddingHorizontal: 6
+            Gap: 2
+            for session in sessions key session.Name
+              TerminalRow(
+                session.Name,
+                session.Name == selected,
+                onSelect: Select,
+                onRename: Rename,
+                onDelete: Delete)
+
+    Column
+      if problem != null
+        Text(problem)
+          Padding: 8
+          Color: Theme.Danger
+      if terminal != null
+        Screen.TerminalView(terminal, hasFocus: isActive)
+          Grow: 1
+      else
+        Column
+          Grow: 1
+          Align: .Center
+          Justify: .Center
+          Button "New terminal" => Create()
+            Variant: .Primary

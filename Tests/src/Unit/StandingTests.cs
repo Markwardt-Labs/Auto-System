@@ -194,4 +194,51 @@ public sealed class StandingTests : IDisposable
     {
         public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
     }
+
+    [Fact]
+    public async Task ARunThatFailsOnTheDiskIsNotRepeatedAtOnce()
+    {
+        await requests.Add("a", "every 1m");
+        clock.Now += TimeSpan.FromMinutes(2);
+        service.Setup(item => item.Send("s1", "a", It.IsAny<string>(), null, It.IsAny<CancellationToken>())).ThrowsAsync(new IOException("disk full"));
+
+        await Runner().Tick();
+        await Runner().Tick();
+
+        Assert.Equal(1, Sent());
+    }
+
+    [Fact]
+    public async Task NothingIsStartedWhenTheRunCannotBeRecorded()
+    {
+        Mock<IStandingRequests> broken = new();
+        broken.Setup(item => item.List(It.IsAny<CancellationToken>())).ReturnsAsync([new StandingRequest { Id = 1, Request = "a", Trigger = "every 1m", Added = clock.Now - TimeSpan.FromHours(1) }]);
+        broken.Setup(item => item.Change(1, It.IsAny<Func<StandingRequest, StandingRequest>>(), It.IsAny<CancellationToken>())).ThrowsAsync(new UnauthorizedAccessException("read only"));
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => new StandingRunner(broken.Object, service.Object, watch.Object, clock).Tick());
+
+        service.Verify(item => item.Create(It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public void DrivesAreNamedAsTheirLabelsAre()
+    {
+        Directory.CreateDirectory(folder.File("disk/by-label"));
+        File.WriteAllText(folder.File(@"disk/by-label/My\x20Backup"), string.Empty);
+
+        Assert.Equal(["My Backup"], new SystemWatch(Mock.Of<IProcessRunner>(), folder.File("disk")).Drives());
+    }
+
+    [Fact]
+    public void ARenameInAWatchedFolderChangesItsStamp()
+    {
+        SystemWatch system = new(Mock.Of<IProcessRunner>());
+        Directory.CreateDirectory(folder.File("watched"));
+        File.WriteAllText(folder.File("watched/before"), "x");
+        string stamp = system.Stamp(folder.File("watched"));
+
+        File.Move(folder.File("watched/before"), folder.File("watched/after"));
+
+        Assert.NotEqual(stamp, system.Stamp(folder.File("watched")));
+    }
 }

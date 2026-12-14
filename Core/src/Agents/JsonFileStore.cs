@@ -70,7 +70,17 @@ public sealed class JsonFileStore<T>(string path)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             string temporary = $"{path}.{Environment.ProcessId}.tmp";
-            await File.WriteAllTextAsync(temporary, JsonSerializer.Serialize(value, options), cancellation);
+            FileStreamOptions created = new() { Mode = FileMode.Create, Access = FileAccess.Write };
+            if (!OperatingSystem.IsWindows())
+            {
+                created.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+            }
+
+            await using (FileStream stream = new(temporary, created))
+            {
+                await JsonSerializer.SerializeAsync(stream, value, options, cancellation);
+            }
+
             if (!OperatingSystem.IsWindows())
             {
                 File.SetUnixFileMode(temporary, UnixFileMode.UserRead | UnixFileMode.UserWrite);

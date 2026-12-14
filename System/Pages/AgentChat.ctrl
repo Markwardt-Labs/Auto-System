@@ -135,10 +135,12 @@ function Explain(reason: Text) -> Text
 /// onFinished: called with the name of a session when its agent stopped working.
 /// onLink: called with the address of a link in a reply.
 /// request: a Map with text, select and optionally attachments; each new Map starts a session with that first message (select decides whether it is shown).
+/// onLeave: called by Escape when no session is selected.
 component AgentChatPage(
   onFinished: Function(Text)? = null,
   onLink: Function(Text)? = null,
-  request: Map? = null)
+  request: Map? = null,
+  onLeave: Function()? = null)
   state sessions: List<SessionInfo> = []
   state selectedId: Text? = null
   state showCompleted = false
@@ -148,7 +150,9 @@ component AgentChatPage(
   state chosenAgentId: Text? = null
   state pendingAgentId: Text? = null
   state draft = ""
+  // Why the chat cannot be used at all, and what merely went wrong once.
   state notice: Text? = null
+  state warning: Text? = null
   state attachments: List<Attach.Attachment> = []
   // Why the last answer of a session failed, when another try or another agent can help.
   state problems: Map = Map()
@@ -235,6 +239,12 @@ component AgentChatPage(
   function Deselect()
     Select(null)
 
+  function Escape()
+    if selectedId == null
+      onLeave?.()
+    else
+      Deselect()
+
   // A message from the command line or the rescue app is shown like one typed here.
   function Heard(id: Text, text: Text)
     constant own = sent.IndexOf(text.Trim())
@@ -296,11 +306,12 @@ component AgentChatPage(
       try
         if change.session != "" then Refresh(change.session)
       catch failure
-        notice = failure.Message
+        warning = failure.Message
 
   function WatchAgents()
     for change in Agents.Changes()
       agents = ListAgents()
+      if notice != null then Load()
 
   // Sends a message with the state of the computer and whatever the user attached.
   function Deliver(id: Text, text: Text, items: List<Attach.Attachment>)
@@ -344,6 +355,7 @@ component AgentChatPage(
       else
         known.Name = name
       notice = null
+      warning = null
       if agentId == chosenAgentId then chosenAgentId = null
       if select then Select(id)
       if prompt != null
@@ -352,7 +364,7 @@ component AgentChatPage(
         Deliver(id, prompt, items)
       id
     catch failure
-      notice = failure.Message
+      warning = failure.Message
       null
 
   function NewSession()
@@ -361,11 +373,15 @@ component AgentChatPage(
   function Send()
     constant text = draft.Trim()
     if text == "" then return
+    // A session that is still being read has nowhere to put the message yet, so it stays in the box.
+    if selectedId != null && !transcripts.ContainsKey(selectedId) then return
     draft = ""
     constant items = attachments
     attachments = []
     if selectedId == null
-      Create(text, true, chosenAgentId, items)
+      if Create(text, true, chosenAgentId, items) == null
+        draft = text
+        attachments = items
       return
     constant id = selectedId
     transcripts[id].Add(NewEntry(ChatKind.User, text))
@@ -431,7 +447,7 @@ component AgentChatPage(
         Sessions.SwitchAgent(selectedId, agentId)
         sessionAgents[selectedId] = agentId
       catch failure
-        notice = failure.Message
+        warning = failure.Message
 
   function Replace(agent: AgentInfo)
     constant old = selectedSession
@@ -450,7 +466,7 @@ component AgentChatPage(
       Select(id)
       Discard(old.Id)
     catch failure
-      notice = failure.Message
+      warning = failure.Message
 
   function ConfirmSwitch()
     if pendingAgent != null then Replace(pendingAgent)
@@ -464,7 +480,7 @@ component AgentChatPage(
       try
         DeleteExpired()
       catch failure
-        notice = failure.Message
+        warning = failure.Message
 
   effect
     constant tasks = [
@@ -488,8 +504,12 @@ component AgentChatPage(
     constant mark = tail
     Scroller.ScrollTo(0, 100000000)
 
+  effect
+    constant chosen = selectedId
+    MessageInput.Focus()
+
   Splitter
-    shortcut Key.Escape => Deselect()
+    shortcut Key.Escape => Escape()
     shortcut Key.Enter with ModifierKey.Control => CompleteSelected()
     Orientation: .Horizontal
     Ratio: 0.25
@@ -552,6 +572,15 @@ component AgentChatPage(
         Background: Theme.Surface
         BorderWidth: 1
         BorderColor: Theme.Border
+        if warning != null
+          Row
+            Gap: 8
+            Align: .Center
+            Text(warning)
+              Grow: 1
+              Basis: 0
+              Color: Theme.Danger
+            Button "Dismiss" => warning = null
         if pendingAgent != null
           Row
             Gap: 8

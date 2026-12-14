@@ -223,8 +223,15 @@ public sealed class FirstRun(
     /// <inheritdoc />
     public async Task RunSetup(CancellationToken cancellation = default)
     {
+        // Claimed before anything is awaited or announced, so that a second call, also one made by a listener, does nothing.
         lock (log)
         {
+            if (Busy)
+            {
+                return;
+            }
+
+            Busy = true;
             log.Clear();
         }
 

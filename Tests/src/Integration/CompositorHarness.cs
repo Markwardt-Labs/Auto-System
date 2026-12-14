@@ -60,11 +60,13 @@ public sealed class CompositorHarness : IAsyncDisposable
     {
         Directory.CreateDirectory(runDirectory);
         Directory.CreateDirectory(Path.Combine(runDirectory, "home"));
+        // Another build of the compositor, such as one with sanitizers, as a path inside the build root.
+        string binary = Environment.GetEnvironmentVariable("AUTOSYS_TEST_COMPOSITOR") ?? "/work/.build/cbuild/auto-system-compositor";
         File.WriteAllText(Path.Combine(runDirectory, "compositor.conf"), $"xwayland = {(xwayland ? "true" : "false")}\n{config}\n");
         List<string> arguments = ["--user", ChrootRoot.UserSpec, "env", "XDG_RUNTIME_DIR=/run/autosys", "WLR_RENDERER=pixman",
             "AUTOSYS_IPC_SOCKET=/run/autosys/auto-system.sock", "AUTOSYS_THUMB_DIR=/run/autosys/thumbs", "AUTOSYS_DATA=/run/autosys/data",
             "AUTOSYS_TERMINAL_SUDO=0", "AUTOSYS_SETUP=/run/autosys/setup", "DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1",
-            "/work/.build/cbuild/auto-system-compositor", "--headless-outputs", outputs, "--config", "/run/autosys/compositor.conf"];
+            binary, "--headless-outputs", outputs, "--config", "/run/autosys/compositor.conf"];
         if (shell is not null)
         {
             arguments.AddRange(["--shell", shell]);

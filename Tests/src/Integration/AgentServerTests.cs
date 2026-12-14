@@ -60,6 +60,7 @@ public sealed class AgentServerTests : IAsyncLifetime
         Assert.Contains(events, entry => entry.Kind == "message" && entry.Text == "done: open notes" && entry.Session == id);
         SessionSummary listed = Assert.Single(await client.List());
         Assert.Equal((id, "Notes", false), (listed.Id, listed.Name, listed.Working));
+        Assert.Equal(["input", "message"], (await client.Conversation(id, 10)).Select(entry => entry.Kind));
         Assert.Equal("main", (await client.Open(id))!.Id);
         Assert.Equal("main", (await client.GetAgent(id))!.Id);
         await client.Complete(id);

@@ -190,7 +190,7 @@ internal sealed partial class NodeBuilder
         }
 
         BuildFrame callerFrame = frame with { Scope = frame.Scope.CreateChild() };
-        await Declare(declarations, callerFrame);
+        List<SceneStyle> usageStyles = await Declare(declarations, callerFrame);
         BuildFrame body = new()
         {
             Window = frame.Window,
@@ -211,19 +211,18 @@ internal sealed partial class NodeBuilder
         string? name = shape.Shape == ComponentRootShape.Fixed || ExplicitName(element) is not null ? ClaimName(element, primary, element.Name[(split + 1)..], frame) : null;
         try
         {
-            List<SceneStyle> typeStyles = await Declare(syntax.Items, body);
-            SegmentGroup group = new();
+            ComponentSegment group = new([.. await Declare(syntax.Items, body), .. usageStyles]);
             await AddChildren(group, syntax.Items, body, key + ".");
+            foreach (ShortcutSyntax shortcut in syntax.Items.OfType<ShortcutSyntax>())
+            {
+                AddLooseShortcut(shortcut, body, () => group.Nodes);
+            }
+
             IReadOnlyList<SceneNode> roots = group.Nodes;
             SceneNode? root = roots.Count == 1 ? roots[0] : null;
             if (root is not null)
             {
                 root.Components = [.. root.Components, new SceneComponent { Name = component.Name, Module = component.ModulePath }];
-                foreach (SceneStyle style in typeStyles)
-                {
-                    root.LocalStyles.Add(style);
-                }
-
                 if (name is not null)
                 {
                     ApplyName(root, name, frame);

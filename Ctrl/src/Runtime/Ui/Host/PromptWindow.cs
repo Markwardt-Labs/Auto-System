@@ -58,6 +58,13 @@ internal sealed class PromptWindow : IWindowObserver
     /// </summary>
     public Task<string?> Answer => completion.Task;
 
+    /// <summary>
+    /// Ends the wait for the answer with an error, when the prompt cannot be shown.
+    /// </summary>
+    /// <param name="error">The error.</param>
+    public void Fail(Exception error)
+        => completion.TrySetException(error);
+
     // An estimate from the length of the lines is enough, as text that does not fit scrolls.
     private (int Width, int Height, bool IsLong) Size(string question)
     {

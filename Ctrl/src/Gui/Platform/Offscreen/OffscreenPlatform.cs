@@ -32,6 +32,11 @@ internal interface IOffscreenPlatform : IPlatform
     /// </summary>
     /// <param name="milliseconds">The time to add.</param>
     void Advance(double milliseconds);
+
+    /// <summary>
+    /// Simulates the loss of the display, as a compositor that exits causes on a real platform.
+    /// </summary>
+    void Lose();
 }
 
 /// <inheritdoc />
@@ -48,6 +53,9 @@ internal sealed class OffscreenPlatform : IOffscreenPlatform
 
     /// <inheritdoc />
     public bool IsHeadless => true;
+
+    /// <inheritdoc />
+    public bool IsLost { get; private set; }
 
     /// <inheritdoc />
     public double NowMilliseconds => now;
@@ -70,6 +78,12 @@ internal sealed class OffscreenPlatform : IOffscreenPlatform
     /// <inheritdoc />
     public IReadOnlyList<DisplayInfo> GetDisplays()
         => [new DisplayInfo { Name = "Offscreen", X = 0, Y = 0, Width = 1920, Height = 1080, Scale = Scale, IsPrimary = true }];
+
+    /// <inheritdoc />
+    public void Lose()
+    {
+        IsLost = true;
+    }
 
     /// <inheritdoc />
     public IOffscreenWindow CreateWindow(PlatformWindowOptions options)

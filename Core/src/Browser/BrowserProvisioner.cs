@@ -122,7 +122,8 @@ public sealed class BrowserProvisioner(IBrowserInstaller installer, INetworkMana
 
             if (!installer.IsInstalled)
             {
-                await Task.WhenAny(nudge.WaitAsync(), Task.Delay(wait));
+                // A waiter that was left behind would swallow the next nudge, so the semaphore does the timing.
+                await nudge.WaitAsync(wait);
             }
         }
 

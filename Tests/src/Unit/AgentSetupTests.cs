@@ -13,7 +13,8 @@ public sealed class AgentSetupTests : IDisposable
         provider.Setup(p => p.GetAuthStatus(It.IsAny<CancellationToken>())).ReturnsAsync(new AgentAuthStatus(false, null, null));
         store = new AgentStore(new AutoSystemPaths { DataDirectory = folder.File("data"), SetupDirectory = folder.File("setup"), CompositorSocket = folder.File("sock") });
         settings.Setup(s => s.Load(It.IsAny<CancellationToken>())).ReturnsAsync(stored);
-        settings.Setup(s => s.Save(It.IsAny<AgentSettings>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        settings.Setup(s => s.Update(It.IsAny<Func<AgentSettings, bool>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Func<AgentSettings, bool> change, CancellationToken _) => change(stored));
         provisioner.Setup(p => p.WhenReady(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
         provisioner.SetupGet(p => p.Log).Returns([]);
     }

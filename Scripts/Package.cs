@@ -15,8 +15,8 @@ string version = "0.1." + DateTime.UtcNow.ToString("yyyyMMddHHmm", CultureInfo.I
 string[] depends =
 [
     "systemd", "systemd-sysv", "dbus", "dbus-user-session", "libpam-systemd", "sudo", "login", "passwd", "adduser", "util-linux", "mount", "procps", "kmod",
-    "initramfs-tools", "grub-common", "grub2-common", "e2fsprogs", "dosfstools", "btrfs-progs", "cloud-guest-utils", "gdisk", "rsync", "diffutils", "parted",
-    "network-manager", "wpasupplicant", "curl", "unzip", "tmux", "nano", "pciutils", "usbutils", "plymouth", "kbd", "foot", "iproute2",
+    "initramfs-tools", "grub-common", "grub2-common", "grub-efi-amd64-bin", "e2fsprogs", "dosfstools", "btrfs-progs", "cloud-guest-utils", "gdisk", "rsync", "diffutils", "parted",
+    "network-manager", "polkitd", "wpasupplicant", "curl", "unzip", "tmux", "nano", "pciutils", "usbutils", "plymouth", "kbd", "foot", "iproute2",
     "xwayland", "libwlroots-0.18", "libseat1", "libinput10", "libxkbcommon0", "xkb-data", "libgbm1", "libegl1", "libgles2", "libgl1-mesa-dri", "libvulkan1", "mesa-vulkan-drivers", "libdrm2",
     "libcairo2", "libpango-1.0-0", "libpangocairo-1.0-0", "libjson-c5", "libpixman-1-0", "libwayland-server0", "libwayland-client0", "libwayland-cursor0", "libwayland-egl1", "libglib2.0-0t64",
     "fonts-dejavu-core", "adwaita-icon-theme", "libfontconfig1", "libfreetype6", "libicu76", "libssl3t64", "libstdc++6", "libgomp1", "zlib1g",
@@ -36,14 +36,25 @@ if (!args.Contains("--skip-artifacts"))
         .Select(project => Path.Combine(repo, project, "packages.lock.json"))
         .Where(File.Exists)
         .ToDictionary(path => path, File.ReadAllBytes);
-    foreach ((string project, string folder) in new[] { ("Ctrl", "ctrl"), ("Rescue", "rescue"), ("Service", "service"), ("Voice", "voice"), ("Remote", "remote") })
+    bool published = true;
+    try
     {
-        Run("dotnet", "publish", $"{project}/{project}.csproj", "-c", "Release", "-r", "linux-x64", "-o", $".build/{folder}-publish");
+        foreach ((string project, string folder) in new[] { ("Ctrl", "ctrl"), ("Rescue", "rescue"), ("Service", "service"), ("Voice", "voice"), ("Remote", "remote") })
+        {
+            published = published && Succeeds("dotnet", "publish", $"{project}/{project}.csproj", "-c", "Release", "-r", "linux-x64", "-o", $".build/{folder}-publish");
+        }
+    }
+    finally
+    {
+        foreach ((string path, byte[] content) in locks)
+        {
+            File.WriteAllBytes(path, content);
+        }
     }
 
-    foreach ((string path, byte[] content) in locks)
+    if (!published)
     {
-        File.WriteAllBytes(path, content);
+        return 1;
     }
 }
 
@@ -100,7 +111,9 @@ File.WriteAllText(Path.Combine(control, "control"), $"""
      The compositor, the Control Script runtime and shell, and the agent, rescue, speech and phone services.
 
     """);
+// dpkg takes only regular files as configuration files.
 File.WriteAllLines(Path.Combine(control, "conffiles"), Directory.EnumerateFiles(Path.Combine(stage, "etc"), "*", SearchOption.AllDirectories)
+    .Where(file => new FileInfo(file).LinkTarget is null)
     .Select(file => "/" + Path.GetRelativePath(stage, file)).Order(StringComparer.Ordinal));
 foreach (string script in new[] { "preinst", "postinst" })
 {
@@ -124,6 +137,14 @@ void Install(string source, string target, string mode)
 
 void Run(string file, params string[] arguments)
 {
+    if (!Succeeds(file, arguments))
+    {
+        Environment.Exit(1);
+    }
+}
+
+bool Succeeds(string file, params string[] arguments)
+{
     ProcessStartInfo info = new(file) { UseShellExecute = false };
     foreach (string argument in arguments)
     {
@@ -135,6 +156,7 @@ void Run(string file, params string[] arguments)
     if (process.ExitCode != 0)
     {
         Console.Error.WriteLine($"{file} {string.Join(' ', arguments.Take(3))} failed with exit code {process.ExitCode}.");
-        Environment.Exit(1);
     }
+
+    return process.ExitCode == 0;
 }

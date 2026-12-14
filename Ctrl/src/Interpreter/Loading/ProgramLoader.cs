@@ -61,21 +61,38 @@ internal sealed class ProgramLoader(IModuleSource source, ISourceParser parser, 
         string entry = paths.ResolveSymbolicLinks(Path.GetFullPath(entryPath, paths.WorkingDirectory));
         ReadOnlyMemory<byte>? bytes = await source.Read(entry, cancellation) ?? throw new ProgramLoadException($"Cannot read the file '{entry}'");
         LoadState state = new();
-        LoadedModule root = await LoadModule(entry, bytes.Value, state, options, cancellation);
+        LoadedModule root;
+        try
+        {
+            root = await LoadModule(entry, bytes.Value, state, options, cancellation);
+        }
+        catch (ProgramLoadException exception)
+        {
+            exception.Files = [.. state.Considered];
+            throw;
+        }
 
         ISecretMask secrets = options.SecretMask ?? new SecretMask();
         GlobalScope globals = new(registry, options.Reactive, secrets, options.Arguments);
-        Evaluator evaluator = new(operations, registry, options.Reactive, new CallStack(), new TypeResolver(registry), secrets, options.StateStore, options.Handoff, options.Policies) { Compiles = options.Compiles };
+        Evaluator evaluator = new(operations, registry, options.Reactive, new CallStack(), new TypeResolver(registry), secrets, options.StateStore, options.Handoff, options.Policies, options.Interrupt) { Compiles = options.Compiles };
         ModuleHoister hoister = new(evaluator);
         Dictionary<LoadedModule, ScriptModule> built = [];
         List<IScriptModule> modules = [];
-        foreach (LoadedModule loaded in state.Order)
+        try
         {
-            List<ModuleImport> imports = [.. loaded.Imports.Select(import => new ModuleImport { Syntax = import.Syntax, Module = built[import.Module] })];
-            ScriptModule module = new(loaded.Snapshot, loaded.Syntax, new ScriptScope(globals), [.. imports.Select(import => import.Module).Distinct()], [.. imports.Where(import => import.Syntax.IsStyleRequest).Select(import => import.Module)]);
-            hoister.Hoist(module, imports, ReferenceEquals(loaded, root));
-            built[loaded] = module;
-            modules.Add(module);
+            foreach (LoadedModule loaded in state.Order)
+            {
+                List<ModuleImport> imports = [.. loaded.Imports.Select(import => new ModuleImport { Syntax = import.Syntax, Module = built[import.Module] })];
+                ScriptModule module = new(loaded.Snapshot, loaded.Syntax, new ScriptScope(globals), [.. imports.Select(import => import.Module).Distinct()], [.. imports.Where(import => import.Syntax.IsStyleRequest).Select(import => import.Module)]);
+                hoister.Hoist(module, imports, ReferenceEquals(loaded, root));
+                built[loaded] = module;
+                modules.Add(module);
+            }
+        }
+        catch (ProgramLoadException exception)
+        {
+            exception.Files = [.. state.Considered];
+            throw;
         }
 
         return new ScriptProgram(built[root], modules, evaluator, globals, new CommandLineBinder(evaluator), options);
@@ -83,6 +100,7 @@ internal sealed class ProgramLoader(IModuleSource source, ISourceParser parser, 
 
     private async ValueTask<LoadedModule> LoadModule(string path, ReadOnlyMemory<byte> bytes, LoadState state, ProgramLoadOptions options, CancellationToken cancellation = default)
     {
+        state.Considered.Add(path);
         ReadOnlySpan<byte> span = bytes.Span;
         ReadOnlySpan<byte> content = span.StartsWith(new byte[] { 0xEF, 0xBB, 0xBF }) ? span[3..] : span;
         string text = new UTF8Encoding(false).GetString(content);
@@ -138,6 +156,8 @@ internal sealed class ProgramLoader(IModuleSource source, ISourceParser parser, 
             {
                 return await LoadModule(path, bytes.Value, state, options, cancellation);
             }
+
+            state.Considered.Add(path);
         }
 
         throw new ProgramLoadException($"{import.Span}: The import \"{import.Path}\" was not found; looked for {string.Join(", ", candidates)}");

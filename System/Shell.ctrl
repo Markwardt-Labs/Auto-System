@@ -7,8 +7,8 @@ import "Lib/Attach" as Attach
 import "Lib/Speech" as Speech
 import "Pages/Activity" as Activity
 import "Pages/Overview" as Pages
-import "Lib/TerminalView.ctrl" as Screen
-import "Lib/Tmux.ctrl" as Tmux
+import "Pages/BootLog" as Logs
+import "Pages/Terminals" as Terms
 import "Pages/AgentChat" as Chat
 import "Pages/Configuration" as Config
 import "Pages/FirstRun" as Wizard
@@ -45,7 +45,7 @@ state hidden: List<Text> = []
 // The recording while Super is held, and what the query box says about it.
 state listener: Process? = null
 state speech: Text? = null
-state terminal: TerminalSession? = null
+state isLogShown = false
 state request: Map? = null
 state setupDone = FirstRun.State().step == "Done"
 state online = true
@@ -127,6 +127,7 @@ on Start
   Tick()
   Refresh()
   SampleSystem()
+  Task.Start(SampleStatus)
 
 service Events restart 1Seconds
   for event in Compositor.Events()
@@ -233,7 +234,9 @@ function OnVoice(phase: Text)
   if phase == "started"
     listener = Speech.Listen()
     speech = if listener == null then "Speech is not available" else "Listening, let go of Super when done"
-  else if listener != null
+  else if listener == null
+    speech = null
+  else
     constant current = listener
     listener = null
     if phase == "stopped"
@@ -283,6 +286,13 @@ window Query(output: Text) hidden
   shortcut .Escape => Auto.CloseQuery()
   shortcut Key.Enter with ModifierKey.Shift => AskInBackground(queryDraft)
 
+  // Typing goes into the box as soon as it opens, and again after one of its buttons was used.
+  on GotFocus => QueryInput.Focus()
+
+  effect
+    constant attached = queryAttachments.Length
+    QueryInput.Focus()
+
   Row
     Grow: 1
     Padding: 12
@@ -316,16 +326,13 @@ window ControlWindow
   Height: 720
 
   effect
-    if tab == 1
-      Task.Start(OpenTerminal)
-
-  effect
     constant locked = !setupDone
     Task.Start(LockForSetup, locked)
 
-  shortcut .F1 => tab = 0
-  shortcut .F2 => tab = 1
-  shortcut .F3 => tab = 2
+  shortcut .F1 => ShowTab(0)
+  shortcut .F2 => ShowTab(1)
+  shortcut .F3 => ShowTab(2)
+  shortcut .F4 => ToggleLog()
   shortcut .Escape => Auto.SetMode("app")
 
   Column
@@ -333,11 +340,23 @@ window ControlWindow
     Background: Theme.Background
 
     if !setupDone
+      Row
+        Padding: 8
+        Justify: .End
+        Button(if tab == 1 then "Back to setup" else "Terminal") => ShowTab(
+          if tab == 1 then 0 else 1)
+          Variant: .Flat
+
       Wizard.FirstRunPage(online, FinishSetup)
         Grow: 1
+        Visible: tab != 1
 
         slot Network
           Net.NetworkPicker(SampleStatus)
+
+      Terms.TerminalPage(tab == 1, true)
+        Grow: 1
+        Visible: tab == 1
     else if !tourSeen
       Intro.TourPage(CloseTour)
     else
@@ -351,24 +370,60 @@ window ControlWindow
           Text notice
             Grow: 1
             Color: Theme.TextMuted
+          Button "Show log" => isLogShown = true
           Button "Dismiss" => DismissNotice()
+
+      if isLogShown
+        Logs.BootLogPage(() => CloseLog())
+          Grow: 1
 
       TabView
         Grow: 1
+        Visible: !isLogShown
         SelectedIndex <=> tab
 
         Tab "Agent"
-          Chat.AgentChatPage(null, null, request)
+          Chat.AgentChatPage(AgentFinished, OpenLink, request, LeaveControl)
 
         Tab "Terminal"
-          if terminal != null
-            Screen.TerminalView(terminal)
-              Grow: 1
+          Terms.TerminalPage(tab == 1 && !isLogShown)
 
         Tab "Configuration"
           Config.ConfigurationPage()
 
-      Asking.QuestionsPage()
+    Asking.QuestionsPage(AgentAsked)
+
+function ShowTab(index: Integer)
+  tab = index
+  CloseLog()
+
+function CloseLog()
+  isLogShown = false
+
+function ToggleLog()
+  if setupDone && tourSeen
+    isLogShown = !isLogShown
+
+function LeaveControl()
+  Auto.SetMode("app")
+
+// The user is told about the agent only while looking at something else.
+function AgentFinished(name: Text)
+  if mode != "control"
+    Auto.Notify("The agent finished", name)
+
+function AgentAsked(question: Text)
+  if mode != "control"
+    Auto.Notify("The agent asks", question)
+
+function OpenLink(address: Text)
+  if !address.StartsWith("http://") && !address.StartsWith("https://")
+    return
+  if Process.FindExecutable("firefox-esr") == null
+    Auto.Notify("There is no browser to open the link with", address)
+    return
+  Machine.StartApp("firefox-esr", [address])
+  Auto.SetMode("app")
 
 function DismissNotice()
   Boot.Dismiss()
@@ -383,10 +438,4 @@ function LockForSetup(locked: Condition)
 
 function FinishSetup()
   setupDone = true
-
-function OpenTerminal()
-  if terminal != null && terminal.IsRunning
-    return
-  constant existing = Tmux.ListSessions()
-  constant name = if existing.Length > 0 then existing[0].Name else Tmux.CreateSession()
-  terminal = Terminal.Open(Tmux.AttachCommand(name))
+  tab = 0

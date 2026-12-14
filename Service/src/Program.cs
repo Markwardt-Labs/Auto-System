@@ -24,7 +24,7 @@ internal sealed class ServiceProgram
         await using RemoteAgentService service = new(Socket, patience: TimeSpan.FromSeconds(3));
         AutoSystemPaths paths = AutoSystemPaths.FromEnvironment();
         ProcessRunner runner = new();
-        AgentStack stack = new(paths, runner, new AppLauncher(runner, () => AppLaunchOptions.FromEnvironment(Environment.GetEnvironmentVariable)), service, TimeProvider.System);
+        await using AgentStack stack = new(paths, runner, new AppLauncher(runner, () => AppLaunchOptions.FromEnvironment(Environment.GetEnvironmentVariable)), service, TimeProvider.System);
         BenchRunner bench = new(service, new TurnWaiter(service), runner);
         AgentAdder adder = new(stack.Providers, stack.Credentials, stack.Agents);
         return await new AgentCommandLine(service, service, Console.Out, Console.Error, stack.Standing, bench, adder).Run(args, interrupted.Token);
@@ -36,7 +36,7 @@ internal sealed class ServiceProgram
         ProcessRunner runner = new();
         QuestionQueue questions = new(paths.Questions);
         AppLauncher launcher = new(runner, () => AppLaunchOptions.FromEnvironment(Environment.GetEnvironmentVariable));
-        AgentStack stack = new(paths, runner, launcher, questions, TimeProvider.System);
+        await using AgentStack stack = new(paths, runner, launcher, questions, TimeProvider.System);
         string published = Path.Combine(paths.RuntimeDirectory, "desktop.env");
         DesktopEnvironment desktop = new(published);
         TurnStore turns = new(paths);

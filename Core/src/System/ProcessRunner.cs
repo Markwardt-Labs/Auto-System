@@ -70,15 +70,12 @@ public sealed class ProcessRunner : IProcessRunner
 
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
-        if (options?.Input is not null)
-        {
-            await process.StandardInput.WriteAsync(options.Input);
-            process.StandardInput.Close();
-        }
-
+        // Writing blocks while the program does not read, so it goes on beside the wait that can be cancelled.
+        Task feeding = options?.Input is string input ? Task.Run(() => Feed(process.StandardInput, input), CancellationToken.None) : Task.CompletedTask;
         try
         {
             await process.WaitForExitAsync(cancellation);
+            await feeding.WaitAsync(cancellation);
         }
         catch (OperationCanceledException)
         {
@@ -88,6 +85,19 @@ public sealed class ProcessRunner : IProcessRunner
 
         process.WaitForExit();
         return new ProcessResult(process.ExitCode, output.ToString(), error.ToString());
+    }
+
+    private async Task Feed(StreamWriter target, string input)
+    {
+        try
+        {
+            await target.WriteAsync(input);
+            target.Close();
+        }
+        catch (Exception exception) when (exception is IOException or ObjectDisposedException)
+        {
+            // A program may end without having read all it was given.
+        }
     }
 
     private void Collect(string? line, StringBuilder target, Action<string>? onLine)

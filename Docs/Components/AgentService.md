@@ -16,15 +16,17 @@ A Unix socket that only the `agent` account can open, one JSON object per line. 
 
 ## What goes with a request
 
-The service adds, as notes outside the shown conversation, what the sender said about the computer and what the other sessions at work are doing, since they share it. Attached pictures are given to the agent as pictures; other files are named to it. A `failure` event says why when the user can act on it (`signin`, `limit`, `offline`), sorted from the tool's message, and `Retry` hands the last message to another agent: in the same conversation when it runs on the same provider, else in a new one. Before large work, and before more work of a session that does large work, the system is saved (where it can be), so that the work can be undone.
+The service adds, as notes outside the shown conversation, what the sender said about the computer and what the other sessions at work are doing, since they share it. Attached pictures are given to the agent as pictures; other files are named to it. A `failure` event says why when the user can act on it (`signin`, `limit`, `offline`), sorted from the tool's message, and What was said can be read without the tool calls (`Conversation`), for views that show only that. `Retry` hands the last message to another agent: in the same conversation when it runs on the same provider, else in a new one. Before large work, and before more work of a session that does large work, the system is saved (where it can be), so that the work can be undone.
 
 ## Standing requests
 
-`standing.json` holds requests the agent is asked again by itself: at times, at boot, when a service fails, the disk runs low, a drive is plugged in or a file changes. The service looks every few seconds and gives a due one a new session of its own, never a second while the last still works. The user, the shell, the command line and the agent (the `standing_requests` tool) all arrange them. None exist by default.
+`standing.json` holds requests the agent is asked again by itself: at times, at boot, when a service fails, the disk runs low, a drive is plugged in or a file changes. The service looks every few seconds and gives a due one a new session of its own, never a second while the last still works. A run is recorded before it starts, so one that cannot be recorded (a full disk) does not start rather than start again every few seconds. The user, the shell, the command line and the agent (the `standing_requests` tool) all arrange them. None exist by default.
 
 ## The agent's browser
 
-The `browser` tool drives a Firefox of the agent's own, run as the applications' user with a profile of its own and visible to the user, over WebDriver BiDi on a local port. It reads a page as text with numbered elements that `click` and `type` name. It is signed in to nothing until the user signs in there, and the user's own browser is left alone. Other programs are operated through their accessibility interface with `auto-accessibility`.
+The `browser` tool drives a Firefox of the agent's own, run as the applications' user with a profile of its own and visible to the user, over WebDriver BiDi on a local port. It reads a page as text with numbered elements that `click` and `type` name. Each session has a tab of its own, so sessions at work do not take each other's pages. It is signed in to nothing until the user signs in there, and the user's own browser is left alone. Other programs are operated through their accessibility interface with `auto-accessibility`.
+
+Firefox allows one WebDriver session and keeps it when the connection is lost, without a way to take it up again. So a call that is interrupted or takes too long is given up without closing the connection, the service ends the session when it stops, and a browser that still refuses a new session (the service was killed) is closed and started again.
 
 ## Restarts
 
@@ -51,7 +53,7 @@ Read for every session from `extensions/` in the data folder: `instructions.md` 
 
 ## Command line
 
-`auto-agent` without `serve` is a client: it lists, starts, follows, stops and removes sessions, shows and answers questions, arranges standing requests, and `ask` puts a question to the user from any script. `--help` lists the forms.
+`auto-agent` without `serve` is a client. Run by hand (`sudo -u agent`), it and the other programs of this repository use the machine's data folder, `/var/lib/auto-system`, when it exists, unless `AUTOSYS_DATA` names another. It lists, starts, follows, stops and removes sessions, shows and answers questions, arranges standing requests, and `ask` puts a question to the user from any script. `--help` lists the forms.
 
 ## Benchmark
 

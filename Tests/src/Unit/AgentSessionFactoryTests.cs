@@ -463,4 +463,38 @@ public sealed class AgentSessionFactoryTests : IDisposable
             Assert.Equal(JsonValueKind.Object, tool.InputSchema.GetProperty("properties").ValueKind);
         }
     }
+
+    [Fact]
+    public async Task ALargeTaskIsRememberedAlsoWithoutEffortLevels()
+    {
+        claudeTool.Models = [new() { Id = "sonnet", Name = "sonnet" }];
+        await store.Save(Entry("main", "claude"));
+        IPromptSession session = await Create().Create();
+
+        await Call(session, "large_task");
+
+        Assert.True(await states.IsEscalated(session.Id));
+    }
+
+    [Fact]
+    public async Task APreparedSessionIsReplacedWhenWhatIsAddedToSessionsChanged()
+    {
+        await store.Save(Entry("main", "claude"));
+        string added = "one";
+        Mock<IAgentExtensions> extensions = new();
+        extensions.Setup(item => item.Instructions(It.IsAny<CancellationToken>())).ReturnsAsync(() => added);
+        extensions.Setup(item => item.Stamp(It.IsAny<CancellationToken>())).ReturnsAsync(() => added);
+        extensions.Setup(item => item.Tools(It.IsAny<CancellationToken>())).ReturnsAsync([]);
+        AgentSessionFactory factory = new(new AgentProviders([claude.Object]), store, credentials.Object, sessionAgents, questions, new AppTools(Mock.Of<IAppLauncher>()), states, context.Object, extensions.Object);
+        await factory.Prepare();
+        string? prepared = await states.Spare();
+
+        added = "two";
+        IPromptSession session = await factory.Create();
+
+        Assert.NotEqual(prepared, session.Id);
+        Assert.EndsWith("two", session.Configuration.Instructions);
+        await factory.Prepare();
+        Assert.NotEqual(prepared, await states.Spare());
+    }
 }

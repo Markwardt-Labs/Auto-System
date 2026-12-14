@@ -176,6 +176,8 @@ internal sealed class AgentServer(IAgentService service, IQuestionAsker asker, s
                 return Node(await service.GetAgent(Required(request, "session"), cancellation));
             case "history":
                 return Node(await service.History(Required(request, "session"), request["limit"]?.GetValue<int>() ?? 80, cancellation));
+            case "conversation":
+                return Node(await service.Conversation(Required(request, "session"), request["limit"]?.GetValue<int>() ?? 80, cancellation));
             case "send":
                 await service.Send(Required(request, "session"), Required(request, "text"), Text(request, "note"), request["attachments"]?.Deserialize<List<string>>(AgentProtocol.Json), cancellation);
                 return null;

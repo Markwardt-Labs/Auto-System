@@ -80,6 +80,10 @@ internal sealed partial class ModuleChecker
             {
                 Error(codes.BadSlot, "the block of a slot holds nodes, so this line applies to nothing", item.Span, "write it on a node inside the block, or in the body of the component usage");
             }
+            else
+            {
+                ReportMisplaced(item, new(NodeOwner.SlotContent, null, null), "applies to a node, and the block of a slot is not one", "write it on a node inside the block");
+            }
 
             VisitNodeItem(item, new(NodeOwner.SlotContent, null, null));
         }
@@ -124,7 +128,7 @@ internal sealed partial class ModuleChecker
             bool rootPart = item is NodeElementSyntax candidate && IsRootPart(candidate, context.Widget);
             if (!rootPart && !IsContent(item, context))
             {
-                if (!singleRoot && item is not (NodeStatementSyntax { Statement: not HandlerSyntax } or SlotSyntax))
+                if (!singleRoot && item is not (NodeStatementSyntax { Statement: not HandlerSyntax } or SlotSyntax or TemplateSyntax))
                 {
                     ReportNoRoot(element.Name, item.Span, item is NodeElementSyntax or PartBlockSyntax ? codes.BadStyle : codes.UnknownMember);
                 }

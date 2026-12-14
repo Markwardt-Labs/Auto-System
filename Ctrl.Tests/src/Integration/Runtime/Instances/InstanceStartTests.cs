@@ -28,4 +28,25 @@ public sealed class InstanceStartTests
         Assert.Equal(1, outcome.ExitCode);
         Assert.Contains("ran out of memory", outcome.Error!.Message);
     }
+
+    [Fact]
+    public async Task LosingTheDisplayFailsAnInstanceWithWindows()
+    {
+        await using RuntimeFixture fixture = new();
+        WindowHostProvider hosts = new();
+        fixture.Options = fixture.Options with { Hosts = hosts };
+        string windowed = fixture.Write("Windowed.ctrl", "window Main\n  Text \"hello\"\n");
+        string windowless = fixture.Write("Windowless.ctrl", "function Main()\n  Time.Sleep(60Seconds)\n");
+        IInstance shown = await fixture.Start(windowed);
+        IInstance hidden = await fixture.Start(windowless);
+        await fixture.WaitFor(() => shown.WindowCount == 1);
+
+        ((IOffscreenPlatform)hosts.Get(true).Platform).Lose();
+        InstanceOutcome outcome = await shown.Wait().AsTask().WaitAsync(TimeSpan.FromSeconds(20));
+
+        Assert.Equal(InstanceStatus.Failed, outcome.Status);
+        Assert.Equal(1, outcome.ExitCode);
+        Assert.Contains("display was lost", outcome.Error!.Message);
+        Assert.Equal(InstanceStatus.Running, hidden.Status);
+    }
 }

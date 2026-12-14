@@ -58,7 +58,13 @@ internal sealed class BenchRunner(IAgentService service, ITurnWaiter turns, IPro
         string? session = null;
         try
         {
-            await Shell(task.Setup, string.Empty, cancellation);
+            if (!await Shell(task.Setup, string.Empty, cancellation))
+            {
+                // A check after a preparation that did not happen says nothing about the agent.
+                await Shell(task.Cleanup, string.Empty, cancellation);
+                return new() { Name = task.Name, Outcome = "error", Seconds = 0, Reply = "The setup of the task failed." };
+            }
+
             session = await service.Create(agentId, cancellation);
             long started = Stopwatch.GetTimestamp();
             using CancellationTokenSource limit = CancellationTokenSource.CreateLinkedTokenSource(cancellation);

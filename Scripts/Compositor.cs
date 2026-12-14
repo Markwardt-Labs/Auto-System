@@ -1,7 +1,7 @@
 // Builds the compositor (Compositor/, C and wlroots) inside a Debian trixie build root, because the image ships
 // trixie's wlroots 0.18 and the host may not. Creates the build root in .build/trixie when it is missing
-// (mmdebstrap, needs passwordless sudo), then runs meson and ninja there. With --test it also runs the compositor
-// test client smoke check. File-based app (dotnet run) - run from the repo root, e.g. `dotnet run Scripts/Compositor.cs`.
+// (mmdebstrap, needs passwordless sudo), then runs meson and ninja there.
+// File-based app (dotnet run) - run from the repo root, e.g. `dotnet run Scripts/Compositor.cs`.
 
 using System.Diagnostics;
 using System.Text;

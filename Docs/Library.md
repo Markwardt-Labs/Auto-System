@@ -347,7 +347,7 @@ Options, all named arguments: `workingDirectory`, `environment` (a map merged ov
 
 A `Stream` supports `for` iteration, `Next()` (*suspends*, returns the next item or `null` at the end), and `Close()`.
 
-Processes started by an instance are terminated when it stops unless `detached` was set. Output is capped by `maximumOutput` (default 16 MiB). A command given as a string that contains an interpolation is error `E0410`, because text inserted into a shell string can become commands; use a command literal, which quotes values, or a list. A value that may start with `-` is passed after `--` where the program supports it.
+Processes started by an instance are terminated when it stops unless `detached` was set. `maximumOutput` (default 16 MiB, in characters) bounds what is held. `Run` and `Output` keep that much of each output and discard the rest. A process from `Start` can be followed without limit: at most that much waits unread on each of `Lines` and `ErrorLines`, further lines are dropped until the script catches up, and a longer line is cut to it; losing output logs a warning. A command given as a string that contains an interpolation is error `E0410`, because text inserted into a shell string can become commands; use a command literal, which quotes values, or a list. A value that may start with `-` is passed after `--` where the program supports it.
 
 ## Terminal
 
@@ -370,6 +370,8 @@ A program on a pseudo-terminal, with the emulator that keeps its screen. The `Te
 | `Snapshot()` | The visible rows as a `TerminalSnapshot`. |
 | `Wait(timeout = null)` | *Suspends* until the screen changed since the previous `Wait`. Returns `true` on a change, `false` on timeout, or when the program exited or the session was closed without further change. The first call returns `true` at once, so a loop of `Wait()` draws once and then follows changes. |
 | `Close()` | *Suspends.* Kills the program and its child processes and releases the session. |
+
+Input from `Write`, `SendKey` and `Paste` is queued and reaches the program as it reads, so none of them waits for it. While more than 4 MiB is waiting, they throw `InputOutputError` and send nothing; a single larger text is taken when nothing waits.
 
 Records: `TerminalSnapshot` (`Columns`, `Rows`, `CursorColumn`, `CursorRow`, `CursorVisible`, `Title`, `ScrollOffset` lines back from the bottom, `ScrollbackLines` available, `Lines`, `Version` which grows with every change, `Foreground` and `Background` default colors), `TerminalLine` (`Runs`) and `TerminalRun` (`Column`, `Width` in cells, `Text`, `Foreground`, `Background`, `Bold`, `Italic`, `Underline`, `Strike`, `Faint`). A line lists only runs that show something: blank cells with the default background are left out, and inverse video and reverse screen are already applied to the colors. A wide character is a run of its own with `Width` 2.
 
@@ -523,8 +525,8 @@ Sessions stay open until closed, so a script can look at another one while an ag
 | `Providers.Models(provider)` | *Suspends.* The models: `id`, `name`, `description`, `acceptsImages`, `callsTools`, `contextLimit`, `maxContextLimit`, `isDefault` and `settings` (`id`, `name`, `description`, `kind` as `Choice`, `Toggle` or `Number`, `choices`, `minimum`, `maximum`, `default`). Empty when the tool is not installed. |
 | `Providers.DefaultSettings(provider, model)` | *Suspends.* The starting values of a model's settings as a `Map`. |
 | `Providers.SaveApiKey(provider, apiKey)` | *Suspends.* Tries the key and keeps it when it works. Returns null, or what is wrong with it. |
-| `Questions.Pending()` | The questions the agent waits on, oldest first: `id`, `text`, `asked`. |
-| `Questions.Answer(question, answer)` | Whether there was such a question. |
+| `Questions.Pending()` | *Suspends.* The questions the agent waits on, oldest first: `id`, `text`, `asked`. |
+| `Questions.Answer(question, answer)` | *Suspends.* Whether there was such a question. |
 | `Questions.Changes()` | A `Stream` of `Map`s, the first at once: `pending` and `asked` (the newest question when one was added, else null). |
 
 ### Setup, first run, boot and tour
@@ -537,8 +539,10 @@ An agent creation flow (choose provider, install, sign in with a subscription or
 | `Setup.Close(setup)` | *Suspends.* Abandons and forgets the flow, stopping what it ran. |
 | `Setup.State(setup)` | Everything the pages show: `step` (`ChooseProvider`, `Install`, `SignIn`, `ChooseModel`, `Done`), `error`, `busy`, `providerId`, `providerName`, `apiKeyHint`, `log`, `preparation` (`name`, `state` as `Pending`, `Working`, `Done` or `Failed`, `detail`), `signInStatus`, `percent`, `currentTask`, `editing`, `created`, `login` (null or `url`, `output`, `status`, `isAutomatic`). |
 | `Setup.Events(setup)` | A `Stream` of state maps, the first at once. |
-| `Setup.Reset(setup)`, `Setup.Edit(setup, agent)`, `Setup.ChooseProvider(setup, provider)`, `Setup.RetryInstall(setup)`, `Setup.ChangeProvider(setup)`, `Setup.BeginLogin(setup)`, `Setup.OpenBrowser(setup)`, `Setup.ClearError(setup)` | *Suspends.* Moves the flow along; `Edit` takes the identifier of the agent to change. |
-| `Setup.UseApiKey(setup, apiKey)`, `Setup.SubmitCode(setup, code)` | *Suspends.* Signs in with a key or with the code the sign-in page returned. |
+| `Setup.Reset(setup)`, `Setup.Edit(setup, agent)`, `Setup.ChooseProvider(setup, provider)`, `Setup.RetryInstall(setup)`, `Setup.ChangeProvider(setup)`, `Setup.BeginLogin(setup)`, `Setup.OpenBrowser(setup)` | *Suspends.* Moves the flow along; `Edit` takes the identifier of the agent to change. |
+| `Setup.ClearError(setup)` | Clears the error of the state. |
+| `Setup.UseApiKey(setup, apiKey)` | *Suspends.* Signs in with a key. |
+| `Setup.SubmitCode(setup, code)` | Gives the sign-in the code the sign-in page showed. |
 | `Setup.Finish(setup, name, model = null, settings = null)` | *Suspends.* Creates (or saves the edited) agent, downloading its model first when needed. |
 | `FirstRun.AgentFlow()` | The flow identifier of the first run's Agent step. |
 | `FirstRun.State()` | `step` (`Network`, `Password`, `Agent`, `Setup`, `Done`), `error`, `busy`, `log`, `progress` (null or `index`, `total`, `stepId`, `title`, `phase`, `summary`, `activity`, `output`), `percent`, `currentTask`. |
@@ -547,7 +551,7 @@ An agent creation flow (choose provider, install, sign in with a subscription or
 | `FirstRun.SkipPassword()`, `FirstRun.ClearError()` | Moves on without a password; forgets the error. |
 | `Boot.Notice()`, `Boot.Dismiss()` | The text to tell the user about an unusual start, or null; forgets it. |
 | `Boot.Log(everything = false, previousBoot = false)` | *Suspends.* The newest system log lines as text. |
-| `Tour.Seen()`, `Tour.MarkSeen()` | Whether the introduction was shown and closed; records it. |
+| `Tour.Seen()`, `Tour.MarkSeen()` | Whether the introduction was shown and closed; records it (`MarkSeen` *suspends*). |
 
 ### Markdown
 

@@ -87,14 +87,14 @@ public sealed class RemoteTests : IDisposable
         string token = (await Ask("POST", "pair", null, ("code", code), ("name", "x"))).Body["token"]!.GetValue<string>();
         agents.Setup(item => item.List(It.IsAny<CancellationToken>())).ReturnsAsync([new SessionSummary { Id = "a", Name = "Notes", Working = true, Step = "ls" }, new SessionSummary { Id = "b", CompletedAt = DateTimeOffset.UnixEpoch }]);
         agents.Setup(item => item.Questions(It.IsAny<CancellationToken>())).ReturnsAsync([new PendingQuestion(3, "Which?", DateTimeOffset.UnixEpoch)]);
-        agents.Setup(item => item.History("a", 40, It.IsAny<CancellationToken>())).ReturnsAsync([new AgentEvent { Session = "a", Kind = "input", Text = "hi" }, new AgentEvent { Session = "a", Kind = "toolCall", Text = "ls" }]);
+        agents.Setup(item => item.Conversation("a", 40, It.IsAny<CancellationToken>())).ReturnsAsync([new AgentEvent { Session = "a", Kind = "input", Text = "hi" }, new AgentEvent { Session = "a", Kind = "message", Text = "done" }]);
         agents.Setup(item => item.Create(null, It.IsAny<CancellationToken>())).ReturnsAsync("new");
         agents.Setup(item => item.Answer(3, "this", It.IsAny<CancellationToken>())).ReturnsAsync(true);
 
         RemoteReply state = await Ask("GET", "state", token);
         Assert.Equal("ls", Assert.Single(state.Body["sessions"]!.AsArray())!["step"]!.GetValue<string>());
         Assert.Equal("Which?", state.Body["questions"]![0]!["text"]!.GetValue<string>());
-        Assert.Single((await Ask("GET", "sessions/a", token)).Body["entries"]!.AsArray());
+        Assert.Equal(2, (await Ask("GET", "sessions/a", token)).Body["entries"]!.AsArray().Count);
         Assert.Equal("new", (await Ask("POST", "sessions", token, ("text", "open notes"))).Body["id"]!.GetValue<string>());
         Assert.Equal(200, (await Ask("POST", "sessions/a/send", token, ("text", "faster"))).Status);
         Assert.Equal(200, (await Ask("POST", "sessions/a/stop", token)).Status);
@@ -108,6 +108,8 @@ public sealed class RemoteTests : IDisposable
         agents.Setup(item => item.Interrupt("gone", It.IsAny<CancellationToken>())).ThrowsAsync(new AgentServiceException("not open"));
         Assert.Equal(409, (await Ask("POST", "sessions/gone/stop", token)).Status);
         agents.Setup(item => item.Questions(It.IsAny<CancellationToken>())).ThrowsAsync(new IOException("no service"));
+        Assert.Equal(503, (await Ask("GET", "state", token)).Status);
+        agents.Setup(item => item.Questions(It.IsAny<CancellationToken>())).ThrowsAsync(new AgentServiceException("not running") { Disconnected = true });
         Assert.Equal(503, (await Ask("GET", "state", token)).Status);
     }
 
@@ -158,14 +160,87 @@ public sealed class RemoteTests : IDisposable
         await serving.WaitAsync(TimeSpan.FromSeconds(20));
     }
 
+    [Fact]
+    public async Task NothingIsWrittenWhenNothingChanges()
+    {
+        Assert.Null(await pairing.Pair("00000000", "stranger"));
+        await pairing.Clear();
+        Assert.False(File.Exists(folder.File("remote/devices.json")));
+
+        await Token();
+        DateTime written = DateTime.UtcNow.AddDays(-1);
+        File.SetLastWriteTimeUtc(folder.File("remote/devices.json"), written);
+        Assert.Null(await pairing.Pair("00000000", "stranger"));
+        Assert.Equal(written, File.GetLastWriteTimeUtc(folder.File("remote/devices.json")));
+    }
+
+    [Fact]
+    public async Task AChangeWaitsForTheOneAnotherProgramIsMaking()
+    {
+        string token = await Token();
+        Task clearing;
+        await using (FileStream held = new(folder.File("remote/devices.json.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
+        {
+            clearing = new Pairing(folder.File("remote/devices.json"), clock).Clear();
+            await Task.Delay(100);
+            Assert.False(clearing.IsCompleted);
+        }
+
+        await clearing.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.False(await pairing.Allows(token));
+    }
+
+    [Fact]
+    public async Task ANotificationThatFailedIsSentAgain()
+    {
+        RecordingHandler handler = new() { Status = HttpStatusCode.ServiceUnavailable };
+        using HttpClient client = new(handler);
+        QuestionNotifier notifier = new(folder.File("notify"), client);
+        await File.WriteAllTextAsync(folder.File("notify"), "https://push.example/topic");
+        PendingQuestion[] questions = [new(1, "q", DateTimeOffset.UnixEpoch)];
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => notifier.Look(questions));
+        handler.Status = HttpStatusCode.OK;
+        await notifier.Look(questions);
+        await notifier.Look(questions);
+
+        Assert.Equal(2, handler.Sent.Count);
+    }
+
+    [Fact]
+    public async Task TheWatchGoesOnAfterATimeoutAndEndsWhenToldTo()
+    {
+        using CancellationTokenSource stop = new();
+        int looks = 0;
+        Mock<IQuestionNotifier> notifier = new();
+        notifier.Setup(item => item.Look(It.IsAny<IReadOnlyList<PendingQuestion>>(), It.IsAny<CancellationToken>()))
+            .Returns(() =>
+            {
+                if (++looks == 1)
+                {
+                    throw new TaskCanceledException("The request timed out.");
+                }
+
+                stop.Cancel();
+                return Task.CompletedTask;
+            });
+        agents.Setup(item => item.Questions(It.IsAny<CancellationToken>())).ReturnsAsync([]);
+
+        await new QuestionWatch(agents.Object, notifier.Object, TimeSpan.FromMilliseconds(10)).Watch(stop.Token).WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Equal(2, looks);
+    }
+
     private sealed class RecordingHandler : HttpMessageHandler
     {
         public List<(Uri Address, string Content)> Sent { get; } = [];
 
+        public HttpStatusCode Status { get; set; } = HttpStatusCode.OK;
+
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellation)
         {
             Sent.Add((request.RequestUri!, await request.Content!.ReadAsStringAsync(cancellation)));
-            return new(HttpStatusCode.OK);
+            return new(Status);
         }
     }
 }

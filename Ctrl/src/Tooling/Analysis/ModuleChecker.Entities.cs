@@ -124,7 +124,13 @@ internal sealed partial class ModuleChecker
         ExposeNodes(symbol);
         CheckDeclaredSlots(component);
         declaringComponent = true;
-        VisitNodeItems(component.Items, new(NodeOwner.Component, null, null));
+        NodeContext context = new(NodeOwner.Component, null, null);
+        foreach (NodeItemSyntax item in component.Items)
+        {
+            ReportMisplaced(item, context, "applies to a node, and the body of a component is not one", "write it on the component's root node, such as a Column", true);
+        }
+
+        VisitNodeItems(component.Items, context);
         declaringComponent = false;
         if (symbol is not null)
         {

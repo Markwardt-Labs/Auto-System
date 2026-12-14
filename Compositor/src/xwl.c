@@ -9,6 +9,13 @@
 
 #include "server.h"
 
+/* wlroots destroys the surface tree by itself when the surface goes first, so the view must forget it then. */
+static void xw_content_destroy(struct wl_listener *listener, void *data) {
+	struct view *v = wl_container_of(listener, v, content_destroy);
+	wl_list_remove(&v->content_destroy.link);
+	v->content = NULL;
+}
+
 static void xw_map(struct wl_listener *listener, void *data) {
 	struct view *v = wl_container_of(listener, v, map);
 	struct server *s = v->server;
@@ -19,6 +26,8 @@ static void xw_map(struct wl_listener *listener, void *data) {
 	if (!v->content) {
 		v->content = wlr_scene_subsurface_tree_create(v->tree, x->surface);
 		v->content->node.data = v;
+		v->content_destroy.notify = xw_content_destroy;
+		wl_signal_add(&v->content->node.events.destroy, &v->content_destroy);
 	}
 	v->geo.x = x->x;
 	v->geo.y = x->y;
@@ -42,14 +51,10 @@ static void xw_map(struct wl_listener *listener, void *data) {
 	}
 	v->has_ssd = x->decorations == WLR_XWAYLAND_SURFACE_DECORATIONS_ALL;
 	v->initialized = true;
+	view_default_placement(v);
+	view_register_mapped(v);
 	if (x->fullscreen) {
-		v->has_ssd = false;
-		view_default_placement(v);
-		view_register_mapped(v);
 		view_set_fullscreen(v, true);
-	} else {
-		view_default_placement(v);
-		view_register_mapped(v);
 	}
 	if (s->cfg.focus_new_windows) {
 		mode_focus_view(s, v);
@@ -68,6 +73,7 @@ static void xw_unmap(struct wl_listener *listener, void *data) {
 	if (v->override_redirect) {
 		return;
 	}
+	decor_update(v);
 	view_register_unmapped(v);
 	mode_view_gone(s, v);
 }
@@ -96,7 +102,6 @@ static void xw_dissociate(struct wl_listener *listener, void *data) {
 	wl_list_remove(&v->commit.link);
 	if (v->content) {
 		wlr_scene_node_destroy(&v->content->node);
-		v->content = NULL;
 	}
 }
 
@@ -195,7 +200,7 @@ static void xw_set_geometry(struct wl_listener *listener, void *data) {
 static void xw_set_decorations(struct wl_listener *listener, void *data) {
 	struct view *v = wl_container_of(listener, v, set_decorations);
 	if (v->mapped && !v->override_redirect) {
-		view_set_ssd(v, v->xsurf->decorations == WLR_XWAYLAND_SURFACE_DECORATIONS_ALL && !v->fullscreen);
+		view_set_ssd(v, v->xsurf->decorations == WLR_XWAYLAND_SURFACE_DECORATIONS_ALL);
 	}
 }
 

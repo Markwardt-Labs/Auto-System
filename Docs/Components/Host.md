@@ -20,7 +20,7 @@ File operations are separated from the library that exposes them, so they work o
 
 ## Processes
 
-A command is a list (run directly), or a string or command literal (run through `/bin/sh -c`; the analyzer rejects interpolated strings). The process starts with the instance's environment, output is pumped into channels as it arrives so it can be streamed or collected up to a cap, and timeouts kill the process. Every non-detached process is registered with the child scope, which enforces a maximum count and on stop sends a terminate signal to each process and its descendants (children first so a parent cannot respawn them), waits a grace period and then kills what remains.
+A command is a list (run directly), or a string or command literal (run through `/bin/sh -c`; the analyzer rejects interpolated strings). The process starts with the instance's environment, output is pumped into channels as it arrives so it can be streamed or collected up to a cap, and timeouts kill the process. A stream has no total cap, because a monitor runs for as long as the system does; what is bounded is the lines waiting to be read and the length of one line, and losing any is logged. Input is written while the exit is awaited, so a process that does not read it cannot hold the timeout. Every non-detached process is registered with the child scope, which enforces a maximum count and on stop sends a terminate signal to each process and its descendants (children first so a parent cannot respawn them), waits a grace period and then kills what remains.
 
 ## HTTP
 

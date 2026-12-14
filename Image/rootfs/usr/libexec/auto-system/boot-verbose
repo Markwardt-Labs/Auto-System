@@ -31,7 +31,7 @@ CFG
     if [ -f "$file" ]; then echo on; else echo off; fi
     ;;
   *)
-    sed -n '2,9p' "$0"
+    sed -n '2,7p' "$0"
     exit 2
     ;;
 esac

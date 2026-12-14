@@ -48,10 +48,18 @@ internal sealed class WindowHostProvider : IWindowHostProvider
                 return offscreen;
             }
 
+            // A runtime that outlives its compositor connects again for what it starts next.
+            if (display is { IsRunning: true } && display.Platform.IsLost)
+            {
+                display.Stop().AsTask().GetAwaiter().GetResult();
+                display = null;
+            }
+
             if (display is null)
             {
-                display = new WindowHost(() => new SdlPlatform(), new IWindowController.Factory(Services));
-                display.Start();
+                IWindowHost created = new WindowHost(() => new SdlPlatform(), new IWindowController.Factory(Services));
+                created.Start();
+                display = created;
             }
 
             return display;

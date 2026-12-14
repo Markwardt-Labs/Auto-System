@@ -190,9 +190,28 @@ internal sealed partial class Evaluator
     }
 
     private IStateCell CreateCell(StateDeclarationSyntax declaration, ScriptValue value)
-        => stateStore is not null && reactive is IReactiveGraph graph && (declaration.IsPersisted || declaration.SharedKey is not null)
-            ? graph.CreateObservableState(declaration.Name, value)
+        => IsStored(declaration)
+            ? CreateStoredCell(declaration, KeyOf(declaration), value)
             : reactive.CreateState(declaration.Name, value);
+
+    private bool IsStored(StateDeclarationSyntax declaration)
+        => stateStore is not null && reactive is IReactiveGraph && (declaration.IsPersisted || declaration.SharedKey is not null);
+
+    private StateKey KeyOf(StateDeclarationSyntax declaration)
+        => new() { Kind = declaration.SharedKey is null ? StateStorageKind.Persisted : StateStorageKind.Shared, Key = declaration.SharedKey ?? declaration.Name, FormerKey = declaration.FormerName };
+
+    private IObservableStateCell CreateStoredCell(StateDeclarationSyntax declaration, StateKey key, ScriptValue value)
+    {
+        IObservableStateCell cell = ((IReactiveGraph)reactive).CreateObservableState(declaration.Name, value);
+        cell.Changed += changed => _ = SaveState(key, changed.Value);
+        SynchronizationContext? context = SynchronizationContext.Current;
+        if (key.Kind == StateStorageKind.Shared && context is not null)
+        {
+            stateStore!.Watch(key, restored => context.Post(_ => cell.Restore(restored), null));
+        }
+
+        return cell;
+    }
 
     private async ValueTask<IStateCell> CreateState(StateDeclarationSyntax declaration, IScriptScope scope, ScriptType? type, CancellationToken cancellation = default)
     {
@@ -202,13 +221,12 @@ internal sealed partial class Evaluator
             initial = CoerceTo(type, initial, $"Annotation of state '{declaration.Name}'");
         }
 
-        bool stored = stateStore is not null && reactive is IReactiveGraph && (declaration.IsPersisted || declaration.SharedKey is not null);
-        if (!stored)
+        if (!IsStored(declaration))
         {
             return reactive.CreateState(declaration.Name, initial);
         }
 
-        StateKey key = new() { Kind = declaration.SharedKey is null ? StateStorageKind.Persisted : StateStorageKind.Shared, Key = declaration.SharedKey ?? declaration.Name, FormerKey = declaration.FormerName };
+        StateKey key = KeyOf(declaration);
         ScriptValue? saved = await stateStore!.Load(key, cancellation);
         if (saved is not null)
         {
@@ -226,15 +244,7 @@ internal sealed partial class Evaluator
             await stateStore.Save(key, initial, cancellation);
         }
 
-        IObservableStateCell cell = ((IReactiveGraph)reactive).CreateObservableState(declaration.Name, initial);
-        cell.Changed += changed => _ = SaveState(key, changed.Value);
-        SynchronizationContext? context = SynchronizationContext.Current;
-        if (key.Kind == StateStorageKind.Shared && context is not null)
-        {
-            stateStore.Watch(key, value => context.Post(_ => cell.Restore(value), null));
-        }
-
-        return cell;
+        return CreateStoredCell(declaration, key, initial);
     }
 
     private async Task SaveState(StateKey key, ScriptValue value)

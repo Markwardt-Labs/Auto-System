@@ -12,40 +12,74 @@
 #                            the guard waits for confirm
 #   graphics-guard failed    when the compositor failed to start three times in a row: undoes the change
 # Undoing restores the snapshot, purges the packages installed since, rebuilds the initramfs and boot loader,
-# and restarts.
+# and restarts. When a step of that fails the guard stays armed, nothing restarts and the next start tries again.
 # AUTOSYS_GUARD_ROOT prefixes every path (for tests); AUTOSYS_GUARD_DRY=1 only prints the system commands.
 set -u
 root="${AUTOSYS_GUARD_ROOT:-}"
+# Without root the restore fails half way while the guard reports success.
+case "${1:-}" in
+  begin | confirm | status | rollback | boot | ready | failed)
+    if [ -z "$root" ] && [ "$(id -u)" != 0 ]; then
+      exec sudo -n "$0" "$@"
+    fi
+    ;;
+esac
 state="$root/var/lib/auto-system/graphics-guard"
 runtime="$root/run/auto-system"
-tracked=(/etc/default/grub /etc/auto-system/compositor.env /etc/auto-system/compositor.conf /etc/modprobe.d /etc/initramfs-tools /etc/X11 /etc/apt/sources.list /etc/apt/sources.list.d)
+tracked=(/etc/default/grub /etc/default/grub.d /etc/auto-system/compositor.env /etc/auto-system/compositor.conf /etc/modprobe.d /etc/initramfs-tools /etc/X11 /etc/apt/sources.list /etc/apt/sources.list.d)
 log() { echo "graphics-guard: $*" >&2; }
 system() {
   if [ "${AUTOSYS_GUARD_DRY:-0}" = 1 ]; then echo "DRY $*"; else "$@"; fi
 }
 packages() {
-  if [ "${AUTOSYS_GUARD_DRY:-0}" = 1 ] && [ -f "$root/packages-now.txt" ]; then cat "$root/packages-now.txt"; else dpkg-query -W -f='${Package}:${Architecture}\n' 2>/dev/null | sort; fi
+  if [ "${AUTOSYS_GUARD_DRY:-0}" = 1 ] && [ -f "$root/packages-now.txt" ]; then
+    cat "$root/packages-now.txt"
+  else
+    dpkg-query -W -f='${db:Status-Status} ${Package}:${Architecture}\n' | awk '$1 != "not-installed" { print $2 }' | sort
+  fi
+}
+# The files under the tracked paths, one per line.
+tracked_files() {
+  (cd "${root:-/}" && for path in "${tracked[@]}"; do
+    [ -e "${path#/}" ] && find "${path#/}" -type f
+  done | sort)
+}
+# A hang during an install leaves dpkg interrupted, which apt refuses to work with. dpkg cannot wait for its lock, and
+# the daily apt jobs may hold it.
+configure_packages() {
+  local output tries=0
+  while ! output=$(system env DEBIAN_FRONTEND=noninteractive LC_ALL=C.UTF-8 dpkg --configure -a 2>&1); do
+    case $output in
+      *"locked by another process"*) [ $((tries += 1)) -lt 120 ] && sleep 5 && continue ;;
+    esac
+    break
+  done
+  [ -z "$output" ] || printf '%s\n' "$output"
 }
 
 begin() {
-  mkdir -p "$state"
-  rm -f "$state/files.tar" "$state/files.list"
+  mkdir -p "$state" || return 1
+  rm -f "$state/pending" "$state/unfinished" "$state/files.tar" "$state/files.list"
   present=()
   for path in "${tracked[@]}"; do
     [ -e "$root$path" ] && present+=("${path#/}")
   done
-  (cd "${root:-/}" && tar -cpf "$state/files.tar" "${present[@]}" 2>/dev/null)
-  (cd "${root:-/}" && find "${present[@]}" -type f 2>/dev/null | sort > "$state/files.list")
-  packages > "$state/packages.txt"
+  if ! (cd "${root:-/}" && tar -cpf "$state/files.tar" "${present[@]}") || ! tracked_files > "$state/files.list" || ! packages > "$state/packages.txt" || [ ! -s "$state/packages.txt" ]; then
+    rm -f "$state/files.tar"
+    log "the snapshot could not be taken; the guard is not armed"
+    return 1
+  fi
   rm -f "$state/software-baseline"
   [ -e "$runtime/software-render" ] && touch "$state/software-baseline"
-  echo "$(date +%s) ${1:-}" > "$state/pending"
-  rm -f "$state/unfinished"
+  echo "$(date +%s) ${1:-}" > "$state/pending" || return 1
   log "armed: the change is undone automatically if the next start does not bring the display up"
 }
 
 confirm() {
-  rm -f "$state/pending" "$state/unfinished"
+  if ! rm -f "$state/pending" "$state/unfinished"; then
+    log "the guard could not be disarmed"
+    return 1
+  fi
   log "confirmed: the guard is disarmed"
 }
 
@@ -56,23 +90,30 @@ status() {
 rollback() {
   if [ ! -f "$state/files.tar" ]; then log "no snapshot to restore"; return 1; fi
   log "rolling back"
+  ok=1
   # Files that were added since the snapshot go first, then the saved ones come back.
-  (cd "${root:-/}" && for dir in etc/modprobe.d etc/initramfs-tools etc/X11 etc/apt/sources.list.d; do
-    [ -d "$dir" ] && find "$dir" -type f
-  done | sort > "$state/files.now")
   while read -r file; do
-    grep -qxF "$file" "$state/files.list" || rm -f "${root:-}/$file"
-  done < "$state/files.now"
-  (cd "${root:-/}" && tar -xpf "$state/files.tar")
-  packages > "$state/packages.now"
-  added=$(comm -13 "$state/packages.txt" "$state/packages.now" | tr '\n' ' ')
-  if [ -n "$added" ]; then
-    log "removing packages installed since the snapshot: $added"
-    # shellcheck disable=SC2086
-    system env DEBIAN_FRONTEND=noninteractive apt-get purge -y $added
+    grep -qxF "$file" "$state/files.list" || rm -f "${root:-}/$file" || ok=0
+  done < <(tracked_files)
+  (cd "${root:-/}" && tar -xpf "$state/files.tar") || ok=0
+  configure_packages
+  if packages > "$state/packages.now"; then
+    added=$(comm -13 "$state/packages.txt" "$state/packages.now" | tr '\n' ' ')
+    if [ -n "$added" ]; then
+      log "removing packages installed since the snapshot: $added"
+      # shellcheck disable=SC2086
+      system env DEBIAN_FRONTEND=noninteractive apt-get purge -y $added -o DPkg::Lock::Timeout=600 || ok=0
+    fi
+  else
+    ok=0
   fi
-  system update-initramfs -u -k all
-  system update-grub
+  system update-initramfs -u -k all || ok=0
+  system update-grub || ok=0
+  if [ "$ok" = 0 ]; then
+    log "the rollback failed; the guard stays armed"
+    echo "$(date +%s) rollback failed" > "$state/last"
+    return 1
+  fi
   rm -f "$state/pending" "$state/unfinished"
   echo "$(date +%s) rolled back" > "$state/last"
   system systemctl reboot
@@ -83,7 +124,7 @@ boot() {
   if [ -f "$state/unfinished" ]; then
     log "the previous start of the guarded change never presented a frame"
     rollback
-    exit 0
+    exit
   fi
   touch "$state/unfinished"
 }
@@ -93,7 +134,7 @@ ready() {
   if [ -e "$runtime/software-render" ] && [ ! -e "$state/software-baseline" ]; then
     log "the display only works in software rendering after the change"
     rollback
-    exit 0
+    exit
   fi
   rm -f "$state/unfinished"
   log "the display came up; waiting for confirm"
@@ -113,5 +154,5 @@ case "${1:-}" in
   boot) boot ;;
   ready) ready ;;
   failed) failed ;;
-  *) sed -n '2,10p' "$0"; exit 2 ;;
+  *) sed -n '2,6p' "$0"; exit 2 ;;
 esac

@@ -15,15 +15,32 @@ same() {
 	[ -f "$1" ] && [ -f "$2" ] && cmp -s "$1" "$2"
 }
 
-(cd "$factory" && find . -type f) | sort | while read -r name; do
+# The merge happens in a copy, so that the check sees the whole new tree and the running shell never a half of it.
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+stage=$work/stage
+cp -a "$live" "$stage"
+: > "$work/changed"
+: > "$work/merged"
+: > "$work/removed"
+: > "$work/conflicts"
+
+# A link the user made must not be written through while staging.
+unlink_staged() {
+	[ ! -L "$stage/$1" ] || cp --remove-destination -p "$live/$1" "$stage/$1"
+}
+
+(cd "$factory" && find . -type f) | sort > "$work/factory"
+while read -r name; do
 	new=$factory/$name
 	old=$previous/$name
 	mine=$live/$name
 	if [ ! -f "$mine" ]; then
 		# A script the user removed stays removed.
 		if [ ! -f "$old" ]; then
-			mkdir -p "$(dirname "$mine")"
-			cp -p "$new" "$mine"
+			mkdir -p "$(dirname "$stage/$name")"
+			cp -p "$new" "$stage/$name"
+			echo "$name" >> "$work/changed"
 		fi
 		continue
 	fi
@@ -31,38 +48,64 @@ same() {
 		continue
 	fi
 	if same "$mine" "$old"; then
-		cp "$new" "$mine"
-		continue
-	fi
-	backup=$(mktemp)
-	cp "$mine" "$backup"
-	merged=$(mktemp)
-	if [ -f "$old" ] && diff3 -m "$backup" "$old" "$new" > "$merged"; then
-		cat "$merged" > "$mine"
-		case $name in
-			*.ctrl)
-				if ! "$ctrl" check "$mine" >/dev/null 2>&1; then
-					cat "$backup" > "$mine"
-					: > "$merged"
-				fi
-				;;
-		esac
+		unlink_staged "$name"
+		cp "$new" "$stage/$name"
+		echo "$name" >> "$work/changed"
+	elif [ -f "$old" ] && diff3 -m "$mine" "$old" "$new" > "$work/result"; then
+		unlink_staged "$name"
+		cat "$work/result" > "$stage/$name"
+		echo "$name" >> "$work/merged"
 	else
-		: > "$merged"
+		echo "$name" >> "$work/conflicts"
 	fi
-	if [ ! -s "$merged" ]; then
-		mkdir -p "$(dirname "$kept/$name")"
-		cp "$new" "$kept/$name"
-		echo "${name#./}"
-	fi
-	rm -f "$backup" "$merged"
-done
+done < "$work/factory"
 
 # Scripts the new version no longer has are removed unless they were changed.
 if [ -d "$previous" ]; then
-	(cd "$previous" && find . -type f) | while read -r name; do
+	(cd "$previous" && find . -type f) | sort > "$work/previous"
+	while read -r name; do
 		if [ ! -f "$factory/$name" ] && same "$live/$name" "$previous/$name"; then
-			rm "$live/$name"
+			rm "$stage/$name"
+			echo "$name" >> "$work/removed"
 		fi
-	done
+	done < "$work/previous"
 fi
+
+# Putting one script back can break another that was merged, so check until nothing more is rejected.
+again=1
+while [ "$again" = 1 ]; do
+	again=0
+	: > "$work/passed"
+	while read -r name; do
+		case $name in
+			*.ctrl)
+				if ! "$ctrl" check "$stage/$name" >/dev/null 2>&1 < /dev/null; then
+					cp "$live/$name" "$stage/$name"
+					echo "$name" >> "$work/conflicts"
+					again=1
+					continue
+				fi
+				;;
+		esac
+		echo "$name" >> "$work/passed"
+	done < "$work/merged"
+	cp "$work/passed" "$work/merged"
+done
+
+# Each file is replaced in one step.
+cat "$work/changed" "$work/merged" | while read -r name; do
+	target=$live/$name
+	[ ! -L "$target" ] || target=$(readlink -f "$target")
+	mkdir -p "$(dirname "$target")"
+	cp -p "$stage/$name" "$target.merging"
+	mv -f "$target.merging" "$target"
+done
+while read -r name; do
+	rm "$live/$name"
+done < "$work/removed"
+
+sort "$work/conflicts" | while read -r name; do
+	mkdir -p "$(dirname "$kept/$name")"
+	cp "$factory/$name" "$kept/$name"
+	echo "${name#./}"
+done

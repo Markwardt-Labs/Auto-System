@@ -20,4 +20,9 @@ internal sealed class ProgramLoadException(string message, IReadOnlyList<Diagnos
     /// Gets the diagnostics behind the failure.
     /// </summary>
     public IReadOnlyList<Diagnostic> Diagnostics { get; } = diagnostics;
+
+    /// <summary>
+    /// Gets the files the load had reached, including imports it looked for and did not find: changing any of them may make the load succeed.
+    /// </summary>
+    public IReadOnlyList<string> Files { get; set; } = [];
 }

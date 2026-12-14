@@ -104,6 +104,11 @@ executable('auto-system-notifyd',
   dependencies: [libsystemd],
   install: true)
 
+executable('autosys-test-x11',
+  files('tools/test-x11.c'),
+  dependencies: [xcb],
+  install: false)
+
 executable('autosys-test-client',
   files('tools/test-client.c'), xdg_client_header, xdg_client_code, deco_client_header, deco_client_code,
   dependencies: [wayland_client],

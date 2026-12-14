@@ -162,18 +162,6 @@ internal sealed class ProcessRunner(ISignalSender signals) : IProcessRunner
     public async ValueTask<ProcessOutcome> Run(ProcessSpec spec, IChildProcessScope scope, CancellationToken cancellation = default)
     {
         RunningProcess running = Begin(spec, scope, true);
-        if (spec.Input is not null)
-        {
-            try
-            {
-                await running.Write(spec.Input, cancellation);
-            }
-            catch (ScriptException)
-            {
-            }
-        }
-
-        running.CloseInput();
         bool timedOut = false;
         try
         {
@@ -183,6 +171,8 @@ internal sealed class ProcessRunner(ISignalSender signals) : IProcessRunner
                 limit.CancelAfter(timeout);
             }
 
+            // Not awaited: a process that does not read its input would hold the write, and with it the timeout, for as long as it runs.
+            _ = Feed(running, spec.Input, limit.Token);
             try
             {
                 await running.Exit.WaitAsync(limit.Token);
@@ -202,6 +192,22 @@ internal sealed class ProcessRunner(ISignalSender signals) : IProcessRunner
 
         await Task.WhenAny(running.OutputDone, Task.Delay(TimeSpan.FromSeconds(1), CancellationToken.None));
         return running.Outcome(running.CollectedOutput, running.CollectedError, timedOut);
+    }
+
+    private async Task Feed(RunningProcess running, string? input, CancellationToken cancellation = default)
+    {
+        if (input is not null)
+        {
+            try
+            {
+                await running.Write(input, cancellation);
+            }
+            catch (Exception exception) when (exception is ScriptException or OperationCanceledException)
+            {
+            }
+        }
+
+        running.CloseInput();
     }
 
     /// <inheritdoc />

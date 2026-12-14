@@ -33,11 +33,14 @@ internal sealed class Reloader(IReloadTarget target) : IReloader
         }
     }
 
-    private ReloadReport Rejected(string reason, IReadOnlyList<Diagnostic>? diagnostics = null)
+    private ReloadReport Rejected(string reason, IReadOnlyList<string> files, IReadOnlyList<Diagnostic>? diagnostics = null)
     {
         target.Log("Warning", $"Reload rejected: {reason}");
-        return new ReloadReport { Applied = false, RejectedReason = reason, Diagnostics = diagnostics ?? [] };
+        return new ReloadReport { Applied = false, RejectedReason = reason, Diagnostics = diagnostics ?? [], AttemptedFiles = files };
     }
+
+    private IReadOnlyList<string> FilesOf(IScriptProgram program)
+        => [.. program.Modules.Select(module => module.Snapshot.Path)];
 
     private async ValueTask<ReloadReport> Apply(CancellationToken cancellation = default)
     {
@@ -50,7 +53,7 @@ internal sealed class Reloader(IReloadTarget target) : IReloader
         }
         catch (ProgramLoadException exception)
         {
-            return Rejected(exception.Message, exception.Diagnostics);
+            return Rejected(exception.Message, exception.Files, exception.Diagnostics);
         }
 
         AnalysisResult analysis = await target.Analyze(next, cancellation);
@@ -58,7 +61,7 @@ internal sealed class Reloader(IReloadTarget target) : IReloader
         {
             next.Dispose();
             List<Diagnostic> errors = [.. analysis.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error)];
-            return Rejected($"The new version has {errors.Count} error{(errors.Count == 1 ? string.Empty : "s")}: {errors[0]}", errors);
+            return Rejected($"The new version has {errors.Count} error{(errors.Count == 1 ? string.Empty : "s")}: {errors[0]}", FilesOf(next), errors);
         }
 
         ApplicationDefinition? application;
@@ -69,7 +72,7 @@ internal sealed class Reloader(IReloadTarget target) : IReloader
         catch (InstanceStartException exception)
         {
             next.Dispose();
-            return Rejected(exception.Message);
+            return Rejected(exception.Message, FilesOf(next));
         }
 
         return await Swap(next, handoff, application, cancellation);
@@ -80,37 +83,34 @@ internal sealed class Reloader(IReloadTarget target) : IReloader
         IScriptProgram previous = target.Program;
         IUiRuntime previousUi = target.Ui!;
         IReadOnlyList<IWindowInstance> windows = previousUi.Windows.Registry.Windows;
-        List<string> rebuilt = [];
+        List<(IWindowInstance Old, IWindowInstance New)> rebuilt = [];
         Exception? failure = null;
+        bool applied = false;
         TaskHandle task = target.StartTask(
             async token =>
             {
-                handoff.Prepare(previous, windows, next);
+                EntityStage? stage = null;
+                IUiRuntime? ui = null;
                 try
                 {
+                    // Everything that can fail happens here, beside the running version, which is not touched until all of it worked.
+                    handoff.Prepare(previous, windows, next);
                     await next.Initialize(token);
+                    stage = await target.Entities.Stage(next, token);
+                    ui = target.CreateUi(next);
+                    await RebuildWindows(ui, previousUi.Themes.Chosen, previous, next, windows, handoff, rebuilt, token);
+                    token.ThrowIfCancellationRequested();
                 }
-                catch (Exception exception) when (exception is not OperationCanceledException)
+                catch (Exception exception) when (exception is not OutOfMemoryException)
                 {
                     failure = exception;
-                    next.Dispose();
+                    await Discard(next, stage, ui);
                     return NullValue.Instance;
                 }
 
-                previous.Dispose();
-                target.Program = next;
-                target.Application = application;
-                await target.Entities.Swap(next, token);
-                IUiRuntime ui = target.CreateUi(next);
-                await RebuildWindows(ui, previousUi.Themes.Chosen, previous, next, windows, handoff, rebuilt, token);
-                handoff.Finish();
-                handoff.Complete();
-                target.UseUi(ui);
-                await previousUi.Stop(token);
-
-                // Only now, so that nothing of the earlier windows reads the new declarations.
-                handoff.Supersede(previous, next);
-                await target.Entities.Handlers.Run("Reload", [], token);
+                applied = true;
+                await Commit(previous, previousUi, next, application, handoff, stage, ui, rebuilt);
+                await Guarded("on Reload", () => target.Entities.Handlers.Run("Reload", [], token));
                 return NullValue.Instance;
             },
             "reload");
@@ -118,17 +118,17 @@ internal sealed class Reloader(IReloadTarget target) : IReloader
         {
             await task.Wait(cancellation);
         }
-        catch (ScriptException exception)
+        catch (ScriptException exception) when (!applied)
         {
-            return Rejected($"Applying the new version failed: {exception.Message}");
+            return Rejected($"Applying the new version failed: {exception.Message}", FilesOf(next));
         }
 
         if (failure is not null)
         {
-            return Rejected($"The new version failed to start and the running version stays active: {failure.Message}");
+            return Rejected($"The new version failed to start and the running version stays active: {failure.Message}", FilesOf(next));
         }
 
-        ReloadReport report = BuildReport(previous, next, handoff, rebuilt);
+        ReloadReport report = BuildReport(previous, next, handoff, [.. rebuilt.Select(window => window.New.Definition.Name)]);
         target.Log("Information", $"Reloaded {Path.GetFileName(target.File)}: {report.StatesKept.Count} states kept, {report.StatesReset.Count} reset, {report.WindowsRebuilt.Count} windows rebuilt");
         foreach (string warning in report.Warnings)
         {
@@ -136,6 +136,60 @@ internal sealed class Reloader(IReloadTarget target) : IReloader
         }
 
         return report;
+    }
+
+    // Past this point the reload happens: a step that fails is reported and the remaining ones still run, so nothing is left half swapped.
+    private async ValueTask Commit(IScriptProgram previous, IUiRuntime previousUi, IScriptProgram next, ApplicationDefinition? application, ReloadHandoff handoff, EntityStage stage, IUiRuntime ui, IReadOnlyList<(IWindowInstance Old, IWindowInstance New)> rebuilt)
+    {
+        await Guarded("releasing the earlier version", () => Completed(previous.Dispose));
+        target.Program = next;
+        target.Application = application;
+        await Guarded("replacing the entities", () => Completed(() => target.Entities.Commit(stage)));
+        foreach ((IWindowInstance old, IWindowInstance created) in rebuilt)
+        {
+            await Guarded($"window {created.Definition.Name}", () => Completed(() => created.Adopt(old)));
+        }
+
+        handoff.Finish();
+        handoff.Complete();
+        await Guarded("showing the new windows", () => Completed(() => target.UseUi(ui)));
+        await Guarded("closing the earlier windows", () => previousUi.Stop(CancellationToken.None));
+
+        // Only now, so that nothing of the earlier windows reads the new declarations.
+        await Guarded("redirecting the earlier declarations", () => Completed(() => handoff.Supersede(previous, next)));
+    }
+
+    private async ValueTask Discard(IScriptProgram next, EntityStage? stage, IUiRuntime? ui)
+    {
+        if (ui is not null)
+        {
+            await Guarded("closing the rejected windows", () => ui.Stop(CancellationToken.None));
+        }
+
+        if (stage is not null)
+        {
+            await Guarded("releasing the rejected entities", () => Completed(() => target.Entities.Discard(stage)));
+        }
+
+        await Guarded("releasing the rejected version", () => Completed(next.Dispose));
+    }
+
+    private ValueTask Completed(Action step)
+    {
+        step();
+        return ValueTask.CompletedTask;
+    }
+
+    private async ValueTask Guarded(string step, Func<ValueTask> action)
+    {
+        try
+        {
+            await action();
+        }
+        catch (Exception exception) when (exception is not (OutOfMemoryException or OperationCanceledException))
+        {
+            target.ReportError($"reload, {step}", exception);
+        }
     }
 
     // on Start, which usually chooses the theme, does not run again, so the choice is carried over to the theme of the same name.
@@ -162,7 +216,7 @@ internal sealed class Reloader(IReloadTarget target) : IReloader
         }
     }
 
-    private async ValueTask RebuildWindows(IUiRuntime ui, ScriptValue theme, IScriptProgram previous, IScriptProgram next, IReadOnlyList<IWindowInstance> windows, ReloadHandoff handoff, List<string> rebuilt, CancellationToken cancellation = default)
+    private async ValueTask RebuildWindows(IUiRuntime ui, ScriptValue theme, IScriptProgram previous, IScriptProgram next, IReadOnlyList<IWindowInstance> windows, ReloadHandoff handoff, List<(IWindowInstance Old, IWindowInstance New)> rebuilt, CancellationToken cancellation = default)
     {
         ui.Themes.Initialize();
         KeepTheme(ui, theme, next);
@@ -199,9 +253,8 @@ internal sealed class Reloader(IReloadTarget target) : IReloader
                 handoff.CurrentWindow = null;
             }
 
-            rebuilt.Add(definition.Name);
             IWindowInstance created = handle.Window;
-            created.Adopt(window);
+            rebuilt.Add((window, created));
             await Restore(ui, created, window, focused);
         }
 

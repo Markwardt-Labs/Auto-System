@@ -102,11 +102,11 @@ Text options are the easy design, and the usual one in scripting languages, but 
 
 The trade-off is more to type and a larger built-in vocabulary (a table of enumerations the library must keep in step with the widgets). Both are mitigated by generating `ctrl docs` from the same registry that defines the enumerations. Strings remain for what is genuinely text: titles, labels, messages, paths and external data, which is turned into members explicitly with `Parse`.
 
-## Tree-walking interpreter with resolved slots
+## Bytecode over a tree-walking evaluator
 
-The evaluator walks the analyzed syntax tree. The analyzer resolves each variable to a slot index at analysis time, so lookups are array indexing, not dictionary access.
+The analyzer resolves each variable to a slot index, so lookups are array indexing, not dictionary access. Function, lambda and module bodies run as bytecode on a register machine, which keeps loops, calls and arithmetic fast without allocations.
 
-A bytecode compiler would be faster, but typical scripts are dominated by shell calls, I/O and rendering, not by computation, and a tree walker keeps error locations, hot reload and debugging simple: the executing structure is the structure the user wrote. The evaluator sits behind an interface so a bytecode backend can replace it without changing the language.
+The tree-walking evaluator stays the definition of the language: it runs what the compiler leaves to it, and everything when compiling is switched off. Its structure is the structure the user wrote, which keeps error locations, hot reload and debugging simple, and the two are checked against each other by tests that run scripts both ways.
 
 ## Signal-based reactivity with automatic dependency tracking
 
@@ -139,7 +139,7 @@ SDL3 provides windows, input, IME, clipboard, drag and drop, native dialogs and 
 
 All SDL calls live in one `Platform` area behind small interfaces (window, input, clipboard, dialogs). Nothing else references SDL. The renderer takes a Skia canvas. This makes the platform replaceable and, more importantly, lets the entire pipeline run against an offscreen CPU surface for tests and for headless environments.
 
-Rendering starts on a CPU surface blitted to the window, and moves to a GL-backed Skia surface with dirty-rectangle repaint once the rest works. The renderer always produces a display list first, so the same list can be drawn by either surface.
+Rendering is on a CPU surface blitted to the window, repainted whole. It needs no graphics driver, so it behaves the same on real hardware, in virtual machines and headless.
 
 ## Own text stack boundaries
 
@@ -192,7 +192,7 @@ A script is useful in proportion to what it can reach. The runtime provides, as 
 
 **Why not shell out to `xdotool`, `wmctrl`, `notify-send`, `df`, `ps` and `curl`?** They remain available through `Process`, and many scripts will use them. But parsing their text output is the part generated scripts get wrong, their behavior differs between distributions and between X11 and Wayland, and they are absent from minimal systems. A typed namespace gives structured results, one set of error kinds, and one place that knows how each session type does the job.
 
-**Desktop control is capability based.** Linux desktops differ sharply: X11 allows nearly everything, while Wayland deliberately restricts listing windows, injecting input and capturing the screen to portals and compositor-specific interfaces. The runtime probes what the session offers at startup and exposes it as `DesktopCapability` members. Calling something the session cannot do throws `UnsupportedError` that names the capability and the reason, and `Desktop.Supports` lets a script choose a fallback in advance. The documentation lists what each session type provides rather than pretending the platform is uniform.
+**Desktop control is capability based.** Linux desktops differ sharply: X11 allows nearly everything, while Wayland deliberately restricts listing windows, injecting input and capturing the screen to portals and compositor-specific interfaces. The runtime probes what the session offers when first asked and exposes it as `DesktopCapability` members. Calling something the session cannot do throws `UnsupportedError` that names the capability and the reason, and `Desktop.Supports` lets a script choose a fallback in advance. The documentation lists what each session type provides rather than pretending the platform is uniform.
 
 **Controlling other applications uses the accessibility interface first.** AT-SPI exposes applications' controls by role and name over D-Bus, on both X11 and Wayland. A script that clicks the button named "Save" in a text editor is robust to theme, size and position, which pixel coordinates and synthesized keystrokes are not. Input synthesis and screenshots are the fallback for applications without accessibility data.
 

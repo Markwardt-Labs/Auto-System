@@ -11,6 +11,12 @@ internal sealed record ReloadReport
     public required bool Applied { get; init; }
 
     /// <summary>
+    /// Gets the files of the rejected version, so that they are watched and a fix in one of them is picked up; empty when the reload was applied.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IReadOnlyList<string> AttemptedFiles { get; init; } = [];
+
+    /// <summary>
     /// Gets why the reload was rejected, or <see langword="null" /> when it was applied.
     /// </summary>
     public string? RejectedReason { get; init; }

@@ -94,17 +94,72 @@ internal sealed class UiWindowObserver(IWindowInstance window, IUiEventDispatche
             return true;
         }
 
-        foreach (ShortcutBinding shortcut in window.Shortcuts)
+        if (FindShortcut(node, args) is { } shortcut)
         {
-            if (shortcut.Key == args.Key && shortcut.Modifiers == args.Modifiers && shortcut.Owner.Enabled)
-            {
-                dispatcher.Start($"shortcut {args.Key}", window, async token => await shortcut.Action.Invoke(CallArguments.Empty, token));
-                return true;
-            }
+            dispatcher.Start($"shortcut {args.Key}", window, async token => await shortcut.Action.Invoke(CallArguments.Empty, token));
+            return true;
         }
 
         dispatcher.Raise(window, node, "KeyDown", fields.Key(args));
         return false;
+    }
+
+    // The shortcut around the focused node wins, then the most deeply nested one, then the first declared.
+    private ShortcutBinding? FindShortcut(SceneNode focused, UiKeyArgs args)
+    {
+        HashSet<SceneNode> around = new(ReferenceEqualityComparer.Instance);
+        // Nothing is focused when the key goes to the window root, which is then around nothing in particular.
+        for (SceneNode? current = ReferenceEquals(focused, window.Root) ? null : focused; current is not null; current = current.Parent)
+        {
+            around.Add(current);
+        }
+
+        ShortcutBinding? best = null;
+        (bool Focused, int Depth) rank = default;
+        foreach (ShortcutBinding shortcut in window.Shortcuts)
+        {
+            if (shortcut.Key != args.Key || shortcut.Modifiers != args.Modifiers || !shortcut.Owner.Enabled)
+            {
+                continue;
+            }
+
+            foreach (SceneNode anchor in shortcut.Anchors?.Invoke() ?? [shortcut.Owner])
+            {
+                (bool Focused, int Depth) candidate = (around.Contains(anchor), Depth(anchor));
+                if (IsShown(anchor) && (best is null || candidate.CompareTo(rank) > 0))
+                {
+                    (best, rank) = (shortcut, candidate);
+                }
+            }
+        }
+
+        return best;
+    }
+
+    private int Depth(SceneNode node)
+    {
+        int depth = 0;
+        for (SceneNode? current = node.Parent; current is not null; current = current.Parent)
+        {
+            depth++;
+        }
+
+        return depth;
+    }
+
+    // Menus and their items are laid out only while open, yet their keys work all the time.
+    private bool IsShown(SceneNode node)
+    {
+        for (SceneNode? current = node; current is not null; current = current.Parent)
+        {
+            bool menu = current.Kind is SceneWidgetKind.MenuBar or SceneWidgetKind.Menu or SceneWidgetKind.MenuItem or SceneWidgetKind.ContextMenu;
+            if (!current.Visible || (current.Parent is not null && !menu && !current.IsLaidOut))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <inheritdoc />

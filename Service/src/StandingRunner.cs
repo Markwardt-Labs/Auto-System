@@ -109,6 +109,8 @@ internal sealed class StandingRunner(IStandingRequests requests, IAgentService s
 
     private async Task Run(StandingRequest request, string reason, string? seen, CancellationToken cancellation)
     {
+        // Recorded first: when it cannot be, as on a full disk, nothing is started, and so nothing is started again every few seconds.
+        await requests.Change(request.Id, current => current with { LastRun = clock.GetUtcNow(), Seen = seen }, cancellation);
         string? session = null;
         try
         {
@@ -117,12 +119,11 @@ internal sealed class StandingRunner(IStandingRequests requests, IAgentService s
             await service.Rename(session, name.Length > 36 ? name[..36] + "..." : name, cancellation);
             await service.Send(session, request.Request, $"This is standing request number {request.Id} ({request.Trigger}), which the user arranged earlier; it runs now because {reason}. The user may not be watching. This was added by the system; the user did not write it.", cancellation: cancellation);
         }
-        catch (AgentServiceException exception)
+        catch (Exception exception) when (exception is AgentServiceException or IOException or UnauthorizedAccessException)
         {
             Console.Error.WriteLine($"Standing request {request.Id} could not run: {exception.Message}");
         }
 
-        // Recorded also when it failed, so that a failure is not repeated every few seconds.
-        await requests.Change(request.Id, current => current with { LastRun = clock.GetUtcNow(), LastSession = session, Seen = seen }, cancellation);
+        await requests.Change(request.Id, current => current with { LastSession = session }, cancellation);
     }
 }

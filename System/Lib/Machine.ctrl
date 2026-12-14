@@ -140,7 +140,8 @@ function WifiNetworks() -> List<WifiNetwork>
         IsInUse: fields[0] == "*"))
   constant seen = []
   constant strongest = []
-  for network in networks.Sorted(network => 0 - network.Signal)
+  // The access point in use stands for its network even when another one of it is stronger.
+  for network in networks.Sorted(network => if network.IsInUse then -1000 else 0 - network.Signal)
     if !seen.Contains(network.Ssid)
       seen.Add(network.Ssid)
       strongest.Add(network)
@@ -158,7 +159,9 @@ function ConnectWifi(ssid: Text, password: Text? = null) -> Condition
 function Power(action: Text)
   if action != "poweroff" && action != "reboot" && action != "suspend"
     throw "The power action must be poweroff, reboot or suspend."
-  Process.Run(["sudo", "-n", "systemctl", action])
+  constant result = Process.Run(["sudo", "-n", "systemctl", action])
+  if !result.Success
+    throw "The machine could not {action}: {result.ErrorOutput.Trim()}"
 
 /// Reads the network, volume and battery state.
 function Status() -> SystemStatus

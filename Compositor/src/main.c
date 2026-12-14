@@ -328,6 +328,7 @@ int main(int argc, char *argv[]) {
 	s.layer_activity = wlr_scene_tree_create(&s.scene->tree);
 	s.layer_query = wlr_scene_tree_create(&s.scene->tree);
 	s.layer_popup = wlr_scene_tree_create(&s.scene->tree);
+	s.layer_drag = wlr_scene_tree_create(&s.scene->tree);
 	s.mode = MODE_CONTROL;
 
 	wl_list_init(&s.views);
@@ -407,12 +408,13 @@ int main(int argc, char *argv[]) {
 	}
 	wl_display_destroy_clients(s.display);
 	wlr_keyboard_finish(&s.virtual_kbd);
+	/* Destroying the backend destroys the outputs, whose handlers still remove their scene nodes. */
+	wlr_backend_destroy(s.backend);
 	wlr_scene_node_destroy(&s.scene->tree.node);
 	wlr_xcursor_manager_destroy(s.cursor_mgr);
 	wlr_cursor_destroy(s.cursor);
 	wlr_allocator_destroy(s.allocator);
 	wlr_renderer_destroy(s.renderer);
-	wlr_backend_destroy(s.backend);
 	wl_display_destroy(s.display);
 	return 0;
 }

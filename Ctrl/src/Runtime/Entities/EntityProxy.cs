@@ -6,9 +6,10 @@ namespace Markwardt.ControlScript;
 /// <param name="host">The entity host that owns the live entities.</param>
 /// <param name="kind">The kind, for messages.</param>
 /// <param name="name">The entity name.</param>
-internal sealed class EntityProxy(IEntityHost host, string kind, string name) : IEntityMembers
+/// <param name="staged">The entities waiting to take effect, which the program they were staged for sees before the live ones.</param>
+internal sealed class EntityProxy(IEntityHost host, string kind, string name, IReadOnlyDictionary<string, IEntityRuntime>? staged = null) : IEntityMembers
 {
     /// <inheritdoc />
     public ScriptValue GetMember(string member)
-        => host.Find(name)?.GetMember(member) ?? throw ScriptException.UnsupportedError($"{name}.{member} is not available: the {kind.ToLowerInvariant()} {name} is not running in this version of the file");
+        => (staged?.GetValueOrDefault(name) ?? host.Find(name))?.GetMember(member) ?? throw ScriptException.UnsupportedError($"{name}.{member} is not available: the {kind.ToLowerInvariant()} {name} is not running in this version of the file");
 }

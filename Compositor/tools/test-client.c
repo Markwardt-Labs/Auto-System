@@ -36,8 +36,14 @@ struct client {
 	uint32_t frames;
 	int exit_after;
 	struct wl_data_device_manager *data_manager;
+	struct wl_data_device *data_device;
+	struct wl_data_offer *offer;
 	const char *copy;
+	const char *drag;
+	bool copy_hang, accept_drop, unmap_on_key, unmapped;
 };
+
+#define TEXT_TYPE "text/plain;charset=utf-8"
 
 static void buffer_release(void *data, struct wl_buffer *buffer) {
 	wl_buffer_destroy(buffer);
@@ -46,6 +52,9 @@ static void buffer_release(void *data, struct wl_buffer *buffer) {
 static const struct wl_buffer_listener buffer_listener = { .release = buffer_release };
 
 static void draw(struct client *c) {
+	if (c->unmapped) {
+		return;
+	}
 	int w = c->width, h = c->height;
 	int stride = w * 4;
 	size_t size = (size_t)stride * h;
@@ -152,21 +161,98 @@ static void source_target(void *data, struct wl_data_source *source, const char 
 
 static void source_send(void *data, struct wl_data_source *source, const char *type, int32_t fd) {
 	struct client *c = data;
-	if (write(fd, c->copy, strlen(c->copy)) < 0) {
+	const char *text = c->drag ? c->drag : c->copy;
+	if (write(fd, text, strlen(text)) < 0) {
 		perror("write");
 	}
-	close(fd);
+	if (!c->copy_hang) {
+		close(fd);
+	}
 }
 
 static void source_cancelled(void *data, struct wl_data_source *source) {
 	wl_data_source_destroy(source);
 }
 
+static void source_dnd_drop_performed(void *data, struct wl_data_source *source) {}
+
+static void source_dnd_finished(void *data, struct wl_data_source *source) {
+	wl_data_source_destroy(source);
+}
+
+static void source_action(void *data, struct wl_data_source *source, uint32_t action) {}
+
 static const struct wl_data_source_listener source_listener = {
 	.target = source_target,
 	.send = source_send,
 	.cancelled = source_cancelled,
+	.dnd_drop_performed = source_dnd_drop_performed,
+	.dnd_finished = source_dnd_finished,
+	.action = source_action,
 };
+
+static void device_data_offer(void *data, struct wl_data_device *device, struct wl_data_offer *offer) {}
+
+static void device_enter(void *data, struct wl_data_device *device, uint32_t serial, struct wl_surface *surface,
+		wl_fixed_t x, wl_fixed_t y, struct wl_data_offer *offer) {
+	struct client *c = data;
+	c->offer = offer;
+	if (c->accept_drop && offer) {
+		wl_data_offer_accept(offer, serial, TEXT_TYPE);
+		wl_data_offer_set_actions(offer, WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY, WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY);
+		printf("DND_ENTER\n");
+		fflush(stdout);
+	}
+}
+
+static void device_leave(void *data, struct wl_data_device *device) {}
+static void device_motion(void *data, struct wl_data_device *device, uint32_t time, wl_fixed_t x, wl_fixed_t y) {}
+
+static void device_drop(void *data, struct wl_data_device *device) {
+	struct client *c = data;
+	int fds[2];
+	if (!c->accept_drop || !c->offer || pipe(fds) != 0) {
+		return;
+	}
+	wl_data_offer_receive(c->offer, TEXT_TYPE, fds[1]);
+	close(fds[1]);
+	wl_display_flush(c->display);
+	char text[256] = {0};
+	ssize_t n = read(fds[0], text, sizeof(text) - 1);
+	close(fds[0]);
+	printf("DND_DROP %s\n", n > 0 ? text : "");
+	fflush(stdout);
+	wl_data_offer_finish(c->offer);
+}
+
+static void device_selection(void *data, struct wl_data_device *device, struct wl_data_offer *offer) {}
+
+static const struct wl_data_device_listener device_listener = {
+	.data_offer = device_data_offer,
+	.enter = device_enter,
+	.leave = device_leave,
+	.motion = device_motion,
+	.drop = device_drop,
+	.selection = device_selection,
+};
+
+/* Starts dragging a text from this window, with a small yellow square as the icon under the pointer. */
+static void start_drag(struct client *c, uint32_t serial) {
+	struct wl_data_source *source = wl_data_device_manager_create_data_source(c->data_manager);
+	wl_data_source_add_listener(source, &source_listener, c);
+	wl_data_source_offer(source, TEXT_TYPE);
+	wl_data_source_set_actions(source, WL_DATA_DEVICE_MANAGER_DND_ACTION_COPY);
+	struct wl_surface *icon = wl_compositor_create_surface(c->compositor);
+	wl_data_device_start_drag(c->data_device, source, c->surface, icon, serial);
+	struct client square = *c;
+	square.surface = icon;
+	square.width = square.height = 32;
+	square.color = 0xffff00;
+	square.mapped = true;
+	draw(&square);
+	printf("DRAG_STARTED\n");
+	fflush(stdout);
+}
 
 static void keyboard_enter(void *data, struct wl_keyboard *k, uint32_t serial, struct wl_surface *surface, struct wl_array *keys) {
 	struct client *c = data;
@@ -188,6 +274,13 @@ static void keyboard_leave(void *data, struct wl_keyboard *k, uint32_t serial, s
 }
 
 static void keyboard_key(void *data, struct wl_keyboard *k, uint32_t serial, uint32_t time, uint32_t key, uint32_t state) {
+	struct client *c = data;
+	if (c->unmap_on_key && state == WL_KEYBOARD_KEY_STATE_PRESSED) {
+		c->unmapped = true;
+		wl_surface_attach(c->surface, NULL, 0, 0);
+		wl_surface_commit(c->surface);
+		printf("UNMAPPED\n");
+	}
 	printf("KEY %u %s\n", key, state == WL_KEYBOARD_KEY_STATE_PRESSED ? "pressed" : "released");
 	fflush(stdout);
 }
@@ -215,7 +308,14 @@ static void pointer_leave(void *data, struct wl_pointer *p, uint32_t serial, str
 }
 
 static void pointer_motion(void *data, struct wl_pointer *p, uint32_t time, wl_fixed_t x, wl_fixed_t y) {}
-static void pointer_button(void *data, struct wl_pointer *p, uint32_t serial, uint32_t time, uint32_t button, uint32_t state) {}
+static void pointer_button(void *data, struct wl_pointer *p, uint32_t serial, uint32_t time, uint32_t button, uint32_t state) {
+	struct client *c = data;
+	printf("BUTTON %u %s\n", button, state == WL_POINTER_BUTTON_STATE_PRESSED ? "pressed" : "released");
+	fflush(stdout);
+	if (c->drag && c->data_device && state == WL_POINTER_BUTTON_STATE_PRESSED) {
+		start_drag(c, serial);
+	}
+}
 
 static const char *axis_name(uint32_t axis) {
 	return axis == WL_POINTER_AXIS_VERTICAL_SCROLL ? "vertical" : "horizontal";
@@ -281,7 +381,7 @@ static void registry_global(void *data, struct wl_registry *registry, uint32_t n
 		c->seat = wl_registry_bind(registry, name, &wl_seat_interface, version < 8 ? version : 8);
 		wl_seat_add_listener(c->seat, &seat_listener, c);
 	} else if (!strcmp(interface, wl_data_device_manager_interface.name)) {
-		c->data_manager = wl_registry_bind(registry, name, &wl_data_device_manager_interface, 1);
+		c->data_manager = wl_registry_bind(registry, name, &wl_data_device_manager_interface, version < 3 ? version : 3);
 	} else if (!strcmp(interface, zxdg_decoration_manager_v1_interface.name)) {
 		c->deco_manager = wl_registry_bind(registry, name, &zxdg_decoration_manager_v1_interface, 1);
 	}
@@ -309,10 +409,14 @@ int main(int argc, char **argv) {
 		{"fullscreen", no_argument, NULL, 'f'},
 		{"exit-after", required_argument, NULL, 'x'},
 		{"copy", required_argument, NULL, 'y'},
+		{"copy-hang", no_argument, NULL, 'g'},
+		{"drag", required_argument, NULL, 'r'},
+		{"accept-drop", no_argument, NULL, 'p'},
+		{"unmap-on-key", no_argument, NULL, 'u'},
 		{0},
 	};
 	int opt;
-	while ((opt = getopt_long(argc, argv, "a:t:w:h:c:d:fx:y:", options, NULL)) != -1) {
+	while ((opt = getopt_long(argc, argv, "a:t:w:h:c:d:fx:y:gr:pu", options, NULL)) != -1) {
 		switch (opt) {
 		case 'a': app_id = optarg; break;
 		case 't': title = optarg; break;
@@ -323,6 +427,10 @@ int main(int argc, char **argv) {
 		case 'f': c.fullscreen = true; break;
 		case 'x': c.exit_after = atoi(optarg); break;
 		case 'y': c.copy = optarg; break;
+		case 'g': c.copy_hang = true; break;
+		case 'r': c.drag = optarg; break;
+		case 'p': c.accept_drop = true; break;
+		case 'u': c.unmap_on_key = true; break;
 		default: return 2;
 		}
 	}
@@ -337,6 +445,10 @@ int main(int argc, char **argv) {
 	if (!c.compositor || !c.shm || !c.wm_base) {
 		fprintf(stderr, "missing globals\n");
 		return 1;
+	}
+	if ((c.drag || c.accept_drop) && c.data_manager && c.seat) {
+		c.data_device = wl_data_device_manager_get_data_device(c.data_manager, c.seat);
+		wl_data_device_add_listener(c.data_device, &device_listener, &c);
 	}
 	c.surface = wl_compositor_create_surface(c.compositor);
 	c.xdg_surface = xdg_wm_base_get_xdg_surface(c.wm_base, c.surface);

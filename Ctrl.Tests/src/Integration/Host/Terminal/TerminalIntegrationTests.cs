@@ -47,6 +47,32 @@ public sealed class TerminalIntegrationTests : IDisposable
         return lines;
     }
 
+    [PtyFact]
+    public async Task PastingToAProgramThatDoesNotReadHoldsNothingUp()
+    {
+        TerminalSessionValue handle = await Open(["sleep", "30"]);
+        string text = new('x', 150 * 1024);
+
+        await Task.Run(() =>
+        {
+            handle.Session.Paste(text);
+            handle.Session.Resize(100, 30);
+            handle.Session.SendKey("Enter", TerminalModifiers.None, null);
+        }).WaitAsync(TimeSpan.FromSeconds(10));
+        await handle.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(10));
+    }
+
+    [PtyFact]
+    public async Task AQueuedPasteReachesTheProgramWhole()
+    {
+        TerminalSessionValue handle = await Open(["/bin/sh", "-c", "stty raw -echo; echo ready; head -c 300000 | wc -c; sleep 30"]);
+        await UntilScreen(handle, lines => lines.Any(line => line.Contains("ready", StringComparison.Ordinal)));
+
+        handle.Session.Paste(new string('x', 300000));
+
+        await UntilScreen(handle, lines => lines.Any(line => line.Contains("300000", StringComparison.Ordinal)));
+    }
+
     private async Task Type(TerminalSessionValue handle, string text)
     {
         foreach (char character in text)

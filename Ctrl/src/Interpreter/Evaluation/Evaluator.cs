@@ -170,9 +170,11 @@ internal interface IEvaluator
 /// <param name="stateStore">The storage behind <c>persisted</c> and <c>shared</c> states, or <see langword="null" />.</param>
 /// <param name="handoff">The states of an earlier version to carry over, or <see langword="null" />.</param>
 /// <param name="policies">Enforces <c>@Debounced</c>, or <see langword="null" /> to leave the annotation as metadata.</param>
-internal sealed partial class Evaluator(IValueOperations operations, IBuiltinRegistry registry, IReactiveFactory reactive, ICallStack callStack, ITypeResolver types, ISecretMask secrets, IStateStore? stateStore = null, IStateHandoff? handoff = null, IFunctionPolicies? policies = null) : IEvaluator, IFunctionRunner
+/// <param name="interrupt">Ends code that cancellation cannot reach, or <see langword="null" />.</param>
+internal sealed partial class Evaluator(IValueOperations operations, IBuiltinRegistry registry, IReactiveFactory reactive, ICallStack callStack, ITypeResolver types, ISecretMask secrets, IStateStore? stateStore = null, IStateHandoff? handoff = null, IFunctionPolicies? policies = null, IExecutionInterrupt? interrupt = null) : IEvaluator, IFunctionRunner
 {
     private readonly int relayDepth = 64;
+    private readonly InterruptFlag interrupted = interrupt?.Flag ?? new();
     private readonly IImplicitParameters implicits = new ImplicitParameters();
     private readonly ConcurrentDictionary<SyntaxNode, ParameterSyntax[]> implicitParameters = new(ReferenceEqualityComparer.Instance);
     private readonly ConcurrentDictionary<TypeSyntax, ScriptType> typeCache = new(ReferenceEqualityComparer.Instance);
@@ -184,6 +186,11 @@ internal sealed partial class Evaluator(IValueOperations operations, IBuiltinReg
 
     private ExecutionFrame Enter(string name, ScriptType? returnType = null, CancellationToken cancellation = default)
     {
+        if (interrupted.IsRaised)
+        {
+            throw Interrupted();
+        }
+
         ExecutionFrame frame = new(name, callStack.Current, returnType, cancellation);
         if (frame.Depth > MaximumCallDepth)
         {
@@ -231,7 +238,15 @@ internal sealed partial class Evaluator(IValueOperations operations, IBuiltinReg
         {
             throw ScriptException.CancelledError("The task was cancelled");
         }
+
+        if (interrupted.IsRaised)
+        {
+            throw Interrupted();
+        }
     }
+
+    private ScriptException Interrupted()
+        => ScriptException.CancelledError("The script was interrupted because it ran without yielding while the instance was stopping");
 
     private ScriptValue CoerceTo(ScriptType type, ScriptValue value, string context)
     {

@@ -47,6 +47,47 @@ public sealed class ReloadIntegrationTests
         await instance.Stop();
     }
 
+    [Theory]
+    [InlineData("window MainWindow\n  Title: \"Counter\"\n  let items = [1]\n  state bad = items[5]\n  Text \"{bad}\"\n\ntimer Tick every 20Milliseconds => ticks += 100000\n")]
+    [InlineData("window MainWindow\n  Text \"ok\"\n\nwindow Second\n  Text \"two\"\n\ntimer Tick every 20Milliseconds => ticks += 100000\ntimer Broken every 1Millisecond => ticks += 1\n")]
+    public async Task AReloadThatFailsWhileBeingBuiltChangesNothing(string broken)
+    {
+        await using RuntimeFixture fixture = new();
+        string file = fixture.Write("Half.ctrl", "state ticks = 0\n\nwindow MainWindow\n  Title: \"Counter\"\n  Button \"+\" => ticks += 1000\n    Name: PlusButton\n\ntimer Tick every 20Milliseconds => ticks += 1\n");
+        IInstance instance = await fixture.Start(file);
+        File.WriteAllText(file, "state ticks = 0\n\n" + broken);
+
+        ReloadReport report = await instance.Reload();
+
+        Assert.False(report.Applied);
+        int before = int.Parse((await instance.Evaluate("ticks")).Describe(), CultureInfo.InvariantCulture);
+        await fixture.WaitFor(() => int.Parse(instance.Evaluate("ticks").AsTask().Result.Describe(), CultureInfo.InvariantCulture) > before);
+        await Click(instance, "PlusButton");
+        int after = int.Parse((await instance.Evaluate("ticks")).Describe(), CultureInfo.InvariantCulture);
+        Assert.InRange(after, 1000, 99999);
+        Assert.Equal(1, instance.WindowCount);
+        Assert.Equal("MainWindow", Assert.Single(instance.UiRuntime!.Windows.Registry.Windows).Definition.Name);
+        await instance.Stop();
+    }
+
+    [Fact]
+    public async Task AFileImportedOnlyByARejectedVersionIsWatched()
+    {
+        await using RuntimeFixture fixture = new();
+        fixture.Options = fixture.Options with { WatchFiles = true };
+        string file = fixture.Write("Grow.ctrl", "function Get() => 1\n\napplication\n  KeepAlive: true\n");
+        IInstance instance = await fixture.Start(file);
+        fixture.Write("Extra.ctrl", "function Value( => 2\n");
+        File.WriteAllText(file, "import \"Extra.ctrl\"\n\nfunction Get() => Value()\n\napplication\n  KeepAlive: true\n");
+        await fixture.WaitFor(() => instance.LastReload is { Applied: false }, 10);
+
+        File.WriteAllText(Path.Combine(fixture.Work, "Extra.ctrl"), "function Value() => 2\n");
+
+        await fixture.WaitFor(() => instance.LastReload is { Applied: true }, 10);
+        Assert.Equal("2", (await instance.Evaluate("Get()")).Describe());
+        await instance.Stop();
+    }
+
     [Fact]
     public async Task ABrokenIndentationNeverReplacesAWorkingScript()
     {
@@ -91,6 +132,27 @@ public sealed class ReloadIntegrationTests
         Assert.Equal("12", (await instance.Evaluate("amount")).Describe());
         Assert.Contains("amount", report.StatesKept);
         await instance.Stop();
+    }
+
+    [Theory]
+    [InlineData("state items = 5 persisted", "state entries = 0 persisted formerly items", "entries")]
+    [InlineData("state items = \"5\" persisted", "state items: Integer = 0 persisted", "items")]
+    public async Task APersistedStateThatAReloadRenamesOrConvertsIsStillSaved(string before, string after, string name)
+    {
+        await using RuntimeFixture fixture = new();
+        string Script(string state) => $"{state}\n\nfunction Change()\n  {state.Split(' ', ':')[1]} = 9\n\napplication\n  KeepAlive: true\n";
+        string file = fixture.Write("Saved.ctrl", Script(before).Replace("= 9", before.Contains('"') ? "= \"5\"" : "= 5", StringComparison.Ordinal));
+        IInstance instance = await fixture.Start(file);
+        File.WriteAllText(file, Script(after));
+        ReloadReport report = await instance.Reload();
+        Assert.True(report.Applied, report.RejectedReason);
+
+        await instance.Call("Change", []);
+        await instance.Stop();
+        IInstance again = await fixture.Start(file);
+
+        Assert.Equal("9", (await again.Evaluate(name)).Describe());
+        await again.Stop();
     }
 
     [Fact]

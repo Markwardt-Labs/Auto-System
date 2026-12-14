@@ -40,6 +40,7 @@ internal interface INodeBuilder
 internal sealed partial class NodeBuilder(IScriptProgram program, IReactiveGraph graph, IUiWidgetCatalog catalog, ISceneValueConverter converter, IExpressionClassifier classifier, IUiThemeService themes, IStylePartCatalog parts, IValueOperations operations, IUiErrorSink errors, IComponentRootRule componentRoots, ITextMeasurer measurer) : INodeBuilder
 {
     private readonly IEvaluator evaluator = program.Evaluator;
+    private readonly INodeStructures structures = new NodeStructures(graph, program.Evaluator, operations);
 
     /// <inheritdoc />
     public NodeBehavior CreateWindowBehavior(SceneNode root, IScriptScope scope)
@@ -85,6 +86,10 @@ internal sealed partial class NodeBuilder(IScriptProgram program, IReactiveGraph
             string key = prefix + index.ToString(CultureInfo.InvariantCulture);
             switch (item)
             {
+                // A widget's own shortcuts are applied with its properties, and a component's once its roots are known.
+                case ShortcutSyntax shortcut when owner is null && assembly is not ComponentSegment:
+                    AddLooseShortcut(shortcut, frame, () => assembly.Nodes is { Count: > 0 } shown ? shown : [frame.Window.Root]);
+                    break;
                 case NodeElementSyntax element when owner is null || !IsPartBlock(owner, element):
                     assembly.Add(await BuildElement(element, frame, key));
                     break;

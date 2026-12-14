@@ -19,4 +19,9 @@ internal sealed class LoadState
     /// Gets the paths of the modules currently being loaded, outermost first.
     /// </summary>
     public List<string> Stack { get; } = [];
+
+    /// <summary>
+    /// Gets every file the load read or looked for and did not find.
+    /// </summary>
+    public HashSet<string> Considered { get; } = new(StringComparer.Ordinal);
 }

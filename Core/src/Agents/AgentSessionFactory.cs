@@ -73,7 +73,7 @@ public sealed class AgentSessionFactory(
     private readonly ConcurrentDictionary<string, Lazy<IPromptProvider>> tools = new();
     private readonly ConcurrentDictionary<string, bool> continuations = new();
     private readonly SemaphoreSlim spareGate = new(1, 1);
-    private (IPromptSession Session, AgentEntry Agent, string? ApiKey)? spare;
+    private (IPromptSession Session, AgentEntry Agent, string? ApiKey, string Added)? spare;
 
     /// <inheritdoc />
     public async Task<IReadOnlyList<PromptSessionInfo>> List(CancellationToken cancellation = default)
@@ -132,6 +132,8 @@ public sealed class AgentSessionFactory(
                 return;
             }
 
+            // Read before the session is configured, so that a change made meanwhile replaces the spare.
+            string added = await Added(cancellation);
             IPromptSession session = await Start(entry, cancellation);
             await states.SetSpare(session.Id, cancellation);
             try
@@ -143,7 +145,7 @@ public sealed class AgentSessionFactory(
             {
             }
 
-            spare = (session, entry, await credentials.GetApiKey(entry.ProviderId, cancellation));
+            spare = (session, entry, await credentials.GetApiKey(entry.ProviderId, cancellation), added);
         }
         finally
         {
@@ -334,12 +336,17 @@ public sealed class AgentSessionFactory(
         }
     }
 
-    private async Task<bool> IsFor((IPromptSession Session, AgentEntry Agent, string? ApiKey) waiting, AgentEntry entry, CancellationToken cancellation = default)
+    // What a session is given besides its agent; a spare that was configured with something else is out of date.
+    private async Task<string> Added(CancellationToken cancellation = default)
+        => $"{context.Instructions}\n{(extensions is null ? string.Empty : await extensions.Stamp(cancellation))}";
+
+    private async Task<bool> IsFor((IPromptSession Session, AgentEntry Agent, string? ApiKey, string Added) waiting, AgentEntry entry, CancellationToken cancellation = default)
         => waiting.Agent.Id == entry.Id
             && waiting.Agent.ProviderId == entry.ProviderId
             && waiting.Agent.ModelId == entry.ModelId
             && waiting.Agent.Settings.OrderBy(setting => setting.Key, StringComparer.Ordinal).SequenceEqual(entry.Settings.OrderBy(setting => setting.Key, StringComparer.Ordinal))
-            && waiting.ApiKey == await credentials.GetApiKey(entry.ProviderId, cancellation);
+            && waiting.ApiKey == await credentials.GetApiKey(entry.ProviderId, cancellation)
+            && waiting.Added == await Added(cancellation);
 
     private async Task<LargeTaskOutput> StartLargeTask(IPromptSession session, CancellationToken cancellation = default)
     {
@@ -349,12 +356,18 @@ public sealed class AgentSessionFactory(
             await snapshots.Take("large work", session.Id, cancellation);
         }
 
-        if (!HasEffortTiers(session.Configuration.Model) || await states.IsEscalated(session.Id, cancellation))
+        if (await states.IsEscalated(session.Id, cancellation))
         {
             return new LargeTaskOutput("Go on with the work.");
         }
 
+        // Recorded whatever the model, since it is also what has the system saved before more work of this session.
         await states.Escalate(session.Id, cancellation);
+        if (!HasEffortTiers(session.Configuration.Model))
+        {
+            return new LargeTaskOutput("Go on with the work.");
+        }
+
         continuations[session.Id] = true;
         return new LargeTaskOutput("Stop here: reply with one short sentence that says what you are going to do, and do not call complete_session. You are told to continue right after, with more time to think.");
     }

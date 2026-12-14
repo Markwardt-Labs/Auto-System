@@ -29,11 +29,13 @@ internal sealed class VoiceCommand(IRecorder recorder, IRecording recording, ISp
             return 2;
         }
 
+        using CancellationTokenSource fetching = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+        Task<string>? path = null;
         try
         {
             Task stop = Task.Run(input.ReadLine, cancellation);
             // The model is fetched while the user speaks.
-            Task<string> path = model.Get(error, cancellation);
+            path = model.Get(error, fetching.Token);
             float[] samples = recording.Samples(await recorder.Record([.. arguments.Skip(2)], stop, cancellation));
             // Less than a third of a second is a key held by mistake.
             if (samples.Length < 5000)
@@ -49,6 +51,15 @@ internal sealed class VoiceCommand(IRecorder recorder, IRecording recording, ISp
         {
             await error.WriteLineAsync($"Speech could not be written down: {exception.Message}");
             return 1;
+        }
+        finally
+        {
+            // Not left behind when the program ends, or a partly fetched model stays on the disk.
+            if (path is { IsCompleted: false })
+            {
+                await fetching.CancelAsync();
+                await path.ContinueWith(_ => { }, TaskScheduler.Default);
+            }
         }
     }
 }

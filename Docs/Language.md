@@ -644,7 +644,7 @@ Card("Disks", subtitle: "Mounted")
 ```
 
 - Parameters are reactive: reading one in a binding tracks it. Parameters can be functions, which is how components report events to their user.
-- A component body holds declarations and one or more nodes. `slot` marks where the caller's child nodes are placed.
+- A component body holds declarations, shortcuts and one or more nodes. `slot` marks where the caller's child nodes are placed.
 - **Recursion must end.** A component may use itself, directly or through others, when an `if`, `for` or `match` ends the recursion. A component that always contains itself, through the nodes written outside those (at the top of its body or inside widgets), is `E0422`. At run time components nest at most 200 deep and a window holds at most 20,000 widgets and components at a time. Exceeding either throws `StackError`, which ends that build with one error instead of using up memory. Long lists belong in `ListView` or `TableView`, which build only the visible rows.
 - **Named slots.** A component may have, besides the unnamed slot, any number of named ones (`slot Header`, `slot Footer`, PascalCase). The caller fills a named slot with `slot Name` followed by an indented block, written directly in the body of the component's usage; all other child nodes go to the unnamed slot:
 
@@ -820,7 +820,7 @@ tray StatusIcon
     on Click => Exit()
 ```
 
-A tray entity puts an icon in the desktop's notification area, with a menu built from `MenuItem`, `Separator` and `Menu` nodes (the same nodes a window's `MenuBar` uses).
+A tray entity puts an icon in the desktop's notification area, with a menu built from `MenuItem`, `Separator` and `Menu` nodes (the same nodes a window's `MenuBar` uses). `if`, `for`, `match` and declarations work as in a node body. Other nodes, shortcuts, styles, menu handlers other than `on Click` and menu properties other than `Label`, `Title`, `Checked`, `Enabled`, `Visible` and `Icon` are `E0423`.
 
 - `Icon` is a freedesktop icon theme name or an image path. `Tooltip` is text. `Visible` (default true) shows or hides it.
 - Events: `Click` (primary activation), `RightClick`, `Scroll(event)`.
@@ -925,6 +925,8 @@ The default events are `Click` for `Button`, `MenuItem`, `Text` and `Image`, `Su
 
 A node body contains, one per line and in any order: property assignments, event handlers, style state blocks, shortcuts, child nodes, control flow, and local declarations (`let`, `derive`). A child node's own body is indented one level further.
 
+Properties, two-way bindings, handlers, state blocks and part blocks apply to the node whose body they are written in. Where there is no such node they would be ignored, so they are error `E0423`: directly in a `component` body, in an `if`, `for` or `match` block, and in an `item` or `cell` template (write them on a node inside). An unnamed style applies to the node and its descendants, so it is also `E0423` in an `if`, `for`, `match` or slot block. In a `component` body it applies to every root, and in a template to the row or cell. An `item` template belongs directly in a `ListView` and a `cell` template directly in a `TableColumn`, one of each. Anywhere else a template is `E0423`.
+
 ### Properties and bindings
 
 - `Property: Expression` binds a property. The expression is a binding: synchronous and pure, re-evaluated when the states it reads change. A property written with a constant costs nothing. A binding continues onto further lines by the usual continuation rules (an open bracket, a trailing operator, or a leading `.`, `|>`, `&&`, `||` or `??`), and it cannot contain a block.
@@ -955,6 +957,8 @@ shortcut Key.P with [ModifierKey.Control, ModifierKey.Shift]
   OpenPalette()
 ```
 
+A shortcut may be written in a window, a widget, a component or a branch of node control flow, and applies only while that part is shown: not when it or anything around it is hidden, on a tab that is not selected, or removed. When several shortcuts match a key, the one around the focused node wins, then the most deeply nested one, then the first declared.
+
 ### Node control flow
 
 ```
@@ -975,7 +979,8 @@ match mode
 
 - These produce nodes and are re-evaluated reactively, adding, removing and reordering nodes as needed.
 - `for` identifies items by their record `key` field, or by the value itself for enumeration members, strings and numbers. Otherwise it should name a `key` expression that uniquely identifies each item. Nodes and component state are matched by key across updates. Without `key`, items are matched by index and the analyzer warns (`W0401`).
-- Inside a node body, `if`, `for` and `match` bodies contain nodes. A `match` arm is a single node on its line, or `=>` followed by an indented block when the node has a body of its own. Local `let` and `derive` declarations are allowed inside them.
+- Inside a node body, `if`, `for` and `match` bodies contain nodes. A `match` arm is a single node on its line, or `=>` followed by an indented block when the node has a body of its own. Shortcuts and local declarations are allowed inside them.
+- The variables of a `for` follow their item, also those of a destructuring pattern, when an item that keeps its key changes.
 
 ### Refs
 
@@ -989,7 +994,7 @@ Button "Find"
   on Click => SearchBox.Focus()
 ```
 
-A node name is a plain identifier, unique within its window or component. A `Name` inside `for`, `item` or `cell` content labels many instances, and `MainWindow.RunButton` is then a `NodeSet`: index it by the item's key (`MainWindow.RunButton[file.Path]`) or by position, or iterate it. A node name equal to a function, entity or other declaration of the same window is an error (`E0406`). A named node of a window is also reachable from outside the window as a member of the window entity (`MainWindow.SearchBox`), which is how tests and other functions address it. The analyzer checks that the name exists and suggests the nearest one when it does not. For a window opened more than once, the handle returned by `Open` has the same members. Named nodes inside a component are private to it: its names are not in scope elsewhere. So that tests and automation can still reach them, `MainWindow.Name` (and the same member of a window handle) also finds the named nodes of the components the window shows when the window has no node of its own with that name; several of them, or repeated ones, are a `NodeSet`. A name resolves to a `Node` handle with the members documented per widget (`Focus()`, `ScrollTo(x, y)`, and so on). Every property of the widget is also readable through it (`SearchBox.Value`). Giving every interactive node a `Name` is good practice, because tests, `ctrl input` and `ctrl inspect` address nodes by name.
+A node name is a plain identifier, unique within its window or component. A `Name` inside `for`, `item` or `cell` content labels many instances, and `MainWindow.RunButton` is then a `NodeSet`: index it by the item's key (`MainWindow.RunButton[file.Path]`) or by position, or iterate it. A node name equal to a function, entity or other declaration of the same window is an error (`E0406`). A named node of a window is also reachable from outside the window as a member of the window entity (`MainWindow.SearchBox`), which is how tests and other functions address it. The analyzer checks that the name exists and suggests the nearest one when it does not. For a window opened more than once, the handle returned by `Open` has the same members. Named nodes inside a component are private to it: its names are not in scope elsewhere. So that tests and automation can still reach them, `MainWindow.Name` (and the same member of a window handle) also finds the named nodes of the components the window shows when the window has no node of its own with that name; several of them, or repeated ones, are a `NodeSet`. A name resolves to a `Node` handle with the members documented per widget (`Focus()`, `ScrollTo(x, y)`, and so on). `Focus()` does nothing on a node that is not shown. Every property of the widget is also readable through it (`SearchBox.Value`). Giving every interactive node a `Name` is good practice, because tests, `ctrl input` and `ctrl inspect` address nodes by name.
 
 ### Layout
 
@@ -1067,7 +1072,7 @@ Errors never take down more than they must:
 
 ## Hot reload
 
-The runtime watches the entry file and every imported file. On change it parses and analyzes the new source, and applies it only if analysis reports no errors. Otherwise it keeps the running version and publishes the diagnostics. A half-typed edit with broken indentation is such an error, so it never replaces a working script.
+The runtime watches the entry file and every imported file. On change it parses and analyzes the new source, and applies it only if analysis reports no errors and everything the new version has to set up succeeds: its top-level code, the intervals of its entities and the bodies of its windows. Otherwise it keeps the running version, unchanged, and publishes why. A half-typed edit with broken indentation is such an error, so it never replaces a working script.
 
 On a successful reload:
 

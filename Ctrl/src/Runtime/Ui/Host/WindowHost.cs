@@ -11,6 +11,11 @@ internal interface IWindowHost : IUiThread, IDisposable
     event Action<WindowView>? ViewClosed;
 
     /// <summary>
+    /// Occurs once on the UI thread when the platform loses its display. The windows stay open, but are no longer drawn and receive no events.
+    /// </summary>
+    event Action? Lost;
+
+    /// <summary>
     /// Gets the platform.
     /// </summary>
     IPlatform Platform { get; }
@@ -127,14 +132,24 @@ internal sealed class WindowHost : IWindowHost
     private readonly object gate = new();
     private Thread? thread;
     private volatile bool stopping;
+    private bool lossReported;
     private IPlatform? platform;
     private Exception? startFailure;
     private int uiThreadId = -1;
     private long postedCount;
     private int pendingInvocations;
+    private string? lastLogged;
 
     /// <inheritdoc />
     public event Action<WindowView>? ViewClosed;
+
+    /// <inheritdoc />
+    public event Action? Lost;
+
+    /// <summary>
+    /// Gets where failures of the UI thread go that belong to no window. The same failure repeating is logged once.
+    /// </summary>
+    public Action<string> Log { get; init; } = message => Console.Error.WriteLine(message);
 
     /// <inheritdoc />
     public IPlatform Platform => platform ?? throw new InvalidOperationException("The window host has not started, so it has no platform yet");
@@ -388,8 +403,51 @@ internal sealed class WindowHost : IWindowHost
 
         if (removed)
         {
-            view.Themes.Manager.Detach(view.Window.Root);
-            ViewClosed?.Invoke(view);
+            Guard(view, "close window", () =>
+            {
+                view.Themes.Manager.Detach(view.Window.Root);
+                ViewClosed?.Invoke(view);
+            });
+        }
+    }
+
+    // Nothing may leave the loop thread: an unhandled exception there ends the process and with it every instance.
+    private bool Guard(WindowView? view, string source, Action work)
+    {
+        try
+        {
+            work();
+            return true;
+        }
+        catch (Exception exception)
+        {
+            if (view is null)
+            {
+                Report(source, exception);
+            }
+            else
+            {
+                try
+                {
+                    view.Fail(source, exception);
+                }
+                catch (Exception failure)
+                {
+                    Report(source, failure);
+                }
+            }
+
+            return false;
+        }
+    }
+
+    private void Report(string source, Exception error)
+    {
+        string message = $"ctrl: the UI thread failed to {source}: {error.GetType().Name}: {error.Message}";
+        if (message != lastLogged)
+        {
+            lastLogged = message;
+            Log(message);
         }
     }
 
@@ -423,8 +481,9 @@ internal sealed class WindowHost : IWindowHost
 
             while (!stopping)
             {
-                bool worked = Iterate(Platform.IsHeadless ? 0 : 8);
-                if (!worked && Platform.IsHeadless)
+                bool worked = false;
+                bool succeeded = Guard(null, "run its loop", () => worked = Iterate(Platform.IsHeadless ? 0 : 8));
+                if (!succeeded || (!worked && (Platform.IsHeadless || Platform.IsLost)))
                 {
                     signal.Wait(16);
                 }
@@ -461,35 +520,64 @@ internal sealed class WindowHost : IWindowHost
             iterationWaiters.Clear();
         }
 
-        worked |= Platform.PumpEvents(0) > 0;
+        Guard(null, "handle events", () => worked |= Platform.PumpEvents(0) > 0);
+        if (Platform.IsLost && !lossReported)
+        {
+            lossReported = true;
+            Guard(null, "report the lost display", () => Lost?.Invoke());
+            worked = true;
+        }
+
         while (posted.TryDequeue(out Action? action))
         {
-            action();
+            Guard(null, "run posted work", action);
             worked = true;
         }
 
         foreach (WindowView view in Views)
         {
-            if (view.Window.Updates.Drain() > 0)
+            if (view.Window.Updates.Pending > 0)
             {
-                view.Controller.Invalidate();
+                // A failing update is gone from the queue, so the rest follow in the next iteration.
+                Guard(view, "ui update", () => view.Window.Updates.Drain());
+                Guard(view, "ui update", view.Controller.Invalidate);
+                view.Resume();
                 worked = true;
             }
 
-            if (!view.Controller.IsClosed)
+            if (!view.Controller.IsClosed && !Platform.IsLost && view.IsDue)
             {
-                worked |= view.Controller.Tick();
-                CheckCanvases(view);
-                CheckVirtualized(view);
+                if (Guard(view, "render", () =>
+                {
+                    worked |= view.Controller.Tick();
+                    CheckCanvases(view);
+                    CheckVirtualized(view);
+                }))
+                {
+                    view.Resume();
+                }
+                else
+                {
+                    view.Suspend();
+                }
             }
         }
 
         foreach (PromptWindow prompt in PromptsSnapshot())
         {
-            prompt.Controller.Tick();
+            try
+            {
+                prompt.Controller.Tick();
+            }
+            catch (Exception exception)
+            {
+                Report("draw a prompt", exception);
+                prompt.Fail(exception);
+            }
+
             if (prompt.Answer.IsCompleted)
             {
-                prompt.Controller.Close();
+                Guard(null, "close a prompt", prompt.Controller.Close);
                 lock (gate)
                 {
                     prompts.Remove(prompt);
@@ -506,7 +594,7 @@ internal sealed class WindowHost : IWindowHost
 
         if (!worked && timeoutMilliseconds > 0)
         {
-            Platform.PumpEvents(timeoutMilliseconds);
+            Guard(null, "handle events", () => Platform.PumpEvents(timeoutMilliseconds));
         }
 
         foreach (TaskCompletionSource waiter in waiters)
@@ -569,13 +657,9 @@ internal sealed class WindowHost : IWindowHost
     {
         foreach (WindowView view in Views)
         {
-            try
+            if (!Guard(view, "close window", view.Controller.Close))
             {
-                view.Controller.Close();
-            }
-            catch (InvalidOperationException)
-            {
-                view.Platform.Close();
+                Guard(view, "close window", view.Platform.Close);
             }
 
             Forget(view);

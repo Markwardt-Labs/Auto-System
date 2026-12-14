@@ -46,6 +46,13 @@ public interface IAgentService : IAsyncDisposable
     /// <param name="cancellation">Cancels the call.</param>
     Task<IReadOnlyList<AgentEvent>> History(string id, int limit, CancellationToken cancellation = default);
 
+    /// <summary>Reads the newest of what was said in a session, without the tools that were used, oldest first: <c>input</c>, <c>message</c>
+    /// and <c>failure</c> events.</summary>
+    /// <param name="id">The session identifier.</param>
+    /// <param name="limit">The most events to read.</param>
+    /// <param name="cancellation">Cancels the call.</param>
+    Task<IReadOnlyList<AgentEvent>> Conversation(string id, int limit, CancellationToken cancellation = default);
+
     /// <summary>Sends a message, opening the session and reopening it when it was completed.</summary>
     /// <param name="id">The session identifier.</param>
     /// <param name="text">The message.</param>
@@ -287,12 +294,12 @@ public sealed class AgentService : IAgentService
         => Guard(() => factory.GetAgent(id, cancellation));
 
     /// <inheritdoc />
-    public async Task<IReadOnlyList<AgentEvent>> History(string id, int limit, CancellationToken cancellation = default)
-    {
-        await Open(id, cancellation);
-        List<PromptHistoryEntry> entries = await Guard(async () => await Require(id).GetHistory(cancellation).Take(limit).ToListAsync(cancellation));
-        return [.. Enumerable.Reverse(entries).Select(entry => Map(id, entry.Event)).OfType<AgentEvent>().Where(entry => entry.Kind is "input" or "message" or "toolCall" or "toolResult" or "failure" && !IsHidden(entry))];
-    }
+    public Task<IReadOnlyList<AgentEvent>> History(string id, int limit, CancellationToken cancellation = default)
+        => Newest(id, limit, entry => entry.Kind is "input" or "message" or "toolCall" or "toolResult" or "failure", cancellation);
+
+    /// <inheritdoc />
+    public Task<IReadOnlyList<AgentEvent>> Conversation(string id, int limit, CancellationToken cancellation = default)
+        => Newest(id, limit, entry => entry.Kind is "input" or "message" or "failure", cancellation);
 
     /// <inheritdoc />
     public async Task Send(string id, string text, string? note = null, IReadOnlyList<string>? attachments = null, CancellationToken cancellation = default)
@@ -349,7 +356,7 @@ public sealed class AgentService : IAgentService
 
         if (!known)
         {
-            string? input = (await History(id, 200, cancellation)).LastOrDefault(entry => entry.Kind == "input")?.Text;
+            string? input = (await Conversation(id, 200, cancellation)).LastOrDefault(entry => entry.Kind == "input")?.Text;
             last = (input ?? throw new AgentServiceException("The session has no message to give to another agent."), null, null);
         }
 
@@ -500,6 +507,20 @@ public sealed class AgentService : IAgentService
         {
             await End(session);
         }
+    }
+
+    // What is not wanted is left out before the limit, so that a session full of tool calls still shows its conversation.
+    private async Task<IReadOnlyList<AgentEvent>> Newest(string id, int limit, Func<AgentEvent, bool> wanted, CancellationToken cancellation)
+    {
+        await Open(id, cancellation);
+        List<AgentEvent> entries = await Guard(async () => await Require(id).GetHistory(cancellation)
+            .Select(entry => Map(id, entry.Event))
+            .OfType<AgentEvent>()
+            .Where(entry => wanted(entry) && !IsHidden(entry))
+            .Take(limit)
+            .ToListAsync(cancellation));
+        entries.Reverse();
+        return entries;
     }
 
     // Disposing a session asynchronously waits for the work it is doing; work that is meant to stop now is ended.

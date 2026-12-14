@@ -38,19 +38,6 @@ internal sealed partial class NodeBuilder
     private ChildSegment BuildIf(NodeIfSyntax node, BuildFrame frame, string key)
     {
         SwitchSegment segment = new(frame.Window, frame.Lifetime);
-        ScriptValue Choose()
-        {
-            for (int index = 0; index < node.Branches.Count; index++)
-            {
-                if (operations.IsTrue(Evaluate(node.Branches[index].Condition, frame.Scope, null, "if")))
-                {
-                    return new IntegerValue(index);
-                }
-            }
-
-            return new IntegerValue(node.ElseBlock is null ? -1 : node.Branches.Count);
-        }
-
         void Show(ScriptValue value)
         {
             int branch = (int)((IntegerValue)value).Value;
@@ -63,36 +50,13 @@ internal sealed partial class NodeBuilder
             segment.Show(branch, block is null ? null : lifetime => BuildBlock(block.Items, frame with { Lifetime = lifetime }, $"{key}.b{branch}."));
         }
 
-        CreateStructuralBinding("if", Choose, Show, frame);
+        CreateStructuralBinding("if", () => new IntegerValue(structures.ChooseBranch(node, frame.Scope)), Show, frame);
         return segment;
     }
 
     private ChildSegment BuildMatch(NodeMatchSyntax node, BuildFrame frame, string key)
     {
         SwitchSegment segment = new(frame.Window, frame.Lifetime);
-        ScriptValue Choose()
-        {
-            ScriptValue subject = Evaluate(node.Subject, frame.Scope, null, "match");
-            for (int index = 0; index < node.Arms.Count; index++)
-            {
-                NodeMatchArmSyntax arm = node.Arms[index];
-                ScriptScope scratch = new(frame.Scope);
-                if (!Sync(evaluator.Bind(arm.Pattern, subject, scratch)))
-                {
-                    continue;
-                }
-
-                if (arm.Guard is not null && !operations.IsTrue(Evaluate(arm.Guard, scratch, null, "match guard")))
-                {
-                    continue;
-                }
-
-                return scratch.Variables.Count == 0 ? new IntegerValue(index) : ListValue.Of([new IntegerValue(index), subject]);
-            }
-
-            throw ScriptException.MatchError($"No arm of the match matches {subject.Describe()}");
-        }
-
         void Show(ScriptValue value)
         {
             int index = (int)(value is ListValue pair ? ((IntegerValue)pair[0]).Value : ((IntegerValue)value).Value);
@@ -115,28 +79,27 @@ internal sealed partial class NodeBuilder
             });
         }
 
-        CreateStructuralBinding("match", Choose, Show, frame);
+        CreateStructuralBinding("match", () => structures.ChooseArm(node, frame.Scope), Show, frame);
         return segment;
     }
 
     private ChildSegment BuildFor(NodeForSyntax node, BuildFrame frame, string key)
     {
         string? itemName = (node.Pattern as BindingPatternSyntax)?.Name;
-        string variable = itemName ?? "\u0002item";
         RepeatSegment segment = new(
             graph,
             frame.Window,
             frame.Lifetime,
             frame.Scope,
-            variable,
+            itemName,
             null,
-            entry => KeyOf(node.Key, entry, frame, node.Pattern, variable),
+            entry => structures.KeyOf(node.Key, node.Pattern, entry.Item, frame.Scope),
             item =>
             {
                 BuildFrame itemFrame = frame with { Scope = item.Scope, Lifetime = item.Lifetime, Repeated = true, RepeatKey = item.KeyValue };
                 if (itemName is null)
                 {
-                    Sync(evaluator.Bind(node.Pattern, item.ItemCell.Value, item.Scope));
+                    structures.DeclareDestructured(node.Pattern, item.ItemCell, item.Scope);
                 }
 
                 return BuildBlock(node.Block.Items, itemFrame, $"{key}.{item.Key}.");
@@ -147,29 +110,4 @@ internal sealed partial class NodeBuilder
 
     private IReadOnlyList<RepeatEntry> Entries(ScriptValue value)
         => [.. operations.Iterate(value).Select((item, index) => new RepeatEntry(item, index))];
-
-    private ScriptValue? KeyOf(ExpressionSyntax? key, RepeatEntry entry, BuildFrame frame, PatternSyntax? pattern, string variable)
-    {
-        if (key is null)
-        {
-            return DefaultKey(entry.Item);
-        }
-
-        IScriptScope scratch = frame.Scope.CreateChild();
-        scratch.Declare(variable, entry.Item);
-        if (pattern is not null and not BindingPatternSyntax)
-        {
-            Sync(evaluator.Bind(pattern, entry.Item, scratch));
-        }
-
-        return Evaluate(key, scratch, null, "key");
-    }
-
-    private ScriptValue? DefaultKey(ScriptValue item)
-        => item switch
-        {
-            RecordValue record when record.Type.KeyField is RecordField field => record.Get(field.Name),
-            EnumerationMember or TextValue or IntegerValue or NumberValue => item,
-            _ => null,
-        };
 }

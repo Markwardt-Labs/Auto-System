@@ -7,11 +7,12 @@ Documentation for this repository's own tooling and workflow.
 `Scripts/` holds file-based C# apps (`dotnet run Scripts/<Name>.cs`, from the root). `Support/` holds what they and the tests are built from.
 
 - `Scripts/Compositor.cs` creates the Debian trixie build root `.build/trixie` when missing and builds the compositor in it with meson and ninja.
-- `Scripts/Package.cs` builds the `auto-system` Debian package under `.build/package/`: the programs, the scripts and `Image/rootfs`.
+- `Scripts/Package.cs` builds the `auto-system` Debian package under `.build/package/`: the programs, the scripts and `Image/rootfs`. `Scripts/Package/` holds its `preinst` and `postinst`.
 - `Scripts/Benchmark.cs` boots a throwaway copy of the built image in a VM, gives its agent the API key in `AUTOSYS_BENCH_KEY` and runs the benchmark tasks there (`--provider`, `--model`, `--only`, `--dry-run`, `--budget`). It spends the key's credit.
 - `Scripts/Image.cs` builds the bootable disk image under `.build/image/` (or `--out DIR`) in resumable steps (each records itself and the script stops with code 75 after `--budget` seconds, so a long build can be driven in short runs), and with `--test` boots it headlessly in a throwaway VirtualBox VM, drives it with keys and saves screenshots to `.build/image/test/`.
 - `Scripts/Check.cs` verifies the repository: `fast` (the default: whitespace format of the changed files, build, and the tests not tagged `Slow` or `Display`), `slow` (only those) and `full` (the complete verification before reporting a change done). Tests always run under `xvfb-run`, and where `systemd` allows it in a scope of their own with a memory cap (`CTRL_CHECK_MEMORY`, 6G by default; the `Ctrl.Tests` suite peaks at about 3 GB) and no swap, so a runaway test is killed alone.
 - `Scripts/CtrlRun.cs` runs the `ctrl` runtime from source via `dotnet run`.
+- `Scripts/Logo.cs` draws the logo that the boot splash of the compositor and the Plymouth theme use.
 - `Scripts/Support/chroot-run.sh` runs a command in the build root with the repository at `/work` and a shared folder at `/run/autosys`; the compositor tests use it.
 
 ## The Live AI package

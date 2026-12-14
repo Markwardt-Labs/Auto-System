@@ -14,6 +14,11 @@ internal static class TestEnvironment
     {
         Environment.SetEnvironmentVariable("DBUS_SESSION_BUS_ADDRESS", "unix:path=/nonexistent/ctrl-test-session-bus");
         Environment.SetEnvironmentVariable("DBUS_SYSTEM_BUS_ADDRESS", "unix:path=/nonexistent/ctrl-test-system-bus");
+        if (Environment.GetEnvironmentVariable("AUTOSYS_DATA") is null)
+        {
+            Environment.SetEnvironmentVariable("AUTOSYS_DATA", Path.Combine(Path.GetTempPath(), "autosys-test-data"));
+        }
+
         string authority = Environment.GetEnvironmentVariable("XAUTHORITY") ?? string.Empty;
         if (Environment.GetEnvironmentVariable("CTRL_TEST_DISPLAY") == "1" || authority.Contains("xvfb-run", StringComparison.Ordinal))
         {

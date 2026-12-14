@@ -3,20 +3,27 @@ namespace Markwardt.AutoSystem;
 /// <summary>Where the shell keeps its files.</summary>
 public sealed record AutoSystemPaths
 {
-    /// <summary>Builds the default locations from the environment.</summary>
-    public static AutoSystemPaths FromEnvironment()
+    /// <summary>Builds the default locations from the environment. Without <c>AUTOSYS_DATA</c> the data folder is the one of the machine,
+    /// <c>/var/lib/auto-system</c>, when it exists, so that a command run by hand works on the same files as the services, and otherwise a
+    /// folder of the user's own.</summary>
+    /// <param name="read">Gets an environment variable, the process's own when null.</param>
+    /// <param name="exists">Tells whether a folder exists, asking the file system when null.</param>
+    public static AutoSystemPaths FromEnvironment(Func<string, string?>? read = null, Func<string, bool>? exists = null)
     {
+        read ??= Environment.GetEnvironmentVariable;
+        exists ??= Directory.Exists;
         string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        string data = Environment.GetEnvironmentVariable("AUTOSYS_DATA")
-            ?? Path.Combine(string.IsNullOrEmpty(local) || local == "/" ? Path.GetTempPath() : local, "auto-system");
-        string runtime = Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR") ?? "/run/auto-system";
+        string machine = "/var/lib/auto-system";
+        string data = read("AUTOSYS_DATA")
+            ?? (exists(machine) ? machine : Path.Combine(string.IsNullOrEmpty(local) || local == "/" ? Path.GetTempPath() : local, "auto-system"));
+        string runtime = read("XDG_RUNTIME_DIR") ?? "/run/auto-system";
         return new AutoSystemPaths
         {
             DataDirectory = data,
-            SetupDirectory = Environment.GetEnvironmentVariable("AUTOSYS_SETUP") ?? "/usr/share/auto-system/setup",
-            CompositorSocket = Environment.GetEnvironmentVariable("AUTOSYS_IPC_SOCKET") ?? Path.Combine(runtime, "auto-system.sock"),
+            SetupDirectory = read("AUTOSYS_SETUP") ?? "/usr/share/auto-system/setup",
+            CompositorSocket = read("AUTOSYS_IPC_SOCKET") ?? Path.Combine(runtime, "auto-system.sock"),
             RuntimeDirectory = runtime,
-            TmuxConfig = Environment.GetEnvironmentVariable("AUTOSYS_TMUX_CONF") ?? "/etc/auto-system/tmux.conf",
+            TmuxConfig = read("AUTOSYS_TMUX_CONF") ?? "/etc/auto-system/tmux.conf",
         };
     }
 

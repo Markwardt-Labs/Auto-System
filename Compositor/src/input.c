@@ -108,8 +108,9 @@ static struct view *view_at(struct server *s, double lx, double ly, struct wlr_s
 		under = walk ? walk->data : NULL;
 	}
 
-	/* Resize borders and title bars of windows above the one under the pointer. */
-	if (s->mode != MODE_OVERVIEW) {
+	/* Resize borders and title bars of windows above the one under the pointer. An X11 menu is above all of them and is
+	 * not in the list of views. */
+	if (s->mode != MODE_OVERVIEW && !(under && under->override_redirect)) {
 		struct view *c;
 		wl_list_for_each(c, &s->views, link) {
 			if (c == under) {
@@ -190,6 +191,16 @@ void input_cancel_grab(struct view *v) {
 	if (v->server->grabbed == v) {
 		stop_grab(v->server);
 	}
+}
+
+/* The releases that would end these are not acted on while locked, so nothing of them may survive into it. */
+void input_reset(struct server *s) {
+	s->super_down = false;
+	s->super_dirty = false;
+	s->esc_swallowed = false;
+	stop_grab(s);
+	wlr_seat_pointer_end_grab(s->seat);
+	wlr_seat_keyboard_end_grab(s->seat);
 }
 
 static void start_move(struct view *v) {
@@ -290,7 +301,12 @@ static void process_grab(struct server *s) {
 	view_set_box(v, left, top + th, right - left, bottom - top - th);
 }
 
+static void place_drag_icon(struct server *s) {
+	wlr_scene_node_set_position(&s->layer_drag->node, (int)s->cursor->x, (int)s->cursor->y);
+}
+
 static void process_cursor_motion(struct server *s, uint32_t time) {
+	place_drag_icon(s);
 	if (s->locked) {
 		wlr_seat_pointer_clear_focus(s->seat);
 		return;
@@ -368,6 +384,10 @@ static void snap_at_edge(struct server *s) {
 
 static void handle_button(struct server *s, uint32_t time, uint32_t button, bool pressed) {
 	if (s->locked) {
+		/* The seat counts the buttons held, so it still has to hear of one let go. */
+		if (!pressed) {
+			wlr_seat_pointer_notify_button(s->seat, time, button, WL_POINTER_BUTTON_STATE_RELEASED);
+		}
 		return;
 	}
 	if (s->region.active) {
@@ -379,9 +399,14 @@ static void handle_button(struct server *s, uint32_t time, uint32_t button, bool
 		return;
 	}
 	if (!pressed) {
+		bool dragging = s->seat->drag != NULL;
 		wlr_seat_pointer_notify_button(s->seat, time, button, WL_POINTER_BUTTON_STATE_RELEASED);
 		snap_at_edge(s);
 		stop_grab(s);
+		if (dragging) {
+			/* The drag took the pointer focus; give it back without waiting for the pointer to move. */
+			input_refocus_pointer(s);
+		}
 		return;
 	}
 	double sx, sy;
@@ -505,6 +530,10 @@ static void keyboard_handle_key(struct wl_listener *listener, void *data) {
 		return;
 	}
 	if (s->confirm.open) {
+		if (!pressed && nsyms > 0 && is_super(syms[0])) {
+			s->super_down = false;
+			assist_super_released(s);
+		}
 		if (pressed && nsyms > 0) {
 			confirm_key(s, syms[0]);
 		}
@@ -523,6 +552,7 @@ static void keyboard_handle_key(struct wl_listener *listener, void *data) {
 		} else if (!pressed && s->switcher.active && s->switcher.by_super && is_super(sym)) {
 			switcher_commit(s);
 			s->super_down = false;
+			assist_super_released(s);
 			handled = true;
 		} else if (pressed && s->super_down && sym == XKB_KEY_Escape) {
 			s->super_dirty = true;
@@ -709,6 +739,26 @@ static void seat_request_set_cursor_shape(struct wl_listener *listener, void *da
 	}
 }
 
+static void seat_request_start_drag(struct wl_listener *listener, void *data) {
+	struct server *s = wl_container_of(listener, s, request_start_drag);
+	struct wlr_seat_request_start_drag_event *event = data;
+	if (wlr_seat_validate_pointer_grab_serial(s->seat, event->origin, event->serial)) {
+		wlr_seat_start_pointer_drag(s->seat, event->drag, event->serial);
+	} else {
+		wlr_data_source_destroy(event->drag->source);
+	}
+}
+
+static void seat_start_drag(struct wl_listener *listener, void *data) {
+	struct server *s = wl_container_of(listener, s, start_drag);
+	struct wlr_drag *drag = data;
+	if (drag->icon) {
+		/* The node goes away with the icon; the layer follows the pointer. */
+		wlr_scene_drag_icon_create(s->layer_drag, drag->icon);
+		place_drag_icon(s);
+	}
+}
+
 static void constraint_destroy(struct wl_listener *listener, void *data) {
 	struct constraint *c = wl_container_of(listener, c, destroy);
 	if (c->server->active_constraint == c->constraint) {
@@ -756,6 +806,10 @@ void input_init(struct server *s) {
 	wl_signal_add(&s->seat->events.request_set_selection, &s->request_set_selection);
 	s->request_set_primary_selection.notify = seat_request_set_primary_selection;
 	wl_signal_add(&s->seat->events.request_set_primary_selection, &s->request_set_primary_selection);
+	s->request_start_drag.notify = seat_request_start_drag;
+	wl_signal_add(&s->seat->events.request_start_drag, &s->request_start_drag);
+	s->start_drag.notify = seat_start_drag;
+	wl_signal_add(&s->seat->events.start_drag, &s->start_drag);
 
 	shape_manager = wlr_cursor_shape_manager_v1_create(s->display, 1);
 	s->request_set_cursor_shape.notify = seat_request_set_cursor_shape;

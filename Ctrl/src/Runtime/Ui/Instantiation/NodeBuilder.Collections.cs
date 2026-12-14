@@ -68,7 +68,7 @@ internal sealed partial class NodeBuilder
             return function.Callable.Invoke(CallArguments.Of(entry.Item)).CompleteSynchronously();
         }
 
-        return DefaultKey(entry.Item);
+        return structures.DefaultKey(entry.Item);
     }
 
     private void BuildList(SceneNode node, NodeBehavior behavior, IReadOnlyList<NodeItemSyntax> items, Dictionary<string, ScriptItem> scripted, BuildFrame frame, ChildAssembly assembly)
@@ -88,10 +88,7 @@ internal sealed partial class NodeBuilder
             BindRow(row, item, selected, itemFrame);
             if (template is not null)
             {
-                ChildAssembly content = new(frame.Window, row);
-                Sync(Declare(template.Block.Items, itemFrame));
-                SyncVoid(AddChildren(content, template.Block.Items, itemFrame, string.Empty));
-                content.Commit();
+                BuildTemplate(row, template, itemFrame);
             }
             else
             {
@@ -181,7 +178,7 @@ internal sealed partial class NodeBuilder
         IReadOnlyList<NodeBehavior> Columns()
             => [.. assembly.Nodes.Where(child => child.Kind == SceneWidgetKind.TableColumn).Select(child => frame.Window.FindBehavior(child)).OfType<NodeBehavior>()];
 
-        RepeatSegment rows = new(graph, frame.Window, frame.Lifetime, frame.Scope, "\u0002row", "\u0002index", entry => DefaultKey(entry.Item) ?? new IntegerValue(entry.Index), item =>
+        RepeatSegment rows = new(graph, frame.Window, frame.Lifetime, frame.Scope, "\u0002row", "\u0002index", entry => structures.DefaultKey(entry.Item) ?? new IntegerValue(entry.Index), item =>
         {
             SceneNode row = new(item.Key, SceneWidgetKind.TableRow);
             item.Lifetime.Track(row);
@@ -234,10 +231,7 @@ internal sealed partial class NodeBuilder
             Alias(scope, template.Parameters.ElementAtOrDefault(0)?.Name, item.ItemCell);
             Alias(scope, template.Parameters.ElementAtOrDefault(1)?.Name, item.IndexCell);
             BuildFrame cellFrame = (column.Frame ?? itemFrame) with { Scope = scope, Lifetime = item.Lifetime, Repeated = true, RepeatKey = item.KeyValue, Window = itemFrame.Window, Path = $"{itemFrame.Path}/{cell.Key}" };
-            ChildAssembly content = new(itemFrame.Window, cell);
-            Sync(Declare(template.Block.Items, cellFrame));
-            SyncVoid(AddChildren(content, template.Block.Items, cellFrame, string.Empty));
-            content.Commit();
+            BuildTemplate(cell, template, cellFrame);
             return;
         }
 
@@ -252,6 +246,18 @@ internal sealed partial class NodeBuilder
             },
             itemFrame,
             text => () => cell.Text = ((TextValue)text).Text);
+    }
+
+    private void BuildTemplate(SceneNode owner, TemplateSyntax template, BuildFrame frame)
+    {
+        ChildAssembly content = new(frame.Window, owner);
+        foreach (SceneStyle style in Sync(Declare(template.Block.Items, frame)))
+        {
+            owner.LocalStyles.Add(style);
+        }
+
+        SyncVoid(AddChildren(content, template.Block.Items, frame, string.Empty));
+        content.Commit();
     }
 
     private void Alias(IScriptScope scope, string? name, IStateCell cell)

@@ -28,6 +28,10 @@
 
 struct server;
 struct view;
+struct deco_ref;
+
+/* Cairo cannot make a surface wider than 32767 pixels, and nothing on a screen needs even this much. */
+#define VIEW_MAX_SIZE 16384
 
 enum view_kind {
 	VIEW_XDG,
@@ -72,6 +76,7 @@ struct output_conf {
 	struct wl_list link;
 	char name[64];
 	int width, height;
+	int refresh_mhz;
 	bool has_mode;
 	int x, y;
 	bool has_pos;
@@ -80,6 +85,8 @@ struct output_conf {
 	char wallpapers[16][512];
 	int wallpaper_count;
 	int wallpaper_index;
+	/* Cleared by the user, which has to outlast a picture named in the configuration file. */
+	bool wallpaper_cleared;
 };
 
 struct config {
@@ -135,6 +142,7 @@ struct view {
 	struct wlr_scene_tree *content;
 	struct wlr_scene_buffer *deco;
 	struct wlr_xdg_toplevel_decoration_v1 *deco_obj;
+	struct deco_ref *decoration;
 
 	bool mapped;
 	bool in_list;
@@ -187,6 +195,8 @@ struct view {
 	struct wl_listener set_override_redirect;
 	struct wl_listener set_geometry;
 	struct wl_listener set_decorations;
+	/* The X11 surface tree; an xdg one goes with the view. */
+	struct wl_listener content_destroy;
 };
 
 struct keyboard {
@@ -205,6 +215,10 @@ struct ipc_client {
 	struct wl_event_source *source;
 	bool subscribed;
 	bool restricted;
+	/* No longer listening, so nothing more is sent to it. */
+	bool mute;
+	/* To be dropped by its own handler, without another request of it being handled. */
+	bool dead;
 	char *buf;
 	size_t len, cap;
 };
@@ -246,10 +260,13 @@ struct server {
 	struct wlr_scene_tree *layer_activity;
 	struct wlr_scene_tree *layer_query;
 	struct wlr_scene_tree *layer_popup;
+	struct wlr_scene_tree *layer_drag;
 	struct wlr_output_layout *output_layout;
 	struct wl_list outputs;
 	struct wl_listener new_output;
 	struct output *primary_hint;
+	/* The primary output was chosen at run time, so it is saved with the output settings. */
+	bool primary_chosen;
 
 	struct wlr_xdg_shell *xdg_shell;
 	struct wl_listener new_xdg_toplevel;
@@ -275,6 +292,8 @@ struct server {
 	struct wl_listener request_set_selection;
 	struct wl_listener request_set_primary_selection;
 	struct wl_listener request_set_cursor_shape;
+	struct wl_listener request_start_drag;
+	struct wl_listener start_drag;
 	struct wl_list keyboards;
 
 	struct wlr_pointer_constraints_v1 *constraints;
@@ -299,7 +318,7 @@ struct server {
 	enum mode desktop_back;
 
 	bool locked;
-	char lock_input[128];
+	char lock_input[1024];
 	int lock_len;
 	bool lock_wrong;
 	struct wlr_scene_buffer *lock_node;
@@ -351,6 +370,7 @@ struct server {
 	struct {
 		int fd;
 		struct wl_event_source *source;
+		struct wl_event_source *timer;
 		char *data;
 		size_t length;
 	} selection;
@@ -403,6 +423,7 @@ struct output *output_at(struct server *s, double x, double y);
 void output_box(struct output *o, struct wlr_box *box);
 void outputs_arrange(struct server *s);
 void outputs_state_load(struct server *s);
+void outputs_state_save(struct server *s);
 const char *output_configure(struct server *s, struct output *o, int width, int height, int refresh_mhz,
 		double scale, bool has_pos, int x, int y);
 const struct wlr_drm_format *render_format(struct server *s);
@@ -491,6 +512,7 @@ void input_inject_button(struct server *s, uint32_t button, bool pressed);
 void input_inject_axis(struct server *s, double dx, double dy);
 int input_keycode_from_name(const char *name);
 void input_refocus_pointer(struct server *s);
+void input_reset(struct server *s);
 
 /* typing.c */
 bool typing_type(struct server *s, const char *text, char *error, size_t error_len);
@@ -544,6 +566,7 @@ pid_t server_spawn(struct server *s, const char *command);
 void assist_init(struct server *s);
 void assist_super_pressed(struct server *s);
 bool assist_super_released(struct server *s);
+void assist_cancel(struct server *s);
 bool region_begin(struct server *s);
 void region_cancel(struct server *s);
 void region_motion(struct server *s);

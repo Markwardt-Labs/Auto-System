@@ -34,6 +34,7 @@ internal interface ITerminalSession : IAsyncDisposable
     /// Writes bytes to the program as if typed.
     /// </summary>
     /// <param name="data">The bytes.</param>
+    /// <exception cref="ScriptException">The program has not read too much of what was sent before (<c>InputOutputError</c>).</exception>
     void Write(ReadOnlyMemory<byte> data);
 
     /// <summary>
@@ -42,12 +43,14 @@ internal interface ITerminalSession : IAsyncDisposable
     /// <param name="key">The name of a <c>Key</c> member, or <see langword="null" /> when only text is typed.</param>
     /// <param name="modifiers">The held modifiers.</param>
     /// <param name="text">The text the press produced, or <see langword="null" />.</param>
+    /// <exception cref="ScriptException">The program has not read too much of what was sent before (<c>InputOutputError</c>).</exception>
     void SendKey(string? key, TerminalModifiers modifiers, string? text);
 
     /// <summary>
     /// Sends pasted text, bracketed when the program asked for it, and scrolls the view back to the bottom.
     /// </summary>
     /// <param name="text">The text.</param>
+    /// <exception cref="ScriptException">The program has not read too much of what was sent before (<c>InputOutputError</c>).</exception>
     void Paste(string text);
 
     /// <summary>
@@ -206,7 +209,7 @@ internal sealed class TerminalSession : ITerminalSession
 
     /// <inheritdoc />
     public void Write(ReadOnlyMemory<byte> data)
-        => Send(data.Span);
+        => Input(data.Span);
 
     /// <inheritdoc />
     public void SendKey(string? key, TerminalModifiers modifiers, string? text)
@@ -218,7 +221,7 @@ internal sealed class TerminalSession : ITerminalSession
             ScrollToBottom();
         }
 
-        Send(encoder.Encode(key, modifiers, text, applicationCursorKeys).Span);
+        Input(encoder.Encode(key, modifiers, text, applicationCursorKeys).Span);
     }
 
     /// <inheritdoc />
@@ -234,7 +237,7 @@ internal sealed class TerminalSession : ITerminalSession
         string payload = bracketed
             ? $"\u001b[200~{text.Replace("\u001b[201~", string.Empty, StringComparison.Ordinal)}\u001b[201~"
             : text.Replace("\r\n", "\r", StringComparison.Ordinal).Replace('\n', '\r');
-        Send(Encoding.UTF8.GetBytes(payload));
+        Input(Encoding.UTF8.GetBytes(payload));
     }
 
     /// <inheritdoc />
@@ -360,19 +363,28 @@ internal sealed class TerminalSession : ITerminalSession
         }
     }
 
-    private void Send(ReadOnlySpan<byte> data)
+    private void Input(ReadOnlySpan<byte> data)
+    {
+        if (!Send(data))
+        {
+            throw ScriptException.InputOutputError("The program is not reading its input, so this was not sent");
+        }
+    }
+
+    private bool Send(ReadOnlySpan<byte> data)
     {
         if (data.IsEmpty)
         {
-            return;
+            return true;
         }
 
         try
         {
-            process.Write(data);
+            return process.Write(data);
         }
         catch (Exception exception) when (exception is IOException or ObjectDisposedException)
         {
+            return true;
         }
     }
 

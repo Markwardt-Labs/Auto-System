@@ -5,6 +5,9 @@ set -e
 factory=/usr/share/auto-system/factory
 live=/usr/share/auto-system/System
 previous=/var/lib/auto-system/update/previous
+unmerged=/var/lib/auto-system/update/unmerged
+# Part of the system and not of the data, so that it goes back with a restored snapshot like the enabled units.
+offered=/etc/auto-system/offered-units
 
 for user in agent apps; do
 	id "$user" >/dev/null 2>&1 || useradd --create-home --shell /bin/bash --groups video,render,audio,input "$user"
@@ -15,8 +18,14 @@ mkdir -p /var/lib/systemd/linger && touch /var/lib/systemd/linger/apps
 if [ ! -d "$live" ]; then
 	cp -a "$factory" "$live"
 	chown -R agent:agent "$live"
+	rm -f "$unmerged"
 else
-	conflicts=$(/usr/libexec/auto-system/merge-scripts "$previous" "$factory" "$live" | tr '\n' ' ') || echo "The changed scripts could not be merged." >&2
+	if conflicts=$(/usr/libexec/auto-system/merge-scripts "$previous" "$factory" "$live"); then
+		rm -f "$unmerged"
+	else
+		echo "The changed scripts could not be merged." >&2
+	fi
+	conflicts=$(printf '%s' "$conflicts" | tr '\n' ' ')
 	chown -R agent:agent "$live"
 	if [ -n "$conflicts" ]; then
 		echo "Changed here and by the update, kept as they were here: $conflicts"
@@ -24,12 +33,23 @@ else
 	fi
 fi
 
-# Units are enabled when the package is first installed; what the user turned off later stays off.
 if [ -z "$2" ]; then
 	# The file belongs to plymouth's package, so it is not shipped in place.
 	cp /usr/share/auto-system/defaults/plymouthd.conf /etc/plymouth/plymouthd.conf
-	systemctl enable auto-system.service auto-system-setup-dirs.service auto-system-graphics-guard.service auto-system-console.service auto-system-script-history.service auto-system-rescue.service auto-agent.service auto-system-grow.service NetworkManager.service
 fi
+
+# Each unit is enabled once, when the package first brings it; what the user turned off later stays off.
+units="auto-system.service auto-system-setup-dirs.service auto-system-graphics-guard.service auto-system-console.service auto-system-script-history.service auto-system-rescue.service auto-agent.service auto-system-grow.service NetworkManager.service"
+if [ -n "$2" ] && [ ! -f "$offered" ]; then
+	# Versions without the record enabled these at their first install. This list never grows.
+	printf '%s\n' auto-system.service auto-system-setup-dirs.service auto-system-graphics-guard.service auto-system-console.service auto-system-script-history.service auto-system-rescue.service auto-agent.service auto-system-grow.service NetworkManager.service > "$offered"
+fi
+for unit in $units; do
+	if ! grep -qxF "$unit" "$offered" 2>/dev/null; then
+		systemctl enable "$unit"
+		echo "$unit" >> "$offered"
+	fi
+done
 if [ -d /run/systemd/system ]; then
 	systemctl daemon-reload || true
 fi

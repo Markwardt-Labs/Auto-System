@@ -58,31 +58,9 @@ internal static class Program
             signal.Cancel = true;
             stop.Cancel();
         });
-        _ = Watch(agents, notifier, stop.Token);
+        _ = new QuestionWatch(agents, notifier, TimeSpan.FromSeconds(30)).Watch(stop.Token);
         await new RemoteServer(new RemoteApi(pairing, agents), certificates).Serve(IPAddress.Any, port, actual => Console.WriteLine($"auto-remote listening on port {actual}"), stop.Token);
         return 0;
-    }
-
-    // Asking once connects to the service, so that its events arrive without a phone having asked for anything.
-    private static async Task Watch(IAgentService agents, IQuestionNotifier notifier, CancellationToken cancellation = default)
-    {
-        while (!cancellation.IsCancellationRequested)
-        {
-            try
-            {
-                await notifier.Look(await agents.Questions(cancellation), cancellation);
-            }
-            catch (Exception exception) when (exception is IOException or SocketException or AgentServiceException or HttpRequestException)
-            {
-                Console.Error.WriteLine("The questions could not be looked at: " + exception.Message);
-            }
-            catch (OperationCanceledException)
-            {
-                return;
-            }
-
-            await Task.Delay(TimeSpan.FromSeconds(30), cancellation).ContinueWith(_ => { }, TaskScheduler.Default);
-        }
     }
 
     private static async Task Tell(IQuestionNotifier notifier, IReadOnlyList<PendingQuestion> questions)

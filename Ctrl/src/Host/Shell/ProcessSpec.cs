@@ -41,7 +41,12 @@ internal sealed record ProcessSpec
     public bool Detached { get; init; }
 
     /// <summary>
-    /// Gets the most characters of each output that are kept.
+    /// Gets the most characters of each output that are kept: in all when the output is collected, and unread at one time when it is streamed, where it is also the longest a line may be.
     /// </summary>
     public long MaximumOutput { get; init; } = 16 * 1024 * 1024;
+
+    /// <summary>
+    /// Gets what is told, from any thread, that streamed output was dropped or cut; once for each time the reader falls behind.
+    /// </summary>
+    public Action<string>? Overflowed { get; init; }
 }

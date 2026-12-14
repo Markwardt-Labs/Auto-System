@@ -337,7 +337,7 @@ internal sealed partial class InstanceRun : IInstanceRun, IReloadTarget
         BuildRegistry();
         IModuleSource source = new FileModuleSource();
         Loader = new ProgramLoader(source, new ISourceParser.Factory().Create(), Registry, Operations, new ImportResolver(source, paths), paths);
-        LoadOptions = new ProgramLoadOptions { Reactive = Graph, Arguments = request.Arguments, LibraryDirectory = services.LibraryDirectory, StateStore = states, Policies = new FunctionPolicies(Scheduler, services.Clock), ProgramName = Path.GetFileNameWithoutExtension(path) };
+        LoadOptions = new ProgramLoadOptions { Reactive = Graph, Arguments = request.Arguments, LibraryDirectory = services.LibraryDirectory, StateStore = states, Policies = new FunctionPolicies(Scheduler, services.Clock), Interrupt = Scheduler, ProgramName = Path.GetFileNameWithoutExtension(path) };
         try
         {
             Program = await Loader.Load(File, LoadOptions, cancellation);
@@ -381,6 +381,7 @@ internal sealed partial class InstanceRun : IInstanceRun, IReloadTarget
         Scheduler.Failed += OnFailure;
         Scheduler.Idled += OnIdled;
         Ui.Windows.Registry.LastWindowClosed += OnLastWindowClosed;
+        Ui.Host.Lost += OnDisplayLost;
         TaskHandle startup = StartTask(async token =>
         {
             await Program.Initialize(token);
@@ -408,6 +409,9 @@ internal sealed partial class InstanceRun : IInstanceRun, IReloadTarget
         {
             RequestStop(exit.Code);
         }
+        catch (ScriptException exception) when (exception.Error.Kind.Name == "CancelledError" && Volatile.Read(ref stopping) == 1)
+        {
+        }
         catch (ScriptException exception)
         {
             RequestStop(1, exception.Error);
@@ -424,7 +428,14 @@ internal sealed partial class InstanceRun : IInstanceRun, IReloadTarget
                 watcher = new ReloadWatcher(WatchedReload, TimeSpan.FromMilliseconds(150));
                 watcher.Watch(Program.Modules.Select(module => module.Snapshot.Path));
             }
-            await Scheduler.Run(CheckIdle, cancellation);
+            // This is queued behind the first slice of Main, which may never end; whoever started the instance must not wait for that.
+            try
+            {
+                await Scheduler.Run(CheckIdle, cancellation).AsTask().WaitAsync(TimeSpan.FromSeconds(1), cancellation);
+            }
+            catch (TimeoutException)
+            {
+            }
         }
     }
 
@@ -518,10 +529,8 @@ internal sealed partial class InstanceRun : IInstanceRun, IReloadTarget
         reloader ??= new Reloader(this);
         ReloadReport report = await reloader.Reload(cancellation);
         LastReload = report;
-        if (report.Applied)
-        {
-            watcher?.Watch(Program.Modules.Select(module => module.Snapshot.Path));
-        }
+        // A rejected version may import files the running one does not, and the fix may be made in one of them.
+        watcher?.Watch(Program.Modules.Select(module => module.Snapshot.Path).Concat(report.AttemptedFiles));
 
         StatusChanged?.Invoke(Status);
         return report;
@@ -686,6 +695,19 @@ internal sealed partial class InstanceRun : IInstanceRun, IReloadTarget
     private void OnLastWindowClosed(WindowRegistryEvent closed)
         => CheckIdle();
 
+    // An instance without windows can go on; one whose windows can no longer be seen or used would only linger.
+    private void OnDisplayLost()
+    {
+        if (Ui is not { Windows.Registry.Windows.Count: > 0 })
+        {
+            return;
+        }
+
+        ErrorValue error = ScriptException.InputOutputError("The connection to the display was lost").Error;
+        Log("Error", error.Message, error);
+        RequestStop(1, error);
+    }
+
     private void CheckIdle()
     {
         if (Status != InstanceStatus.Running || KeepAlive || !Scheduler.IsIdle)
@@ -769,35 +791,35 @@ internal sealed partial class InstanceRun : IInstanceRun, IReloadTarget
         return NullValue.Instance;
     }
 
+    // Every wait here is bounded, and a slice that does not end is interrupted, so that stopping ends whatever the script does.
     private async Task StopCore()
     {
         SetStatus(InstanceStatus.Stopping);
         watchers?.Cancel();
         watcher?.Dispose();
-        try
+        using IDisposable supervision = Scheduler.Supervise(TimeSpan.FromSeconds(2), () => Log("Warning", "The script was interrupted because it ran without yielding while the instance was stopping"));
+        if (Program is not null && Program.IsInitialized)
         {
-            if (Program is not null && Program.IsInitialized)
-            {
-                await RunStopHandlers();
-            }
-
-            await Entities.Stop();
-            await stopChildren();
-            await Scheduler.Shutdown(TimeSpan.FromSeconds(2));
-            runtimeLibrary?.Dispose();
-            if (Ui is not null)
-            {
-                await Ui.Stop();
-            }
-
-            if (Context is not null)
-            {
-                await Context.Stop();
-            }
+            await StopStep("on Stop", _ => RunStopHandlers(), 10);
         }
-        catch (Exception exception) when (exception is not OutOfMemoryException)
+
+        await StopStep("timers and services", cancellation => Entities.Stop(cancellation));
+        await StopStep("child instances", _ => stopChildren(), 30);
+        await StopStep("tasks", _ => Scheduler.Shutdown(TimeSpan.FromSeconds(2)), 30);
+        await StopStep("the runtime library", _ =>
         {
-            Log("Warning", $"Stopping failed: {exception.Message}");
+            runtimeLibrary?.Dispose();
+            return ValueTask.CompletedTask;
+        });
+        if (Ui is not null)
+        {
+            Ui.Host.Lost -= OnDisplayLost;
+            await StopStep("windows", cancellation => Ui.Stop(cancellation));
+        }
+
+        if (Context is not null)
+        {
+            await StopStep("resources", _ => Context.Stop());
         }
 
         InstanceOutcome outcome;
@@ -821,6 +843,20 @@ internal sealed partial class InstanceRun : IInstanceRun, IReloadTarget
         completion.TrySetResult(outcome);
     }
 
+    private async ValueTask StopStep(string name, Func<CancellationToken, ValueTask> step, int seconds = 5)
+    {
+        TimeSpan limit = TimeSpan.FromSeconds(seconds);
+        using CancellationTokenSource expiry = new(limit);
+        try
+        {
+            await step(expiry.Token).AsTask().WaitAsync(limit);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            Log("Warning", $"Stopping {name} failed: {exception.Message}");
+        }
+    }
+
     private async ValueTask RunStopHandlers()
     {
         if (!Entities.Handlers.Has("Stop"))
@@ -828,6 +864,8 @@ internal sealed partial class InstanceRun : IInstanceRun, IReloadTarget
             return;
         }
 
+        // Code that is running now would use up the time of the handlers, or keep them from starting at all.
+        await Scheduler.Run(() => { }).AsTask().WaitAsync(TimeSpan.FromSeconds(4));
         TaskHandle handlers = StartTask(
             async token =>
             {

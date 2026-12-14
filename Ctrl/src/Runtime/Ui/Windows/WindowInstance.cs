@@ -145,6 +145,12 @@ internal interface IWindowInstance : IDisposable
     void AddShortcut(ShortcutBinding shortcut);
 
     /// <summary>
+    /// Removes a shortcut, as when the part of the tree that declared it goes away.
+    /// </summary>
+    /// <param name="shortcut">The shortcut.</param>
+    void RemoveShortcut(ShortcutBinding shortcut);
+
+    /// <summary>
     /// Shows a dismissible notice in the notice bar of the window.
     /// </summary>
     /// <param name="source">What failed.</param>
@@ -403,6 +409,15 @@ internal sealed class WindowInstance : IWindowInstance
         lock (gate)
         {
             shortcuts.Add(shortcut);
+        }
+    }
+
+    /// <inheritdoc />
+    public void RemoveShortcut(ShortcutBinding shortcut)
+    {
+        lock (gate)
+        {
+            shortcuts.Remove(shortcut);
         }
     }
 

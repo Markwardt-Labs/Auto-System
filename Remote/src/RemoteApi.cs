@@ -1,15 +1,5 @@
 namespace Markwardt.AutoSystem.Remote;
 
-/// <summary>An answer to a request of a phone.</summary>
-internal sealed record RemoteReply
-{
-    /// <summary>Gets the HTTP status.</summary>
-    public required int Status { get; init; }
-
-    /// <summary>Gets the content.</summary>
-    public required JsonNode Body { get; init; }
-}
-
 /// <summary>What a paired phone can do: see the sessions and questions, say something, answer and stop.</summary>
 internal interface IRemoteApi
 {
@@ -74,11 +64,11 @@ internal sealed class RemoteApi(IPairing pairing, IAgentService agents) : IRemot
         {
             return Error(400, exception.Message);
         }
-        catch (AgentServiceException exception)
+        catch (AgentServiceException exception) when (!exception.Disconnected)
         {
             return Error(409, exception.Message);
         }
-        catch (IOException)
+        catch (Exception exception) when (exception is IOException or AgentServiceException)
         {
             return Error(503, "The agent service cannot be reached.");
         }
@@ -100,8 +90,7 @@ internal sealed class RemoteApi(IPairing pairing, IAgentService agents) : IRemot
     private async Task<RemoteReply> History(string id, CancellationToken cancellation = default)
     {
         await agents.Open(id, cancellation);
-        JsonArray entries = [.. (await agents.History(id, 40, cancellation))
-            .Where(entry => entry.Kind is "input" or "message" or "failure")
+        JsonArray entries = [.. (await agents.Conversation(id, 40, cancellation))
             .Select(entry => (JsonNode)new JsonObject { ["kind"] = entry.Kind, ["text"] = entry.Text })];
         return Ok(new JsonObject { ["entries"] = entries });
     }

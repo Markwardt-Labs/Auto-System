@@ -13,6 +13,8 @@
 #include "server.h"
 
 #define SELECTION_LIMIT 65536
+/* A program that offers a selection may never finish writing it. */
+#define SELECTION_TIMEOUT_MS 3000
 
 static void emit_voice(struct server *s, const char *state) {
 	json_object *ev = json_object_new_object();
@@ -47,6 +49,15 @@ bool assist_super_released(struct server *s) {
 	s->voice_active = false;
 	emit_voice(s, s->super_dirty ? "cancelled" : "stopped");
 	return true;
+}
+
+void assist_cancel(struct server *s) {
+	wl_event_source_timer_update(s->voice_timer, 0);
+	if (s->voice_active) {
+		s->voice_active = false;
+		emit_voice(s, "cancelled");
+	}
+	region_cancel(s);
 }
 
 static void emit_region(struct server *s, struct output *o, const struct wlr_box *box) {
@@ -156,6 +167,7 @@ static void selection_finish(struct server *s) {
 	json_object_object_add(ev, "event", json_object_new_string("selection"));
 	json_object_object_add(ev, "text", json_object_new_string_len(s->selection.data ? s->selection.data : "", (int)s->selection.length));
 	ipc_broadcast(s, ev);
+	wl_event_source_timer_update(s->selection.timer, 0);
 	if (s->selection.source) {
 		wl_event_source_remove(s->selection.source);
 		s->selection.source = NULL;
@@ -186,6 +198,11 @@ static int selection_readable(int fd, uint32_t mask, void *data) {
 		}
 	}
 	selection_finish(s);
+	return 0;
+}
+
+static int selection_expired(void *data) {
+	selection_finish(data);
 	return 0;
 }
 
@@ -222,6 +239,7 @@ void selection_request(struct server *s) {
 	fcntl(fds[0], F_SETFL, O_NONBLOCK);
 	s->selection.fd = fds[0];
 	s->selection.source = wl_event_loop_add_fd(s->loop, fds[0], WL_EVENT_READABLE, selection_readable, s);
+	wl_event_source_timer_update(s->selection.timer, SELECTION_TIMEOUT_MS);
 	/* The source takes the writing end and closes it. */
 	if (marked) {
 		wlr_primary_selection_source_send(primary, type, fds[1]);
@@ -232,5 +250,6 @@ void selection_request(struct server *s) {
 
 void assist_init(struct server *s) {
 	s->selection.fd = -1;
+	s->selection.timer = wl_event_loop_add_timer(s->loop, selection_expired, s);
 	s->voice_timer = wl_event_loop_add_timer(s->loop, voice_held, s);
 }

@@ -32,6 +32,27 @@ internal interface IEntityHost : IDisposable
     ValueTask<EntityChanges> Swap(IScriptProgram program, CancellationToken cancellation = default);
 
     /// <summary>
+    /// Does everything of <see cref="Swap"/> that can fail, without changing what runs: evaluates the intervals, creates the new entities and gives the program's entity names their members.
+    /// </summary>
+    /// <param name="program">The new program.</param>
+    /// <param name="cancellation">Cancels the evaluation of intervals.</param>
+    /// <returns>The stage, to be given to <see cref="Commit"/> or <see cref="Discard"/>.</returns>
+    ValueTask<EntityStage> Stage(IScriptProgram program, CancellationToken cancellation = default);
+
+    /// <summary>
+    /// Puts staged entities into effect. A failure to start one is reported and does not stop the others.
+    /// </summary>
+    /// <param name="stage">The stage.</param>
+    /// <returns>What was added and removed.</returns>
+    EntityChanges Commit(EntityStage stage);
+
+    /// <summary>
+    /// Releases staged entities that will not take effect.
+    /// </summary>
+    /// <param name="stage">The stage.</param>
+    void Discard(EntityStage stage);
+
+    /// <summary>
     /// Finds a live entity by name.
     /// </summary>
     /// <param name="name">The entity name.</param>
@@ -101,86 +122,143 @@ internal sealed class EntityHost(IEntityContext context) : IEntityHost
 
     /// <inheritdoc />
     public async ValueTask<EntityChanges> Swap(IScriptProgram program, CancellationToken cancellation = default)
+        => Commit(await Stage(program, cancellation));
+
+    /// <inheritdoc />
+    public async ValueTask<EntityStage> Stage(IScriptProgram program, CancellationToken cancellation = default)
     {
-        Handlers.Load(program);
         Dictionary<string, Definition> incoming = program.Definitions.Where(definition => definition is TimerDefinition or ServiceDefinition or TrayDefinition).GroupBy(definition => definition.Name).ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
+        if (incoming.Values.Count(definition => definition is TimerDefinition) > maximumTimers)
+        {
+            throw ScriptException.ValueError($"An instance may have at most {maximumTimers} timers");
+        }
+
+        EntityStage stage = new() { Program = program, Definitions = incoming };
+        try
+        {
+            foreach (Definition definition in incoming.Values)
+            {
+                IEntityRuntime? existing = Find(definition.Name) is { } found && found.Kind == definition.KindName ? found : null;
+                switch (definition)
+                {
+                    case TimerDefinition timer:
+                        TimeSpan interval = await Interval(program, timer, cancellation);
+                        if (existing is not TimerEntity running || running.Interval != interval || running.Definition.Syntax.Mode != timer.Syntax.Mode)
+                        {
+                            stage.Created[timer.Name] = new TimerEntity(context, timer, interval, name => Current(timers, name));
+                        }
+
+                        break;
+                    case ServiceDefinition service when existing is null:
+                        stage.Created[service.Name] = new ServiceEntity(context, service, await RestartDelay(program, service, cancellation), name => Current(services, name));
+                        break;
+                    case TrayDefinition tray:
+                        stage.Created[tray.Name] = new TrayEntity(context, tray);
+                        break;
+                }
+            }
+        }
+        catch
+        {
+            Discard(stage);
+            throw;
+        }
+
+        AttachMembers(program, stage.Created);
+        return stage;
+    }
+
+    /// <inheritdoc />
+    public EntityChanges Commit(EntityStage stage)
+    {
+        Handlers.Load(stage.Program);
         List<string> added = [];
         List<string> removed = [];
         foreach (IEntityRuntime entity in Snapshot())
         {
-            if (!incoming.TryGetValue(entity.Name, out Definition? next) || next.KindName != entity.Kind)
+            if (!stage.Definitions.TryGetValue(entity.Name, out Definition? next) || next.KindName != entity.Kind)
             {
                 removed.Add($"{entity.Kind} {entity.Name}");
                 Remove(entity);
             }
         }
 
-        foreach (Definition definition in incoming.Values)
+        foreach (Definition definition in stage.Definitions.Values)
         {
-            IEntityRuntime? existing = Find(definition.Name);
-            switch (definition)
+            if (!stage.Created.Remove(definition.Name, out IEntityRuntime? created))
             {
-                case TimerDefinition timer:
-                    TimeSpan interval = await Interval(program, timer, cancellation);
-                    lock (gate)
+                lock (gate)
+                {
+                    if (definition is TimerDefinition timer)
                     {
                         timers[timer.Name] = timer;
                     }
-
-                    if (existing is TimerEntity running && (running.Interval != interval || running.Definition.Syntax.Mode != timer.Syntax.Mode))
-                    {
-                        bool wasRunning = running.IsRunning;
-                        Remove(running);
-                        TimerEntity replacement = new(context, timer, interval, name => Current(timers, name));
-                        Register(replacement, timer, timers);
-                        if (wasRunning)
-                        {
-                            replacement.Controller.Start();
-                        }
-                    }
-                    else if (existing is null)
-                    {
-                        TimerEntity created = new(context, timer, interval, name => Current(timers, name));
-                        Register(created, timer, timers);
-                        added.Add($"Timer {timer.Name}");
-                        created.Launch();
-                    }
-
-                    break;
-                case ServiceDefinition service:
-                    lock (gate)
+                    else if (definition is ServiceDefinition service)
                     {
                         services[service.Name] = service;
                     }
+                }
 
-                    if (existing is null)
-                    {
-                        ServiceEntity created = new(context, service, await RestartDelay(program, service, cancellation), name => Current(services, name));
-                        Register(created, service, services);
-                        added.Add($"Service {service.Name}");
-                        created.Launch();
-                    }
+                continue;
+            }
 
+            IEntityRuntime? replaced = Find(definition.Name);
+            bool wasRunning = replaced?.IsRunning == true;
+            if (replaced is not null)
+            {
+                Remove(replaced);
+            }
+            else
+            {
+                added.Add($"{definition.KindName} {definition.Name}");
+            }
+
+            switch (definition)
+            {
+                case TimerDefinition timer:
+                    Register(created, timer, timers);
                     break;
-                case TrayDefinition tray:
-                    if (existing is TrayEntity old)
-                    {
-                        Remove(old);
-                    }
-                    else
-                    {
-                        added.Add($"Tray {tray.Name}");
-                    }
-
-                    TrayEntity replacementTray = new(context, tray);
-                    Register(replacementTray, tray, null);
-                    replacementTray.Launch();
+                case ServiceDefinition service:
+                    Register(created, service, services);
                     break;
+                default:
+                    Register<Definition>(created, definition, null);
+                    break;
+            }
+
+            try
+            {
+                if (created is TimerEntity replacement && replaced is not null)
+                {
+                    if (wasRunning)
+                    {
+                        replacement.Controller.Start();
+                    }
+                }
+                else
+                {
+                    created.Launch();
+                }
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException)
+            {
+                context.ReportError($"{definition.KindName} {definition.Name}", exception);
             }
         }
 
-        AttachMembers(program);
+        AttachMembers(stage.Program);
         return new EntityChanges { Added = added, Removed = removed };
+    }
+
+    /// <inheritdoc />
+    public void Discard(EntityStage stage)
+    {
+        foreach (IEntityRuntime entity in stage.Created.Values)
+        {
+            entity.Dispose();
+        }
+
+        stage.Created.Clear();
     }
 
     /// <inheritdoc />
@@ -266,13 +344,13 @@ internal sealed class EntityHost(IEntityContext context) : IEntityHost
         entity.Dispose();
     }
 
-    private void AttachMembers(IScriptProgram program)
+    private void AttachMembers(IScriptProgram program, IReadOnlyDictionary<string, IEntityRuntime>? staged = null)
     {
         foreach (Definition definition in program.Definitions)
         {
             if (definition is TimerDefinition or ServiceDefinition or TrayDefinition && definition.Scope.FindLocal(definition.Name)?.Read() is EntityValue entity)
             {
-                entity.Members = new EntityProxy(this, definition.KindName, definition.Name);
+                entity.Members = new EntityProxy(this, definition.KindName, definition.Name, staged);
             }
         }
     }

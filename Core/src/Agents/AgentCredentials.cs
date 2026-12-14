@@ -41,9 +41,11 @@ public sealed class AgentCredentials(IAgentSettingsStore store) : IAgentCredenti
             return test.Error ?? "The key did not work.";
         }
 
-        AgentSettings settings = await store.Load(cancellation);
-        settings.ApiKeys[provider.Id] = apiKey;
-        await store.Save(settings, cancellation);
+        await store.Update(settings =>
+        {
+            settings.ApiKeys[provider.Id] = apiKey;
+            return true;
+        }, cancellation);
         return null;
     }
 }

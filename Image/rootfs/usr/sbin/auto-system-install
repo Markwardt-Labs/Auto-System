@@ -64,8 +64,14 @@ mount -o subvol=@log "${part}2" "$work/var/log"
 echo "Copying the system..."
 # -x keeps to one subvolume at a time, which leaves out what is mounted: the other disks, /proc and the like.
 for folder in / /home/ /var/lib/auto-system/ /var/log/; do
+	# Excludes are relative to the folder being copied.
+	case $folder in
+		/) set -- --exclude='/boot/efi/*' --exclude='/var/log/journal/*' --exclude='/.snapshots/*' ;;
+		/var/log/) set -- --exclude='/journal/*' ;;
+		*) set -- ;;
+	esac
 	# The system is in use while it is copied: files that are gone before their turn (24) are no failure.
-	rsync -aHAXx --exclude='/boot/efi/*' --exclude='/var/log/journal/*' --exclude='/.snapshots/*' "$folder" "$work$folder" || [ $? = 24 ] || fail "The files could not be copied."
+	rsync -aHAXx "$@" "$folder" "$work$folder" || [ $? = 24 ] || fail "The files could not be copied."
 done
 
 mkdir -p "$work/boot/efi" "$work/.snapshots"

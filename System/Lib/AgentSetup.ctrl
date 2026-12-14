@@ -71,9 +71,21 @@ component AgentSetupPage(flow: Text, onFinished: Function()? = null)
       formFor = ""
       finishedRaised = false
 
-  function Watch()
-    for snapshot in Setup.Events(flow)
-      Apply(snapshot)
+  // The page stays when it is given another flow, so what was typed and shown for the last one is dropped.
+  function Watch(watched: Text)
+    apiKeyMode = false
+    apiKey = ""
+    loginCode = ""
+    formFor = ""
+    formError = null
+    finishedRaised = false
+    for snapshot in Setup.Events(watched)
+      try
+        Apply(snapshot)
+      catch failure
+        // Such as a model list that cannot be read offline: the next change tries again.
+        formFor = ""
+        formError = failure.Message
 
   function ShowSettings(model: ModelInfo, values: Map)
     constant defaults = Providers.DefaultSettings(setup.providerId, model.Id)
@@ -125,7 +137,7 @@ component AgentSetupPage(flow: Text, onFinished: Function()? = null)
     if loginCode.Trim() != "" then Setup.SubmitCode(flow, loginCode)
 
   effect
-    constant task = Task.Start(Watch)
+    constant task = Task.Start(Watch, flow)
     OnCleanup(() => task.Cancel())
 
   Column

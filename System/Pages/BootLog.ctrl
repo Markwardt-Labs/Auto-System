@@ -1,0 +1,46 @@
+/// The log of the system, for looking into a start that went wrong: its warnings and errors, or everything, of this boot or the one before.
+///
+/// onClose: called by the Close button and Escape
+component BootLogPage(onClose: Function())
+  state isEverything = false
+  state isPrevious = false
+  state log = "Reading..."
+
+  function Load(everything: Condition, previousBoot: Condition)
+    try
+      constant lines = Boot.Log(everything, previousBoot)
+      log = if lines == "" then "Nothing to show." else lines
+    catch failure
+      log = failure.Message
+    LogScroller.ScrollTo(0, 100000000)
+
+  effect
+    constant task = Task.Start(Load, isEverything, isPrevious)
+    OnCleanup(() => task.Cancel())
+
+  Column
+    shortcut .Escape => onClose()
+    Grow: 1
+
+    Row
+      Padding: 8
+      Gap: 12
+      Align: .Center
+      Background: Theme.Surface
+      Text "Boot log"
+        Grow: 1
+        FontWeight: .SemiBold
+      Switch "Everything"
+        Checked <=> isEverything
+      Switch "Previous boot"
+        Checked <=> isPrevious
+      Button "Close" => onClose()
+
+    ScrollView
+      Name: LogScroller
+      Grow: 1
+      Text(log)
+        Padding: 12
+        Font: Theme.MonospaceFont
+        FontSize: 12
+        Selectable: true

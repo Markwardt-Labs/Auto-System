@@ -24,6 +24,11 @@ internal sealed partial class ModuleChecker
     /// <param name="context">What the item belongs to.</param>
     private void VisitNodeItem(NodeItemSyntax item, NodeContext context)
     {
+        if (context.InTray || context.Owner == NodeOwner.Tray)
+        {
+            CheckTrayItem(item, context);
+        }
+
         switch (item)
         {
             case PropertyItemSyntax property:
@@ -59,7 +64,8 @@ internal sealed partial class ModuleChecker
                 VisitPart(part.Name, TextSpan(part.Span.Start.Offset, part.Name.Length), part.Items, context);
                 break;
             case TemplateSyntax template:
-                VisitTemplate(template, context);
+                CheckTemplatePlacement(template, context);
+                VisitTemplate(template);
                 break;
             case NodeElementSyntax element:
                 VisitElement(element, context);
@@ -95,9 +101,20 @@ internal sealed partial class ModuleChecker
     /// <param name="context">What the block belongs to.</param>
     private void VisitNodeBlock(NodeBlockSyntax block, NodeContext context)
     {
+        NodeContext inner = context with { InBlock = true };
         Push();
         HoistBody(block.Items);
-        VisitNodeItems(block.Items, context);
+        foreach (NodeItemSyntax item in block.Items)
+        {
+            bool misplaced = ReportMisplaced(item, context, "applies to a node, and an 'if', 'for' or 'match' block holds only nodes, shortcuts and declarations", "write it in the body of a node, and let an inline 'if' choose the value, such as Enabled: if busy then false else true");
+
+            // A stray part block has no widget to be checked against.
+            if (!misplaced || item is not NodeElementSyntax)
+            {
+                VisitNodeItem(item, inner);
+            }
+        }
+
         Pop();
     }
 
@@ -246,13 +263,21 @@ internal sealed partial class ModuleChecker
     /// Checks an item or cell template.
     /// </summary>
     /// <param name="template">The template.</param>
-    /// <param name="context">The context of the widget that holds it.</param>
-    private void VisitTemplate(TemplateSyntax template, NodeContext context)
+    private void VisitTemplate(TemplateSyntax template)
     {
         Push();
         DeclareHandlerParameters(template.Parameters);
         HoistBody(template.Block.Items);
-        VisitNodeItems(template.Block.Items, context with { Owner = NodeOwner.Element, Widget = null, Lenient = true, Component = null });
+        NodeContext inner = new(NodeOwner.Element, null, null) { Lenient = true };
+        foreach (NodeItemSyntax item in template.Block.Items)
+        {
+            bool misplaced = ReportMisplaced(item, inner, "applies to a node, and a template holds only the nodes of a row or cell", "write it on a node inside the template, such as a Row", true);
+            if (!misplaced || item is not NodeElementSyntax)
+            {
+                VisitNodeItem(item, inner);
+            }
+        }
+
         Pop();
     }
 
@@ -418,6 +443,12 @@ internal sealed partial class ModuleChecker
         if (element.DefaultEvent is { } statement)
         {
             VisitDefaultEvent(element, statement, context, widget);
+        }
+
+        context = context with { InTray = parent.InTray || parent.Owner == NodeOwner.Tray };
+        if (widget is not null)
+        {
+            CheckRepeatedTemplates(element, widget);
         }
 
         Push();
@@ -628,5 +659,9 @@ internal sealed partial class ModuleChecker
     private sealed record NodeContext(NodeOwner Owner, WidgetInfo? Widget, string? Name, Symbol? Component = null)
     {
         public bool Lenient { get; init; }
+
+        public bool InBlock { get; init; }
+
+        public bool InTray { get; init; }
     }
 }

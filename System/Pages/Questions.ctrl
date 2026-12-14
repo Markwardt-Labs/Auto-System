@@ -12,7 +12,11 @@ component QuestionsPage(onAsked: Function(Text)? = null)
 
   function Watch()
     for change in Questions.Changes()
+      constant previous = pending.First()?.Id
       pending = change.pending.Select(map => QuestionInfo.FromMap(map))
+      // What was half typed belongs to the question that was showing.
+      if pending.First()?.Id != previous
+        answer = ""
       if change.asked != null
         onAsked?.(change.asked.text)
 
@@ -21,6 +25,10 @@ component QuestionsPage(onAsked: Function(Text)? = null)
     OnCleanup(() => task.Cancel())
 
   if pending.Length > 0
+    effect
+      constant shown = pending.First()?.Id
+      AnswerInput.Focus()
+
     Kit.Card
       Width: 520
       Text "The agent asks"

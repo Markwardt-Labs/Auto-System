@@ -173,6 +173,17 @@ public sealed class TerminalSessionTests : IAsyncLifetime
     }
 
     [Fact]
+    public void InputThatCannotBeQueuedIsAnError()
+    {
+        process.Full = true;
+
+        ScriptException failure = Assert.Throws<ScriptException>(() => session.Paste("text"));
+
+        Assert.Equal("InputOutputError", failure.Error.Kind.Name);
+        Assert.Throws<ScriptException>(() => session.SendKey("Enter", TerminalModifiers.None, null));
+    }
+
+    [Fact]
     public async Task PasteIsBracketedOnlyWhenTheProgramAsked()
     {
         session.Paste("a\nb\r\nc");

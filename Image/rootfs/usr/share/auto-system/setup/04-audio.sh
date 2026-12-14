@@ -4,7 +4,7 @@
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
 echo "@progress 5 Installing PipeWire"
-apt-get install -y --no-install-recommends pipewire pipewire-pulse pipewire-alsa wireplumber libspa-0.2-bluetooth
+apt-get -o DPkg::Lock::Timeout=600 install -y --no-install-recommends pipewire pipewire-pulse pipewire-alsa wireplumber libspa-0.2-bluetooth
 echo "@progress 65 Starting sound for the apps user"
 systemctl --global enable pipewire.socket pipewire-pulse.socket wireplumber.service
 loginctl enable-linger apps

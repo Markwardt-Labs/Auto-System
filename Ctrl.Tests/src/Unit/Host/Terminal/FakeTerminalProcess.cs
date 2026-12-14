@@ -94,12 +94,21 @@ internal sealed class FakeTerminalProcess : ITerminalProcess
         exit.TrySetResult(code);
     }
 
-    public void Write(ReadOnlySpan<byte> data)
+    public bool Full { get; set; }
+
+    public bool Write(ReadOnlySpan<byte> data)
     {
+        if (Full)
+        {
+            return false;
+        }
+
         lock (written)
         {
             written.AddRange(data.ToArray());
         }
+
+        return true;
     }
 
     public void Resize(int columns, int rows)

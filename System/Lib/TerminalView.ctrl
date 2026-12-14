@@ -3,7 +3,13 @@
 /// fontSize: the font size in pixels, which with the font decides the cell size and so how many columns and rows fit
 /// padding: the margin around the grid
 /// scrollLines: how many lines one wheel step scrolls
-component TerminalView(session: TerminalSession, fontSize = 14, padding = 4, scrollLines = 3)
+/// hasFocus: takes the keyboard when it appears and each time this becomes true
+component TerminalView(
+  session: TerminalSession,
+  fontSize = 14,
+  padding = 4,
+  scrollLines = 3,
+  hasFocus: Condition = false)
   state version = 0
   state focused = false
   state composing = ""
@@ -33,6 +39,11 @@ component TerminalView(session: TerminalSession, fontSize = 14, padding = 4, scr
     "BracketRight"]
   // Draw may not assign, so it leaves what it measured in this map (updated in place, never a state) for the pump and the pointer handlers
   constant measured = Map(columns: 0, rows: 0, cellWidth: 8.0, cellHeight: 17.5)
+
+  effect
+    constant shown = session
+    if hasFocus
+      TerminalSurface.Focus()
 
   effect
     constant target = session
@@ -167,6 +178,9 @@ component TerminalView(session: TerminalSession, fontSize = 14, padding = 4, scr
     Grow: 1
     Focusable: true
     Cursor: .Text
+
+    // Escape belongs to the program in the terminal, not to what surrounds it.
+    shortcut .Escape => session.SendKey(Key.Escape)
 
     on Draw(canvas)
       constant tick = version

@@ -22,7 +22,9 @@ internal interface ISystemWatch
 }
 
 /// <inheritdoc />
-internal sealed class SystemWatch(IProcessRunner runner) : ISystemWatch
+/// <param name="runner">Runs programs.</param>
+/// <param name="disks">The folder where the system lists the drives.</param>
+internal sealed class SystemWatch(IProcessRunner runner, string disks = "/dev/disk") : ISystemWatch
 {
     /// <inheritdoc />
     public string BootId
@@ -58,11 +60,11 @@ internal sealed class SystemWatch(IProcessRunner runner) : ISystemWatch
     public IReadOnlyList<string> Drives()
     {
         List<string> found = [];
-        foreach (string folder in (string[])["/dev/disk/by-label", "/dev/disk/by-uuid"])
+        foreach (string folder in (string[])[Path.Combine(disks, "by-label"), Path.Combine(disks, "by-uuid")])
         {
             if (Directory.Exists(folder))
             {
-                found.AddRange(Directory.GetFileSystemEntries(folder).Select(Path.GetFileName).OfType<string>());
+                found.AddRange(Directory.GetFileSystemEntries(folder).Select(Path.GetFileName).OfType<string>().Select(Unescape));
             }
         }
 
@@ -83,8 +85,10 @@ internal sealed class SystemWatch(IProcessRunner runner) : ISystemWatch
             if (Directory.Exists(path))
             {
                 FileSystemInfo[] entries = new DirectoryInfo(path).GetFileSystemInfos();
-                long newest = entries.Length == 0 ? 0 : entries.Max(entry => entry.LastWriteTimeUtc.Ticks);
-                return $"{newest}:{entries.Length}";
+                string listing = string.Join('\0', entries
+                    .OrderBy(entry => entry.Name, StringComparer.Ordinal)
+                    .Select(entry => $"{entry.Name}\0{entry.LastWriteTimeUtc.Ticks}\0{(entry is FileInfo file ? file.Length : 0)}"));
+                return $"{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(listing)))}:{entries.Length}";
             }
 
             return "missing";
@@ -94,4 +98,8 @@ internal sealed class SystemWatch(IProcessRunner runner) : ISystemWatch
             return "unreadable";
         }
     }
+
+    // udev writes what a file name should not hold, such as a space, as \x20.
+    private string Unescape(string name)
+        => Regex.Replace(name, @"\\x([0-9a-fA-F]{2})", match => ((char)Convert.ToByte(match.Groups[1].Value, 16)).ToString());
 }

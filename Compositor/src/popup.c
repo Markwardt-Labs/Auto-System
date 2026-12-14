@@ -380,9 +380,15 @@ static void draw_lock(struct server *s) {
 		set_rgb(cr, s->lock_wrong ? 0xc74e39 : 0x007acc, 1.0);
 		cairo_set_line_width(cr, 1.5);
 		cairo_stroke(cr);
-		char dots[160] = {0};
-		for (int i = 0; i < s->lock_len && i < 40; i++) {
-			strcat(dots, "\xe2\x80\xa2 ");
+		/* Forty dots of four bytes each and the end of the text. */
+		char dots[40 * 4 + 1] = {0};
+		int shown = 0;
+		for (int i = 0; i < s->lock_len && shown < 40; i++) {
+			/* One dot for each character, however many bytes it takes. */
+			if ((s->lock_input[i] & 0xc0) != 0x80) {
+				strcat(dots, "\xe2\x80\xa2 ");
+				shown++;
+			}
 		}
 		text(cr, dots, "DejaVu Sans 14", 0xffffff, 70, 148, w - 140, 1, true);
 		text(cr, s->lock_wrong ? "Wrong password" : "Type your password and press Enter", "DejaVu Sans 10", s->lock_wrong ? 0xe0705c : 0xaaaaaa, 0, 198, w, 1, true);
@@ -417,6 +423,8 @@ void lock_begin(struct server *s) {
 	}
 	switcher_cancel(s);
 	confirm_close(s);
+	assist_cancel(s);
+	input_reset(s);
 	s->query_open = false;
 	s->locked = true;
 	s->lock_len = 0;
@@ -464,10 +472,12 @@ void lock_key(struct server *s, uint32_t sym, const char *utf8) {
 		s->lock_wrong = true;
 		wl_event_source_timer_update(s->lock_timer, 2000);
 	} else if (sym == XKB_KEY_BackSpace) {
-		if (s->lock_len > 0) {
-			s->lock_input[--s->lock_len] = 0;
-			while (s->lock_len > 0 && (s->lock_input[s->lock_len] & 0xc0) == 0x80) {
-				s->lock_input[--s->lock_len] = 0;
+		/* A whole UTF-8 character: its continuation bytes and then the byte that leads them. */
+		while (s->lock_len > 0) {
+			unsigned char removed = (unsigned char)s->lock_input[--s->lock_len];
+			s->lock_input[s->lock_len] = 0;
+			if ((removed & 0xc0) != 0x80) {
+				break;
 			}
 		}
 	} else if (sym == XKB_KEY_Escape) {

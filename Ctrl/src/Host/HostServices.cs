@@ -123,7 +123,7 @@ internal sealed class HostServices : IHostServices
         [
             new FileSystemLibrary(Accessor, files),
             new FileDataLibrary(Accessor, files, json, new YamlFormat(), new TomlFormat(), new CsvFormat(), new XmlFormat()),
-            new ProcessLibrary(Accessor, Runner),
+            new ProcessLibrary(Accessor, Runner, Log, clock),
             new HttpLibrary(Accessor, new HttpFetcher(), json),
             new DatabaseLibrary(Accessor, new DatabaseFactory()),
             new DataStoreLibrary(Accessor, StoreAccess, keys),

@@ -20,6 +20,7 @@ internal sealed class SdlPlatform : IPlatform
         }
 
         Dialogs = new SdlDialogs();
+        waylandDisplay = SDL3.SDL.GetPointerProperty(SDL3.SDL.GetGlobalProperties(), SDL3.SDL.Props.GlobalVideoWaylandWLDisplayPointer, 0);
     }
 
     private readonly Dictionary<uint, SdlPlatformWindow> windows = [];
@@ -28,13 +29,20 @@ internal sealed class SdlPlatform : IPlatform
 
     private readonly ISdlCursors cursors = new SdlCursors();
 
+    // Zero on X11, where Xlib itself ends the process when the server goes away.
+    private readonly nint waylandDisplay;
+
     private bool disposed;
+    private bool lost;
 
     /// <inheritdoc />
     public string Name => $"SDL3 ({SDL3.SDL.GetCurrentVideoDriver()})";
 
     /// <inheritdoc />
     public bool IsHeadless => false;
+
+    /// <inheritdoc />
+    public bool IsLost => lost;
 
     /// <inheritdoc />
     public double NowMilliseconds => SDL3.SDL.GetTicksNS() / 1_000_000.0;
@@ -71,6 +79,11 @@ internal sealed class SdlPlatform : IPlatform
     /// <inheritdoc />
     public IPlatformWindow CreateWindow(PlatformWindowOptions options)
     {
+        if (lost)
+        {
+            throw new PlatformUnavailableException("The connection to the display was lost");
+        }
+
         SdlPlatformWindow window = new(this, keyMap, cursors, options);
         windows[window.Id] = window;
         return window;
@@ -79,6 +92,12 @@ internal sealed class SdlPlatform : IPlatform
     /// <inheritdoc />
     public int PumpEvents(int timeoutMilliseconds = 0)
     {
+        // A lost Wayland connection stays readable, so waiting on it returns at once forever and would keep a core busy.
+        if (lost)
+        {
+            return 0;
+        }
+
         int count = 0;
         SDL3.SDL.Event sdlEvent;
         bool any = timeoutMilliseconds > 0 ? SDL3.SDL.WaitEventTimeout(out sdlEvent, timeoutMilliseconds) : SDL3.SDL.PollEvent(out sdlEvent);
@@ -92,6 +111,7 @@ internal sealed class SdlPlatform : IPlatform
             any = SDL3.SDL.PollEvent(out sdlEvent);
         }
 
+        lost = waylandDisplay != 0 && WaylandError(waylandDisplay) != 0;
         return count;
     }
 
@@ -120,6 +140,9 @@ internal sealed class SdlPlatform : IPlatform
         cursors.Dispose();
         SDL3.SDL.Quit();
     }
+
+    [DllImport("libwayland-client.so.0", EntryPoint = "wl_display_get_error")]
+    private static extern int WaylandError(nint display);
 
     /// <summary>
     /// Forgets a closed window.

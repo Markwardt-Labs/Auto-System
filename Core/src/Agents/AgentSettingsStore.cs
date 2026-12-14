@@ -11,6 +11,12 @@ public interface IAgentSettingsStore
     /// <param name="settings">The settings.</param>
     /// <param name="cancellation">Cancels the save.</param>
     Task Save(AgentSettings settings, CancellationToken cancellation = default);
+
+    /// <summary>Changes the settings while no other program changes them.</summary>
+    /// <param name="change">Changes the loaded settings and tells whether they have to be written.</param>
+    /// <param name="cancellation">Cancels the change.</param>
+    /// <returns>Whether the settings were written.</returns>
+    Task<bool> Update(Func<AgentSettings, bool> change, CancellationToken cancellation = default);
 }
 
 /// <inheritdoc />
@@ -25,4 +31,8 @@ public sealed class AgentSettingsStore(AutoSystemPaths paths) : IAgentSettingsSt
     /// <inheritdoc />
     public Task Save(AgentSettings settings, CancellationToken cancellation = default)
         => store.Save(settings, cancellation);
+
+    /// <inheritdoc />
+    public Task<bool> Update(Func<AgentSettings, bool> change, CancellationToken cancellation = default)
+        => store.Update(change, cancellation);
 }

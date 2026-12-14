@@ -10,6 +10,10 @@ public interface IAgentExtensions
     /// <summary>Gets the added tools.</summary>
     /// <param name="cancellation">Cancels the call.</param>
     Task<IReadOnlyList<PromptTool>> Tools(CancellationToken cancellation = default);
+
+    /// <summary>Gets a text that is different after any change of the added instructions or tools.</summary>
+    /// <param name="cancellation">Cancels the call.</param>
+    Task<string> Stamp(CancellationToken cancellation = default);
 }
 
 /// <inheritdoc />
@@ -56,6 +60,26 @@ public sealed partial class AgentExtensions(AutoSystemPaths paths, IProcessRunne
         }
 
         return tools;
+    }
+
+    /// <inheritdoc />
+    public async Task<string> Stamp(CancellationToken cancellation = default)
+    {
+        StringBuilder stamp = new(await Instructions(cancellation));
+        string directory = Path.Combine(paths.ExtensionDirectory, "tools");
+        foreach (string file in Directory.Exists(directory) ? Directory.GetFiles(directory, "*.json").Order(StringComparer.Ordinal) : Enumerable.Empty<string>())
+        {
+            try
+            {
+                stamp.Append('\0').Append(file).Append('\0').Append(await File.ReadAllTextAsync(file, cancellation));
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                stamp.Append('\0').Append(file);
+            }
+        }
+
+        return stamp.ToString();
     }
 
     [GeneratedRegex("^custom_[A-Za-z0-9_-]{1,57}$")]

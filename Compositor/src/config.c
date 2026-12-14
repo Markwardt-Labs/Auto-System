@@ -88,9 +88,11 @@ static void apply_output_key(struct config *c, const char *key, const char *valu
 	const char *prop = dot + 1;
 	if (!strcmp(prop, "mode")) {
 		int w, h;
-		if (sscanf(value, "%dx%d", &w, &h) == 2) {
+		double refresh = 0;
+		if (sscanf(value, "%dx%d@%lf", &w, &h, &refresh) >= 2) {
 			o->width = w;
 			o->height = h;
+			o->refresh_mhz = refresh > 0 ? (int)(refresh * 1000 + 0.5) : 0;
 			o->has_mode = true;
 		}
 	} else if (!strcmp(prop, "pos")) {

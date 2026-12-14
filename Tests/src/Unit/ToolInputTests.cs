@@ -24,11 +24,11 @@ public sealed class ToolInputTests
     public async Task ACallWithOnlyWhatItNeedsIsCarriedOut()
     {
         Mock<IAgentBrowser> browser = new();
-        browser.Setup(b => b.Tabs(It.IsAny<CancellationToken>())).ReturnsAsync("1. about:blank");
+        browser.Setup(b => b.Tabs("s1", It.IsAny<CancellationToken>())).ReturnsAsync("1. about:blank");
 
         PromptTool tool = new BrowserTools(browser.Object).Create("s1").Single();
         await tool.Handler(JsonDocument.Parse("""{"action":"tabs"}""").RootElement, default);
 
-        browser.Verify(b => b.Tabs(It.IsAny<CancellationToken>()));
+        browser.Verify(b => b.Tabs("s1", It.IsAny<CancellationToken>()));
     }
 }

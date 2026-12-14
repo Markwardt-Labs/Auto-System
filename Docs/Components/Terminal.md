@@ -4,7 +4,9 @@ A script gets a terminal in two layers: the host library (`Terminal.Open`, a `Te
 
 ## Session
 
-A session owns a `Terminal.Pty` connection and a `Terminal.Emulation` emulator (5000 lines of history). The emulator is single threaded, so one lock guards it. A background reader copies the output stream into the emulator and bumps a version counter on every chunk. A supervisor task waits for the process to exit, records the exit code, then gives the reader a short grace period to drain the last output before `IsRunning` turns false. Replies the emulator wants to send (cursor position reports and similar) are queued while the lock is held and written to the pseudo-terminal after it is released, so a slow program cannot block the reader.
+A session owns a `Terminal.Pty` connection and a `Terminal.Emulation` emulator (5000 lines of history). The emulator is single threaded, so one lock guards it. A background reader copies the output stream into the emulator and bumps a version counter on every chunk. A supervisor task waits for the process to exit, records the exit code, then gives the reader a short grace period to drain the last output before `IsRunning` turns false. Replies the emulator wants to send (cursor position reports and similar) are collected while the lock is held and sent after it is released.
+
+Writing to a pseudo-terminal blocks while the program does not read, so nothing writes to it directly: script input and emulator replies go into one bounded queue that a dedicated thread drains. Otherwise a large paste to a busy program would freeze the instance, and a reply could deadlock the reader against a program that is itself blocked writing output.
 
 `Wait` compares the version a caller last observed with the current one, so a change that happens between two calls is never lost, and the first call always sees a difference. Exit and `Close` wake waiters without bumping the version, which is why `Wait` returns `false` then and a view loop can stop on `IsRunning`.
 

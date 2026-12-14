@@ -143,4 +143,37 @@ public sealed class BrowserTests
         Assert.Equal(2, attempts);
         Assert.True(provisioner.IsInstalled);
     }
+
+    [Fact]
+    public async Task CheckingNowStillWorksAfterManyPolls()
+    {
+        bool installed = false;
+        bool online = false;
+        int attempts = 0;
+        Mock<IBrowserInstaller> installer = new();
+        installer.SetupGet(i => i.IsInstalled).Returns(() => installed);
+        installer.Setup(i => i.Install(It.IsAny<Action<string>>(), It.IsAny<CancellationToken>()))
+            .Returns(() =>
+            {
+                if (++attempts == 1)
+                {
+                    throw new HttpRequestException("network error");
+                }
+
+                installed = true;
+                return Task.CompletedTask;
+            });
+        Mock<INetworkManager> network = new();
+        network.Setup(n => n.IsOnline(It.IsAny<CancellationToken>())).ReturnsAsync(() => online);
+        BrowserProvisioner provisioner = new(installer.Object, network.Object, TimeSpan.FromMilliseconds(20), TimeSpan.FromMinutes(5));
+        provisioner.Start();
+        await Task.Delay(200);
+        online = true;
+        await AgentServiceFixture.Until(() => provisioner.Error is not null && !provisioner.Working);
+        await Task.Delay(100);
+
+        provisioner.CheckNow();
+
+        await AgentServiceFixture.Until(() => installed);
+    }
 }

@@ -141,6 +141,11 @@ internal sealed class AnalysisCodes
     public string EndlessComponent { get; } = "E0422";
 
     /// <summary>
+    /// A line of a node body is written where nothing can use it, so it would be ignored.
+    /// </summary>
+    public string MisplacedNodeLine { get; } = "E0423";
+
+    /// <summary>
     /// A for loop in a node tree has no key.
     /// </summary>
     public string MissingKey { get; } = "W0401";

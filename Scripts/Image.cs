@@ -45,7 +45,7 @@ string[] baseSet = ["ca-certificates", "systemd", "systemd-sysv", "udev", "dbus"
     ("grub-install", ["grub2-common"]),
     ("connectivity", ["network-manager-config-connectivity-debian"]),
     ("wayland", ["libwayland-cursor0", "libwayland-egl1", "libglib2.0-0t64"]),
-    ("system", ["dbus-user-session", "libpam-systemd", "network-manager", "wpasupplicant", "curl", "unzip", "tmux", "nano", "pciutils", "usbutils"]),
+    ("system", ["dbus-user-session", "libpam-systemd", "network-manager", "polkitd", "wpasupplicant", "curl", "unzip", "tmux", "nano", "pciutils", "usbutils"]),
     ("storage", ["btrfs-progs", "cloud-guest-utils", "gdisk", "parted", "rsync", "diffutils"]),
     ("devices", ["pipewire-bin", "at-spi2-core", "libgomp1"]),
     ("splash", ["plymouth", "kbd"]),
@@ -126,7 +126,7 @@ void WithMounts(Action action)
     List<string> mounted = [];
     try
     {
-        Run("sudo", "-n", "cp", "/etc/resolv.conf", Path.Combine(rootfs, "etc", "resolv.conf"));
+        Run("sudo", "-n", "cp", "--remove-destination", "/etc/resolv.conf", Path.Combine(rootfs, "etc", "resolv.conf"));
         foreach (string bind in new[] { "dev", "dev/pts", "proc", "sys" })
         {
             Run("sudo", "-n", "mount", "--bind", "/" + bind, Path.Combine(rootfs, bind));
@@ -140,6 +140,8 @@ void WithMounts(Action action)
     finally
     {
         Quiet("sudo", "-n", "rm", "-f", Path.Combine(rootfs, "usr", "sbin", "policy-rc.d"));
+        // The host's name servers are not the image's: NetworkManager writes its own.
+        Quiet("sudo", "-n", "install", "-m", "644", "/dev/null", Path.Combine(rootfs, "etc", "resolv.conf"));
         for (int i = mounted.Count - 1; i >= 0; i--)
         {
             Quiet("sudo", "-n", "umount", mounted[i]);
@@ -174,7 +176,11 @@ void BuildBase()
     }
 
     Log("Building the base file system with mmdebstrap (Debian main only).");
-    Run("sudo", "-n", "mmdebstrap", $"--keyring={keys}", "--variant=minbase", "--components=main", $"--include={string.Join(',', baseSet)}", "trixie", rootfs, "http://deb.debian.org/debian");
+    // These become the image's sources.list: without the security and updates suites a machine never gets fixes.
+    Run("sudo", "-n", "mmdebstrap", $"--keyring={keys}", "--variant=minbase", $"--include={string.Join(',', baseSet)}", "trixie", rootfs,
+        "deb http://deb.debian.org/debian trixie main",
+        "deb http://deb.debian.org/debian trixie-updates main",
+        "deb http://security.debian.org/debian-security trixie-security main");
 }
 
 void InstallOverlay()

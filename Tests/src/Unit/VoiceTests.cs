@@ -84,4 +84,28 @@ public sealed class VoiceTests : IDisposable
         Assert.Equal("abcd"u8.ToArray(), await recording.WaitAsync(TimeSpan.FromSeconds(10)));
         await Assert.ThrowsAsync<IOException>(() => new Recorder().Record(["sh", "-c", "exit 1"], new TaskCompletionSource().Task));
     }
+
+    [Fact]
+    public async Task ADownloadIsNotLeftBehindWhenRecordingFails()
+    {
+        bool ended = false;
+        model.Setup(item => item.Get(error, It.IsAny<CancellationToken>())).Returns<TextWriter, CancellationToken>(async (_, cancellation) =>
+        {
+            try
+            {
+                await Task.Delay(Timeout.Infinite, cancellation);
+                return "model.bin";
+            }
+            finally
+            {
+                await Task.Delay(50, CancellationToken.None);
+                ended = true;
+            }
+        });
+        recorder.Setup(item => item.Record(It.IsAny<IReadOnlyList<string>>(), It.IsAny<Task>(), It.IsAny<CancellationToken>())).ThrowsAsync(new IOException("no microphone"));
+
+        Assert.Equal(1, await Run("listen", "--", "record").WaitAsync(TimeSpan.FromSeconds(10)));
+
+        Assert.True(ended);
+    }
 }

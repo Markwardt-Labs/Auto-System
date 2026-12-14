@@ -24,6 +24,7 @@ component StandingCard
   state request = ""
   state trigger = ""
   state problem: Text? = null
+  state unreachable: Text? = null
 
   function Refresh()
     requests = Sessions.Standing().Select(map => Standing.FromMap(map))
@@ -47,7 +48,12 @@ component StandingCard
 
   function Watch()
     while true
-      Attempt(() => null)
+      // Apart from problem, which says why the last thing the user did failed and has to stay.
+      try
+        Refresh()
+        unreachable = null
+      catch failure
+        unreachable = failure.Message
       Time.Sleep(10Seconds)
 
   effect
@@ -91,6 +97,9 @@ component StandingCard
     Text "When can be: every 30m, daily 03:00, weekly sun 03:00, boot, service-failed, disk-low 10, drive-added, file-changes /path"
       FontSize: 12
       Color: Theme.TextMuted
+    if unreachable != null
+      Text(unreachable)
+        Color: Theme.Danger
     if problem != null
       Text(problem)
         Color: Theme.Danger

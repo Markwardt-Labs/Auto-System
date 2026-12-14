@@ -159,6 +159,25 @@ internal sealed partial class NodeBuilder
 
     private void AddShortcut(SceneNode owner, NodeBehavior behavior, ShortcutSyntax shortcut, BuildFrame frame)
     {
+        ShortcutBinding binding = BuildShortcut(owner, shortcut, frame);
+        frame.Window.AddShortcut(binding);
+        if (owner.Kind == SceneWidgetKind.MenuItem)
+        {
+            behavior.AddHandler("Click", binding.Action);
+            owner.Properties.Set("Shortcut", Describe(binding.Key, binding.Modifiers));
+        }
+    }
+
+    // A shortcut written outside a widget's body, in a component or a branch, goes with the lifetime of that part of the tree.
+    private void AddLooseShortcut(ShortcutSyntax shortcut, BuildFrame frame, Func<IReadOnlyList<SceneNode>> anchors)
+    {
+        ShortcutBinding binding = BuildShortcut(frame.Window.Root, shortcut, frame) with { Anchors = anchors };
+        frame.Window.AddShortcut(binding);
+        frame.Lifetime.Add(new ActionDisposable(() => frame.Window.RemoveShortcut(binding)));
+    }
+
+    private ShortcutBinding BuildShortcut(SceneNode owner, ShortcutSyntax shortcut, BuildFrame frame)
+    {
         ScriptValue keyValue = Evaluate(shortcut.Key, frame.Scope, ScriptType.ForEnumeration(BuiltinEnumerations.Key), "shortcut key");
         if (keyValue is not EnumerationMember keyMember || !Enum.TryParse(keyMember.Name, out Key key))
         {
@@ -184,12 +203,7 @@ internal sealed partial class NodeBuilder
         }
 
         IScriptCallable action = evaluator.CreateHandler("shortcut", [], shortcut.Body, frame.Scope);
-        frame.Window.AddShortcut(new ShortcutBinding { Key = key, Modifiers = modifiers, Action = action, Owner = owner });
-        if (owner.Kind == SceneWidgetKind.MenuItem)
-        {
-            behavior.AddHandler("Click", action);
-            owner.Properties.Set("Shortcut", Describe(key, modifiers));
-        }
+        return new ShortcutBinding { Key = key, Modifiers = modifiers, Action = action, Owner = owner };
     }
 
     private string Describe(Key key, ModifierKey modifiers)

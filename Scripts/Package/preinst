@@ -3,8 +3,13 @@
 set -e
 factory=/usr/share/auto-system/factory
 previous=/var/lib/auto-system/update/previous
+# Left by an update that was unpacked and never configured: its factory was not merged, so what is kept still holds.
+unmerged=/var/lib/auto-system/update/unmerged
 if [ -d "$factory" ]; then
-	rm -rf "$previous"
-	mkdir -p "$previous"
-	cp -a "$factory/." "$previous/"
+	if [ ! -e "$unmerged" ]; then
+		rm -rf "$previous"
+		mkdir -p "$previous"
+		cp -a "$factory/." "$previous/"
+	fi
+	touch "$unmerged"
 fi

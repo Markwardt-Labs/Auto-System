@@ -98,7 +98,7 @@ void decor_update(struct view *v) {
 		return;
 	}
 	bool focused = s->focused == v;
-	int w = v->geo.width;
+	int w = v->geo.width < VIEW_MAX_SIZE ? v->geo.width : VIEW_MAX_SIZE;
 	const char *title = v->title ? v->title : "";
 	if (v->deco && v->deco_w == w && v->deco_focused == focused && v->deco_max == v->maximized
 			&& v->deco_close_only == view_close_only(v) && v->deco_title && !strcmp(v->deco_title, title)) {
@@ -107,6 +107,11 @@ void decor_update(struct view *v) {
 		return;
 	}
 	struct cairo_buffer *buffer = cairo_buffer_create(w, th);
+	if (cairo_surface_status(buffer->surface) != CAIRO_STATUS_SUCCESS) {
+		/* Such a surface has no pixels to upload. */
+		wlr_buffer_drop(&buffer->base);
+		return;
+	}
 	cairo_t *cr = cairo_create(buffer->surface);
 	set_source(cr, focused ? 0x3c3c3c : 0x2d2d2d);
 	cairo_paint(cr);

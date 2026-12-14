@@ -6,6 +6,18 @@ namespace Markwardt.ControlScript;
 internal sealed class RunningProcess : IRunningProcess
 {
     /// <summary>
+    /// The lines of one stream that nothing has read yet, and how many characters they hold.
+    /// </summary>
+    private sealed class Backlog
+    {
+        public Channel<string> Lines { get; } = Channel.CreateUnbounded<string>();
+
+        public long Unread;
+
+        public bool IsOverflowing;
+    }
+
+    /// <summary>
     /// Starts observing a launched process.
     /// </summary>
     /// <param name="process">The launched process, with redirected streams.</param>
@@ -21,14 +33,15 @@ internal sealed class RunningProcess : IRunningProcess
         started = DateTimeOffset.UtcNow;
         ProcessId = process.Id;
         maximum = spec.MaximumOutput;
+        overflowed = spec.Overflowed;
         exit = process.WaitForExitAsync();
         OutputDone = Task.WhenAll(
-            Pump(process.StandardOutput, standardOutput.Writer, collectedOutput, spec.MergeErrorOutput),
-            Pump(process.StandardError, spec.MergeErrorOutput ? standardOutput.Writer : standardError.Writer, spec.MergeErrorOutput ? collectedOutput : collectedError, spec.MergeErrorOutput));
+            Pump(process.StandardOutput, standardOutput, collectedOutput, spec.MergeErrorOutput),
+            Pump(process.StandardError, spec.MergeErrorOutput ? standardOutput : standardError, spec.MergeErrorOutput ? collectedOutput : collectedError, spec.MergeErrorOutput));
         _ = OutputDone.ContinueWith(_ =>
         {
-            standardOutput.Writer.TryComplete();
-            standardError.Writer.TryComplete();
+            standardOutput.Lines.Writer.TryComplete();
+            standardError.Lines.Writer.TryComplete();
         }, TaskScheduler.Default);
     }
 
@@ -40,8 +53,9 @@ internal sealed class RunningProcess : IRunningProcess
     private readonly Task exit;
     private readonly StringBuilder collectedOutput = new();
     private readonly StringBuilder collectedError = new();
-    private readonly Channel<string> standardOutput = Channel.CreateUnbounded<string>();
-    private readonly Channel<string> standardError = Channel.CreateUnbounded<string>();
+    private readonly Action<string>? overflowed;
+    private readonly Backlog standardOutput = new();
+    private readonly Backlog standardError = new();
     private string? sentSignal;
 
     /// <inheritdoc />
@@ -84,10 +98,10 @@ internal sealed class RunningProcess : IRunningProcess
         }
     }
 
-    private async Task Pump(StreamReader reader, ChannelWriter<string> writer, StringBuilder collected, bool merged)
+    private async Task Pump(StreamReader reader, Backlog backlog, StringBuilder collected, bool merged)
     {
-        long total = 0;
         StringBuilder line = new();
+        bool cut = false;
         char[] buffer = new char[8192];
         try
         {
@@ -108,23 +122,26 @@ internal sealed class RunningProcess : IRunningProcess
                 {
                     if (buffer[index] != '\n')
                     {
-                        line.Append(buffer[index]);
+                        if (line.Length < maximum)
+                        {
+                            line.Append(buffer[index]);
+                        }
+                        else
+                        {
+                            cut |= buffer[index] != '\r';
+                        }
+
                         continue;
                     }
 
-                    string text = line.Length > 0 && line[^1] == '\r' ? line.ToString(0, line.Length - 1) : line.ToString();
-                    line.Clear();
-                    total += text.Length + 1;
-                    if (total <= maximum)
-                    {
-                        writer.TryWrite(text);
-                    }
+                    Offer(backlog, line, cut);
+                    cut = false;
                 }
             }
 
-            if (line.Length > 0 && total <= maximum)
+            if (line.Length > 0)
             {
-                writer.TryWrite(line.ToString());
+                Offer(backlog, line, cut);
             }
         }
         catch (Exception exception) when (exception is IOException or ObjectDisposedException or InvalidOperationException)
@@ -134,17 +151,52 @@ internal sealed class RunningProcess : IRunningProcess
         {
             if (!merged)
             {
-                writer.TryComplete();
+                backlog.Lines.Writer.TryComplete();
             }
         }
     }
 
-    private async ValueTask<string?> Read(Channel<string> channel, CancellationToken cancellation = default)
+    // The bound is on what waits to be read, not on what has passed, so that a program that is followed for months keeps being heard.
+    private void Offer(Backlog backlog, StringBuilder line, bool cut)
     {
-        while (await channel.Reader.WaitToReadAsync(cancellation))
+        string text = line.Length > 0 && line[^1] == '\r' ? line.ToString(0, line.Length - 1) : line.ToString();
+        line.Clear();
+        if (maximum <= 0)
         {
-            if (channel.Reader.TryRead(out string? line))
+            return;
+        }
+
+        long unread = Interlocked.Read(ref backlog.Unread);
+        bool fits = unread == 0 || unread + text.Length + 1 <= maximum;
+        if (fits && !cut)
+        {
+            if (unread <= maximum / 2)
             {
+                backlog.IsOverflowing = false;
+            }
+        }
+        else if (!backlog.IsOverflowing)
+        {
+            backlog.IsOverflowing = true;
+            overflowed?.Invoke(cut
+                ? $"A line of process {ProcessId} was longer than {maximum} characters and was cut"
+                : $"Output of process {ProcessId} is being dropped: more than {maximum} characters were waiting to be read");
+        }
+
+        if (fits)
+        {
+            Interlocked.Add(ref backlog.Unread, text.Length + 1);
+            backlog.Lines.Writer.TryWrite(text);
+        }
+    }
+
+    private async ValueTask<string?> Read(Backlog backlog, CancellationToken cancellation = default)
+    {
+        while (await backlog.Lines.Reader.WaitToReadAsync(cancellation))
+        {
+            if (backlog.Lines.Reader.TryRead(out string? line))
+            {
+                Interlocked.Add(ref backlog.Unread, -(line.Length + 1));
                 return line;
             }
         }

@@ -46,6 +46,11 @@ internal sealed record ProgramLoadOptions
     public IFunctionPolicies? Policies { get; init; }
 
     /// <summary>
+    /// Gets what tells code that never suspends to end, or <see langword="null" /> when only cancellation ends it.
+    /// </summary>
+    public IExecutionInterrupt? Interrupt { get; init; }
+
+    /// <summary>
     /// Gets whether function bodies are compiled to bytecode before they run. Without it the interpreter runs them, with the same results.
     /// </summary>
     public bool Compiles { get; init; } = true;

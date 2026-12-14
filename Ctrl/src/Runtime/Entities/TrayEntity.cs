@@ -31,17 +31,47 @@ internal sealed class TrayEntity : IEntityRuntime
 
         public ScriptFunction? Click { get; set; }
 
-        public List<Entry> Children { get; } = [];
+        public Section Children { get; } = new();
 
         public Dictionary<string, ScriptValue> Values { get; } = [];
+
+        public int NextChild { get; set; }
+    }
+
+    /// <summary>
+    /// A stretch of a menu: entries and the stretches of <c>if</c>, <c>for</c> and <c>match</c> between them, with the bindings that drive them.
+    /// </summary>
+    private sealed class Section : IDisposable
+    {
+        public List<object> Parts { get; } = [];
+
+        public List<IDisposable> Owned { get; } = [];
+
+        public IEnumerable<Entry> Entries => Parts.SelectMany(part => part is Section nested ? nested.Entries : [(Entry)part]);
+
+        public void Dispose()
+        {
+            foreach (IDisposable owned in Owned)
+            {
+                owned.Dispose();
+            }
+
+            foreach (object part in Parts)
+            {
+                (part is Section nested ? nested : ((Entry)part).Children).Dispose();
+            }
+
+            Owned.Clear();
+            Parts.Clear();
+        }
     }
 
     private readonly IEntityContext context;
-    private readonly List<IBinding> bindings = [];
-    private readonly Dictionary<string, ExpressionSyntax> own = [];
     private readonly Dictionary<string, ScriptValue> ownValues = [];
     private readonly Dictionary<string, ScriptFunction> ownHandlers = [];
-    private readonly List<Entry> entries = [];
+    private readonly Section root = new();
+    private INodeStructures? structures;
+    private int nextId;
     private ITrayIcon? icon;
     private IDisposable? activity;
     private bool launched;
@@ -90,21 +120,12 @@ internal sealed class TrayEntity : IEntityRuntime
         }
 
         launched = true;
-        IScriptScope scope = Definition.Scope;
-        IEvaluator evaluator = context.Evaluator;
-        Collect(evaluator, scope, Definition.Syntax.Items, null, entries);
-        foreach (KeyValuePair<string, ExpressionSyntax> property in own)
+        structures = new NodeStructures(context.Graph, context.Evaluator, context.Operations);
+        lock (ownValues)
         {
-            Bind(evaluator, scope, $"{Name}.{property.Key}", property.Value, value =>
-            {
-                lock (ownValues)
-                {
-                    ownValues[property.Key] = value;
-                }
-            });
+            Build(root, Definition.Syntax.Items, Definition.Scope.CreateChild(), null);
         }
 
-        BindEntries(evaluator, scope, entries);
         if (context.Trays is not { IsSupported: true } host)
         {
             if (!warned)
@@ -130,32 +151,34 @@ internal sealed class TrayEntity : IEntityRuntime
     /// <inheritdoc />
     public void Dispose()
     {
-        foreach (IBinding binding in bindings)
+        lock (ownValues)
         {
-            binding.Dispose();
+            root.Dispose();
+            ownHandlers.Clear();
+            nextId = 0;
         }
 
-        bindings.Clear();
         icon?.Dispose();
         icon = null;
         Interlocked.Exchange(ref activity, null)?.Dispose();
         launched = false;
     }
 
-    private void Collect(IEvaluator evaluator, IScriptScope scope, IReadOnlyList<NodeItemSyntax> items, Entry? owner, List<Entry> target)
+    private void Build(Section section, IReadOnlyList<NodeItemSyntax> items, IScriptScope scope, Entry? owner)
     {
+        Declare(section, items, scope);
         foreach (NodeItemSyntax item in items)
         {
             switch (item)
             {
                 case PropertyItemSyntax property when owner is null:
-                    own[property.Name] = property.Value;
+                    Bind(section, scope, $"{Name}.{property.Name}", property.Value, value => ownValues[property.Name] = value);
                     break;
                 case PropertyItemSyntax property:
-                    owner.Properties[property.Name] = property.Value;
+                    Bind(section, scope, $"{Name}.{owner.Id}.{property.Name}", property.Value, value => owner.Values[property.Name] = value);
                     break;
                 case NodeStatementSyntax { Statement: HandlerSyntax handler }:
-                    ScriptFunction function = evaluator.CreateHandler($"tray {Name} on {handler.EventName}", handler.Parameters, handler.Body, scope);
+                    ScriptFunction function = context.Evaluator.CreateHandler($"tray {Name} on {handler.EventName}", handler.Parameters, handler.Body, scope);
                     if (owner is null)
                     {
                         ownHandlers[handler.EventName] = function;
@@ -167,55 +190,272 @@ internal sealed class TrayEntity : IEntityRuntime
 
                     break;
                 case NodeElementSyntax element:
-                    Entry entry = new() { Id = owner is null ? target.Count.ToString(CultureInfo.InvariantCulture) : $"{owner.Id}.{target.Count}", IsSeparator = element.Name == "Separator" };
-                    ArgumentSyntax? label = element.Arguments.FirstOrDefault(argument => argument.Name is null or "Label");
-                    entry.Label = label?.Value;
-                    if (element.DefaultEvent is StatementSyntax statement)
-                    {
-                        BodySyntax body = new() { Span = statement.Span, Statements = [statement], IsInline = true };
-                        entry.Click = evaluator.CreateHandler($"tray {Name} MenuItem click", [new ParameterSyntax { Span = statement.Span, Name = "event" }], body, scope);
-                    }
-
-                    target.Add(entry);
-                    Collect(evaluator, scope, element.Items, entry, entry.Children);
+                    BuildEntry(section, element, scope, owner);
+                    break;
+                case NodeIfSyntax conditional:
+                    BuildIf(section, conditional, scope, owner);
+                    break;
+                case NodeForSyntax loop:
+                    BuildFor(section, loop, scope, owner);
+                    break;
+                case NodeMatchSyntax match:
+                    BuildMatch(section, match, scope, owner);
                     break;
             }
         }
     }
 
-    private void BindEntries(IEvaluator evaluator, IScriptScope scope, List<Entry> list)
+    private void Declare(Section section, IReadOnlyList<NodeItemSyntax> items, IScriptScope scope)
     {
-        foreach (Entry entry in list)
+        IEvaluator evaluator = context.Evaluator;
+        IEnumerable<StatementSyntax> statements = items.OfType<NodeStatementSyntax>().Select(item => item.Statement);
+        foreach (FunctionDeclarationSyntax function in statements.OfType<FunctionDeclarationSyntax>())
         {
-            if (entry.Label is not null)
-            {
-                Bind(evaluator, scope, $"{Name}.{entry.Id}.Label", entry.Label, value => entry.Values["Label"] = value);
-            }
+            scope.Declare(function.Name, new FunctionValue(evaluator.CreateFunction(function, scope)), VariableKind.Definition);
+        }
 
-            foreach (KeyValuePair<string, ExpressionSyntax> property in entry.Properties)
+        foreach (StatementSyntax statement in statements)
+        {
+            try
             {
-                Bind(evaluator, scope, $"{Name}.{entry.Id}.{property.Key}", property.Value, value => entry.Values[property.Key] = value);
-            }
+                switch (statement)
+                {
+                    case DeriveDeclarationSyntax derive:
+                        evaluator.DeclareDerive(derive, scope);
+                        break;
+                    case VariableDeclarationSyntax variable:
+                        ValueTask<ScriptValue> declared = evaluator.Execute([variable], scope, $"tray {Name}");
+                        if (!declared.IsCompleted)
+                        {
+                            throw ScriptException.ValueError("Building a tray cannot suspend");
+                        }
 
-            BindEntries(evaluator, scope, entry.Children);
+                        declared.GetAwaiter().GetResult();
+                        break;
+                    case EffectSyntax effect:
+                        section.Owned.Add(evaluator.CreateEffect(effect, scope, "effect"));
+                        break;
+                    case FunctionDeclarationSyntax or HandlerSyntax:
+                        break;
+                    default:
+                        throw ScriptException.ValueError($"A {statement.GetType().Name.Replace("Syntax", string.Empty)} cannot be written in a tray");
+                }
+            }
+            catch (ScriptException exception)
+            {
+                context.ReportError($"tray {Name}", exception);
+            }
         }
     }
 
-    private void Bind(IEvaluator evaluator, IScriptScope scope, string name, ExpressionSyntax expression, Action<ScriptValue> store)
+    private void BuildEntry(Section section, NodeElementSyntax element, IScriptScope scope, Entry? owner)
     {
+        Entry entry = new()
+        {
+            Id = owner is null ? (nextId++).ToString(CultureInfo.InvariantCulture) : $"{owner.Id}.{owner.NextChild++}",
+            IsSeparator = element.Name == "Separator",
+        };
+        section.Parts.Add(entry);
+        ArgumentSyntax? label = element.Arguments.FirstOrDefault(argument => argument.Name is null or "Label" or "Title");
+        if (label is not null)
+        {
+            Bind(section, scope, $"{Name}.{entry.Id}.Label", label.Value, value => entry.Values["Label"] = value);
+        }
+
+        if (element.DefaultEvent is StatementSyntax statement)
+        {
+            BodySyntax body = new() { Span = statement.Span, Statements = [statement], IsInline = true };
+            entry.Click = context.Evaluator.CreateHandler($"tray {Name} MenuItem click", [new ParameterSyntax { Span = statement.Span, Name = "event" }], body, scope);
+        }
+
+        Build(entry.Children, element.Items, scope.CreateChild(), entry);
+    }
+
+    private void BuildIf(Section section, NodeIfSyntax node, IScriptScope scope, Entry? owner)
+    {
+        Section content = new();
+        section.Parts.Add(content);
+        int shown = -1;
+        Structure(section, "if", () => new IntegerValue(structures!.ChooseBranch(node, scope)), value =>
+        {
+            int branch = (int)((IntegerValue)value).Value;
+            if (branch == shown)
+            {
+                return;
+            }
+
+            shown = branch;
+            content.Dispose();
+            if (branch >= 0)
+            {
+                NodeBlockSyntax block = branch < node.Branches.Count ? node.Branches[branch].Block : node.ElseBlock!;
+                Build(content, block.Items, scope.CreateChild(), owner);
+            }
+        });
+    }
+
+    private void BuildMatch(Section section, NodeMatchSyntax node, IScriptScope scope, Entry? owner)
+    {
+        Section content = new();
+        section.Parts.Add(content);
+        int shown = -1;
+        Structure(section, "match", () => structures!.ChooseArm(node, scope), value =>
+        {
+            int index = (int)(value is ListValue pair ? ((IntegerValue)pair[0]).Value : ((IntegerValue)value).Value);
+            if (index == shown && value is not ListValue)
+            {
+                return;
+            }
+
+            shown = index;
+            content.Dispose();
+            NodeMatchArmSyntax arm = node.Arms[index];
+            IScriptScope armScope = scope.CreateChild();
+            if (value is ListValue bound)
+            {
+                ValueTask<bool> matched = context.Evaluator.Bind(arm.Pattern, bound[1], armScope);
+                if (!matched.IsCompleted)
+                {
+                    throw ScriptException.ValueError("Building a tray cannot suspend");
+                }
+
+                matched.GetAwaiter().GetResult();
+            }
+
+            Build(content, arm.Block.Items, armScope, owner);
+        });
+    }
+
+    private void BuildFor(Section section, NodeForSyntax node, IScriptScope scope, Entry? owner)
+    {
+        Section content = new();
+        section.Parts.Add(content);
+        Dictionary<string, (Section Content, IStateCell Item)> live = [];
+        Structure(section, "for", () => context.Evaluator.EvaluateSynchronously(node.Iterable, scope, null, "for"), value =>
+        {
+            // A branch that replaced this loop has disposed of what was built.
+            if (content.Parts.Count == 0)
+            {
+                live.Clear();
+            }
+
+            Dictionary<string, (Section Content, IStateCell Item)> next = [];
+            List<object> order = [];
+            foreach ((ScriptValue item, int index) in context.Operations.Iterate(value).Select((item, index) => (item, index)))
+            {
+                ScriptValue keyValue = structures!.KeyOf(node.Key, node.Pattern, item, scope) ?? new IntegerValue(index);
+                string key = keyValue.TypeName + ":" + keyValue.ToText();
+                for (int duplicate = 2; next.ContainsKey(key); duplicate++)
+                {
+                    key = keyValue.TypeName + ":" + keyValue.ToText() + "#" + duplicate;
+                }
+
+                if (live.Remove(key, out (Section Content, IStateCell Item) entry))
+                {
+                    entry.Item.Assign(item);
+                }
+                else
+                {
+                    entry = CreateItem(node, item, scope, owner);
+                }
+
+                next[key] = entry;
+                order.Add(entry.Content);
+            }
+
+            foreach ((Section stale, _) in live.Values)
+            {
+                stale.Dispose();
+            }
+
+            live = next;
+            content.Parts.Clear();
+            content.Parts.AddRange(order);
+        });
+    }
+
+    private (Section Content, IStateCell Item) CreateItem(NodeForSyntax node, ScriptValue item, IScriptScope scope, Entry? owner)
+    {
+        IScriptScope itemScope = scope.CreateChild();
+        string? name = (node.Pattern as BindingPatternSyntax)?.Name;
+        IStateCell cell = context.Graph.CreateState(name ?? "item", item);
+        if (name is null)
+        {
+            structures!.DeclareDestructured(node.Pattern, cell, itemScope);
+        }
+        else
+        {
+            Variable variable = new(name, VariableKind.Let);
+            variable.Attach(cell);
+            itemScope.Add(variable);
+        }
+
+        Section content = new();
+        Build(content, node.Block.Items, itemScope, owner);
+        return (content, cell);
+    }
+
+    private void Structure(Section section, string kind, Func<ScriptValue> compute, Action<ScriptValue> show)
+    {
+        string name = $"tray {Name} {kind}";
+        void Show(ScriptValue value)
+        {
+            lock (ownValues)
+            {
+                try
+                {
+                    show(value);
+                }
+                catch (ScriptException exception)
+                {
+                    context.ReportError(name, exception);
+                }
+            }
+        }
+
         try
         {
             IBinding binding = context.Graph.CreateBinding(
                 name,
-                () => evaluator.EvaluateSynchronously(expression, scope, null, name),
+                compute,
                 value =>
                 {
-                    store(value);
+                    Show(value);
                     Push();
                 },
                 failure => context.ReportError(name, failure));
-            bindings.Add(binding);
-            store(binding.Value);
+            section.Owned.Add(binding);
+            Show(binding.Value);
+        }
+        catch (ScriptException exception)
+        {
+            context.ReportError(name, exception);
+        }
+    }
+
+    private void Bind(Section section, IScriptScope scope, string name, ExpressionSyntax expression, Action<ScriptValue> store)
+    {
+        void Store(ScriptValue value)
+        {
+            lock (ownValues)
+            {
+                store(value);
+            }
+        }
+
+        try
+        {
+            IBinding binding = context.Graph.CreateBinding(
+                name,
+                () => context.Evaluator.EvaluateSynchronously(expression, scope, null, name),
+                value =>
+                {
+                    Store(value);
+                    Push();
+                },
+                failure => context.ReportError(name, failure));
+            section.Owned.Add(binding);
+            Store(binding.Value);
         }
         catch (ScriptException exception)
         {
@@ -236,7 +476,7 @@ internal sealed class TrayEntity : IEntityRuntime
                 Icon = ownValues.GetValueOrDefault("Icon") is TextValue iconText ? iconText.Text : null,
                 Tooltip = ownValues.GetValueOrDefault("Tooltip") is TextValue tooltip ? tooltip.Text : null,
                 Visible = ownValues.GetValueOrDefault("Visible") is not ConditionValue { Value: false },
-                Items = [.. entries.Select(ToItem)],
+                Items = [.. root.Entries.Select(ToItem)],
             };
         }
     }
@@ -246,16 +486,16 @@ internal sealed class TrayEntity : IEntityRuntime
         {
             Id = entry.Id,
             IsSeparator = entry.IsSeparator,
-            Label = entry.Values.GetValueOrDefault("Label")?.ToText() ?? string.Empty,
+            Label = (entry.Values.GetValueOrDefault("Label") ?? entry.Values.GetValueOrDefault("Title"))?.ToText() ?? string.Empty,
             Enabled = entry.Values.GetValueOrDefault("Enabled") is not ConditionValue { Value: false },
             Visible = entry.Values.GetValueOrDefault("Visible") is not ConditionValue { Value: false },
             Checked = entry.Values.GetValueOrDefault("Checked") is ConditionValue check ? check.Value : null,
-            Children = [.. entry.Children.Select(ToItem)],
+            Children = [.. entry.Children.Entries.Select(ToItem)],
         };
 
-    private Entry? Find(List<Entry> list, string id)
+    private Entry? Find(Section section, string id)
     {
-        foreach (Entry entry in list)
+        foreach (Entry entry in section.Entries)
         {
             if (entry.Id == id)
             {
@@ -273,13 +513,18 @@ internal sealed class TrayEntity : IEntityRuntime
 
     private void OnEvent(TrayEvent trayEvent)
     {
-        ScriptFunction? handler = trayEvent.Kind switch
+        ScriptFunction? handler;
+        lock (ownValues)
         {
-            TrayEventKind.Click => ownHandlers.GetValueOrDefault("Click"),
-            TrayEventKind.RightClick => ownHandlers.GetValueOrDefault("RightClick"),
-            TrayEventKind.Scroll => ownHandlers.GetValueOrDefault("Scroll"),
-            _ => trayEvent.ItemId is null ? null : Find(entries, trayEvent.ItemId)?.Click,
-        };
+            handler = trayEvent.Kind switch
+            {
+                TrayEventKind.Click => ownHandlers.GetValueOrDefault("Click"),
+                TrayEventKind.RightClick => ownHandlers.GetValueOrDefault("RightClick"),
+                TrayEventKind.Scroll => ownHandlers.GetValueOrDefault("Scroll"),
+                _ => trayEvent.ItemId is null ? null : Find(root, trayEvent.ItemId)?.Click,
+            };
+        }
+
         if (handler is null)
         {
             return;

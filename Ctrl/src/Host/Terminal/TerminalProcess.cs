@@ -16,10 +16,11 @@ internal interface ITerminalProcess : IAsyncDisposable
     Task<int> Exit { get; }
 
     /// <summary>
-    /// Writes bytes to the program as if typed.
+    /// Queues bytes for the program as if typed, without waiting for it to read them: a program that reads nothing would otherwise hold the caller.
     /// </summary>
     /// <param name="data">The bytes.</param>
-    void Write(ReadOnlySpan<byte> data);
+    /// <returns><see langword="false" /> when too much is already waiting to be read, and the bytes were dropped.</returns>
+    bool Write(ReadOnlySpan<byte> data);
 
     /// <summary>
     /// Tells the terminal its new size.
@@ -73,9 +74,16 @@ internal interface ITerminalProcess : IAsyncDisposable
 }
 
 /// <inheritdoc />
-internal sealed class TerminalProcess(IPtyConnection connection) : ITerminalProcess
+/// <param name="connection">The pseudo-terminal.</param>
+/// <param name="maximumPending">The most bytes that wait for the program to read them; one larger write is still taken when nothing waits.</param>
+internal sealed class TerminalProcess(IPtyConnection connection, int maximumPending = 4 * 1024 * 1024) : ITerminalProcess
 {
     private readonly Lock gate = new();
+    private readonly object input = new();
+    private readonly Queue<byte[]> pending = new();
+    private long pendingBytes;
+    private Thread? writer;
+    private bool closed;
     private int disposed;
 
     /// <inheritdoc />
@@ -85,11 +93,30 @@ internal sealed class TerminalProcess(IPtyConnection connection) : ITerminalProc
     public Task<int> Exit { get; } = connection.WaitForExitAsync(CancellationToken.None);
 
     /// <inheritdoc />
-    public void Write(ReadOnlySpan<byte> data)
+    public bool Write(ReadOnlySpan<byte> data)
     {
-        lock (gate)
+        lock (input)
         {
-            connection.Write(data);
+            if (closed)
+            {
+                return true;
+            }
+
+            if (pendingBytes > 0 && pendingBytes + data.Length > maximumPending)
+            {
+                return false;
+            }
+
+            pending.Enqueue(data.ToArray());
+            pendingBytes += data.Length;
+            if (writer is null)
+            {
+                writer = new Thread(Drain) { Name = "ctrl-terminal-input", IsBackground = true };
+                writer.Start();
+            }
+
+            Monitor.Pulse(input);
+            return true;
         }
     }
 
@@ -128,6 +155,13 @@ internal sealed class TerminalProcess(IPtyConnection connection) : ITerminalProc
             return;
         }
 
+        lock (input)
+        {
+            closed = true;
+            pending.Clear();
+            Monitor.Pulse(input);
+        }
+
         Kill();
         switch (connection)
         {
@@ -137,6 +171,42 @@ internal sealed class TerminalProcess(IPtyConnection connection) : ITerminalProc
             case IDisposable synchronous:
                 synchronous.Dispose();
                 break;
+        }
+    }
+
+    // The only caller of the connection's write, which blocks while the program does not read. It holds no lock then, so resizing and disposing go on.
+    private void Drain()
+    {
+        while (true)
+        {
+            byte[] data;
+            lock (input)
+            {
+                while (pending.Count == 0 && !closed)
+                {
+                    Monitor.Wait(input);
+                }
+
+                if (closed)
+                {
+                    return;
+                }
+
+                data = pending.Dequeue();
+            }
+
+            try
+            {
+                connection.Write(data);
+            }
+            catch (Exception exception) when (exception is IOException or ObjectDisposedException or InvalidOperationException)
+            {
+            }
+
+            lock (input)
+            {
+                pendingBytes = Math.Max(0, pendingBytes - data.Length);
+            }
         }
     }
 }

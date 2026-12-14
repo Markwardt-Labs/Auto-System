@@ -155,6 +155,67 @@ public sealed class ProcessIntegrationTests : IDisposable
     }
 
     [Fact]
+    public async Task TimeoutAppliesWhileInputIsStillBeingWritten()
+    {
+        DateTime start = DateTime.UtcNow;
+        await V.ThrowsTask("TimeoutError", async () => await Call("Run", With(V.Strings("sleep", "20"), ("input", V.S(new string('x', 8 * 1024 * 1024))), ("timeout", V.Ms(300)))));
+        Assert.True(DateTime.UtcNow - start < TimeSpan.FromSeconds(8));
+    }
+
+    [Fact]
+    public async Task AStreamGoesOnPastTheMaximumWhenItsLinesAreRead()
+    {
+        List<string> warnings = [];
+        IRunningProcess process = Follow("i=0; while [ $i -lt 50 ]; do echo line$i; read x; i=$((i+1)); done", warnings);
+        for (int index = 0; index < 50; index++)
+        {
+            Assert.Equal($"line{index}", await process.NextLine().AsTask().WaitAsync(TimeSpan.FromSeconds(10)));
+            await process.Write("\n");
+        }
+
+        Assert.Null(await process.NextLine().AsTask().WaitAsync(TimeSpan.FromSeconds(10)));
+        Assert.Empty(warnings);
+    }
+
+    [Fact]
+    public async Task UnreadLinesAreBoundedAndTheLossIsReportedOnce()
+    {
+        List<string> warnings = [];
+        IRunningProcess process = Follow("seq 1 1000; printf '%0500d\\n' 7 >&2", warnings);
+        await ((RunningProcess)process).OutputDone.WaitAsync(TimeSpan.FromSeconds(10));
+        List<string> lines = [];
+        while (await process.NextLine().AsTask().WaitAsync(TimeSpan.FromSeconds(10)) is string line)
+        {
+            lines.Add(line);
+        }
+
+        Assert.InRange(lines.Count, 1, 60);
+        Assert.Equal("1", lines[0]);
+        Assert.Equal(100, (await process.NextErrorLine().AsTask().WaitAsync(TimeSpan.FromSeconds(10)))!.Length);
+        Assert.Equal(2, warnings.Count);
+    }
+
+    private IRunningProcess Follow(string script, List<string> warnings)
+    {
+        ProcessRunner runner = new(new SignalSender());
+        ProcessSpec spec = new()
+        {
+            Command = ["/bin/sh", "-c", script],
+            WorkingDirectory = fixture.Work,
+            Environment = new Dictionary<string, string> { ["PATH"] = "/usr/bin:/bin" },
+            MaximumOutput = 100,
+            Overflowed = warning =>
+            {
+                lock (warnings)
+                {
+                    warnings.Add(warning);
+                }
+            },
+        };
+        return runner.Start(spec, context.Children);
+    }
+
+    [Fact]
     public async Task ASignalThatEndsTheProcessIsReported()
     {
         RecordValue result = (RecordValue)await Call("Run", V.S("kill -9 $$"));

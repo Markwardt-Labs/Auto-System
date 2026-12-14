@@ -18,7 +18,7 @@ component TourPage(onClose: Function())
       "Tap Super to ask the agent from anywhere. Tap twice for the overview of every window and three times for this screen. In the ask box, Shift+Enter keeps you where you are while the agent works."),
     TourSlide(
       "Windows",
-      "Alt+Tab switches windows, Super and the arrow keys snap them, Alt+F4 closes one at once, Super+D shows only the wallpapers and Super+L locks the computer."),
+      "Alt+Tab switches windows, Super and the arrow keys snap them, Alt+F4 asks and then closes one, Super+D shows only the wallpapers and Super+L locks the computer."),
     TourSlide(
       "If something breaks",
       "Super+Escape opens a rescue program where an agent repairs the system, even when this screen does not work. Ctrl+Alt+F3 does the same in text."),

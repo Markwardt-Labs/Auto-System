@@ -49,4 +49,21 @@ public sealed class AgentExtensionsTests : IDisposable
         Assert.Equal(path, Environment.GetEnvironmentVariable("PATH"));
         Environment.SetEnvironmentVariable("AUTOSYS_THUMB_DIR", null);
     }
+
+    [Fact]
+    public async Task TheStampChangesWithTheInstructionsAndTheTools()
+    {
+        AgentExtensions extensions = new(Paths, Mock.Of<IProcessRunner>());
+        List<string> stamps = [await extensions.Stamp()];
+        Directory.CreateDirectory(Path.Combine(Paths.ExtensionDirectory, "tools"));
+        await File.WriteAllTextAsync(Path.Combine(Paths.ExtensionDirectory, "instructions.md"), "be brief");
+        stamps.Add(await extensions.Stamp());
+        await File.WriteAllTextAsync(Path.Combine(Paths.ExtensionDirectory, "tools", "a.json"), "{}");
+        stamps.Add(await extensions.Stamp());
+        await File.WriteAllTextAsync(Path.Combine(Paths.ExtensionDirectory, "tools", "a.json"), """{"command":["x"]}""");
+        stamps.Add(await extensions.Stamp());
+
+        Assert.Equal(4, stamps.Distinct().Count());
+        Assert.Equal(stamps[^1], await extensions.Stamp());
+    }
 }

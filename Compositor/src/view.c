@@ -150,6 +150,8 @@ void view_mark_dirty(struct view *v) {
 void view_set_box(struct view *v, int x, int y, int w, int h) {
 	v->geo.x = x;
 	v->geo.y = y;
+	w = w > VIEW_MAX_SIZE ? VIEW_MAX_SIZE : w;
+	h = h > VIEW_MAX_SIZE ? VIEW_MAX_SIZE : h;
 	if (w > 0 && h > 0) {
 		v->geo.width = w;
 		v->geo.height = h;
@@ -477,6 +479,8 @@ void view_classify(struct view *v) {
 	v->initialized = true;
 }
 
+static void deco_apply(struct deco_ref *d);
+
 static void view_initial_configure(struct view *v) {
 	struct server *s = v->server;
 	struct wlr_box ob = {0};
@@ -563,6 +567,19 @@ void view_register_unmapped(struct view *v) {
 	ipc_broadcast(s, ev);
 }
 
+/* The toplevel can go before its decoration (a killed client), so the decoration must not keep the view. */
+static void deco_detach(struct view *v) {
+	struct deco_ref *d = v->decoration;
+	if (!d) {
+		return;
+	}
+	wl_list_remove(&d->request_mode.link);
+	wl_list_remove(&d->destroy.link);
+	free(d);
+	v->decoration = NULL;
+	v->deco_obj = NULL;
+}
+
 void view_destroy_common(struct view *v) {
 	struct server *s = v->server;
 	if (s->grabbed == v) {
@@ -583,6 +600,7 @@ void view_destroy_common(struct view *v) {
 	if (v->in_list) {
 		view_register_unmapped(v);
 	}
+	deco_detach(v);
 	decor_destroy(v);
 	free(v->title);
 	free(v->app_id);
@@ -635,6 +653,7 @@ static void xdg_unmap(struct wl_listener *listener, void *data) {
 	if (s->grabbed == v) {
 		input_cancel_grab(v);
 	}
+	decor_update(v);
 	view_register_unmapped(v);
 	mode_view_gone(s, v);
 }
@@ -644,6 +663,10 @@ static void xdg_commit(struct wl_listener *listener, void *data) {
 	if (v->xdg->base->initial_commit) {
 		view_classify(v);
 		view_initial_configure(v);
+		/* A decoration asked for before now could not be answered yet. */
+		if (v->decoration) {
+			deco_apply(v->decoration);
+		}
 		return;
 	}
 	if (!v->mapped) {
@@ -663,6 +686,14 @@ static void xdg_commit(struct wl_listener *listener, void *data) {
 	view_mark_dirty(v);
 }
 
+static void forget_popup_trees(struct wlr_xdg_surface *surface) {
+	struct wlr_xdg_popup *popup;
+	wl_list_for_each(popup, &surface->popups, link) {
+		forget_popup_trees(popup->base);
+		popup->base->data = NULL;
+	}
+}
+
 static void xdg_destroy(struct wl_listener *listener, void *data) {
 	struct view *v = wl_container_of(listener, v, destroy);
 	wl_list_remove(&v->map.link);
@@ -677,10 +708,12 @@ static void xdg_destroy(struct wl_listener *listener, void *data) {
 	wl_list_remove(&v->set_app_id.link);
 	wl_list_remove(&v->set_parent.link);
 	struct server *s = v->server;
-	bool was_mapped_normal = v->role == ROLE_NORMAL;
 	view_destroy_common(v);
+	forget_popup_trees(v->xdg->base);
+	v->xdg->base->data = NULL;
+	/* wlroots destroys only the surface tree inside this one, when the xdg surface goes. */
+	wlr_scene_node_destroy(&v->tree->node);
 	free(v);
-	(void)was_mapped_normal;
 	mode_refocus(s);
 }
 
@@ -870,6 +903,7 @@ static void deco_request_mode(struct wl_listener *listener, void *data) {
 
 static void deco_destroy(struct wl_listener *listener, void *data) {
 	struct deco_ref *d = wl_container_of(listener, d, destroy);
+	d->view->decoration = NULL;
 	if (d->view->deco_obj == d->deco) {
 		d->view->deco_obj = NULL;
 		view_set_ssd(d->view, false);
@@ -893,6 +927,7 @@ void server_new_deco(struct wl_listener *listener, void *data) {
 	d->destroy.notify = deco_destroy;
 	wl_signal_add(&deco->events.destroy, &d->destroy);
 	d->view->deco_obj = deco;
+	d->view->decoration = d;
 	if (deco->toplevel->base->initialized) {
 		deco_apply(d);
 	} else {

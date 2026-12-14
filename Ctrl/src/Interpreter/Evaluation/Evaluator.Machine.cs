@@ -40,6 +40,12 @@ internal sealed partial class Evaluator
     // Not async, so that a body that never waits costs no state machine: callbacks run one for every item of a list.
     private ValueTask<Slot> RunCompiled(ScriptFunction function, CompiledBody code, ScriptValue?[]? values, Slot first, Slot second, int count, CancellationToken cancellation = default)
     {
+        // A built-in that calls back for every item of a huge range has no loop or call of the script's own to end it at.
+        if (interrupted.IsRaised)
+        {
+            throw Interrupted();
+        }
+
         ExecutionFrame? previous = callStack.Current;
         Machine machine = Interlocked.Exchange(ref spare, null) ?? (machines.TryTake(out Machine? kept) ? kept : new Machine());
         machine.Caller = previous;
@@ -666,6 +672,11 @@ internal sealed partial class Evaluator
         if (machine.Cancellation.IsCancellationRequested)
         {
             throw ScriptException.CancelledError("The task was cancelled");
+        }
+
+        if (interrupted.IsRaised)
+        {
+            throw Interrupted();
         }
     }
 

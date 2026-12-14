@@ -57,6 +57,8 @@ internal sealed class EntityHarness : IEntityContext, IAsyncDisposable
 
     IClock IEntityContext.Clock => Clock;
 
+    IValueOperations IEntityContext.Operations => Operations;
+
     public IEvaluator Evaluator => Program.Evaluator;
 
     public async Task<IScriptProgram> Load(string text, string path = "/app/Main.ctrl")

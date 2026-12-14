@@ -27,6 +27,9 @@ internal sealed class WindowView : IWindowSurface
     }
 
     private readonly IUiThread ui;
+    private readonly HashSet<string> reported = new(StringComparer.Ordinal);
+    private long retryAt;
+    private int delay;
 
     /// <summary>
     /// Gets the window instance.
@@ -56,6 +59,11 @@ internal sealed class WindowView : IWindowSurface
     /// <inheritdoc />
     public IPlatformWindow Platform { get; }
 
+    /// <summary>
+    /// Gets whether the window may be drawn now; false for a while after drawing it failed.
+    /// </summary>
+    public bool IsDue => delay == 0 || Environment.TickCount64 >= retryAt;
+
     /// <inheritdoc />
     public int Width => Platform.Width;
 
@@ -75,28 +83,37 @@ internal sealed class WindowView : IWindowSurface
     public void Apply(string name, IReadOnlyDictionary<string, ScriptValue> values)
     {
         Dictionary<string, ScriptValue> snapshot = new(values);
-        ui.Post(() => ApplyNow(name, snapshot));
+        Post("window property " + name, () => ApplyNow(name, snapshot));
     }
 
     /// <inheritdoc />
     public void Minimize()
-        => ui.Post(Platform.Minimize);
+        => Post("minimize", Platform.Minimize);
 
     /// <inheritdoc />
     public void Maximize()
-        => ui.Post(Platform.Maximize);
+        => Post("maximize", Platform.Maximize);
 
     /// <inheritdoc />
     public void Restore()
-        => ui.Post(Platform.Restore);
+        => Post("restore", Platform.Restore);
 
     /// <inheritdoc />
     public void Focus()
-        => ui.Post(Platform.Focus);
+        => Post("focus", Platform.Focus);
 
     /// <inheritdoc />
     public void FocusNode(SceneNode node)
-        => ui.Post(() => Controller.Focus(node));
+        => Post("focus", () =>
+        {
+            // The change that shows the node may still be queued, and only what is shown can take focus.
+            if (Window.Updates.Drain() > 0)
+            {
+                Controller.Invalidate();
+            }
+
+            Controller.Focus(node);
+        });
 
     /// <inheritdoc />
     public async ValueTask Destroy()
@@ -112,7 +129,55 @@ internal sealed class WindowView : IWindowSurface
 
     /// <inheritdoc />
     public void Invalidate()
-        => ui.Post(Controller.Invalidate);
+        => Post("redraw", Controller.Invalidate);
+
+    /// <summary>
+    /// Tells the owning instance about a failure of the UI thread's work for this window. Each different failure is told once, so one that repeats every frame does not flood the instance.
+    /// </summary>
+    /// <param name="source">What failed.</param>
+    /// <param name="error">The error.</param>
+    public void Fail(string source, Exception error)
+    {
+        int limit = 20;
+        lock (reported)
+        {
+            if (reported.Count >= limit || !reported.Add($"{source}|{error.GetType().Name}|{error.Message}"))
+            {
+                return;
+            }
+        }
+
+        Window.RecordError(source, error);
+        Scheduler.ReportFailure(source, error);
+    }
+
+    /// <summary>
+    /// Holds off drawing the window after it failed, for longer each time it fails again.
+    /// </summary>
+    public void Suspend()
+    {
+        delay = Math.Clamp(delay * 2, 100, 5000);
+        retryAt = Environment.TickCount64 + delay;
+    }
+
+    /// <summary>
+    /// Lets the window be drawn at once again, because it was drawn or something changed.
+    /// </summary>
+    public void Resume()
+        => delay = 0;
+
+    private void Post(string source, Action work)
+        => ui.Post(() =>
+        {
+            try
+            {
+                work();
+            }
+            catch (Exception exception)
+            {
+                Fail(source, exception);
+            }
+        });
 
     private void ApplyNow(string name, Dictionary<string, ScriptValue> values)
     {

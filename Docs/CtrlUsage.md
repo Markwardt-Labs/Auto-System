@@ -343,4 +343,5 @@ Most mistakes in a new script are caught by `ctrl check` with a suggested fix th
 | A style that extends a type style, a non-style or itself | `E0420` extend a named style. |
 | A `slot Name` block outside a component usage, an unknown or twice-filled slot, or content for a component with no unnamed `slot` | `E0421` fill only slots the component declares, directly under its usage. |
 | A component that always contains itself, or UI nested more than 200 components deep or past 20,000 elements | `E0422` (or `StackError` at run time) end the recursion with `if`, `for` or `match`, and show long lists in a `ListView` or `TableView`. |
+| A property, handler or state block in a `component` body, `if`, `for`, `match` or template, a template outside its widget, or something a tray menu cannot hold | `E0423` write it on the node it is meant for, with an inline `if` for a conditional value. |
 | An imported `style for Button` that seems to do nothing | Importing names does not apply type styles. Add `import styles from "path"`. |
