@@ -27,7 +27,7 @@ Live AI is a `PackageReference` (`Markwardt.LiveAi`, the published package on nu
 
 ## Verification
 
-The steps in `AGENTS.md` (`dotnet format`, build, both test projects with coverage, badge) are the checks. `.github/workflows/build.yml` repeats them without fixing anything (a locked-mode build, `dotnet format --verify-no-changes` and both test projects) and `codeql.yml` runs CodeQL on push, pull request and weekly.
+The steps in `AGENTS.md` (`dotnet format`, build, both test projects with coverage, badge) are the checks. `.github/workflows/build.yml` repeats them without fixing anything (a locked-mode build, `dotnet format --verify-no-changes` and both test projects) and `codeql.yml` runs CodeQL on push, pull request and weekly. `release.yml` runs on a pushed `x.x.x` tag: it runs `build.yml`, builds the compositor and the package and publishes them as a GitHub release, which installed machines update themselves to.
 
 ## Licensing
 

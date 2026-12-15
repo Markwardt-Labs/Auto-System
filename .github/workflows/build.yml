@@ -6,6 +6,7 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+  workflow_call:
 
 # Avoids redundant runs piling up on the same ref, and cancels superseded PR runs since those are safe to
 # throw away mid-run.

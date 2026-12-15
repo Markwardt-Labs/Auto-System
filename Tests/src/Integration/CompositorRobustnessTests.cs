@@ -4,7 +4,7 @@ namespace Markwardt.AutoSystem.Tests;
 [Trait("Category", "Slow")]
 public sealed class CompositorRobustnessTests
 {
-    private static readonly string Floating = "default_maximize = false";
+    private static readonly string floating = "default_maximize = false";
 
     private static async Task Chord(CompositorHarness harness, string modifier, string key)
     {
@@ -44,7 +44,7 @@ public sealed class CompositorRobustnessTests
     public async Task AClientAskingForADecorationBeforeItsFirstCommitIsToldTheMode()
     {
         await using CompositorHarness harness = new();
-        await harness.Start("1280x720", Floating);
+        await harness.Start("1280x720", floating);
         (CompositorClientOutput output, _) = await Open(harness, "test.decorated", "--decoration", "client");
 
         await output.WaitFor("DECORATION server");
@@ -95,7 +95,7 @@ public sealed class CompositorRobustnessTests
     public async Task AKilledClientLeavesNoTitleBarBehind()
     {
         await using CompositorHarness harness = new();
-        await harness.Start("1280x720", Floating);
+        await harness.Start("1280x720", floating);
         (_, WindowInfo window) = await Open(harness, "test.killed", "--decoration", "server");
         await Until(async () => await TitleBar(harness, window) == "3C3C3C");
 
@@ -113,7 +113,7 @@ public sealed class CompositorRobustnessTests
     public async Task AnUnmappedWindowLosesItsTitleBar()
     {
         await using CompositorHarness harness = new();
-        await harness.Start("1280x720", Floating);
+        await harness.Start("1280x720", floating);
         (CompositorClientOutput output, WindowInfo window) = await Open(harness, "test.unmapped", "--decoration", "server", "--unmap-on-key");
         await Until(async () => await TitleBar(harness, window) == "3C3C3C");
 
@@ -151,7 +151,7 @@ public sealed class CompositorRobustnessTests
     public async Task LockingEndsAWindowMoveAndARegionSelection()
     {
         await using CompositorHarness harness = new();
-        await harness.Start("1280x720", Floating);
+        await harness.Start("1280x720", floating);
         (_, WindowInfo window) = await Open(harness, "test.grab", "--decoration", "server");
         await using CompositorRawClient events = CompositorRawClient.Connect(harness);
         await events.Ok("subscribe");
@@ -289,7 +289,7 @@ public sealed class CompositorRobustnessTests
     public async Task AnAbsurdSizeIsClamped()
     {
         await using CompositorHarness harness = new();
-        await harness.Start("1280x720", Floating);
+        await harness.Start("1280x720", floating);
         (_, WindowInfo window) = await Open(harness, "test.huge", "--decoration", "server");
 
         await harness.Client.Resize(window.Id, 100_000, 200);
@@ -365,7 +365,7 @@ public sealed class CompositorRobustnessTests
     public async Task ATextCanBeDraggedFromOneWindowToAnother()
     {
         await using CompositorHarness harness = new();
-        await harness.Start("1280x720", Floating);
+        await harness.Start("1280x720", floating);
         (CompositorClientOutput target, WindowInfo to) = await Open(harness, "test.target", "--accept-drop");
         await harness.Client.Move(to.Id, 800, 100);
         (CompositorClientOutput source, WindowInfo from) = await Open(harness, "test.source", "--drag", "dragged words", "--color", "cc3333");
@@ -406,7 +406,7 @@ public sealed class CompositorRobustnessTests
     public async Task AnX11MenuTakesItsClicksOverTheBorderOfAWindow()
     {
         await using CompositorHarness harness = new();
-        await harness.Start("1280x720", Floating, xwayland: true);
+        await harness.Start("1280x720", floating, xwayland: true);
         CompositorHello hello = await harness.Client.Hello();
         (_, WindowInfo window) = await Open(harness, "test.under", "--decoration", "server");
         await harness.Client.Move(window.Id, 200, 200);
@@ -430,7 +430,7 @@ public sealed class CompositorRobustnessTests
     public async Task AnX11WindowThatMapsFullscreenHasATitleBarAfterwards()
     {
         await using CompositorHarness harness = new();
-        await harness.Start("1280x720", Floating, xwayland: true);
+        await harness.Start("1280x720", floating, xwayland: true);
         CompositorHello hello = await harness.Client.Hello();
         await Task.Delay(1500);
         harness.StartProgram(hello.XDisplay, "/work/.build/cbuild/autosys-test-x11", "fullscreen", "0", "0", "400", "300");

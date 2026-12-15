@@ -1,7 +1,9 @@
 // Builds the Auto System Debian package (.build/package/auto-system_<version>_amd64.deb): the compositor, the ctrl
 // runtime, the shipped shell scripts, the services and the files under Image/rootfs. The image is built by installing
 // it (Scripts/Image.cs), and an installed machine is updated with it (auto-system-update). Build the compositor first
-// with Scripts/Compositor.cs. Options: --skip-artifacts (do not republish the programs).
+// with Scripts/Compositor.cs. Options: --skip-artifacts (do not republish the programs). AUTOSYS_VERSION sets the
+// version, which decides what an installed machine takes for newer (a release sets its tag). A local build is numbered
+// between releases: the newest x.x.x tag it contains, or 0.0.0, then + and the time of the build.
 // File-based app (dotnet run) - run from the repo root, e.g. `dotnet run Scripts/Package.cs`.
 
 using System.Diagnostics;
@@ -10,7 +12,7 @@ using System.Globalization;
 string repo = Directory.GetCurrentDirectory();
 string output = Path.Combine(repo, ".build", "package");
 string stage = Path.Combine(output, "stage");
-string version = "0.1." + DateTime.UtcNow.ToString("yyyyMMddHHmm", CultureInfo.InvariantCulture);
+string version = Environment.GetEnvironmentVariable("AUTOSYS_VERSION") is { Length: > 0 } given ? given : $"{LatestRelease()}+{DateTime.UtcNow.ToString("yyyyMMddHHmm", CultureInfo.InvariantCulture)}";
 
 string[] depends =
 [
@@ -131,6 +133,20 @@ Run("dpkg-deb", "--root-owner-group", "-Zxz", "-z3", "--build", stage, package);
 Directory.Delete(stage, true);
 Console.WriteLine($"Package ready: {package}");
 return 0;
+
+string LatestRelease()
+{
+    ProcessStartInfo info = new("git") { UseShellExecute = false, RedirectStandardOutput = true, WorkingDirectory = repo };
+    info.ArgumentList.Add("tag");
+    info.ArgumentList.Add("--merged");
+    using Process process = Process.Start(info)!;
+    string tags = process.StandardOutput.ReadToEnd();
+    process.WaitForExit();
+    return tags.Split('\n', StringSplitOptions.RemoveEmptyEntries)
+        .Where(tag => tag.Split('.') is { Length: 3 } parts && parts.All(part => part.Length > 0 && part.All(char.IsAsciiDigit)))
+        .Select(Version.Parse)
+        .Max()?.ToString() ?? "0.0.0";
+}
 
 void Install(string source, string target, string mode)
     => Run("install", "-D", "-m", mode, Path.Combine(repo, source), Path.Combine(stage, target));

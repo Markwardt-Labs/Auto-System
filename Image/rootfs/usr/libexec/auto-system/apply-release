@@ -1,0 +1,41 @@
+#!/bin/bash
+# Installs the Auto System package that auto-system-update left waiting (auto-system-apply-update.service, at start,
+# before the shell and the agent run). An install that was cut off or failed is tried once more.
+# AUTOSYS_UPDATE_ROOT prefixes the files it reads and writes, AUTOSYS_SNAPSHOT replaces the snapshot script (tests).
+set -u
+root="${AUTOSYS_UPDATE_ROOT:-}"
+snapshot="${AUTOSYS_SNAPSHOT:-/usr/libexec/auto-system/snapshot}"
+state="$root/var/lib/auto-system/updates"
+staged="$state/release"
+log() { echo "apply-release: $*" >&2; }
+
+[ -f "$staged/auto-system.deb" ] || exit 0
+# A rollback of the guard purges what was installed after it was armed.
+[ -f "$root/var/lib/auto-system/graphics-guard/pending" ] && exit 0
+version=$(cat "$staged/version")
+
+# The newest version that was dealt with is not fetched again, also after a restored snapshot took it away.
+finish() {
+  tried=$(cat "$state/release-tried" 2>/dev/null)
+  if [ -z "$tried" ] || dpkg --compare-versions "$version" gt "$tried"; then
+    echo "$version" > "$state/release-tried"
+  fi
+  rm -rf "$staged"
+}
+
+attempts=$(cat "$staged/attempts" 2>/dev/null || echo 0)
+if [ "$attempts" -ge 2 ]; then
+  log "Auto System $version could not be installed; giving up on it"
+  finish
+  exit 1
+fi
+echo $((attempts + 1)) > "$staged/attempts"
+# Only before the first attempt: what a cut-off one left is no state to go back to.
+if [ "$attempts" = 0 ]; then
+  "$snapshot" take "Before updating Auto System" > /dev/null || log "the system could not be saved first"
+fi
+
+export DEBIAN_FRONTEND=noninteractive UCF_FORCE_CONFFOLD=1
+dpkg --configure -a --force-confdef --force-confold
+apt-get install -y --no-install-recommends --allow-downgrades -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold "$staged/auto-system.deb" || exit 1
+finish

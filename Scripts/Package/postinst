@@ -29,7 +29,10 @@ else
 	chown -R agent:agent "$live"
 	if [ -n "$conflicts" ]; then
 		echo "Changed here and by the update, kept as they were here: $conflicts"
-		runuser -u agent -- auto-agent new "An update of Auto System changed shell scripts that were also changed on this computer: $conflicts. This computer's versions are still in use in /usr/share/auto-system/System, and the new ones are under /var/lib/auto-system/update. Merge the new changes into the scripts, keeping what was changed here, and check them with ctrl check." >/dev/null 2>&1 || echo "The agent could not be asked to merge them; the new versions are under /var/lib/auto-system/update."
+		request="An update of Auto System changed shell scripts that were also changed on this computer: $conflicts. This computer's versions are still in use in /usr/share/auto-system/System, and the new ones are under /var/lib/auto-system/update. Merge the new changes into the scripts, keeping what was changed here, and check them with ctrl check."
+		# An update is installed at start, before the agent service runs: the request waits until it answers, and is made once.
+		systemd-run --quiet --no-block --collect -p User=agent -p After=auto-agent.service /bin/sh -c 'for try in $(seq 60); do auto-agent list > /dev/null && exec auto-agent new "$0"; sleep 5; done; exit 1' "$request" ||
+			echo "The agent could not be asked to merge them; the new versions are under /var/lib/auto-system/update."
 	fi
 fi
 
@@ -39,7 +42,7 @@ if [ -z "$2" ]; then
 fi
 
 # Each unit is enabled once, when the package first brings it; what the user turned off later stays off.
-units="auto-system.service auto-system-setup-dirs.service auto-system-graphics-guard.service auto-system-console.service auto-system-script-history.service auto-system-rescue.service auto-agent.service auto-system-grow.service NetworkManager.service auto-system-updates.timer"
+units="auto-system.service auto-system-setup-dirs.service auto-system-graphics-guard.service auto-system-console.service auto-system-script-history.service auto-system-rescue.service auto-agent.service auto-system-grow.service NetworkManager.service auto-system-updates.timer auto-system-apply-update.service"
 if [ -n "$2" ] && [ ! -f "$offered" ]; then
 	# Versions without the record enabled these at their first install. This list never grows.
 	printf '%s\n' auto-system.service auto-system-setup-dirs.service auto-system-graphics-guard.service auto-system-console.service auto-system-script-history.service auto-system-rescue.service auto-agent.service auto-system-grow.service NetworkManager.service > "$offered"

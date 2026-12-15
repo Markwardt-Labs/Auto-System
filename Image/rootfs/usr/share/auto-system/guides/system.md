@@ -32,7 +32,7 @@ On a btrfs system (the image and installed machines) the system is saved before 
 
 - Packages update by themselves (`auto-system-updates.timer`, `journalctl -u auto-system-updates`). A version undone with a snapshot or downgraded stays out for 14 days; `apt-mark hold` keeps one out for good, and updates pause while the graphics guard is armed.
 - `sudo auto-system-install` lists the disks, `sudo auto-system-install /dev/<disk> --erase` installs this system, with the user's files, on one. It erases that disk: ask the user first, naming the disk and its size.
-- `sudo auto-system-update <package.deb or https address>` updates Auto System. Shell scripts that were changed here are merged with the new ones; where that fails the ones here stay and the new ones are put under `/var/lib/auto-system/update`, for you to merge.
+- Auto System's own releases (the address is in `/etc/auto-system/releases`; empty that file to stop them) are fetched in the background and installed at the next start. `sudo auto-system-update <package.deb or https address>` readies a package the same way; nothing changes until the computer restarts. Shell scripts that were changed here are merged with the new ones; where that fails the ones here stay and the new ones are put under `/var/lib/auto-system/update`, for you to merge.
 
 ## Phone access
 

@@ -1,5 +1,7 @@
 <Project>
   <PropertyGroup>
     <DisableImplicitLibraryPacksFolder>true</DisableImplicitLibraryPacksFolder>
+    <!-- Single-file publishing adds Microsoft.NET.ILLink.Tasks, whose version follows the SDK and breaks a locked restore under another one. -->
+    <EnableSingleFileAnalyzer>false</EnableSingleFileAnalyzer>
   </PropertyGroup>
 </Project>

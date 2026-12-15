@@ -1,11 +1,14 @@
 #!/bin/bash
 # Installs package updates by itself (auto-system-updates.timer): nothing is shown and nothing waits for anyone.
 # It installs what the configured apt sources offer without removing packages to make room, keeps configuration files
-# that were changed here and never restarts the computer, so a new kernel runs from the next start.
-# AUTOSYS_UPDATE_ROOT prefixes the files it reads and writes, AUTOSYS_SNAPSHOT replaces the snapshot script (tests).
+# that were changed here and never restarts the computer, so a new kernel runs from the next start. A newer Auto System
+# is only fetched here, from the address in /etc/auto-system/releases, and installed at the next start.
+# AUTOSYS_UPDATE_ROOT prefixes the files it reads and writes; AUTOSYS_SNAPSHOT and AUTOSYS_UPDATE_COMMAND replace the
+# snapshot script and auto-system-update (tests).
 set -u
 root="${AUTOSYS_UPDATE_ROOT:-}"
 snapshot="${AUTOSYS_SNAPSHOT:-/usr/libexec/auto-system/snapshot}"
+stage="${AUTOSYS_UPDATE_COMMAND:-/usr/sbin/auto-system-update}"
 state="$root/var/lib/auto-system/updates"
 pins="$root/etc/apt/preferences.d/auto-system-undone"
 remember=$((14 * 24 * 60 * 60))
@@ -41,40 +44,84 @@ case "$(busctl get-property org.freedesktop.NetworkManager /org/freedesktop/Netw
   "u 1" | "u 3") exit 0 ;;
 esac
 
-# Finishes what a power cut interrupted.
-dpkg --configure -a --force-confdef --force-confold 9>&-
-apt update || log "the package lists could not be refreshed"
+upgrade_packages() {
+  # Finishes what a power cut interrupted.
+  dpkg --configure -a --force-confdef --force-confold 9>&-
+  apt update || log "the package lists could not be refreshed"
 
-# A version that this installed and that is missing again was undone, with a snapshot or by hand: leave it out for a
-# while. The record lies with the data, which a restored snapshot does not take back.
-now=$(date +%s)
-touch "$state/installed"
-awk -v since=$((now - remember)) '$1 >= since' "$state/installed" > "$state/installed.new" && mv "$state/installed.new" "$state/installed"
-rm -f "$pins"
-pending | awk 'FILENAME != "-" { had[$2 " " $3] = 1; next } had[$0] { printf "Package: %s\nPin: version %s\nPin-Priority: -1\n\n", $1, $2 }' "$state/installed" - > "$state/undone"
-if [ -s "$state/undone" ]; then
-  mkdir -p "${pins%/*}" && cp "$state/undone" "$pins"
-fi
+  # A version that this installed and that is missing again was undone, with a snapshot or by hand: leave it out for a
+  # while. The record lies with the data, which a restored snapshot does not take back.
+  now=$(date +%s)
+  touch "$state/installed"
+  awk -v since=$((now - remember)) '$1 >= since' "$state/installed" > "$state/installed.new" && mv "$state/installed.new" "$state/installed"
+  rm -f "$pins"
+  pending | awk 'FILENAME != "-" { had[$2 " " $3] = 1; next } had[$0] { printf "Package: %s\nPin: version %s\nPin-Priority: -1\n\n", $1, $2 }' "$state/installed" - > "$state/undone"
+  if [ -s "$state/undone" ]; then
+    mkdir -p "${pins%/*}" && cp "$state/undone" "$pins"
+  fi
 
-list=$(pending)
-[ -n "$list" ] || exit 0
-apt -y --download-only upgrade --with-new-pkgs || exit 1
-# One saved state for each set of updates, so that one that keeps failing does not push the other states out.
-if [ "$list" != "$(cat "$state/saved-before" 2>/dev/null)" ]; then
-  "$snapshot" take "Before updating packages" > /dev/null 9>&- && printf '%s\n' "$list" > "$state/saved-before"
-fi
+  list=$(pending)
+  [ -n "$list" ] || return 0
+  apt -y --download-only upgrade --with-new-pkgs || return 1
+  # One saved state for each set of updates, so that one that keeps failing does not push the other states out.
+  if [ "$list" != "$(cat "$state/saved-before" 2>/dev/null)" ]; then
+    "$snapshot" take "Before updating packages" > /dev/null 9>&- && printf '%s\n' "$list" > "$state/saved-before"
+  fi
+
+  result=0
+  apt -y upgrade --with-new-pkgs || result=1
+  # What is no longer pending was installed.
+  printf '%s\n' "$list" | grep -vxF -f <(pending) | awk -v now="$now" '{ print now, $0 }' >> "$state/installed"
+  [ "$result" = 0 ] || return 1
+  rm -f "$state/saved-before"
+
+  # Kernels nothing needs any more would fill the disk; apt never offers the running and the newest one.
+  old=$(apt -s autoremove | awk '$1 == "Remv" && $2 ~ /^linux-(image|headers|modules|kbuild)-[0-9]/ { print $2 }')
+  if [ -n "$old" ]; then
+    # shellcheck disable=SC2086
+    apt -y purge $old
+  fi
+  apt clean
+}
+
+# A release carries SHA256SUMS beside the package, whose name holds its version.
+fetch_release() {
+  local url installed tried sums hash name version
+  [ ! -e "$state/release/manual" ] || return 0
+  url=$(head -n 1 "$root/etc/auto-system/releases" 2>/dev/null)
+  [ -n "$url" ] || return 0
+  installed=$(dpkg-query -W -f='${Version}' auto-system 2>/dev/null) || return 0
+  # No release yet, or no network: the next run asks again.
+  sums=$(curl -fsSL --proto '=https' --max-time 60 "$url/latest/download/SHA256SUMS" 9>&-) || return 0
+  read -r hash name <<< "$(printf '%s\n' "$sums" | grep -E -m 1 '^[0-9a-f]{64}  auto-system_[0-9][0-9A-Za-z.+~]*_amd64\.deb$')"
+  [ -n "$name" ] || return 0
+  version=${name#auto-system_}
+  version=${version%_amd64.deb}
+  dpkg --compare-versions "$version" gt "$installed" || return 0
+  tried=$(cat "$state/release-tried" 2>/dev/null)
+  [ -z "$tried" ] || dpkg --compare-versions "$version" gt "$tried" || return 0
+
+  if [ "$(cat "$state/release/version" 2>/dev/null)" = "$version" ]; then
+    # Cleaning up after the packages may have removed what the waiting one depends on.
+    apt -y --no-install-recommends --download-only install "$state/release/auto-system.deb"
+    return
+  fi
+
+  curl -fsSL --proto '=https' --speed-limit 1000 --speed-time 120 -o "$state/fetched.deb" "$url/latest/download/$name" 9>&- || return 1
+  if ! echo "$hash  $state/fetched.deb" | sha256sum --check --status || [ "$(dpkg-deb -f "$state/fetched.deb" Version)" != "$version" ]; then
+    log "the downloaded release $version is not what was announced"
+    rm -f "$state/fetched.deb"
+    return 1
+  fi
+  AUTOSYS_RELEASE=1 "$stage" "$state/fetched.deb" 9>&-
+  local staged=$?
+  rm -f "$state/fetched.deb"
+  return $staged
+}
 
 result=0
-apt -y upgrade --with-new-pkgs || result=1
-# What is no longer pending was installed.
-printf '%s\n' "$list" | grep -vxF -f <(pending) | awk -v now="$now" '{ print now, $0 }' >> "$state/installed"
-[ "$result" = 0 ] || exit 1
-rm -f "$state/saved-before"
-
-# Kernels nothing needs any more would fill the disk; apt never offers the running and the newest one.
-old=$(apt -s autoremove | awk '$1 == "Remv" && $2 ~ /^linux-(image|headers|modules|kbuild)-[0-9]/ { print $2 }')
-if [ -n "$old" ]; then
-  # shellcheck disable=SC2086
-  apt -y purge $old
-fi
-apt clean
+upgrade_packages || result=1
+# A release installs nothing now, so graphics-guard does not have to wait for its download.
+exec 9>&-
+fetch_release || result=1
+exit $result

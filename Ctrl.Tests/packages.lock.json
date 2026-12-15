@@ -181,11 +181,6 @@
         "resolved": "6.0.0",
         "contentHash": "lcyUiXTsETK2ALsZrX+nWuHSIQeazhqPphLfaRxzdGaG93+0kELqpgEHtwWOlQe7+jSFnKwaCAgL4kjeZCQJnw=="
       },
-      "Terminal.Pty": {
-        "type": "Transitive",
-        "resolved": "0.4.5",
-        "contentHash": "sw98Ddp4v2fMtmtPU9DQhU6tKfGYoOOLYIF33mCKc8TfNvyQWl5vB6HgGc1hT1IJ4RLrzAMFQg2BlCy5hU3Nmg=="
-      },
       "Terminal.Emulation": {
         "type": "Transitive",
         "resolved": "0.4.5",

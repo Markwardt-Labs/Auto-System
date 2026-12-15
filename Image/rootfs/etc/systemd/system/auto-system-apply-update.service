@@ -1,0 +1,15 @@
+[Unit]
+Description=Install a waiting Auto System update
+ConditionPathExists=/var/lib/auto-system/updates/release/auto-system.deb
+ConditionACPower=true
+After=local-fs.target auto-system-graphics-guard.service
+# Before everything that runs the programs it replaces, and with the splash still on the screen.
+Before=auto-system.service auto-agent.service auto-system-setup-dirs.service auto-system-console.service auto-system-script-history.service auto-system-rescue.service auto-remote.service plymouth-quit.service plymouth-quit-wait.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/auto-system/apply-release
+TimeoutStartSec=30min
+
+[Install]
+WantedBy=multi-user.target

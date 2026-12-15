@@ -20,7 +20,7 @@ Ask for something "every morning" or "when a drive is plugged in" and the agent 
 
 ## Installing and updating
 
-`sudo auto-system-install` lists the disks and `sudo auto-system-install /dev/<disk> --erase` installs the running system, with your files, on one of them. `sudo auto-system-update <package or https address>` updates it. You can ask the agent to do either. The system's packages update by themselves in the background; a new kernel takes effect when you next restart.
+`sudo auto-system-install` lists the disks and `sudo auto-system-install /dev/<disk> --erase` installs the running system, with your files, on one of them. `sudo auto-system-update <package or https address>` readies another version of it, which is installed at the next start. You can ask the agent to do either. The system's packages and new Auto System releases update by themselves in the background; a new release and a new kernel take effect when you next restart, and that one start takes longer while a release installs.
 
 ## When something is broken
 
