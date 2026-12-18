@@ -29,7 +29,7 @@ if (!Directory.Exists(Path.Combine(root, "usr", "include", "wlroots-0.18")))
 
     Run(
         "sudo", "-n", "mmdebstrap", $"--keyring={keys}", "--variant=minbase", "--components=main",
-        "--include=ca-certificates,build-essential,meson,ninja-build,pkg-config,libwlroots-0.18-dev,libwayland-dev,wayland-protocols,libxkbcommon-dev,libcairo2-dev,libpango1.0-dev,libpixman-1-dev,libjson-c-dev,libdrm-dev,xwayland,xkb-data,fonts-dejavu-core,adwaita-icon-theme,libgl1-mesa-dri,libegl1,libgbm1,libseat1,tmux,procps,sudo,less,iproute2,python3-minimal,x11-apps,grim",
+        "--include=ca-certificates,build-essential,meson,ninja-build,pkg-config,libwlroots-0.18-dev,libwayland-dev,wayland-protocols,libxkbcommon-dev,libcairo2-dev,libpango1.0-dev,libpixman-1-dev,libjson-c-dev,libdrm-dev,libinput-dev,xwayland,xkb-data,fonts-dejavu-core,adwaita-icon-theme,libgl1-mesa-dri,libegl1,libgbm1,libseat1,tmux,procps,sudo,less,iproute2,python3-minimal,x11-apps,grim",
         "trixie", root, "http://deb.debian.org/debian");
 }
 

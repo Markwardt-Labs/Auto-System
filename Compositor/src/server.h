@@ -112,6 +112,10 @@ struct config {
 	int thumb_interval_ms;
 	int overview_thumb_interval_ms;
 	int idle_timeout_s;
+	bool tap_to_click;
+	bool natural_scroll;
+	double pointer_speed;
+	bool left_handed;
 	struct wl_list outputs;
 };
 
@@ -298,6 +302,7 @@ struct server {
 	struct wl_listener request_start_drag;
 	struct wl_listener start_drag;
 	struct wl_list keyboards;
+	struct wl_list pointers;
 
 	struct wlr_pointer_constraints_v1 *constraints;
 	struct wl_listener new_constraint;
@@ -615,6 +620,10 @@ void region_motion(struct server *s);
 void region_button(struct server *s, bool pressed);
 void selection_request(struct server *s);
 const char *text_mime_type(struct wl_array *types);
+
+/* pointer.c: touchpad and mouse settings (tap to click, natural scrolling on touchpads, speed, left handed) for every libinput device, as configured and as changed at run time. */
+void pointer_attach(struct server *s, struct wlr_input_device *device);
+int pointer_apply(struct server *s);
 
 /* night.c: a warmer screen colour for the evening, as a colour ramp on every output that has one (night_kelvin of NIGHT_NEUTRAL or more is the normal colour). */
 bool night_apply(struct server *s, struct wlr_output *wlr_output, struct wlr_output_state *state);

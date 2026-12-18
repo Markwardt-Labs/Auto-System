@@ -65,6 +65,7 @@ auto-brightness up | auto-brightness 60   # a laptop screen
 auto-keyboard de nodeadkeys              # the layout, at once and kept
 auto-night 2800                          # a warmer screen colour (6500 is normal)
 auto-awake on 30                         # keep the screen on for 30 minutes (off, blank)
+auto-pointer natural_scroll true         # touchpad and mouse: tap_to_click, natural_scroll, left_handed, pointer_speed (-1 to 1)
 auto-open ~/Documents/report.pdf          # a file, folder or web address in the program for it
 auto-wifi | auto-wifi connect <ssid> [password]
 auto-power suspend                        # or poweroff, reboot

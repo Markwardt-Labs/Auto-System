@@ -154,6 +154,25 @@ public sealed class ShellFeatureTests
     }
 
     [CompositorFact]
+    public async Task TouchpadAndMouseSettingsAreChangedFromTheQueryBoxAndKeptForTheNextStart()
+    {
+        await using CompositorHarness harness = new();
+        string shell = Prepare(harness);
+        Tool(harness, "sudo", "echo \"sudo $*\" >> /run/autosys/calls");
+        await harness.Start("1280x720", shell: shell);
+        await harness.WaitForWindow(window => window.Role == WindowRole.Control, 30);
+        await using CompositorRawClient raw = CompositorRawClient.Connect(harness);
+
+        await Type(harness, raw, "natural scrolling on");
+        await Until(harness, () => raw.Ok("get_pointer").GetAwaiter().GetResult()["natural_scroll"]!.GetValue<bool>(), "natural scrolling to turn on");
+        string calls = Path.Combine(harness.RunDirectory, "calls");
+        await Until(harness, () => File.Exists(calls) && File.ReadAllText(calls).Contains("natural_scroll true", StringComparison.Ordinal), "the setting to be kept");
+
+        await Type(harness, raw, "mouse speed fast");
+        await Until(harness, () => raw.Ok("get_pointer").GetAwaiter().GetResult()["pointer_speed"]!.GetValue<double>() > 0.3, "the pointer to speed up");
+    }
+
+    [CompositorFact]
     public async Task ABluetoothDeviceListedInTheQueryBoxIsConnectedWithTheKeyboard()
     {
         await using CompositorHarness harness = new();

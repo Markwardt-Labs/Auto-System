@@ -56,6 +56,7 @@ void config_defaults(struct config *c) {
 	c->thumb_interval_ms = 500;
 	c->overview_thumb_interval_ms = 150;
 	c->idle_timeout_s = 900;
+	c->tap_to_click = true;
 }
 
 struct output_conf *config_output(struct config *c, const char *name) {
@@ -179,6 +180,14 @@ bool config_load(struct config *c, const char *path) {
 			c->overview_thumb_interval_ms = atoi(value);
 		} else if (!strcmp(key, "idle_timeout")) {
 			c->idle_timeout_s = atoi(value);
+		} else if (!strcmp(key, "tap_to_click")) {
+			c->tap_to_click = parse_bool(value);
+		} else if (!strcmp(key, "natural_scroll")) {
+			c->natural_scroll = parse_bool(value);
+		} else if (!strcmp(key, "pointer_speed")) {
+			c->pointer_speed = atof(value) < -1 ? -1 : atof(value) > 1 ? 1 : atof(value);
+		} else if (!strcmp(key, "left_handed")) {
+			c->left_handed = parse_bool(value);
 		} else if (!strncmp(key, "output.", 7)) {
 			apply_output_key(c, key, value);
 		}

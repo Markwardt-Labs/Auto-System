@@ -336,6 +336,7 @@ int main(int argc, char *argv[]) {
 	wl_list_init(&s.views);
 	wl_list_init(&s.outputs);
 	wl_list_init(&s.keyboards);
+	wl_list_init(&s.pointers);
 	wl_list_init(&s.ipc_clients);
 	wl_list_init(&s.hotkeys);
 	popup_init(&s);

@@ -289,6 +289,38 @@ static json_object *handle_command(struct server *s, struct ipc_client *client, 
 		idle_blank(s);
 		return ok();
 	}
+	if (!strcmp(cmd, "set_pointer")) {
+		json_object *value;
+		double speed;
+		if (json_object_object_get_ex(req, "tap_to_click", &value) && json_object_is_type(value, json_type_boolean)) {
+			s->cfg.tap_to_click = json_object_get_boolean(value);
+		}
+		if (json_object_object_get_ex(req, "natural_scroll", &value) && json_object_is_type(value, json_type_boolean)) {
+			s->cfg.natural_scroll = json_object_get_boolean(value);
+		}
+		if (json_object_object_get_ex(req, "left_handed", &value) && json_object_is_type(value, json_type_boolean)) {
+			s->cfg.left_handed = json_object_get_boolean(value);
+		}
+		if (json_object_object_get_ex(req, "pointer_speed", &value) && (json_object_is_type(value, json_type_double) || json_object_is_type(value, json_type_int))) {
+			speed = json_object_get_double(value);
+			if (speed < -1 || speed > 1) {
+				return err("bad arguments");
+			}
+			s->cfg.pointer_speed = speed;
+		}
+		json_object *reply = ok();
+		json_object_object_add(reply, "devices", json_object_new_int(pointer_apply(s)));
+		return reply;
+	}
+	if (!strcmp(cmd, "get_pointer")) {
+		json_object *reply = ok();
+		json_object_object_add(reply, "tap_to_click", json_object_new_boolean(s->cfg.tap_to_click));
+		json_object_object_add(reply, "natural_scroll", json_object_new_boolean(s->cfg.natural_scroll));
+		json_object_object_add(reply, "left_handed", json_object_new_boolean(s->cfg.left_handed));
+		json_object_object_add(reply, "pointer_speed", json_object_new_double(s->cfg.pointer_speed));
+		json_object_object_add(reply, "devices", json_object_new_int(wl_list_length(&s->pointers)));
+		return reply;
+	}
 	if (!strcmp(cmd, "set_night")) {
 		int64_t kelvin = NIGHT_NEUTRAL;
 		get_int(req, "kelvin", &kelvin);

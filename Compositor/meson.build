@@ -19,6 +19,7 @@ cairo = dependency('cairo')
 pangocairo = dependency('pangocairo')
 json_c = dependency('json-c')
 libdrm = dependency('libdrm')
+libinput = dependency('libinput')
 libm = meson.get_compiler('c').find_library('m')
 xcb = dependency('xcb')
 libsystemd = dependency('libsystemd')
@@ -97,11 +98,12 @@ compositor_sources = files(
   'src/quiet.c',
   'src/clipboard.c',
   'src/night.c',
+  'src/pointer.c',
 )
 
 executable('auto-system-compositor',
   compositor_sources, generated,
-  dependencies: [wlroots, wayland_server, xkbcommon, pixman, cairo, pangocairo, json_c, libdrm, libm, xcb],
+  dependencies: [wlroots, wayland_server, xkbcommon, pixman, cairo, pangocairo, json_c, libdrm, libinput, libm, xcb],
   install: true)
 
 executable('auto-system-notifyd',

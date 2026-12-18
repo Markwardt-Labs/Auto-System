@@ -75,6 +75,8 @@ public sealed class SystemCommandTests : IAsyncLifetime
         {
             "list_windows" => new JsonObject { ["ok"] = true, ["windows"] = new JsonArray(new JsonObject { ["id"] = 3, ["role"] = "normal", ["output"] = "A", ["width"] = 800, ["height"] = 600, ["x"] = 1, ["y"] = 2, ["app_id"] = "app", ["title"] = "Title", ["focused"] = true }) },
             "list_outputs" => new JsonObject { ["ok"] = true, ["outputs"] = new JsonArray(Monitor("A", 0), Monitor("B", 1920)) },
+            "get_pointer" => new JsonObject { ["ok"] = true, ["tap_to_click"] = true, ["natural_scroll"] = false, ["left_handed"] = false, ["pointer_speed"] = 0.0, ["devices"] = 2 },
+            "set_pointer" => new JsonObject { ["ok"] = true, ["devices"] = 2 },
             "get_night" => new JsonObject { ["ok"] = true, ["kelvin"] = 3400, ["supported"] = 1 },
             "set_night" => new JsonObject { ["ok"] = true, ["applied"] = 1 },
             "get_mode" => new JsonObject { ["ok"] = true, ["mode"] = "overview" },
@@ -126,7 +128,7 @@ public sealed class SystemCommandTests : IAsyncLifetime
     [Fact]
     public async Task EveryCommandHasTheSameFirstLineAndExplainsItself()
     {
-        Assert.Equal(18, commands.Length);
+        Assert.Equal(19, commands.Length);
         foreach (string command in commands)
         {
             Assert.Equal(firstLine, File.ReadLines(command).First());
@@ -286,6 +288,18 @@ public sealed class SystemCommandTests : IAsyncLifetime
         await Succeed("auto-awake", "blank");
         Assert.Equal("blank_screens", compositor.Received.Last()["cmd"]!.GetValue<string>());
         Assert.Equal(1, (await Run("auto-awake", "sideways")).Exit);
+    }
+
+    [Fact]
+    public async Task PointerShowsTheSettingsAndChangesOneAtOnceAndForTheNextStart()
+    {
+        Assert.StartsWith("tap_to_click\ttrue\n", await Succeed("auto-pointer"));
+        Assert.Equal("natural_scroll\ttrue\n", await Succeed("auto-pointer", "natural_scroll", "true"));
+        JsonObject sent = compositor.Received.Last(request => request["cmd"]!.GetValue<string>() == "set_pointer");
+        Assert.True(sent["natural_scroll"]!.GetValue<bool>());
+        Assert.Contains("natural_scroll true", Called());
+        Assert.Equal(1, (await Run("auto-pointer", "colour", "red")).Exit);
+        Assert.Equal(1, (await Run("auto-pointer", "pointer_speed", "fast")).Exit);
     }
 
     [Fact]

@@ -731,6 +731,7 @@ static void server_new_input(struct wl_listener *listener, void *data) {
 		break;
 	case WLR_INPUT_DEVICE_POINTER:
 		wlr_cursor_attach_input_device(s->cursor, device);
+		pointer_attach(s, device);
 		break;
 	default:
 		break;

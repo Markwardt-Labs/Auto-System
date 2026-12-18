@@ -1,0 +1,31 @@
+#!/usr/bin/env -S ctrl --runtime auto-tools --daemon
+
+import "../Lib/Auto" as Auto
+import "../Lib/Command" as Command
+import "../Lib/Machine" as Machine
+
+application
+  Name: "auto-pointer"
+  Description: "Reads or changes touchpad and mouse settings"
+
+/// Prints the touchpad and mouse settings, or changes one at once and keeps it for the next start.
+///
+/// auto-pointer [setting value]
+/// setting: tap_to_click, natural_scroll or left_handed (value true or false), or pointer_speed (value from -1 to 1)
+function Main(setting: Text? = null, value: Text = "") -> ExitCode
+  return Command.Guard("auto-pointer", () => Change(setting, value))
+
+function Change(setting: Text?, value: Text)
+  if setting == null
+    constant current = Auto.GetPointer()
+    Print("tap_to_click\t{current.Get("tap_to_click", true)}")
+    Print("natural_scroll\t{current.Get("natural_scroll", false)}")
+    Print("left_handed\t{current.Get("left_handed", false)}")
+    Print("pointer_speed\t{current.Get("pointer_speed", 0.0)}")
+    Print("devices\t{current.Get("devices", 0)}")
+    return
+  Machine.SavePointer(setting, value)
+  constant settings: Map = Map()
+  settings[setting] = if setting == "pointer_speed" then value.ToNumber(0.0) else value == "true"
+  Auto.SetPointer(settings)
+  Print("{setting}\t{value}")

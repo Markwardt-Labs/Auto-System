@@ -188,6 +188,15 @@ function GetQuiet() -> Map
 function GetAwake() -> Map
   Compositor.Call("get_awake")
 
+/// Changes touchpad and mouse settings at once: tap_to_click, natural_scroll and left_handed (conditions) and pointer_speed (-1 to 1); only the settings given change. Returns how many devices were found.
+function SetPointer(settings: Map) -> Integer
+  constant reply = Compositor.Call("set_pointer", settings)
+  reply.Get("devices", 0)
+
+/// The touchpad and mouse settings now, and how many devices there are.
+function GetPointer() -> Map
+  Compositor.Call("get_pointer")
+
 /// Keeps the monitors on whatever the idle time, for the seconds given or until it is turned off, or lets them sleep again.
 function SetAwake(enabled: Condition, seconds: Integer = 0)
   Compositor.Call("set_awake", Map(enabled: enabled, seconds: seconds))

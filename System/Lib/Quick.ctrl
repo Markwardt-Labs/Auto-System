@@ -448,6 +448,30 @@ function Suggest(text: Text) -> List<Quick>
         Confirm: word == "close")]
   if lowered == "clipboard clear" || lowered == "clear clipboard" || lowered == "forget clipboard"
     return [Quick(Label: "Forget what was copied", Kind: "clearclipboard")]
+  constant switched = RegularExpression.Find(
+    r"^(natural\s+scroll(?:ing)?|tap(?:\s+to\s+click)?|left[\s-]handed(?:\s+mouse)?)\s+(on|off)$",
+    lowered)
+  if switched != null
+    constant key = if switched.Groups[0].StartsWith("natural") then "natural_scroll" else if switched.Groups[0].StartsWith("tap") then "tap_to_click" else "left_handed"
+    constant name = if key == "natural_scroll" then "Natural scrolling" else if key == "tap_to_click" then "Tap to click" else "Left handed buttons"
+    return [
+      Quick(
+        Label: "{name} {switched.Groups[1]}",
+        Kind: "pointer",
+        Argument: "{key}|{if switched.Groups[1] == "on" then "true" else "false"}")]
+  constant speed = RegularExpression.Find(
+    r"^(?:mouse|pointer|cursor|touchpad)\s+speed\s+(slow|slower|normal|fast|faster|-?\d{1,2})$",
+    lowered)
+  if speed != null
+    constant words = Map(slower: -0.7, slow: -0.4, normal: 0.0, fast: 0.4, faster: 0.8)
+    constant amount = words.Get(
+      speed.Groups[0],
+      Math.Clamp(speed.Groups[0].ToInteger(0), -10, 10) / 10)
+    return [
+      Quick(
+        Label: "Pointer speed {speed.Groups[0]}",
+        Kind: "pointer",
+        Argument: "pointer_speed|{Written(amount)}")]
   constant evening = RegularExpression.Find(
     r"^(?:night(?:\s+light)?|warm(?:\s+screen)?)\s+(?:at|from)\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?(?:\s+(?:to|until|till)\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?)?$",
     lowered)
@@ -570,6 +594,7 @@ function Run(quick: Quick) -> Text
       Auto.BlankScreens()
       ""
     "profile" => Profile(quick.Argument)
+    "pointer" => Pointer(quick.Argument)
     "plan" => Plan(quick.Argument)
     "cancelplan" =>
       if Machine.CancelPower() then "The planned power action is cancelled" else "Nothing was planned"
@@ -634,6 +659,21 @@ function Keyboard(argument: Text) -> Text
   catch failure
     kept = ", until the next start ({failure.Message})"
   "Keyboard {layout}{if variant == "" then "" else " {variant}"}{kept}"
+
+/// Changes a touchpad or mouse setting now and keeps it for the next start, for an argument of the setting and its value joined with a bar.
+function Pointer(argument: Text) -> Text
+  constant parts = argument.Split("|")
+  constant value = if parts[0] == "pointer_speed" then parts[1].ToNumber(0.0) else parts[1] == "true"
+  constant settings: Map = Map()
+  settings[parts[0]] = value
+  constant devices = Auto.SetPointer(settings)
+  let kept = "."
+  try
+    Machine.SavePointer(parts[0], parts[1])
+  catch failure
+    kept = ", until the next start ({failure.Message})"
+  constant name = if parts[0] == "natural_scroll" then "Natural scrolling" else if parts[0] == "tap_to_click" then "Tap to click" else if parts[0] == "left_handed" then "Left handed buttons" else "Pointer speed"
+  "{name} set{if devices == 0 then " (no touchpad or mouse found yet)" else ""}{kept}"
 
 /// Plans a suspend, restart or power off for later, for an argument of action, seconds and date and time joined with bars, and says when.
 function Plan(argument: Text) -> Text
@@ -1299,3 +1339,20 @@ test OffersAnEveningSchedule
   AssertEqual("21:30-06:00", Suggest("night light from 9:30pm to 6am").First().Argument)
   AssertEqual("", Suggest("night schedule off").First().Argument)
   AssertEqual([], Suggest("night at 25"))
+
+test OffersPointerSettings
+  AssertEqual("natural_scroll|true", Suggest("natural scrolling on").First().Argument)
+  AssertEqual("tap_to_click|false", Suggest("tap to click off").First().Argument)
+  AssertEqual("left_handed|true", Suggest("left handed mouse on").First().Argument)
+  AssertEqual("pointer_speed|0.4", Suggest("mouse speed fast").First().Argument)
+  AssertEqual("pointer_speed|-0.3", Suggest("pointer speed -3").First().Argument)
+  AssertEqual([], Suggest("tap water"))
+
+test ChangesAPointerSettingAndKeepsIt
+  Automation.Stub(Auto.SetPointer, settings => 2)
+  Automation.Stub(Machine.SavePointer, (key, value) => null)
+  AssertEqual("Natural scrolling set.", Pointer("natural_scroll|true"))
+  AssertEqual([Map(natural_scroll: true)], Automation.CallsTo(Auto.SetPointer).Last())
+  AssertEqual(["natural_scroll", "true"], Automation.CallsTo(Machine.SavePointer).Last())
+  Automation.Stub(Auto.SetPointer, settings => 0)
+  AssertEqual("Pointer speed set (no touchpad or mouse found yet).", Pointer("pointer_speed|0.4"))
