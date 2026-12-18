@@ -30,6 +30,8 @@ function Wanted(text: Text) -> Text?
     return "sound"
   if lowered == "wifi" || lowered == "wi-fi" || lowered == "networks"
     return "wifi"
+  if lowered == "vpn" || lowered == "vpns"
+    return "vpn"
   if lowered == "printers" || lowered == "printer"
     return "printers"
   if lowered == "print" || RegularExpression.Test(r"^print\s+\S", lowered)
@@ -104,6 +106,15 @@ function Look(kind: Text, text: Text = "") -> List<Choice>
         Hint: "Copy {entry[0]}",
         Kind: "emoji",
         Argument: entry[0]))
+  if kind == "vpn"
+    return Machine.VpnConnections()
+      .Select(item => Choice(
+        Id: "vpn {item[0]}",
+        Label: "{if item[1] == "yes" then "Disconnect" else "Connect"} {item[0]}",
+        Hint: if item[1] == "yes" then "Switch this VPN off" else "Switch this VPN on",
+        Kind: "vpn",
+        Argument: "{if item[1] == "yes" then "down" else "up"}|{item[0]}"))
+      .Take(Limit())
   if kind == "printers"
     return Machine.Printers()
       .Select(printer => Choice(
@@ -205,6 +216,10 @@ function Choose(choice: Choice) -> Text
       if !result.Success
         throw "The sound output could not be changed."
       "Sound output changed"
+    "vpn" =>
+      constant parts = choice.Argument.Split("|", 2)
+      Machine.SwitchVpn(parts[1], parts[0] == "up")
+      if parts[0] == "up" then "{parts[1]} is on" else "{parts[1]} is off"
     "print" => "Sent to the printer as {Machine.PrintFile(choice.Argument)}"
     "printer" =>
       Machine.SetDefaultPrinter(choice.Argument)
@@ -319,6 +334,16 @@ test CancelsAReminderTheUserSet
   Automation.Stub(Sessions.RemoveStanding, id => null)
   AssertEqual("Reminder cancelled", Choose(choices.First()))
   AssertEqual([4], Automation.CallsTo(Sessions.RemoveStanding).Last())
+
+test SwitchesAVpn
+  AssertEqual("vpn", Wanted("VPN"))
+  Automation.Stub(Machine.VpnConnections, () => [["Work VPN", "no"], ["wg0", "yes"]])
+  constant choices = Look("vpn")
+  AssertEqual(["Connect Work VPN", "Disconnect wg0"], choices.Select(choice => choice.Label))
+  Automation.Stub(Machine.SwitchVpn, (name, up) => null)
+  AssertEqual("Work VPN is on", Choose(choices.First()))
+  AssertEqual(["Work VPN", true], Automation.CallsTo(Machine.SwitchVpn).Last())
+  AssertEqual("wg0 is off", Choose(choices.Last()))
 
 test PrintsAFileOrChoosesThePrinter
   AssertEqual("printers", Wanted("Printers"))

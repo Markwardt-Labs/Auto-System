@@ -595,6 +595,22 @@ function Suggest(text: Text) -> List<Quick>
         Argument: newest.Groups[0])]
   if RegularExpression.Test(r"^(?:open\s+)?(?:my\s+)?notes$", lowered)
     return [Quick(Label: "Open your notes", Kind: "notes")]
+  if RegularExpression.Test(
+    r"^(?:clean ?up|clean up(?: the)? (?:computer|system|disk)|free up (?:disk )?space|clear (?:the )?caches?)$",
+    lowered)
+    return [Quick(Label: "Clean up caches and old logs", Kind: "cleanup")]
+  if RegularExpression.Test(
+    r"^(?:disk usage|what(?:'s| is) (?:using|taking)(?: up)? (?:my )?(?:disk )?space|biggest folders|big folders)\??$",
+    lowered)
+    return [Quick(Label: "Show the biggest folders", Kind: "biggest")]
+  if RegularExpression.Test(
+    r"^(?:network check|check (?:the |my )?(?:network|internet|connection)|internet (?:check|not working)|(?:is )?(?:the )?internet (?:down|working))\??$",
+    lowered)
+    return [Quick(Label: "Check the network connection", Kind: "netcheck")]
+  if RegularExpression.Test(
+    r"^(?:reconnect|reconnect (?:the )?(?:network|internet|wi-?fi)|restart (?:the )?(?:network|networking|internet)|fix (?:the )?(?:network|internet))$",
+    lowered)
+    return [Quick(Label: "Switch networking off and on again", Kind: "reconnect")]
   if lowered == "eject"
     return [Quick(Label: "Eject USB drives", Kind: "eject")]
   if RegularExpression.Test(
@@ -707,6 +723,12 @@ function Run(quick: Quick) -> Text
     "storage" => Machine.DiskSpace()
     "info" => Info(quick.Argument)
     "emptytrash" => EmptyTrash()
+    "cleanup" => Machine.CleanUp(Capture.Home())
+    "biggest" => Machine.BiggestFolders(Capture.Home())
+    "netcheck" => Machine.NetworkCheck()
+    "reconnect" =>
+      Machine.Reconnect()
+      "Networking is back on, it takes a few seconds to connect"
     "updatenow" =>
       Machine.StartUpdate()
       "Installing updates in the background, you will be told when it is done"
@@ -1478,6 +1500,23 @@ test FollowsTheUpdateUntilItEnds
   Automation.Stub(Machine.JobState, unit => "failed")
   Automation.Stub(Machine.ForgetJob, unit => null)
   AssertEqual("The updates did not finish", UpdateOutcome().First())
+
+test CleansUpChecksTheNetworkAndMeasuresTheDisk
+  AssertEqual("cleanup", Suggest("clean up").First().Kind)
+  AssertEqual("cleanup", Suggest("free up space").First().Kind)
+  AssertEqual("biggest", Suggest("what is using my space").First().Kind)
+  AssertEqual("netcheck", Suggest("is the internet down").First().Kind)
+  AssertEqual("reconnect", Suggest("reconnect").First().Kind)
+  AssertEqual([], Suggest("clean up the kitchen"))
+  Automation.Stub(Capture.Home, () => "/home/apps")
+  Automation.Stub(Machine.CleanUp, home => "Cleaned up caches and old logs, 1 GB freed")
+  AssertEqual("Cleaned up caches and old logs, 1 GB freed", Run(Quick(Label: "x", Kind: "cleanup")))
+  Automation.Stub(Machine.BiggestFolders, home => "Videos 4 GB")
+  AssertEqual("Videos 4 GB", Run(Quick(Label: "x", Kind: "biggest")))
+  Automation.Stub(Machine.NetworkCheck, () => "All fine")
+  AssertEqual("All fine", Run(Quick(Label: "x", Kind: "netcheck")))
+  Automation.Stub(Machine.Reconnect, () => null)
+  Assert(Run(Quick(Label: "x", Kind: "reconnect")).StartsWith("Networking is back"), "reconnects")
 
 test BacksUpOnlyWhenClicked
   AssertEqual(true, Suggest("backup").First().Confirm)

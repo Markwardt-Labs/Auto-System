@@ -250,6 +250,105 @@ function DiskSpace() -> Text
     throw "The free space could not be read."
   "{Written(fields[0].ToInteger(0))} free of {Written(fields[1].ToInteger(0))}"
 
+/// The bytes free on the main disk.
+function FreeBytes() -> Integer
+  constant result = Process.Run(["df", "-B1", "--output=avail", "/"])
+  constant lines = result.Output.Lines()
+  if !result.Success || lines.Length < 2
+    throw "The free space could not be read."
+  lines[1].Trim().ToInteger(0)
+
+/// Empties what the system can fetch again: the downloaded package files, old logs beyond 100 MB and the thumbnails of the apps user, whose home is given. Returns what it freed.
+function CleanUp(home: Text) -> Text
+  constant before = FreeBytes()
+  Process.Run(["sudo", "-n", "apt-get", "clean"])
+  Process.Run(["sudo", "-n", "journalctl", "--vacuum-size=100M"])
+  if home.Trim() != ""
+    RunApp("rm", ["-rf", Path.Combine(home, ".cache", "thumbnails")])
+  constant freed = FreeBytes() - before
+  if freed < 1000000
+    return "There was almost nothing to clean up"
+  "Cleaned up caches and old logs, {Written(freed)} freed"
+
+/// The five biggest folders of the apps user's home, whose path is given, as a sentence.
+function BiggestFolders(home: Text) -> Text
+  constant result = RunApp(
+    "sh",
+    [
+      "-c",
+      r"""
+      du -x -d1 -B1 "$1" 2>/dev/null | sort -rn | sed -n 2,6p
+      """,
+      "sh",
+      home])
+  constant rows = result.Output
+    .Lines()
+    .Select(line => line.Split("\t", limit: 2))
+    .Where(parts => parts.Length == 2)
+  if rows.Length == 0
+    throw "The folders could not be measured."
+  rows.Select(parts => "{Path.FileName(parts[1])} {Written(parts[0].ToInteger(0))}").Join(", ")
+
+/// What a network check found, as a sentence with what to do. Each step is true when it worked; the gateway is the router's address or null when there is no route.
+function NetworkVerdict(
+  connected: Condition,
+  network: Text,
+  gateway: Text?,
+  gatewayUp: Condition,
+  internetUp: Condition,
+  namesUp: Condition) -> Text
+  if !connected || gateway == null
+    return "Not connected to any network: type wifi to join one"
+  if !gatewayUp
+    return "Connected to {network}, but the router at {gateway} does not answer: move closer or restart the router, or type reconnect"
+  if !internetUp
+    return "The router answers, but the internet does not: check the router's own connection"
+  if !namesUp
+    return "The internet answers, but names do not resolve: a DNS problem, try reconnect"
+  "All fine: connected to {network}, the router, the internet and names all answer"
+
+/// Tests the connection step by step (link, router, internet, names) and says where it breaks.
+function NetworkCheck() -> Text
+  constant general = Process.Run(["nmcli", "-t", "-f", "STATE,CONNECTIVITY", "general"])
+  constant fields = NetworkFields(general.Output.Trim())
+  constant connected = general.Success && fields.Length >= 1 && fields[0] == "connected"
+  constant route = RegularExpression.Find(
+    r"default via (\S+)",
+    Process.Run(["ip", "route", "show", "default"]).Output)
+  constant gateway = if route == null then null else route.Groups[0]
+  constant network = WifiName() ?? "the network"
+  constant gatewayUp = gateway != null
+    && Process.Run(["ping", "-c", "1", "-W", "2", gateway]).Success
+  constant internetUp = Process.Run(["ping", "-c", "1", "-W", "2", "1.1.1.1"]).Success
+  constant namesUp = Process.Run(["getent", "hosts", "debian.org"]).Success
+  NetworkVerdict(connected, network, gateway, gatewayUp, internetUp, namesUp)
+
+/// Switches networking off and on again, which makes every connection start afresh.
+function Reconnect()
+  Process.Run(["nmcli", "networking", "off"])
+  Time.Sleep(2Seconds)
+  constant result = Process.Run(["nmcli", "networking", "on"])
+  if !result.Success
+    throw "Networking could not be switched back on: {result.ErrorOutput.Trim()}"
+
+/// The VPN connections the network manager knows (VPNs and WireGuard), as name and whether it is up.
+function VpnConnections() -> List<List<Text>>
+  constant result = Process.Run(["nmcli", "-t", "-f", "NAME,TYPE,ACTIVE", "connection", "show"])
+  if !result.Success
+    return []
+  constant found = []
+  for line in result.Output.Lines()
+    constant fields = NetworkFields(line)
+    if fields.Length >= 3 && (fields[1] == "vpn" || fields[1] == "wireguard")
+      found.Add([fields[0], fields[2]])
+  found
+
+/// Brings a VPN connection up or down.
+function SwitchVpn(name: Text, up: Condition)
+  constant result = Process.Run(["nmcli", "connection", if up then "up" else "down", "id", name])
+  if !result.Success
+    throw if result.ErrorOutput.Trim() == "" then "{name} did not switch." else result.ErrorOutput.Trim()
+
 /// A fact about this computer in a sentence. The topic is battery, memory, cpu, uptime or ip.
 function Info(topic: Text) -> Text
   if topic == "battery"
@@ -994,6 +1093,56 @@ test FindsTheNewestFileOfAFolder
   AssertEqual("/home/apps/Downloads/new.pdf", Newest("/home/apps/Downloads"))
   Automation.Stub(RunApp, (program, arguments) => Finished(""))
   AssertEqual(null, Newest("/home/apps/Downloads"))
+
+test CleansUpAndSaysWhatItFreed
+  Automation.Stub(Process.Run, command => Finished("      Avail\n 5000000000\n"))
+  Automation.Stub(RunApp, (program, arguments) => Finished(""))
+  AssertEqual("There was almost nothing to clean up", CleanUp("/home/apps"))
+  AssertEqual(["rm", ["-rf", "/home/apps/.cache/thumbnails"]], Automation.CallsTo(RunApp).Last())
+
+test NamesTheBiggestFolders
+  Automation.Stub(
+    RunApp,
+    (program, arguments) => Finished("4000000000\t/home/apps/Videos\n900000000\t/home/apps/Documents\n"))
+  AssertEqual("Videos 4 GB, Documents 900 MB", BiggestFolders("/home/apps"))
+
+test SaysWhereTheConnectionBreaks
+  AssertEqual(
+    "Not connected to any network: type wifi to join one",
+    NetworkVerdict(false, "Home", null, false, false, false))
+  Assert(
+    NetworkVerdict(
+      true,
+      "Home",
+      "192.168.1.1",
+      false,
+      false,
+      false).Contains("router at 192.168.1.1"),
+    "router")
+  Assert(
+    NetworkVerdict(true, "Home", "192.168.1.1", true, false, false).Contains("internet does not"),
+    "internet")
+  Assert(NetworkVerdict(true, "Home", "192.168.1.1", true, true, false).Contains("DNS"), "names")
+  Assert(
+    NetworkVerdict(true, "Home", "192.168.1.1", true, true, true).StartsWith("All fine"),
+    "fine")
+
+test ChecksTheConnectionStepByStep
+  Automation.Stub(
+    Process.Run,
+    command => Finished(
+      if command[0] == "nmcli" then "connected:full\n" else if command[0] == "ip" then "default via 192.168.1.1 dev wlan0\n" else ""))
+  Assert(NetworkCheck().StartsWith("All fine: connected to"), "everything answers")
+
+test ListsAndSwitchesVpnConnections
+  Automation.Stub(
+    Process.Run,
+    command => Finished("Home:802-11-wireless:yes\nWork VPN:vpn:no\nwg0:wireguard:yes\n"))
+  AssertEqual([["Work VPN", "no"], ["wg0", "yes"]], VpnConnections())
+  SwitchVpn("Work VPN", true)
+  AssertEqual(
+    ["nmcli", "connection", "up", "id", "Work VPN"],
+    Automation.CallsTo(Process.Run).Last().First())
 
 test BacksUpToAUsbDrive
   Automation.Stub(

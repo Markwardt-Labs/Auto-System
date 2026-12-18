@@ -242,6 +242,24 @@ public sealed class ShellFeatureTests
     }
 
     [CompositorFact]
+    public async Task TheConnectionIsCheckedStepByStepFromTheQueryBox()
+    {
+        await using CompositorHarness harness = new();
+        string shell = Prepare(harness);
+        Tool(harness, "nmcli", "echo connected:full");
+        Tool(harness, "ip", "echo 'default via 192.168.1.1 dev wlan0'");
+        Tool(harness, "ping", "echo \"ping $*\" >> /run/autosys/calls");
+        Tool(harness, "getent", "echo \"getent $*\" >> /run/autosys/calls\necho '151.101.0.1 debian.org'");
+        await harness.Start("1280x720", shell: shell);
+        await harness.WaitForWindow(window => window.Role == WindowRole.Control, 30);
+        await using CompositorRawClient raw = CompositorRawClient.Connect(harness);
+        string calls = Path.Combine(harness.RunDirectory, "calls");
+
+        await Type(harness, raw, "check network");
+        await Until(harness, () => File.Exists(calls) && File.ReadAllText(calls).Contains("ping -c 1 -W 2 192.168.1.1", StringComparison.Ordinal) && File.ReadAllText(calls).Contains("ping -c 1 -W 2 1.1.1.1", StringComparison.Ordinal) && File.ReadAllText(calls).Contains("getent hosts debian.org", StringComparison.Ordinal), "every step of the check");
+    }
+
+    [CompositorFact]
     public async Task TheNetworkAddressTypedInTheQueryBoxIsCopied()
     {
         await using CompositorHarness harness = new();
