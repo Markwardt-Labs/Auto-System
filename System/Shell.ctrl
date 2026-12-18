@@ -9,6 +9,7 @@ import "Lib/Launcher" as Launcher
 import "Lib/Quick" as Quick
 import "Lib/Capture" as Capture
 import "Lib/Copied" as Copied
+import "Lib/Choices" as Choices
 import "Lib/Finder" as Finder
 import "Pages/Activity" as Activity
 import "Pages/Overview" as Pages
@@ -50,6 +51,8 @@ state knownDrives: List<Text> = []
 state foundFiles: List<Text> = []
 // What the query box offers to copy again for "clipboard".
 state copiedItems: List<Text> = []
+// What the query box offers for "bluetooth", "sound", "wifi" and "reminders".
+state offered: List<Choices.Choice> = []
 // The night light temperature the user chose, which the compositor forgets when it restarts.
 state nightKelvin = 6500 persisted
 state queryAttachments: List<Attach.Attachment> = []
@@ -486,6 +489,27 @@ function LookForCopied(draft: Text)
   catch failure
     Log.Warning("The clipboard cannot be read: {failure.Message}")
 
+function LookForChoices(draft: Text)
+  constant kind = Choices.Wanted(draft)
+  if kind == null
+    offered = []
+    return
+  try
+    constant choices = Choices.Look(kind)
+    if queryDraft == draft
+      offered = choices
+  catch failure
+    Log.Warning("The devices cannot be listed: {failure.Message}")
+
+function Pick(choice: Choices.Choice)
+  try
+    constant said = Choices.Choose(choice)
+    queryDraft = ""
+    Auto.CloseQuery()
+    Auto.Notify(said, null, 2500, true)
+  catch failure
+    Auto.Notify("{choice.Label} did not work", failure.Message, 0, true)
+
 function CopyAgain(item: Text)
   try
     Auto.PutClipboard(item)
@@ -590,6 +614,7 @@ window Query(output: Text) hidden
     constant draft = queryDraft
     Task.Start(LookForFiles, draft)
     Task.Start(LookForCopied, draft)
+    Task.Start(LookForChoices, draft)
 
   Row
     Grow: 1
@@ -612,6 +637,11 @@ window Query(output: Text) hidden
       Button itemName => CopyAgain(item)
         Variant: .Flat
         Tooltip: Copied.Preview(item)
+    for choice in offered key choice.Id
+      constant choiceName = choice.Label
+      Button choiceName => Pick(choice)
+        Variant: .Flat
+        Tooltip: choice.Hint
     for file in foundFiles
       constant fileName = Finder.Label(file)
       Button fileName => OpenFile(file)

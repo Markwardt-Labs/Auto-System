@@ -152,4 +152,26 @@ public sealed class ShellFeatureTests
         await harness.Client.InjectMotion(100, 100);
         Assert.True((await harness.Client.ListOutputs()).All(output => output.Enabled));
     }
+
+    [CompositorFact]
+    public async Task ABluetoothDeviceListedInTheQueryBoxIsConnectedWithTheKeyboard()
+    {
+        await using CompositorHarness harness = new();
+        string shell = Prepare(harness);
+        Tool(harness, "bluetoothctl", "echo \"bluetoothctl $*\" >> /run/autosys/calls\ncase \"$*\" in\n  \"devices Paired\") echo 'Device AA:BB:CC:DD:EE:FF Pods' ;;\nesac");
+        await harness.Start("1280x720", shell: shell);
+        await harness.WaitForWindow(window => window.Role == WindowRole.Control, 30);
+        await using CompositorRawClient raw = CompositorRawClient.Connect(harness);
+        string calls = Path.Combine(harness.RunDirectory, "calls");
+
+        await harness.Client.OpenQuery();
+        await Task.Delay(1500);
+        await raw.Ok("inject_text", new JsonObject { ["text"] = "bluetooth" });
+        await Until(harness, () => File.Exists(calls) && File.ReadAllText(calls).Contains("bluetoothctl devices Paired", StringComparison.Ordinal), "the paired devices to be listed");
+        await Task.Delay(1000);
+        await harness.Client.InjectKey("tab");
+        await Task.Delay(300);
+        await harness.Client.InjectKey("enter");
+        await Until(harness, () => File.ReadAllText(calls).Contains("bluetoothctl connect AA:BB:CC:DD:EE:FF", StringComparison.Ordinal), "the device to be connected");
+    }
 }

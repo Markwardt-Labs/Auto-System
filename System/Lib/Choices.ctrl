@@ -1,0 +1,220 @@
+/// Choosing a Bluetooth device, a sound output, a Wi-Fi network or a reminder to cancel from the query box without asking the agent: `bluetooth`, `sound`, `wifi` and `reminders` list what there is as buttons.
+
+import "Machine" as Machine
+
+/// One thing the query box offers to do with a device.
+record Choice
+  Id: Text key
+  Label: Text
+  Hint: Text
+  Kind: Text
+  Argument: Text
+
+/// How many choices the query box shows.
+function Limit() -> Integer
+  4
+
+/// What the text asks for, bluetooth, sound or wifi, or null when it asks for none of them.
+function Wanted(text: Text) -> Text?
+  constant lowered = text.Trim().ToLowerCase()
+  if lowered == "bluetooth" || lowered == "headphones"
+    return "bluetooth"
+  if lowered == "sound"
+    || lowered == "speakers"
+    || lowered == "audio output"
+    || lowered == "sound output"
+    return "sound"
+  if lowered == "wifi" || lowered == "wi-fi" || lowered == "networks"
+    return "wifi"
+  if lowered == "reminders" || lowered == "alarms" || lowered == "timers"
+    return "reminders"
+  null
+
+/// What a standing request that a reminder made is about, for the button that cancels it.
+function Subject(request: Text) -> Text
+  constant found = RegularExpression.Find(r"\(the user asked to be reminded: (.+?)\)\.", request)
+  if found != null
+    return found.Groups[0]
+  if request.Contains("alarm the user set")
+    return "alarm"
+  if request.Contains("timer the user set")
+    return "timer"
+  "reminder"
+
+/// The paired Bluetooth devices from the lines of `bluetoothctl devices`, as address and name.
+function ParseDevices(output: Text) -> List<List<Text>>
+  constant devices = []
+  for line in output.Lines()
+    constant found = RegularExpression.Find(r"^Device\s+([0-9A-Fa-f:]{17})\s+(.+)$", line.Trim())
+    if found != null
+      devices.Add([found.Groups[0], found.Groups[1]])
+  devices
+
+/// The sound outputs in the text of `wpctl status`, as number, name and whether it is the one in use.
+function ParseSinks(status: Text) -> List<List<Text>>
+  constant sinks = []
+  let inSinks = false
+  for line in status.Lines()
+    if RegularExpression.Test(
+      r"^[\s│├└─]*(?:Sinks|Sources|Sink endpoints|Source endpoints|Streams|Filters|Devices|Clients):",
+      line)
+      inSinks = RegularExpression.Test(r"Sinks:", line)
+    else if inSinks
+      constant found = RegularExpression.Find(
+        r"^[\s│├└─]*(\*)?\s*(\d+)\.\s+(.+?)\s*(?:\[vol:.*)?$",
+        line)
+      if found != null
+        sinks.Add(
+          [found.Groups[1], found.Groups[2], if found.Groups[0] == null then "no" else "yes"])
+  sinks
+
+/// The choices for what was asked: the paired Bluetooth devices (connect or disconnect), the other sound outputs, or the Wi-Fi networks that are not in use.
+function Look(kind: Text) -> List<Choice>
+  if kind == "bluetooth"
+    constant paired = Machine.RunApp("bluetoothctl", ["devices", "Paired"])
+    if !paired.Success
+      return []
+    constant connected = ParseDevices(
+      Machine.RunApp("bluetoothctl", ["devices", "Connected"]).Output).Select(device => device[0])
+    return ParseDevices(paired.Output)
+      .Select(device => Choice(
+        Id: "bluetooth {device[0]}",
+        Label: "{if connected.Contains(device[0]) then "Disconnect" else "Connect"} {device[1]}",
+        Hint: device[0],
+        Kind: if connected.Contains(device[0]) then "bluetooth-disconnect" else "bluetooth-connect",
+        Argument: device[0]))
+      .Take(Limit())
+  if kind == "sound"
+    constant status = Machine.RunApp("wpctl", ["status"])
+    if !status.Success
+      return []
+    return ParseSinks(status.Output)
+      .Where(sink => sink[2] == "no")
+      .Select(sink => Choice(
+        Id: "sound {sink[0]}",
+        Label: "Sound to {sink[1]}",
+        Hint: "Play sound through {sink[1]}",
+        Kind: "sound",
+        Argument: sink[0]))
+      .Take(Limit())
+  if kind == "reminders"
+    return Sessions.Standing()
+      .Where(item => item.Get("request", "").Contains("A reminder is due")
+        && item.Get("enabled", true))
+      .Select(item => Choice(
+        Id: "reminder {item.Get("id", 0)}",
+        Label: "Cancel {Subject(item.Get("request", ""))}, {item.Get("trigger", "")}",
+        Hint: "Remove this reminder",
+        Kind: "reminder",
+        Argument: "{item.Get("id", 0)}"))
+      .Take(Limit())
+  if kind == "wifi"
+    return Machine.WifiNetworks()
+      .Where(network => !network.IsInUse)
+      .Select(network => Choice(
+        Id: "wifi {network.Ssid}",
+        Label: "Join {network.Ssid}",
+        Hint: "{network.Signal}%{if network.IsSecured then ", secured" else ""}",
+        Kind: "wifi",
+        Argument: network.Ssid))
+      .Take(Limit())
+  []
+
+/// Does what the choice says and returns what to tell the user.
+function Choose(choice: Choice) -> Text
+  match choice.Kind
+    "bluetooth-connect" =>
+      constant result = Machine.RunApp("bluetoothctl", ["connect", choice.Argument])
+      if !result.Success
+        throw "It did not connect: is it switched on and near?"
+      "Connected"
+    "bluetooth-disconnect" =>
+      Machine.RunApp("bluetoothctl", ["disconnect", choice.Argument])
+      "Disconnected"
+    "sound" =>
+      constant result = Machine.RunApp("wpctl", ["set-default", choice.Argument])
+      if !result.Success
+        throw "The sound output could not be changed."
+      "Sound output changed"
+    "reminder" =>
+      Sessions.RemoveStanding(choice.Argument.ToInteger(0))
+      "Reminder cancelled"
+    "wifi" =>
+      if !Machine.ConnectWifi(choice.Argument)
+        throw "{choice.Argument} did not connect: it may need its password, which the Network page asks for."
+      "Joined {choice.Argument}"
+    _ => throw "Unknown choice {choice.Kind}."
+
+function Finished(output: Text) -> ProcessResult
+  ProcessResult(
+    Success: true,
+    ExitCode: 0,
+    Output: output,
+    ErrorOutput: "",
+    Signal: null,
+    Duration: 0Milliseconds)
+
+test OnlyTheNamesOfDevicesAskForThem
+  AssertEqual("bluetooth", Wanted("Bluetooth"))
+  AssertEqual("sound", Wanted(" speakers "))
+  AssertEqual("wifi", Wanted("wi-fi"))
+  AssertEqual(null, Wanted("bluetooth on"))
+  AssertEqual(null, Wanted("sound the alarm"))
+  AssertEqual("reminders", Wanted("Reminders"))
+
+test ReadsPairedDevicesAndTheSoundOutputs
+  AssertEqual(
+    [["AA:BB:CC:DD:EE:FF", "Pods 2"]],
+    ParseDevices("Device AA:BB:CC:DD:EE:FF Pods 2\nnoise"))
+  constant status = "Audio\n ├─ Devices:\n │      47. Built-in Audio   [alsa]\n ├─ Sinks:\n │  *   52. Built-in Audio Analog Stereo   [vol: 0.40]\n │      53. HDMI / DisplayPort   [vol: 1.00]\n ├─ Sources:\n │      54. Mic   [vol: 1.00]\n"
+  AssertEqual(
+    [["52", "Built-in Audio Analog Stereo", "yes"], ["53", "HDMI / DisplayPort", "no"]],
+    ParseSinks(status))
+
+test OffersBluetoothDevicesToConnectOrDisconnect
+  Automation.Stub(
+    Machine.RunApp,
+    (program, arguments) => Finished(
+      if arguments.Last() == "Connected" then "Device 11:22:33:44:55:66 Mouse\n" else "Device AA:BB:CC:DD:EE:FF Pods\nDevice 11:22:33:44:55:66 Mouse\n"))
+  constant choices = Look("bluetooth")
+  AssertEqual(["Connect Pods", "Disconnect Mouse"], choices.Select(choice => choice.Label))
+  AssertEqual("bluetooth-disconnect", choices.Last().Kind)
+
+test ChangesTheSoundOutput
+  Automation.Stub(
+    Machine.RunApp,
+    (program, arguments) => Finished("Audio\n ├─ Sinks:\n │  *   52. Speakers   [vol: 0.40]\n │      53. HDMI   [vol: 1.00]\n ├─ Sources:\n"))
+  constant choices = Look("sound")
+  AssertEqual(["Sound to HDMI"], choices.Select(choice => choice.Label))
+  AssertEqual("Sound output changed", Choose(choices.First()))
+  AssertEqual(["set-default", "53"], Automation.CallsTo(Machine.RunApp).Last()[1])
+
+test JoinsANetworkThatIsNotInUse
+  Automation.Stub(Machine.WifiNetworks, () => [
+    Machine.WifiNetwork(Ssid: "Home", Signal: 80, IsSecured: true, IsInUse: true),
+    Machine.WifiNetwork(Ssid: "Cafe", Signal: 40, IsSecured: false, IsInUse: false)])
+  constant choices = Look("wifi")
+  AssertEqual(["Join Cafe"], choices.Select(choice => choice.Label))
+  Automation.Stub(Machine.ConnectWifi, (ssid, password) => true)
+  AssertEqual("Joined Cafe", Choose(choices.First()))
+
+test CancelsAReminderTheUserSet
+  Automation.Stub(Sessions.Standing, () => [
+    Map(
+      id: 4,
+      request: "A reminder is due (the user asked to be reminded: call mum). Tell the user now with auto-notify.",
+      trigger: "at 2026-12-18 17:00",
+      enabled: true),
+    Map(id: 5, request: "Back up the notes", trigger: "daily 03:00", enabled: true),
+    Map(
+      id: 6,
+      request: "A reminder is due (the alarm the user set has gone off). Tell the user.",
+      trigger: "daily 07:30",
+      enabled: true)])
+  constant choices = Look("reminders")
+  AssertEqual(
+    ["Cancel call mum, at 2026-12-18 17:00", "Cancel alarm, daily 07:30"],
+    choices.Select(choice => choice.Label))
+  Automation.Stub(Sessions.RemoveStanding, id => null)
+  AssertEqual("Reminder cancelled", Choose(choices.First()))
+  AssertEqual([4], Automation.CallsTo(Sessions.RemoveStanding).Last())
