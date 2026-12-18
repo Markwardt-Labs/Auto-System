@@ -580,6 +580,21 @@ function Suggest(text: Text) -> List<Quick>
     r"^(?:(?:scan|look|search)(?:\s+for)?\s+(?:new\s+)?bluetooth(?:\s+devices?)?|bluetooth\s+(?:scan|pair|search)|pair\s+(?:a\s+)?(?:new\s+)?bluetooth(?:\s+device)?|new bluetooth device)$",
     lowered)
     return [Quick(Label: "Look for new Bluetooth devices (8 seconds)", Kind: "btscan")]
+  if RegularExpression.Test(
+    r"^(?:install|apply|run|do)\s+(?:the\s+)?(?:software\s+|system\s+)?updates?$|^update\s+(?:now|the system|my computer|everything)$|^upgrade\s+(?:now|the system|my computer|everything)$",
+    lowered)
+    return [Quick(Label: "Install software updates in the background", Kind: "updatenow")]
+  constant newest = RegularExpression.Find(
+    r"^(?:open\s+)?(?:my\s+)?(?:last|latest|newest|most recent)\s+(download|screenshot|recording|picture|photo|video)$",
+    lowered)
+  if newest != null
+    return [
+      Quick(
+        Label: "Open the latest {newest.Groups[0]}",
+        Kind: "newest",
+        Argument: newest.Groups[0])]
+  if RegularExpression.Test(r"^(?:open\s+)?(?:my\s+)?notes$", lowered)
+    return [Quick(Label: "Open your notes", Kind: "notes")]
   if lowered == "eject"
     return [Quick(Label: "Eject USB drives", Kind: "eject")]
   if RegularExpression.Test(
@@ -692,6 +707,11 @@ function Run(quick: Quick) -> Text
     "storage" => Machine.DiskSpace()
     "info" => Info(quick.Argument)
     "emptytrash" => EmptyTrash()
+    "updatenow" =>
+      Machine.StartUpdate()
+      "Installing updates in the background, you will be told when it is done"
+    "newest" => OpenNewest(quick.Argument)
+    "notes" => OpenNotes()
     "chance" =>
       constant outcome = Chance.Roll(quick.Argument)
       Desktop.Clipboard.Write(outcome)
@@ -737,6 +757,37 @@ function Run(quick: Quick) -> Text
       Desktop.Clipboard.Write(quick.Argument)
       "Copied {quick.Argument}"
     _ => throw "Unknown action {quick.Kind}."
+
+/// Opens the newest file of the folder that holds downloads, screenshots (and pictures) or videos.
+function OpenNewest(kind: Text) -> Text
+  constant folder = if kind == "download" then "Downloads" else if kind == "recording" || kind == "video" then "Videos" else "Pictures"
+  constant path = Machine.Newest(Path.Combine(Capture.Home(), folder))
+  if path == null
+    throw "There is nothing in {folder} yet."
+  Machine.StartApp("xdg-open", [path])
+  "Opening {Path.FileName(path)}"
+
+/// Opens Notes.md of the apps user, where `note:` adds lines.
+function OpenNotes() -> Text
+  constant path = Path.Combine(Capture.Home(), "Documents", "Notes.md")
+  if Machine.RunApp("test", ["-f", path]).ExitCode != 0
+    throw "There are no notes yet: type note: and the text to start them."
+  Machine.StartApp("xdg-open", [path])
+  "Opening your notes"
+
+/// What to tell the user about the update that was started: nothing while it runs, and when it has ended its title and message.
+function UpdateOutcome() -> List<Text>?
+  constant activity = Machine.JobState("auto-system-update")
+  if activity == "running"
+    return null
+  if activity == "failed"
+    Machine.ForgetJob("auto-system-update")
+    return [
+      "The updates did not finish",
+      "Ask the agent to look at journalctl -u auto-system-update."]
+  [
+    "The updates are installed",
+    if Machine.RestartNeeded() then "Restart the computer to finish them." else "Nothing else is needed."]
 
 /// Looks for Bluetooth devices and says how many new ones can be paired from the bluetooth choices.
 function BluetoothScan() -> Text
@@ -1384,6 +1435,49 @@ test FlipsRollsAndPicksOnlyWhenRun
   constant said = Run(Quick(Label: "x", Kind: "chance", Argument: "random number from 4 to 4"))
   AssertEqual("4 (copied)", said)
   AssertEqual(["4"], Automation.CallsTo(Desktop.Clipboard.Write).Last())
+
+test InstallsUpdatesAndOpensTheLatestFiles
+  AssertEqual("updatenow", Suggest("update now").First().Kind)
+  AssertEqual("updatenow", Suggest("install updates").First().Kind)
+  AssertEqual(false, Suggest("update now").First().Confirm)
+  AssertEqual("updates", Suggest("updates").First().Kind)
+  AssertEqual("download", Suggest("open my latest download").First().Argument)
+  AssertEqual("screenshot", Suggest("last screenshot").First().Argument)
+  AssertEqual("notes", Suggest("open notes").First().Kind)
+  AssertEqual([], Suggest("update the report"))
+  Automation.Stub(Capture.Home, () => "/home/apps")
+  Automation.Stub(Machine.Newest, folder => "{folder}/a.pdf")
+  Automation.Stub(Machine.StartApp, (program, arguments) => null)
+  AssertEqual("Opening a.pdf", Run(Quick(Label: "x", Kind: "newest", Argument: "download")))
+  AssertEqual(
+    ["xdg-open", ["/home/apps/Downloads/a.pdf"]],
+    Automation.CallsTo(Machine.StartApp).Last())
+  AssertEqual(
+    ["xdg-open", ["/home/apps/Videos/a.pdf"]],
+    [
+      Run(Quick(Label: "x", Kind: "newest", Argument: "recording")),
+      Automation.CallsTo(Machine.StartApp).Last()][1])
+  Automation.Stub(Machine.Newest, folder => null)
+  let said = ""
+  try
+    Run(Quick(Label: "x", Kind: "newest", Argument: "picture"))
+  catch failure
+    said = failure.Message
+  AssertEqual("There is nothing in Pictures yet.", said)
+
+test FollowsTheUpdateUntilItEnds
+  Automation.Stub(Machine.StartUpdate, () => null)
+  Assert(Run(Quick(Label: "x", Kind: "updatenow")).StartsWith("Installing updates"), "it starts")
+  Automation.Stub(Machine.JobState, unit => "running")
+  AssertEqual(null, UpdateOutcome())
+  Automation.Stub(Machine.JobState, unit => "done")
+  Automation.Stub(Machine.RestartNeeded, () => true)
+  AssertEqual(
+    ["The updates are installed", "Restart the computer to finish them."],
+    UpdateOutcome())
+  Automation.Stub(Machine.JobState, unit => "failed")
+  Automation.Stub(Machine.ForgetJob, unit => null)
+  AssertEqual("The updates did not finish", UpdateOutcome().First())
 
 test BacksUpOnlyWhenClicked
   AssertEqual(true, Suggest("backup").First().Confirm)

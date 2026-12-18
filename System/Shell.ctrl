@@ -28,6 +28,7 @@ application
   Description: "The overview and control screens of Auto System"
   Singleton: true
 
+state updating = false
 state windows: List<Auto.WindowInfo> = []
 state monitors: List<Auto.Monitor> = []
 state pictures: Map = Map()
@@ -235,10 +236,29 @@ on Start
   Task.Start(SampleStatus)
   Task.Start(LoadPrograms)
   Task.Start(RestoreNight)
+  Task.Start(RestoreUpdate)
   try
     Auto.GrabHotkey(1, "print")
   catch failure
     Log.Warning("The screenshot key is not available: {failure.Message}")
+
+function RestoreUpdate()
+  try
+    updating = Machine.JobState("auto-system-update") == "running"
+  catch failure
+    Log.Warning("The running update cannot be looked up: {failure.Message}")
+
+function WatchUpdate()
+  if !updating
+    return
+  try
+    constant outcome = Quick.UpdateOutcome()
+    if outcome == null
+      return
+    updating = false
+    Auto.Notify(outcome[0], outcome[1], 0, true)
+  catch failure
+    Log.Warning("The update cannot be followed: {failure.Message}")
 
 function RestoreNight()
   try
@@ -316,6 +336,8 @@ timer Sampler every 2Seconds
     RefreshThumbnails()
 
 timer StatusSampler every 15Seconds => SampleStatus()
+
+timer UpdateWatcher every 5Seconds => WatchUpdate()
 
 timer ProgramLister every 5Minutes => LoadPrograms()
 
@@ -518,6 +540,8 @@ function RunQuick(quick: Quick.Quick)
   try
     constant said = Quick.Run(quick)
     Task.Start(SampleStatus)
+    if quick.Kind == "updatenow"
+      updating = true
     if quick.Kind == "night"
       nightKelvin = quick.Argument.ToInteger(6500)
     queryDraft = ""

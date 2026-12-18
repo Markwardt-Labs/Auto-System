@@ -410,6 +410,56 @@ function CancelPower() -> Condition
 function PowerPlanned() -> Condition
   Process.Run(["systemctl", "is-active", "--quiet", "auto-system-power.timer"]).Success
 
+/// Starts installing every software update as a service of its own, so that it goes on while the user works, and returns at once. JobState tells when it is over.
+function StartUpdate()
+  if JobState("auto-system-update") == "running"
+    throw "Updates are already being installed."
+  constant result = Process.Run(
+    [
+      "sudo",
+      "-n",
+      "systemd-run",
+      "--unit=auto-system-update",
+      "--setenv=DEBIAN_FRONTEND=noninteractive",
+      "sh",
+      "-c",
+      "apt-get -o DPkg::Lock::Timeout=300 update && apt-get -y -o DPkg::Lock::Timeout=300 -o Dpkg::Options::=--force-confold upgrade"])
+  if !result.Success
+    throw if result.ErrorOutput.Trim() == "" then "The update could not be started." else result.ErrorOutput.Trim()
+
+/// How a service started with systemd-run is doing: running, failed, or done when it has ended well or is gone.
+function JobState(unit: Text) -> Text
+  constant result = Process.Run(
+    ["systemctl", "show", "--property=ActiveState", "--value", "{unit}.service"])
+  constant activity = result.Output.Trim()
+  if activity == "active" || activity == "activating" || activity == "deactivating"
+    return "running"
+  if activity == "failed"
+    return "failed"
+  "done"
+
+/// Forgets a service that failed, so that its name can be used again.
+function ForgetJob(unit: Text)
+  Process.Run(["sudo", "-n", "systemctl", "reset-failed", "{unit}.service"])
+
+/// Whether the installed updates want the computer restarted.
+function RestartNeeded() -> Condition
+  FileSystem.IsFile("/var/run/reboot-required")
+
+/// The newest file directly in a folder, not counting hidden files and downloads that are not finished, or null when there is none.
+function Newest(folder: Text) -> Text?
+  constant result = RunApp(
+    "sh",
+    [
+      "-c",
+      r"""
+      find "$1" -maxdepth 1 -type f ! -name '.*' ! -name '*.part' ! -name '*.crdownload' -printf '%T@ %p\n' 2>/dev/null | sort -rn | head -1 | cut -d' ' -f2-
+      """,
+      "sh",
+      folder])
+  constant path = result.Output.Trim()
+  if path == "" then null else path
+
 /// Kills a program at once, as the system's own user.
 function Kill(pid: Integer)
   constant result = Process.Run(["sudo", "-n", "kill", "-KILL", "{pid}"])
@@ -918,6 +968,32 @@ test SharesTheConnectionAndTheWifiPassword
     command => Finished(
       if command.Contains("--active") then "lo:loopback\nHome\\: 5G:802-11-wireless\n" else "hunter22\n"))
   AssertEqual(["Home: 5G", "hunter22"], WifiPassword())
+
+test InstallsUpdatesInTheBackgroundAndFollowsThem
+  Automation.Stub(Process.Run, command => Finished("inactive\n"))
+  StartUpdate()
+  AssertEqual(
+    ["sudo", "-n", "systemd-run", "--unit=auto-system-update"],
+    Automation.CallsTo(Process.Run).Last().First().Take(4))
+  Automation.Stub(Process.Run, command => Finished("active\n"))
+  AssertEqual("running", JobState("auto-system-update"))
+  Automation.Stub(Process.Run, command => Finished("failed\n"))
+  AssertEqual("failed", JobState("auto-system-update"))
+  Automation.Stub(Process.Run, command => Finished("inactive\n"))
+  AssertEqual("done", JobState("auto-system-update"))
+  Automation.Stub(Process.Run, command => Finished("active\n"))
+  let said = ""
+  try
+    StartUpdate()
+  catch failure
+    said = failure.Message
+  AssertEqual("Updates are already being installed.", said)
+
+test FindsTheNewestFileOfAFolder
+  Automation.Stub(RunApp, (program, arguments) => Finished("/home/apps/Downloads/new.pdf\n"))
+  AssertEqual("/home/apps/Downloads/new.pdf", Newest("/home/apps/Downloads"))
+  Automation.Stub(RunApp, (program, arguments) => Finished(""))
+  AssertEqual(null, Newest("/home/apps/Downloads"))
 
 test BacksUpToAUsbDrive
   Automation.Stub(

@@ -225,6 +225,23 @@ public sealed class ShellFeatureTests
     }
 
     [CompositorFact]
+    public async Task SoftwareUpdatesRunInTheBackgroundAndAreFollowedUntilTheyEnd()
+    {
+        await using CompositorHarness harness = new();
+        string shell = Prepare(harness);
+        Tool(harness, "sudo", "echo \"sudo $*\" >> /run/autosys/calls\ncase \"$*\" in\n  *systemd-run*) touch /run/autosys/started ;;\nesac");
+        Tool(harness, "systemctl", "echo \"systemctl $*\" >> /run/autosys/calls\ncase \"$*\" in\n  *ActiveState*)\n    if [ -f /run/autosys/started ] && [ ! -f /run/autosys/ended ]; then\n      if [ -f /run/autosys/polled ]; then touch /run/autosys/ended; echo inactive; else touch /run/autosys/polled; echo active; fi\n    else echo inactive; fi ;;\nesac");
+        await harness.Start("1280x720", shell: shell);
+        await harness.WaitForWindow(window => window.Role == WindowRole.Control, 30);
+        await using CompositorRawClient raw = CompositorRawClient.Connect(harness);
+        string calls = Path.Combine(harness.RunDirectory, "calls");
+
+        await Type(harness, raw, "update now");
+        await Until(harness, () => File.Exists(calls) && File.ReadAllText(calls).Contains("sudo -n systemd-run --unit=auto-system-update", StringComparison.Ordinal), "the update to start");
+        await Until(harness, () => File.Exists(Path.Combine(harness.RunDirectory, "ended")), "the shell to follow the update to its end", 40);
+    }
+
+    [CompositorFact]
     public async Task TheNetworkAddressTypedInTheQueryBoxIsCopied()
     {
         await using CompositorHarness harness = new();
