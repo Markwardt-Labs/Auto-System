@@ -12,6 +12,12 @@ Do not disturb. `quiet.c` holds the flag. While it is on (`set_quiet`, optionall
 
 Keyboard. `set_keyboard` (layout, variant, options) compiles a new keymap and gives it to every keyboard at once, or refuses an unknown layout and leaves the old one; the compositor does not write its configuration, so `auto-keyboard` also keeps the layout in `compositor.conf`. Several layouts and a `grp:` option switch between them with the usual keys.
 
+Clipboard history. `clipboard.c` listens to the seat's selection: when a program copies text (`text/plain` or `UTF8_STRING`, at most 64 KB, read through a pipe with a 1.5 second limit, never what carries the `x-kde-passwordManagerHint` type that password managers set) it is added to a list of the last 20, newest first, an equal older one moving up. The list lives in memory only. `get_clipboard` lists it, `set_clipboard` (`text`) adds the text and makes it the selection through a source of the compositor's own (not read back again), and `clear_clipboard` empties the list and the selection.
+
+Night light. `night.c` turns a temperature in kelvin into a colour ramp (a black body approximation) and commits it as the gamma table of every output that has one (`set_night` replies with how many took it; 6500 or more is the normal colour; `get_night` reports the temperature and how many outputs support it). New outputs get it as part of their first commit. It is held by the compositor only, so whoever sets it sets it again after a restart.
+
+Window snapping by name. `snap` (`window`, `side` left, right, up or down) does what Super with the arrow keys does to a window.
+
 Screen capture. The compositor offers `wlr-screencopy`, so a program such as `wf-recorder` or `grim` can capture a monitor (the shell's recording uses it); it is open to every client, like the clipboard manager, since nothing is restricted from the agent.
 
 Idle. `idle.c` turns every monitor off after `idle_timeout` seconds without input (default 900, 0 never) and locks first when a lock password is set. Any key, pointer motion, button, scroll or toast turns them back on. A program that holds a Wayland idle inhibitor (a video player, a page playing video) keeps them on. `list_outputs` reports `enabled` for each monitor.

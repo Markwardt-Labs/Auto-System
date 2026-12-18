@@ -8,6 +8,7 @@ import "Lib/Speech" as Speech
 import "Lib/Launcher" as Launcher
 import "Lib/Quick" as Quick
 import "Lib/Capture" as Capture
+import "Lib/Copied" as Copied
 import "Lib/Finder" as Finder
 import "Pages/Activity" as Activity
 import "Pages/Overview" as Pages
@@ -47,6 +48,10 @@ state apps: List<Launcher.App> = []
 state knownDrives: List<Text> = []
 // The files the query box offers for "recent" and "find ...".
 state foundFiles: List<Text> = []
+// What the query box offers to copy again for "clipboard".
+state copiedItems: List<Text> = []
+// The night light temperature the user chose, which the compositor forgets when it restarts.
+state nightKelvin = 6500 persisted
 state queryAttachments: List<Attach.Attachment> = []
 // The application window the user was last in, which is what the query box attaches.
 state lastFocused = 0
@@ -202,10 +207,18 @@ on Start
   SampleSystem()
   Task.Start(SampleStatus)
   Task.Start(LoadPrograms)
+  Task.Start(RestoreNight)
   try
     Auto.GrabHotkey(1, "print")
   catch failure
     Log.Warning("The screenshot key is not available: {failure.Message}")
+
+function RestoreNight()
+  try
+    if nightKelvin < 6500
+      Auto.SetNight(nightKelvin)
+  catch failure
+    Log.Warning("The night light cannot be restored: {failure.Message}")
 
 function SaveScreenshot()
   try
@@ -422,8 +435,19 @@ function RunQuick(quick: Quick.Quick)
     ShowControl()
     Auto.CloseQuery()
     return
+  if quick.Kind == "window"
+    try
+      constant said = Quick.Arrange(quick.Argument, lastFocused)
+      queryDraft = ""
+      Auto.CloseQuery()
+      Auto.Notify(said, null, 1500, true)
+    catch failure
+      Auto.Notify("{quick.Label} did not work", failure.Message, 0, true)
+    return
   try
     constant said = Quick.Run(quick)
+    if quick.Kind == "night"
+      nightKelvin = quick.Argument.ToInteger(6500)
     queryDraft = ""
     Auto.CloseQuery()
     if said != ""
@@ -452,6 +476,24 @@ function LookForFiles(draft: Text)
       foundFiles = files
   catch failure
     Log.Warning("Files cannot be listed: {failure.Message}")
+
+function LookForCopied(draft: Text)
+  if !Copied.Wanted(draft)
+    copiedItems = []
+    return
+  try
+    copiedItems = Copied.Recent()
+  catch failure
+    Log.Warning("The clipboard cannot be read: {failure.Message}")
+
+function CopyAgain(item: Text)
+  try
+    Auto.PutClipboard(item)
+    queryDraft = ""
+    Auto.CloseQuery()
+    Auto.Notify("Copied again", "Paste it where you need it", 2500, true)
+  catch failure
+    Auto.Notify("The text could not be copied", failure.Message, 0, true)
 
 function SwitchTo(window: Auto.WindowInfo)
   try
@@ -547,6 +589,7 @@ window Query(output: Text) hidden
   effect
     constant draft = queryDraft
     Task.Start(LookForFiles, draft)
+    Task.Start(LookForCopied, draft)
 
   Row
     Grow: 1
@@ -564,6 +607,11 @@ window Query(output: Text) hidden
       Button quick.Label => RunQuick(quick)
         Variant: .Primary
         Tooltip: "Do this without asking the agent"
+    for item in copiedItems key item
+      constant itemName = Copied.Label(item)
+      Button itemName => CopyAgain(item)
+        Variant: .Flat
+        Tooltip: Copied.Preview(item)
     for file in foundFiles
       constant fileName = Finder.Label(file)
       Button fileName => OpenFile(file)

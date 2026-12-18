@@ -103,6 +103,8 @@ public sealed class ShellReloadTests
             await harness.Client.SetMode(DesktopMode.Control);
             await Until(harness, async () => await Background(harness) == "1E1E1E", "the shell to draw");
 
+            // The watchers of the reload start a little after the first frame, and an edit before that is never seen.
+            await Task.Delay(4000);
             Edit(Path.Combine(system, "Pages", "Overview.ctrl"), "  Memory: Text\n", "  Memory: Text\n  Note: Text = \"\"\n");
             Edit(Path.Combine(system, "Lib", "Theme.ctrl"), "Background: #1E1E1E", "Background: #123A2A");
             await Until(harness, async () => await Background(harness) == "123A2A", "the changed theme");

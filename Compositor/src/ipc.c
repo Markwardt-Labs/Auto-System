@@ -274,6 +274,39 @@ static json_object *handle_command(struct server *s, struct ipc_client *client, 
 		json_object_object_add(reply, "options", json_object_new_string(s->cfg.xkb_options));
 		return reply;
 	}
+	if (!strcmp(cmd, "set_night")) {
+		int64_t kelvin = NIGHT_NEUTRAL;
+		get_int(req, "kelvin", &kelvin);
+		if (kelvin < 1000 || kelvin > 20000) {
+			return err("bad arguments");
+		}
+		json_object *reply = ok();
+		json_object_object_add(reply, "applied", json_object_new_int(night_set(s, (int)kelvin)));
+		return reply;
+	}
+	if (!strcmp(cmd, "get_night")) {
+		json_object *reply = ok();
+		json_object_object_add(reply, "kelvin", json_object_new_int(s->night_kelvin > 0 ? s->night_kelvin : NIGHT_NEUTRAL));
+		json_object_object_add(reply, "supported", json_object_new_int(night_supported(s)));
+		return reply;
+	}
+	if (!strcmp(cmd, "get_clipboard")) {
+		json_object *reply = ok();
+		json_object *items = json_object_new_array();
+		for (int i = 0; i < s->clipboard.count; i++) {
+			json_object_array_add(items, json_object_new_string(s->clipboard.items[i]));
+		}
+		json_object_object_add(reply, "items", items);
+		return reply;
+	}
+	if (!strcmp(cmd, "set_clipboard")) {
+		const char *text = get_str(req, "text");
+		return text && clipboard_set(s, text) ? ok() : err("bad arguments");
+	}
+	if (!strcmp(cmd, "clear_clipboard")) {
+		clipboard_forget(s);
+		return ok();
+	}
 	if (!strcmp(cmd, "set_quiet")) {
 		int64_t seconds = 0;
 		get_int(req, "seconds", &seconds);
@@ -376,6 +409,25 @@ static json_object *handle_command(struct server *s, struct ipc_client *client, 
 			return err("no such window");
 		}
 		view_set_fullscreen(v, get_bool(req, "value", true));
+		return ok();
+	}
+	if (!strcmp(cmd, "snap")) {
+		struct view *v = req_view(s, req);
+		const char *side = get_str(req, "side");
+		if (!v || v->role != ROLE_NORMAL || !side) {
+			return err("bad arguments");
+		}
+		if (!strcmp(side, "left")) {
+			view_snap(v, -1, 0);
+		} else if (!strcmp(side, "right")) {
+			view_snap(v, 1, 0);
+		} else if (!strcmp(side, "up")) {
+			view_snap(v, 0, -1);
+		} else if (!strcmp(side, "down")) {
+			view_snap(v, 0, 1);
+		} else {
+			return err("bad arguments");
+		}
 		return ok();
 	}
 	if (!strcmp(cmd, "move")) {

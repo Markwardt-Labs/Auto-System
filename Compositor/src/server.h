@@ -32,6 +32,8 @@ struct deco_ref;
 
 /* Cairo cannot make a surface wider than 32767 pixels, and nothing on a screen needs even this much. */
 #define VIEW_MAX_SIZE 16384
+#define CLIPBOARD_ITEMS 20
+#define NIGHT_NEUTRAL 6500
 
 enum view_kind {
 	VIEW_XDG,
@@ -328,6 +330,7 @@ struct server {
 	bool query_open;
 	char query_output[64];
 
+	int night_kelvin;
 	bool quiet;
 	int quiet_missed;
 	struct wl_event_source *quiet_timer;
@@ -385,6 +388,16 @@ struct server {
 		char *data;
 		size_t length;
 	} selection;
+	struct {
+		char *items[CLIPBOARD_ITEMS];
+		int count;
+		struct wl_listener set_selection;
+		int fd;
+		struct wl_event_source *source;
+		struct wl_event_source *timer;
+		char *data;
+		size_t length;
+	} clipboard;
 
 	struct config cfg;
 	char runtime_dir[256];
@@ -593,6 +606,19 @@ void region_cancel(struct server *s);
 void region_motion(struct server *s);
 void region_button(struct server *s, bool pressed);
 void selection_request(struct server *s);
+const char *text_mime_type(struct wl_array *types);
+
+/* night.c: a warmer screen colour for the evening, as a colour ramp on every output that has one (night_kelvin of NIGHT_NEUTRAL or more is the normal colour). */
+bool night_apply(struct server *s, struct wlr_output *wlr_output, struct wlr_output_state *state);
+int night_set(struct server *s, int kelvin);
+int night_supported(struct server *s);
+
+/* clipboard.c: the text that was copied lately (the newest first, in memory only, never what a password manager marks secret) and putting one of them back. */
+void clipboard_init(struct server *s);
+void clipboard_finish(struct server *s);
+bool clipboard_set(struct server *s, const char *text);
+void clipboard_clear(struct server *s);
+void clipboard_forget(struct server *s);
 
 /* rescue.c */
 bool view_is_rescue(struct view *v);

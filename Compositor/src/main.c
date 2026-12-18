@@ -348,6 +348,7 @@ int main(int argc, char *argv[]) {
 	assist_init(&s);
 	idle_init(&s);
 	quiet_init(&s);
+	clipboard_init(&s);
 	thumb_init(&s);
 
 	activation = wlr_xdg_activation_v1_create(s.display);
@@ -405,6 +406,7 @@ int main(int argc, char *argv[]) {
 		waitpid(s.shell_pid, NULL, 0);
 	}
 	publish_environment(&s, false);
+	clipboard_finish(&s);
 	ipc_finish(&s);
 	if (s.xwayland) {
 		wlr_xwayland_destroy(s.xwayland);

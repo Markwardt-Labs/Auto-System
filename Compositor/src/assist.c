@@ -206,7 +206,7 @@ static int selection_expired(void *data) {
 	return 0;
 }
 
-static const char *text_type(struct wl_array *types) {
+const char *text_mime_type(struct wl_array *types) {
 	const char *wanted[] = { "text/plain;charset=utf-8", "UTF8_STRING", "text/plain" };
 	for (size_t i = 0; i < sizeof(wanted) / sizeof(wanted[0]); i++) {
 		char **type;
@@ -226,10 +226,10 @@ void selection_request(struct server *s) {
 	}
 	struct wlr_primary_selection_source *primary = s->seat->primary_selection_source;
 	struct wlr_data_source *clipboard = s->seat->selection_source;
-	const char *type = primary ? text_type(&primary->mime_types) : NULL;
+	const char *type = primary ? text_mime_type(&primary->mime_types) : NULL;
 	bool marked = type != NULL;
 	if (!marked && clipboard) {
-		type = text_type(&clipboard->mime_types);
+		type = text_mime_type(&clipboard->mime_types);
 	}
 	int fds[2];
 	if (!type || pipe2(fds, O_CLOEXEC) != 0) {

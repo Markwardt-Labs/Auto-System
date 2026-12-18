@@ -19,6 +19,7 @@ cairo = dependency('cairo')
 pangocairo = dependency('pangocairo')
 json_c = dependency('json-c')
 libdrm = dependency('libdrm')
+libm = meson.get_compiler('c').find_library('m')
 xcb = dependency('xcb')
 libsystemd = dependency('libsystemd')
 wayland_protos = dependency('wayland-protocols')
@@ -94,11 +95,13 @@ compositor_sources = files(
   'src/assist.c',
   'src/idle.c',
   'src/quiet.c',
+  'src/clipboard.c',
+  'src/night.c',
 )
 
 executable('auto-system-compositor',
   compositor_sources, generated,
-  dependencies: [wlroots, wayland_server, xkbcommon, pixman, cairo, pangocairo, json_c, libdrm, xcb],
+  dependencies: [wlroots, wayland_server, xkbcommon, pixman, cairo, pangocairo, json_c, libdrm, libm, xcb],
   install: true)
 
 executable('auto-system-notifyd',

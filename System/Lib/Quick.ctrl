@@ -317,6 +317,31 @@ function Suggest(text: Text) -> List<Quick>
         Label: "Keyboard {keyboard.Groups[0]}{if variant == "" then "" else " {variant}"}",
         Kind: "keyboard",
         Argument: "{keyboard.Groups[0]}|{variant}|{options}")]
+  constant arrange = RegularExpression.Find(
+    r"^(?:snap\s+(left|right)|(maximi[sz]e|restore|full\s?screen|close(?:\s+window)?))$",
+    lowered)
+  if arrange != null
+    constant action = (arrange.Groups[0] ?? arrange.Groups[1]).Replace(" ", "")
+    constant word = if action.StartsWith("maxim") then "maximize" else if action == "fullscreen" || action == "restore" then action else if action.StartsWith("close") then "close" else action
+    return [
+      Quick(
+        Label: if word == "left" || word == "right" then "Snap the window {word}" else "{word[0..1].ToUpperCase()}{word[1..]} the window",
+        Kind: "window",
+        Argument: word,
+        Confirm: word == "close")]
+  if lowered == "clipboard clear" || lowered == "clear clipboard" || lowered == "forget clipboard"
+    return [Quick(Label: "Forget what was copied", Kind: "clearclipboard")]
+  constant night = RegularExpression.Find(
+    r"^(?:night(?:\s+light)?|warm(?:\s+screen)?|blue\s+light)(?:\s+(on|off|\d{4}))?$",
+    lowered)
+  if night != null
+    constant amount = night.Groups[0] ?? "on"
+    constant kelvin = if amount == "off" then 6500 else if amount == "on" then 3400 else Math.Clamp(amount.ToInteger(3400), 1500, 6500)
+    return [
+      Quick(
+        Label: if kelvin >= 6500 then "Normal screen colour" else "Warm screen {kelvin}K",
+        Kind: "night",
+        Argument: "{kelvin}")]
   if lowered == "eject"
     return [Quick(Label: "Eject USB drives", Kind: "eject")]
   if lowered == "lock"
@@ -400,6 +425,10 @@ function Run(quick: Quick) -> Text
       Machine.Power(quick.Argument)
       ""
     "eject" => Eject()
+    "night" => Night(quick.Argument.ToInteger(6500))
+    "clearclipboard" =>
+      Auto.ClearClipboard()
+      "Forgot what was copied"
     "keyboard" => Keyboard(quick.Argument)
     "quiet" => Quiet(quick.Argument)
     "screenshot" =>
@@ -449,6 +478,31 @@ function Keyboard(argument: Text) -> Text
   catch failure
     kept = ", until the next start ({failure.Message})"
   "Keyboard {layout}{if variant == "" then "" else " {variant}"}{kept}"
+
+/// Arranges one window: left or right half, maximize, restore, fullscreen or close, and says what it did.
+function Arrange(action: Text, window: Integer) -> Text
+  if window == 0
+    throw "There is no window to arrange."
+  match action
+    "left" => Auto.Snap(window, "left")
+    "right" => Auto.Snap(window, "right")
+    "maximize" => Auto.Maximize(window, true)
+    "restore" =>
+      Auto.Fullscreen(window, false)
+      Auto.Snap(window, "down")
+    "fullscreen" => Auto.Fullscreen(window, true)
+    "close" => Auto.Close(window)
+    _ => throw "Unknown window action {action}."
+  if action == "left" || action == "right" then "Snapped {action}" else "Done"
+
+/// Sets the warmth of the screens in kelvin and says what it did.
+function Night(kelvin: Integer) -> Text
+  constant applied = Auto.SetNight(kelvin)
+  if kelvin >= 6500
+    return "Normal screen colour"
+  if applied == 0
+    return "Warm colour {kelvin}K is set, but no screen here can change its colour"
+  "Warm screen {kelvin}K"
 
 /// Unmounts the plugged-in drives and says which are safe to unplug.
 function Eject() -> Text
@@ -724,3 +778,41 @@ test ChangesTheLayoutAndKeepsIt
   AssertEqual("Keyboard de nodeadkeys.", Keyboard("de|nodeadkeys|"))
   AssertEqual(["de", "nodeadkeys", ""], Automation.CallsTo(Auto.SetKeyboard).Last())
   AssertEqual(["de", "nodeadkeys", ""], Automation.CallsTo(Machine.SaveKeyboard).Last())
+
+test OffersTheNightLightAndTheClipboardActions
+  AssertEqual("3400", Suggest("night").First().Argument)
+  AssertEqual("3400", Suggest("night light on").First().Argument)
+  AssertEqual("2800", Suggest("night 2800").First().Argument)
+  AssertEqual("6500", Suggest("night off").First().Argument)
+  AssertEqual("1500", Suggest("warm 1000").First().Argument)
+  AssertEqual([], Suggest("night shift schedule"))
+  AssertEqual("clearclipboard", Suggest("clipboard clear").First().Kind)
+  AssertEqual([], Suggest("clipboard"))
+
+test WarmsTheScreensThroughTheCompositor
+  Automation.Stub(Auto.SetNight, kelvin => 1)
+  AssertEqual("Warm screen 3400K", Night(3400))
+  AssertEqual([3400], Automation.CallsTo(Auto.SetNight).Last())
+  AssertEqual("Normal screen colour", Night(6500))
+  Automation.Stub(Auto.SetNight, kelvin => 0)
+  AssertEqual("Warm colour 3000K is set, but no screen here can change its colour", Night(3000))
+
+test ForgetsWhatWasCopied
+  Automation.Stub(Auto.ClearClipboard, () => null)
+  AssertEqual("Forgot what was copied", Run(Quick(Label: "x", Kind: "clearclipboard")))
+  AssertEqual(1, Automation.CallsTo(Auto.ClearClipboard).Length)
+
+test ArrangesTheWindowTheUserWasIn
+  Automation.Stub(Auto.Snap, (window, side) => null)
+  Automation.Stub(Auto.Maximize, (window, value) => null)
+  AssertEqual("window", Suggest("snap left").First().Kind)
+  AssertEqual("right", Suggest("Snap Right").First().Argument)
+  AssertEqual("maximize", Suggest("maximise").First().Argument)
+  AssertEqual("fullscreen", Suggest("full screen").First().Argument)
+  AssertEqual(true, Suggest("close window").First().Confirm)
+  AssertEqual(false, Suggest("maximize").First().Confirm)
+  AssertEqual([], Suggest("snap up"))
+  AssertEqual("Snapped left", Arrange("left", 7))
+  AssertEqual([7, "left"], Automation.CallsTo(Auto.Snap).Last())
+  AssertEqual("Done", Arrange("maximize", 7))
+  AssertEqual([7, true], Automation.CallsTo(Auto.Maximize).Last())

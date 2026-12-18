@@ -1,0 +1,23 @@
+#!/usr/bin/env -S ctrl --runtime auto-tools --daemon
+
+import "../Lib/Auto" as Auto
+import "../Lib/Command" as Command
+
+application
+  Name: "auto-night"
+  Description: "Reads or changes the warmth of the screen colour"
+
+/// Prints the night light temperature, or sets it on every screen that can change its colour.
+///
+/// auto-night [kelvin]
+/// kelvin: the temperature, 1500 (very warm) to 6500 (the normal colour, which switches the night light off)
+function Main(kelvin: Integer? = null) -> ExitCode
+  return Command.Guard("auto-night", () => Change(kelvin))
+
+function Change(kelvin: Integer?)
+  if kelvin == null
+    constant current = Auto.GetNight()
+    Print("{current.Get("kelvin", 6500)}\t{current.Get("supported", 0)}")
+    return
+  constant applied = Auto.SetNight(Math.Clamp(kelvin, 1500, 6500))
+  Print("{applied}")

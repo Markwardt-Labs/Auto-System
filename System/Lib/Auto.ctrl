@@ -103,6 +103,10 @@ function Maximize(window: Integer, value: Condition = true)
 function Fullscreen(window: Integer, value: Condition = true)
   Compositor.Call("fullscreen", Map(window: window, value: value))
 
+/// Snaps a window to the left or right half of its monitor, maximizes it (up) or restores it (down), as Super with the arrow keys does.
+function Snap(window: Integer, side: Text)
+  Compositor.Call("snap", Map(window: window, side: side))
+
 function Move(window: Integer, x: Integer, y: Integer)
   Compositor.Call("move", Map(window: window, x: x, y: y))
 
@@ -162,6 +166,28 @@ function GetKeyboard() -> Map
 /// Turns do not disturb on, for the seconds given or until it is turned off, or off.
 function SetQuiet(enabled: Condition, seconds: Integer = 0)
   Compositor.Call("set_quiet", Map(enabled: enabled, seconds: seconds))
+
+/// The text that was copied lately, the newest first (at most 20 items, kept in memory only).
+function Clipboard() -> List<Text>
+  constant reply = Compositor.Call("get_clipboard")
+  reply.Get("items", [])
+
+/// Puts the text on the clipboard, as the newest item of the history.
+function PutClipboard(text: Text)
+  Compositor.Call("set_clipboard", Map(text: text))
+
+/// Forgets the history and empties the clipboard.
+function ClearClipboard()
+  Compositor.Call("clear_clipboard")
+
+/// Warms the colour of every screen that can change it to the temperature in kelvin (6500 is the normal colour) and returns how many screens took it.
+function SetNight(kelvin: Integer) -> Integer
+  constant reply = Compositor.Call("set_night", Map(kelvin: kelvin))
+  reply.Get("applied", 0)
+
+/// The night light temperature and how many screens can change their colour.
+function GetNight() -> Map
+  Compositor.Call("get_night")
 
 function SetWallpaper(output: Text, path: Text?)
   if path == null

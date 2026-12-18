@@ -106,4 +106,25 @@ public sealed class ShellFeatureTests
         await Type(harness, raw, "zoom in");
         await Until(harness, () => harness.Client.ListOutputs().GetAwaiter().GetResult().Any(output => Math.Abs(output.Scale - 1.25) < 0.01), "the screen to zoom");
     }
+
+    [CompositorFact]
+    public async Task TheNightLightAndTheClipboardHistoryAreControlledFromTheQueryBox()
+    {
+        await using CompositorHarness harness = new();
+        string shell = Prepare(harness);
+        await harness.Start("1280x720", shell: shell);
+        await harness.WaitForWindow(window => window.Role == WindowRole.Control, 30);
+        await using CompositorRawClient raw = CompositorRawClient.Connect(harness);
+
+        await Type(harness, raw, "night 2800");
+        await Until(harness, () => raw.Ok("get_night").GetAwaiter().GetResult()["kelvin"]!.GetValue<int>() == 2800, "the night light to be set");
+
+        await raw.Ok("set_clipboard", new JsonObject { ["text"] = "something copied" });
+        Assert.Single((await raw.Ok("get_clipboard"))["items"]!.AsArray());
+        await Type(harness, raw, "clipboard clear");
+        await Until(harness, () => raw.Ok("get_clipboard").GetAwaiter().GetResult()["items"]!.AsArray().Count == 0, "the clipboard to be forgotten");
+
+        await Type(harness, raw, "night off");
+        await Until(harness, () => raw.Ok("get_night").GetAwaiter().GetResult()["kelvin"]!.GetValue<int>() == 6500, "the night light to end");
+    }
 }

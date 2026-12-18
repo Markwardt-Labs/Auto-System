@@ -75,6 +75,8 @@ public sealed class SystemCommandTests : IAsyncLifetime
         {
             "list_windows" => new JsonObject { ["ok"] = true, ["windows"] = new JsonArray(new JsonObject { ["id"] = 3, ["role"] = "normal", ["output"] = "A", ["width"] = 800, ["height"] = 600, ["x"] = 1, ["y"] = 2, ["app_id"] = "app", ["title"] = "Title", ["focused"] = true }) },
             "list_outputs" => new JsonObject { ["ok"] = true, ["outputs"] = new JsonArray(Monitor("A", 0), Monitor("B", 1920)) },
+            "get_night" => new JsonObject { ["ok"] = true, ["kelvin"] = 3400, ["supported"] = 1 },
+            "set_night" => new JsonObject { ["ok"] = true, ["applied"] = 1 },
             "get_mode" => new JsonObject { ["ok"] = true, ["mode"] = "overview" },
             _ => new JsonObject { ["ok"] = true },
         };
@@ -124,7 +126,7 @@ public sealed class SystemCommandTests : IAsyncLifetime
     [Fact]
     public async Task EveryCommandHasTheSameFirstLineAndExplainsItself()
     {
-        Assert.Equal(16, commands.Length);
+        Assert.Equal(17, commands.Length);
         foreach (string command in commands)
         {
             Assert.Equal(firstLine, File.ReadLines(command).First());
@@ -259,6 +261,17 @@ public sealed class SystemCommandTests : IAsyncLifetime
         Assert.Contains("sudo -n sh -c", Called());
         Assert.Contains("de nodeadkeys", Called());
         Assert.Equal(1, (await Run("auto-keyboard", "de;rm", "")).Exit);
+    }
+
+    [Fact]
+    public async Task NightShowsTheTemperatureAndSetsItWithinTheLimits()
+    {
+        Assert.Equal("3400\t1\n", await Succeed("auto-night"));
+        Assert.Equal("1\n", await Succeed("auto-night", "2800"));
+        Assert.Equal(2800, compositor.Received.Last(request => request["cmd"]!.GetValue<string>() == "set_night")["kelvin"]!.GetValue<int>());
+        await Succeed("auto-night", "100");
+        Assert.Equal(1500, compositor.Received.Last(request => request["cmd"]!.GetValue<string>() == "set_night")["kelvin"]!.GetValue<int>());
+        Assert.Equal(64, (await Run("auto-night", "warm")).Exit);
     }
 
     [Fact]

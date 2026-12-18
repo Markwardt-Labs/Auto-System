@@ -101,6 +101,9 @@ static void server_new_output(struct wl_listener *listener, void *data) {
 	if (conf->has_scale) {
 		wlr_output_state_set_scale(&state, conf->scale);
 	}
+	if (s->night_kelvin > 0 && s->night_kelvin < NIGHT_NEUTRAL) {
+		night_apply(s, wlr_output, &state);
+	}
 	if (!wlr_output_commit_state(wlr_output, &state)) {
 		wlr_log(WLR_ERROR, "failed to commit initial state of %s", wlr_output->name);
 	}

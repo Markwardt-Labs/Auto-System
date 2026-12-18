@@ -1,0 +1,40 @@
+/// What was copied lately, offered by the query box for `clipboard` so that an earlier copy can be put back.
+
+import "Auto" as Auto
+
+/// How many items the query box shows.
+function Limit() -> Integer
+  4
+
+/// Whether the text asks for the clipboard history.
+function Wanted(text: Text) -> Condition
+  constant lowered = text.Trim().ToLowerCase()
+  lowered == "clipboard"
+    || lowered == "clip"
+    || lowered == "copied"
+    || lowered == "clipboard history"
+
+/// The newest copied texts.
+function Recent() -> List<Text>
+  Auto.Clipboard().Take(Limit())
+
+/// An item as a button shows it: its first line, cut short when it is long.
+function Label(item: Text) -> Text
+  constant line = item.Split("\n").Find(part => part.Trim() != "") ?? ""
+  constant text = line.Trim()
+  if text.Length > 24 then text[0..22] + "..." else text
+
+/// The hint of an item: its start, cut short when it is long.
+function Preview(item: Text) -> Text
+  if item.Length > 300 then item[0..300] + "..." else item
+
+test OnlyTheWordsForTheHistoryAskForIt
+  Assert(Wanted("Clipboard"), "clipboard asks")
+  Assert(Wanted(" clip "), "clip asks")
+  Assert(!Wanted("clipboard clear"), "the clear action is not the list")
+  Assert(!Wanted("copy"), "copy does not")
+
+test AnItemIsShownByItsFirstFilledLine
+  AssertEqual("hello", Label("\n  hello\nworld"))
+  AssertEqual("0123456789012345678901...", Label("01234567890123456789012345678"))
+  AssertEqual("short", Label("short"))
