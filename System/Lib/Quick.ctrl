@@ -611,6 +611,22 @@ function Suggest(text: Text) -> List<Quick>
     r"^(?:reconnect|reconnect (?:the )?(?:network|internet|wi-?fi)|restart (?:the )?(?:network|networking|internet)|fix (?:the )?(?:network|internet))$",
     lowered)
     return [Quick(Label: "Switch networking off and on again", Kind: "reconnect")]
+  if RegularExpression.Test(
+    r"^(?:ocr|read text(?: (?:on|from) (?:the )?screen)?|copy text (?:on|from) (?:the )?screen|screen text|grab text)$",
+    lowered)
+    return [Quick(Label: "Copy the text in an area of the screen", Kind: "ocr")]
+  if RegularExpression.Test(r"^(?:scan|read)\s+(?:a\s+)?qr(?:\s+code)?$", lowered)
+    return [Quick(Label: "Read a QR code on the screen", Kind: "scanqr")]
+  if RegularExpression.Test(
+    r"^(?:share\s+(?:the\s+)?wi-?fi|wi-?fi\s+qr(?:\s+code)?|qr(?:\s+code)?\s+(?:for|of)\s+(?:the\s+)?wi-?fi)$",
+    lowered)
+    return [Quick(Label: "Show a QR code that joins this Wi-Fi", Kind: "wifiqr")]
+  constant code = RegularExpression.Find(
+    r"(?i)^qr(?:\s+code)?(?:\s+(?:for|of))?\s+(\S.*)$",
+    text.Trim())
+  if code != null
+    return [
+      Quick(Label: "Make a QR code for {code.Groups[0]}", Kind: "qr", Argument: code.Groups[0])]
   if lowered == "eject"
     return [Quick(Label: "Eject USB drives", Kind: "eject")]
   if RegularExpression.Test(
@@ -723,6 +739,10 @@ function Run(quick: Quick) -> Text
     "storage" => Machine.DiskSpace()
     "info" => Info(quick.Argument)
     "emptytrash" => EmptyTrash()
+    "ocr" => ReadScreen(false)
+    "scanqr" => ReadScreen(true)
+    "qr" => ShowQr(quick.Argument, false)
+    "wifiqr" => ShowQr(WifiQr(), true)
     "cleanup" => Machine.CleanUp(Capture.Home())
     "biggest" => Machine.BiggestFolders(Capture.Home())
     "netcheck" => Machine.NetworkCheck()
@@ -810,6 +830,39 @@ function UpdateOutcome() -> List<Text>?
   [
     "The updates are installed",
     if Machine.RestartNeeded() then "Restart the computer to finish them." else "Nothing else is needed."]
+
+/// Lets the user mark an area of the screen and copies the text in it, or the text of the QR code in it.
+function ReadScreen(qr: Condition) -> Text
+  Auto.CloseQuery()
+  constant picture = Capture.AreaToTemporary()
+  if picture == null
+    return ""
+  let found = ""
+  try
+    found = if qr then Machine.ReadQr(picture) else Machine.ReadText(picture)
+  finally
+    FileSystem.Remove(picture)
+  if found == ""
+    return "No text was found in that area"
+  Auto.PutClipboard(found, qr && found.StartsWith("WIFI:"))
+  if qr
+    return "Copied: {if found.Length > 60 then "{found[0..57]}..." else found}"
+  "Copied {found.Length} characters of text"
+
+/// The text for a QR code that joins the Wi-Fi network in use.
+function WifiQr() -> Text
+  constant network = Machine.WifiPassword()
+  Machine.WifiQrText(network[0], network[1])
+
+/// Makes a QR code for the text and opens it; a code that holds a secret is kept in a private temporary file.
+function ShowQr(text: Text, secret: Condition) -> Text
+  constant folder = if secret then "/tmp" else Path.Combine(Capture.Home(), "Pictures")
+  constant path = Path.Combine(folder, "QR {Capture.Stamp()}.png")
+  Machine.MakeQr(text, path)
+  if secret
+    Machine.RunApp("chmod", ["600", path])
+  Machine.StartApp("xdg-open", [path])
+  if secret then "Scan it with the phone to join" else "Opening the QR code"
 
 /// Looks for Bluetooth devices and says how many new ones can be paired from the bluetooth choices.
 function BluetoothScan() -> Text
@@ -1517,6 +1570,41 @@ test CleansUpChecksTheNetworkAndMeasuresTheDisk
   AssertEqual("All fine", Run(Quick(Label: "x", Kind: "netcheck")))
   Automation.Stub(Machine.Reconnect, () => null)
   Assert(Run(Quick(Label: "x", Kind: "reconnect")).StartsWith("Networking is back"), "reconnects")
+
+test ReadsTextAndQrCodesAndMakesQrCodes
+  AssertEqual("ocr", Suggest("ocr").First().Kind)
+  AssertEqual("ocr", Suggest("copy text from screen").First().Kind)
+  AssertEqual("scanqr", Suggest("scan qr code").First().Kind)
+  AssertEqual("wifiqr", Suggest("share wifi").First().Kind)
+  AssertEqual("https://Example.com/A", Suggest("qr https://Example.com/A").First().Argument)
+  AssertEqual("hello there", Suggest("QR code for hello there").First().Argument)
+  AssertEqual("qr", Suggest("qr hello").First().Kind)
+  AssertEqual([], Suggest("qrstuv"))
+  Automation.Stub(Auto.CloseQuery, () => null)
+  Automation.Stub(Capture.AreaToTemporary, () => "/tmp/a.png")
+  Automation.Stub(Machine.ReadText, picture => "hello")
+  Automation.Stub(Machine.ReadQr, picture => "WIFI:T:WPA;S:x;P:y;;")
+  Automation.Stub(FileSystem.Remove, path => null)
+  Automation.Stub(Auto.PutClipboard, (text, secret) => null)
+  AssertEqual("Copied 5 characters of text", ReadScreen(false))
+  AssertEqual(["hello", false], Automation.CallsTo(Auto.PutClipboard).Last())
+  AssertEqual("Copied: WIFI:T:WPA;S:x;P:y;;", ReadScreen(true))
+  AssertEqual(["WIFI:T:WPA;S:x;P:y;;", true], Automation.CallsTo(Auto.PutClipboard).Last())
+  Automation.Stub(Capture.AreaToTemporary, () => null)
+  AssertEqual("", ReadScreen(false))
+  Automation.Stub(Capture.Home, () => "/home/apps")
+  Automation.Stub(Capture.Stamp, () => "2026-12-18 10-00-00")
+  Automation.Stub(Machine.MakeQr, (text, path) => null)
+  Automation.Stub(Machine.RunApp, (program, arguments) => Machine.Finished(""))
+  Automation.Stub(Machine.StartApp, (program, arguments) => null)
+  AssertEqual("Opening the QR code", ShowQr("hi", false))
+  AssertEqual(
+    ["hi", "/home/apps/Pictures/QR 2026-12-18 10-00-00.png"],
+    Automation.CallsTo(Machine.MakeQr).Last())
+  AssertEqual("Scan it with the phone to join", ShowQr("WIFI:", true))
+  AssertEqual(
+    ["chmod", ["600", "/tmp/QR 2026-12-18 10-00-00.png"]],
+    Automation.CallsTo(Machine.RunApp).Last())
 
 test BacksUpOnlyWhenClicked
   AssertEqual(true, Suggest("backup").First().Confirm)

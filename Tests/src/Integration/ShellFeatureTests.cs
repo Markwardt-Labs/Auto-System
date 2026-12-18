@@ -401,6 +401,30 @@ public sealed class ShellFeatureTests
     }
 
     [CompositorFact]
+    public async Task TextInAnAreaOfTheScreenIsReadAndCopied()
+    {
+        await using CompositorHarness harness = new();
+        string shell = Prepare(harness);
+        Tool(harness, "tesseract", "echo \"tesseract $*\" >> /run/autosys/calls\necho 'Hello from the screen'");
+        await harness.Start("1280x720", shell: shell);
+        await harness.WaitForWindow(window => window.Role == WindowRole.Control, 30);
+        await using CompositorRawClient raw = CompositorRawClient.Connect(harness);
+        string calls = Path.Combine(harness.RunDirectory, "calls");
+
+        await Type(harness, raw, "ocr");
+        await Task.Delay(2500);
+        await harness.Client.InjectMotion(100, 100);
+        await Task.Delay(300);
+        await harness.Client.InjectButton("left", "press");
+        await harness.Client.InjectMotion(300, 220);
+        await Task.Delay(300);
+        await harness.Client.InjectMotion(340, 250);
+        await harness.Client.InjectButton("left", "release");
+        await Until(harness, () => File.Exists(calls) && File.ReadAllText(calls).Contains("tesseract /tmp/auto-system-area-", StringComparison.Ordinal), "the picture to be read");
+        await Until(harness, () => raw.Ok("get_clipboard").GetAwaiter().GetResult()["items"]!.AsArray().Any(item => item!.ToJsonString().Contains("Hello from the screen", StringComparison.Ordinal)), "the text to be copied");
+    }
+
+    [CompositorFact]
     public async Task ACompletionFillsTheQueryBoxAndAnEveningScheduleWarmsTheScreen()
     {
         await using CompositorHarness harness = new();

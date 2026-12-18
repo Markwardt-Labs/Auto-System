@@ -56,6 +56,25 @@ function AreaScreenshot() -> Text?
     width: area.Get("width", 0),
     height: area.Get("height", 0)))
 
+/// Lets the user mark an area of the screen and saves it as a temporary picture that the apps user can read; returns its path, or null when they gave up. The caller removes the file.
+function AreaToTemporary() -> Text?
+  constant area = Attach.SelectArea()
+  if area == null
+    return null
+  constant path = Path.Within(
+    "/tmp",
+    Path.Combine("/tmp", "auto-system-area-{Time.UnixMilliseconds()}.png"))
+  Take(
+    path,
+    Map(
+      output: area.Get("output", ""),
+      x: area.Get("x", 0),
+      y: area.Get("y", 0),
+      width: area.Get("width", 0),
+      height: area.Get("height", 0)))
+  Process.Run(["chmod", "644", path])
+  path
+
 /// Whether a recording is running.
 function IsRecording() -> Condition
   Machine.RunApp("pgrep", ["-x", "wf-recorder"]).Success

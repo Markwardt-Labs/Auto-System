@@ -231,6 +231,37 @@ function AddPrinter(name: Text, address: Text)
   if first
     SetDefaultPrinter(name)
 
+/// The text in a picture, found by optical character recognition as the apps user.
+function ReadText(picture: Text) -> Text
+  constant result = RunApp("tesseract", [picture, "stdout"])
+  if !result.Success
+    throw "The text could not be read from the picture."
+  result.Output.Trim()
+
+/// The text of the QR code in a picture, as the apps user.
+function ReadQr(picture: Text) -> Text
+  constant result = RunApp("zbarimg", ["--quiet", "--raw", picture])
+  if !result.Success || result.Output.Trim() == ""
+    throw "No QR code was found in that area."
+  result.Output.Trim()
+
+/// Makes a picture of a QR code for the text, owned by the apps user, in the file given.
+function MakeQr(text: Text, path: Text)
+  constant result = RunApp("qrencode", ["-s", "10", "-m", "2", "-o", path, text])
+  if !result.Success
+    throw if result.ErrorOutput.Trim() == "" then "The QR code could not be made." else result.ErrorOutput.Trim()
+
+/// The text that a phone reads from a QR code to join a Wi-Fi network.
+function WifiQrText(name: Text, password: Text) -> Text
+  constant escaped = [name, password].Select(
+    part => part
+      .Replace("\\", "\\\\")
+      .Replace(";", "\\;")
+      .Replace(",", "\\,")
+      .Replace(":", "\\:")
+      .Replace("\"", "\\\""))
+  "WIFI:T:WPA;S:{escaped[0]};P:{escaped[1]};;"
+
 /// A size in bytes as people say it: megabytes below a gigabyte, else gigabytes, terabytes from a thousand.
 function Written(bytes: Number) -> Text
   if bytes >= 1000000000000
@@ -1143,6 +1174,17 @@ test ListsAndSwitchesVpnConnections
   AssertEqual(
     ["nmcli", "connection", "up", "id", "Work VPN"],
     Automation.CallsTo(Process.Run).Last().First())
+
+test ReadsPicturesAndMakesQrCodes
+  Automation.Stub(RunApp, (program, arguments) => Finished("  hello world \n"))
+  AssertEqual("hello world", ReadText("/tmp/a.png"))
+  AssertEqual(["tesseract", ["/tmp/a.png", "stdout"]], Automation.CallsTo(RunApp).Last())
+  AssertEqual("hello world", ReadQr("/tmp/a.png"))
+  MakeQr("https://example.com", "/tmp/q.png")
+  AssertEqual(
+    ["qrencode", ["-s", "10", "-m", "2", "-o", "/tmp/q.png", "https://example.com"]],
+    Automation.CallsTo(RunApp).Last())
+  AssertEqual("WIFI:T:WPA;S:Home\\: 5G;P:pa\\;ss;;", WifiQrText("Home: 5G", "pa;ss"))
 
 test BacksUpToAUsbDrive
   Automation.Stub(
