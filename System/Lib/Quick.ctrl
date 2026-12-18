@@ -448,6 +448,27 @@ function Suggest(text: Text) -> List<Quick>
         Confirm: word == "close")]
   if lowered == "clipboard clear" || lowered == "clear clipboard" || lowered == "forget clipboard"
     return [Quick(Label: "Forget what was copied", Kind: "clearclipboard")]
+  constant evening = RegularExpression.Find(
+    r"^(?:night(?:\s+light)?|warm(?:\s+screen)?)\s+(?:at|from)\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?(?:\s+(?:to|until|till)\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?)?$",
+    lowered)
+  if evening != null
+    constant begin = ClockTime(
+      evening.Groups[0].ToInteger(0),
+      (evening.Groups[1] ?? "0").ToInteger(0),
+      evening.Groups[2])
+    constant finish = if evening.Groups[3] == null then "07:00" else ClockTime(
+      evening.Groups[3].ToInteger(0),
+      (evening.Groups[4] ?? "0").ToInteger(0),
+      evening.Groups[5])
+    if begin != null && finish != null
+      return [
+        Quick(
+          Label: "Warm the screen from {begin} to {finish} every day",
+          Kind: "nightschedule",
+          Argument: "{begin}-{finish}")]
+  if lowered == "night schedule off" || lowered == "night auto off"
+    return [
+      Quick(Label: "Stop warming the screen on a schedule", Kind: "nightschedule", Argument: "")]
   constant night = RegularExpression.Find(
     r"^(?:night(?:\s+light)?|warm(?:\s+screen)?|blue\s+light)(?:\s+(on|off|\d{4}))?$",
     lowered)
@@ -745,6 +766,15 @@ function Profile(name: Text) -> Text
   if now == "performance"
     return "Performance mode is on"
   "Balanced power is on"
+
+/// Whether a clock time lies in a daily window given as "20:00-07:00", which may run past midnight.
+function InNightWindow(schedule: Text, clock: Text) -> Condition
+  constant parts = schedule.Split("-")
+  if parts.Length != 2
+    return false
+  if parts[0] <= parts[1]
+    return clock >= parts[0] && clock < parts[1]
+  clock >= parts[0] || clock < parts[1]
 
 /// Sets the warmth of the screens in kelvin and says what it did.
 function Night(kelvin: Integer) -> Text
@@ -1254,3 +1284,18 @@ test OpensAFolderOfTheUser
   AssertEqual("Opening Downloads", Run(Quick(Label: "x", Kind: "folder", Argument: "downloads")))
   AssertEqual(["xdg-open", ["/home/apps/Downloads"]], Automation.CallsTo(Machine.StartApp).Last())
   AssertEqual("Opening your files", Run(Quick(Label: "x", Kind: "folder", Argument: "files")))
+
+test KnowsWhenTheEveningWindowIsOn
+  AssertEqual(true, InNightWindow("20:00-07:00", "23:30"))
+  AssertEqual(true, InNightWindow("20:00-07:00", "06:59"))
+  AssertEqual(false, InNightWindow("20:00-07:00", "07:00"))
+  AssertEqual(false, InNightWindow("20:00-07:00", "12:00"))
+  AssertEqual(true, InNightWindow("01:00-05:00", "03:00"))
+  AssertEqual(false, InNightWindow("01:00-05:00", "05:00"))
+  AssertEqual(false, InNightWindow("", "05:00"))
+
+test OffersAnEveningSchedule
+  AssertEqual("20:00-07:00", Suggest("night at 8pm").First().Argument)
+  AssertEqual("21:30-06:00", Suggest("night light from 9:30pm to 6am").First().Argument)
+  AssertEqual("", Suggest("night schedule off").First().Argument)
+  AssertEqual([], Suggest("night at 25"))

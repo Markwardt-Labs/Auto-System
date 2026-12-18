@@ -9,6 +9,7 @@ import "Lib/Launcher" as Launcher
 import "Lib/Quick" as Quick
 import "Lib/Capture" as Capture
 import "Lib/Copied" as Copied
+import "Lib/Catalog" as Catalog
 import "Lib/Choices" as Choices
 import "Lib/Finder" as Finder
 import "Pages/Activity" as Activity
@@ -55,6 +56,11 @@ state copiedItems: List<Text> = []
 state offered: List<Choices.Choice> = []
 // The night light temperature the user chose, which the compositor forgets when it restarts.
 state nightKelvin = 6500 persisted
+// The daily window of the warm screen colour as "20:00-07:00", or nothing, and whether it was on at the last look.
+state nightSchedule = "" persisted
+state nightInside = false
+// How often a completion was chosen, so that the query box takes the keyboard back.
+state fills = 0
 state queryAttachments: List<Attach.Attachment> = []
 // The application window the user was last in, which is what the query box attaches.
 state lastFocused = 0
@@ -240,6 +246,35 @@ function RestoreNight()
       Auto.SetNight(nightKelvin)
   catch failure
     Log.Warning("The night light cannot be restored: {failure.Message}")
+  ApplyNightSchedule()
+
+function ApplyNightSchedule()
+  if nightSchedule == ""
+    return
+  constant inside = Quick.InNightWindow(
+    nightSchedule,
+    Time.Format(Time.UnixMilliseconds(), pattern: "HH:mm"))
+  if inside == nightInside
+    return
+  nightInside = inside
+  try
+    constant kelvin = if inside then 3400 else 6500
+    Auto.SetNight(kelvin)
+    nightKelvin = kelvin
+  catch failure
+    Log.Warning("The night light schedule cannot be applied: {failure.Message}")
+
+function SetNightSchedule(schedule: Text)
+  nightSchedule = schedule
+  nightInside = false
+  ApplyNightSchedule()
+  queryDraft = ""
+  Auto.CloseQuery()
+  Auto.Notify(
+    if schedule == "" then "The screen colour no longer follows a schedule" else "Warm screen from {schedule.Replace("-", " to ")} every day",
+    null,
+    2500,
+    true)
 
 function SaveScreenshot()
   try
@@ -272,6 +307,8 @@ service Events restart 1Seconds
       Refresh()
 
 timer Clock every 1Seconds => Tick()
+
+timer NightLight every 30Seconds => ApplyNightSchedule()
 
 timer Sampler every 2Seconds
   if mode == "overview"
@@ -456,6 +493,9 @@ function RunQuick(quick: Quick.Quick)
     ShowControl()
     Auto.CloseQuery()
     return
+  if quick.Kind == "nightschedule"
+    SetNightSchedule(quick.Argument)
+    return
   if quick.Kind == "quit"
     try
       constant parts = quick.Argument.Split("|", 2)
@@ -509,6 +549,12 @@ function LookForFiles(draft: Text)
       foundFiles = files
   catch failure
     Log.Warning("Files cannot be listed: {failure.Message}")
+
+function Fill(phrase: Text)
+  queryDraft = phrase
+  fills += 1
+  Time.Sleep(250Milliseconds)
+  Auto.PressKey("End")
 
 function LookForCopied(draft: Text)
   if !Copied.Wanted(draft)
@@ -638,6 +684,7 @@ window Query(output: Text) hidden
 
   effect
     constant attached = queryAttachments.Length
+    constant filled = fills
     QueryInput.Focus()
 
   effect
@@ -686,6 +733,11 @@ window Query(output: Text) hidden
       Button program.Name => StartProgram(program)
         Variant: .Flat
         Tooltip: "Start {program.Name} without asking the agent"
+    if Quick.Suggest(queryDraft).Length == 0
+      for entry in Catalog.Complete(queryDraft) key entry.Phrase
+        Button entry.Phrase => Fill(entry.Phrase)
+          Variant: .Flat
+          Tooltip: entry.Hint
     if queryAttachments.Length > 0
       Button "{queryAttachments.Length} attached  x" => queryAttachments = []
         Variant: .Flat

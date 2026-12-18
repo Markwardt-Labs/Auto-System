@@ -1,0 +1,115 @@
+/// What the query box can do without the agent, as phrases to complete while the user types, so that nothing has to be remembered.
+
+/// One thing to type and what it does.
+record Entry
+  Phrase: Text key
+  Hint: Text
+
+/// How many completions the query box shows.
+function Limit() -> Integer
+  3
+
+/// Everything the query box does by itself, each as a phrase to type and a few words on it.
+function Entries() -> List<Entry>
+  [
+    Entry(Phrase: "volume 30", Hint: "set the sound volume"),
+    Entry(Phrase: "volume up", Hint: "louder sound"),
+    Entry(Phrase: "mute", Hint: "silence the sound"),
+    Entry(Phrase: "brightness 50", Hint: "set the screen brightness"),
+    Entry(Phrase: "lock", Hint: "lock the screen"),
+    Entry(Phrase: "screenshot", Hint: "save a picture of the screen"),
+    Entry(Phrase: "screenshot area", Hint: "save a picture of part of the screen"),
+    Entry(Phrase: "screenshot window", Hint: "save a picture of a window"),
+    Entry(Phrase: "record", Hint: "record the screen"),
+    Entry(Phrase: "stop recording", Hint: "stop the screen recording"),
+    Entry(Phrase: "timer 10m", Hint: "start a timer"),
+    Entry(Phrase: "remind me in 2 hours to call mum", Hint: "a reminder after a while"),
+    Entry(Phrase: "alarm 7:30", Hint: "an alarm at a time"),
+    Entry(Phrase: "every day at 8 to take pills", Hint: "a reminder every day"),
+    Entry(Phrase: "reminders", Hint: "list and cancel reminders alarms timers"),
+    Entry(Phrase: "note: buy milk", Hint: "save a quick note"),
+    Entry(Phrase: "recent", Hint: "your latest files"),
+    Entry(Phrase: "find taxes", Hint: "search your files"),
+    Entry(Phrase: "zoom in", Hint: "make everything bigger"),
+    Entry(Phrase: "zoom out", Hint: "make everything smaller"),
+    Entry(Phrase: "zoom reset", Hint: "normal size"),
+    Entry(Phrase: "next wallpaper", Hint: "change the wallpaper"),
+    Entry(Phrase: "layout de", Hint: "change the keyboard layout"),
+    Entry(Phrase: "wifi off", Hint: "turn Wi-Fi off"),
+    Entry(Phrase: "wifi", Hint: "pick a Wi-Fi network"),
+    Entry(Phrase: "bluetooth on", Hint: "turn Bluetooth on"),
+    Entry(Phrase: "bluetooth", Hint: "connect a Bluetooth device"),
+    Entry(Phrase: "airplane mode on", Hint: "turn all radios off"),
+    Entry(Phrase: "sound", Hint: "pick the sound output"),
+    Entry(Phrase: "eject", Hint: "safely remove USB drives"),
+    Entry(Phrase: "sleep", Hint: "suspend the computer"),
+    Entry(Phrase: "restart", Hint: "restart the computer"),
+    Entry(Phrase: "shut down", Hint: "power off the computer"),
+    Entry(Phrase: "sleep in 30 minutes", Hint: "sleep after a while"),
+    Entry(Phrase: "shut down at 11pm", Hint: "power off at a time"),
+    Entry(Phrase: "cancel shutdown", Hint: "cancel a planned power action"),
+    Entry(Phrase: "quiet 1h", Hint: "pause notifications"),
+    Entry(Phrase: "quiet off", Hint: "show notifications again"),
+    Entry(Phrase: "notifications", Hint: "what you missed"),
+    Entry(Phrase: "night", Hint: "warm screen colour"),
+    Entry(Phrase: "night 2800", Hint: "very warm screen colour"),
+    Entry(Phrase: "night at 8pm", Hint: "warm the screen every evening"),
+    Entry(Phrase: "night off", Hint: "normal screen colour"),
+    Entry(Phrase: "stay awake", Hint: "keep the screen on"),
+    Entry(Phrase: "stay awake 2h", Hint: "keep the screen on for a while"),
+    Entry(Phrase: "screen off", Hint: "turn the screen off"),
+    Entry(Phrase: "battery saver", Hint: "save power"),
+    Entry(Phrase: "performance mode", Hint: "full speed"),
+    Entry(Phrase: "balanced", Hint: "balanced power"),
+    Entry(Phrase: "storage", Hint: "free disk space"),
+    Entry(Phrase: "clipboard", Hint: "earlier copies"),
+    Entry(Phrase: "clipboard clear", Hint: "forget what was copied"),
+    Entry(Phrase: "emoji heart", Hint: "find an emoji"),
+    Entry(Phrase: "password", Hint: "make a strong password"),
+    Entry(Phrase: "password 32", Hint: "a longer password"),
+    Entry(Phrase: "snap left", Hint: "window to the left half"),
+    Entry(Phrase: "snap right", Hint: "window to the right half"),
+    Entry(Phrase: "maximize", Hint: "fill the screen with the window"),
+    Entry(Phrase: "restore", Hint: "normal window size"),
+    Entry(Phrase: "fullscreen", Hint: "window over the whole screen"),
+    Entry(Phrase: "close window", Hint: "close the window"),
+    Entry(Phrase: "next monitor", Hint: "move the window to the next screen"),
+    Entry(Phrase: "quit firefox", Hint: "close a program"),
+    Entry(Phrase: "force quit firefox", Hint: "kill a frozen program"),
+    Entry(Phrase: "time in tokyo", Hint: "the time elsewhere"),
+    Entry(Phrase: "date", Hint: "today's date"),
+    Entry(Phrase: "downloads", Hint: "open the Downloads folder"),
+    Entry(Phrase: "documents", Hint: "open the Documents folder"),
+    Entry(Phrase: "pictures", Hint: "open the Pictures folder"),
+    Entry(Phrase: "10 km in miles", Hint: "convert units"),
+    Entry(Phrase: "2+3*4", Hint: "calculate"),
+    Entry(Phrase: "web cats", Hint: "search the web"),
+    Entry(Phrase: "help", Hint: "tips and what you can type")]
+
+/// The entries to offer for the text: those whose phrase begins with it, then (from three letters) those with a word in their hint that begins with it. Nothing for an exact phrase or for fewer than two letters.
+function Complete(text: Text) -> List<Entry>
+  constant lowered = text.Trim().ToLowerCase()
+  if lowered.Length < 2
+    return []
+  constant starting = Entries().Where(entry => entry.Phrase.StartsWith(lowered)
+    && entry.Phrase != lowered)
+  constant describing = if lowered.Length < 3 then [] else Entries().Where(
+    entry => entry.Phrase != lowered
+      && !entry.Phrase.StartsWith(lowered)
+      && entry.Hint.ToLowerCase().Split().Any(word => word.StartsWith(lowered)))
+  [...starting, ...describing].Take(Limit())
+
+test CompletesWhatIsTypedByItsStartOrItsDescription
+  AssertEqual(
+    ["screenshot", "screenshot area", "screenshot window"],
+    Complete("scr").Select(entry => entry.Phrase))
+  AssertEqual(
+    ["screenshot area", "screenshot window"],
+    Complete("screenshot ").Select(entry => entry.Phrase))
+  Assert(
+    Complete("loud").Any(entry => entry.Phrase == "volume up"),
+    "a word of the description finds it")
+  AssertEqual([], Complete("s"))
+  AssertEqual([], Complete("zzzz"))
+  AssertEqual([], Complete("recent"))
+  AssertEqual(Limit(), Complete("sc").Length)

@@ -278,4 +278,30 @@ public sealed class ShellFeatureTests
         Assert.Equal(240, area.Width);
         Assert.Equal(150, area.Height);
     }
+
+    [CompositorFact]
+    public async Task ACompletionFillsTheQueryBoxAndAnEveningScheduleWarmsTheScreen()
+    {
+        await using CompositorHarness harness = new();
+        string shell = Prepare(harness);
+        await harness.Start("1280x720", shell: shell);
+        await harness.WaitForWindow(window => window.Role == WindowRole.Control, 30);
+        await using CompositorRawClient raw = CompositorRawClient.Connect(harness);
+
+        await harness.Client.OpenQuery();
+        await Task.Delay(1500);
+        await raw.Ok("inject_text", new JsonObject { ["text"] = "scr" });
+        await Task.Delay(1500);
+        await harness.Client.InjectKey("tab");
+        await Task.Delay(300);
+        await harness.Client.InjectKey("enter");
+        await Task.Delay(1500);
+        await raw.Ok("inject_text", new JsonObject { ["text"] = "\b\b\b\b\b\b\b\b\b\b" });
+        string pictures = Path.Combine(harness.RunDirectory, "home", "Pictures");
+        Assert.False(Directory.Exists(pictures) && Directory.GetFiles(pictures).Length > 0);
+        await raw.Ok("inject_text", new JsonObject { ["text"] = "night from 12am to 11:59pm" });
+        await Task.Delay(1000);
+        await harness.Client.InjectKey("enter");
+        await Until(harness, () => raw.Ok("get_night").GetAwaiter().GetResult()["kelvin"]!.GetValue<int>() == 3400, "the evening schedule to warm the screen");
+    }
 }
