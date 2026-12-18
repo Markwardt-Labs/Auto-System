@@ -351,6 +351,22 @@ function Suggest(text: Text) -> List<Quick>
         Argument: name)]
   if lowered == "storage" || lowered == "disk space" || lowered == "free space"
     return [Quick(Label: "Show the free disk space", Kind: "storage")]
+  constant info = RegularExpression.Find(
+    r"^(?:(?:how much|what(?:'s| is| is the)?|show(?: me)?|check)\s+)?(?:my\s+|the\s+)?(?:(battery)(?:\s+(?:level|life|percentage|left|status))?|(?:(memory|ram)(?:\s+(?:usage|use|left|free))?|(?:processes|what(?:'s| is) using (?:memory|ram)))|(?:(cpu)(?:\s+(?:load|usage|use))?|processor(?:\s+load)?|load)|(uptime|how long (?:has )?(?:this|the) (?:computer|pc|machine) (?:been )?(?:on|running|up))|((?:local |ip |network )?(?:ip(?:\s+address)?|network address)))\??$",
+    lowered)
+  if info != null
+    if info.Groups[0] != null
+      return [Quick(Label: "Show the battery level", Kind: "info", Argument: "battery")]
+    if info.Groups[1] != null || RegularExpression.Test(r"memory|ram|processes", lowered)
+      return [Quick(Label: "Show the memory use", Kind: "info", Argument: "memory")]
+    if info.Groups[2] != null || RegularExpression.Test(r"processor|load", lowered)
+      return [Quick(Label: "Show the processor load", Kind: "info", Argument: "cpu")]
+    if info.Groups[3] != null
+      return [
+        Quick(Label: "Show how long the computer has been on", Kind: "info", Argument: "uptime")]
+    return [Quick(Label: "Show and copy the network address", Kind: "info", Argument: "ip")]
+  if lowered == "empty trash" || lowered == "empty the trash" || lowered == "empty recycle bin"
+    return [Quick(Label: "Empty the trash", Kind: "emptytrash", Confirm: true)]
   constant plan = RegularExpression.Find(
     r"^(sleep|suspend|shut\s?down|power off|restart|reboot)\s+(?:in\s+(\d+)\s*(minutes?|mins?|m|hours?|hrs?|h)|at\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?)$",
     lowered)
@@ -381,7 +397,7 @@ function Suggest(text: Text) -> List<Quick>
     lowered)
     return [Quick(Label: "Cancel the planned power action", Kind: "cancelplan")]
   constant folder = RegularExpression.Find(
-    r"^(?:open\s+(?:my\s+)?)?(downloads|documents|pictures|videos|music|desktop|home|my files|files)$",
+    r"^(?:open\s+(?:my\s+)?)?(downloads|documents|pictures|videos|music|desktop|trash|recycle bin|home|my files|files)$",
     lowered)
   if folder != null
     return [Quick(Label: "Open {folder.Groups[0]}", Kind: "folder", Argument: folder.Groups[0])]
@@ -606,6 +622,8 @@ function Run(quick: Quick) -> Text
     "password" => MakePassword(quick.Argument.ToInteger(20))
     "time" => if quick.Argument == "" then Now() else Machine.TimeIn(quick.Argument)
     "storage" => Machine.DiskSpace()
+    "info" => Info(quick.Argument)
+    "emptytrash" => EmptyTrash()
     "night" => Night(quick.Argument.ToInteger(6500))
     "clearclipboard" =>
       Auto.ClearClipboard()
@@ -633,6 +651,21 @@ function Run(quick: Quick) -> Text
       Desktop.Clipboard.Write(quick.Argument)
       "Copied {quick.Argument}"
     _ => throw "Unknown action {quick.Kind}."
+
+/// Reads a fact about the computer; the network address is also copied.
+function Info(topic: Text) -> Text
+  constant text = Machine.Info(topic)
+  if topic != "ip"
+    return text
+  Desktop.Clipboard.Write(text.Split()[0])
+  "{text}, copied"
+
+/// Empties the trash and says how much it held.
+function EmptyTrash() -> Text
+  constant count = Machine.EmptyTrash(Capture.Home())
+  if count == 0
+    return "The trash was already empty"
+  "Emptied the trash ({count} {if count == 1 then "item" else "items"})"
 
 /// Turns do not disturb on or off and says what it did: the argument is on, off or a number of seconds.
 function Quiet(argument: Text) -> Text
@@ -688,6 +721,7 @@ function Plan(argument: Text) -> Text
 /// Opens one of the user's folders in the program the system uses for folders, making it when it is not there.
 function OpenFolder(name: Text) -> Text
   constant folders = Map(
+    trash: ".local/share/Trash/files",
     downloads: "Downloads",
     documents: "Documents",
     pictures: "Pictures",
@@ -699,7 +733,7 @@ function OpenFolder(name: Text) -> Text
   constant path = if folder == "" then home else Path.Combine(home, folder)
   Machine.RunApp("mkdir", ["-p", path])
   Machine.StartApp("xdg-open", [path])
-  "Opening {if folder == "" then "your files" else folder}"
+  "Opening {if folder == "" then "your files" else if name == "trash" then "the trash" else folder}"
 
 /// Makes a random password, puts it on the clipboard as a secret and says so (the password itself is never shown or logged).
 function MakePassword(length: Integer) -> Text
@@ -1151,6 +1185,36 @@ test OffersStayingAwakeTheScreenOffAndThePowerProfiles
   AssertEqual("balanced", Suggest("balanced").First().Argument)
   AssertEqual([], Suggest("performance review"))
   AssertEqual("storage", Suggest("disk space").First().Kind)
+
+test OffersFactsAboutTheComputerAndEmptyingTheTrash
+  AssertEqual("battery", Suggest("battery").First().Argument)
+  AssertEqual("battery", Suggest("how much battery").First().Argument)
+  AssertEqual("power-saver", Suggest("battery saver").First().Argument)
+  AssertEqual("memory", Suggest("ram usage").First().Argument)
+  AssertEqual("memory", Suggest("what is using memory").First().Argument)
+  AssertEqual("cpu", Suggest("cpu").First().Argument)
+  AssertEqual("uptime", Suggest("uptime").First().Argument)
+  AssertEqual("ip", Suggest("my ip address").First().Argument)
+  AssertEqual("ip", Suggest("ip").First().Argument)
+  AssertEqual([], Suggest("memory of my childhood"))
+  AssertEqual(true, Suggest("empty trash").First().Confirm)
+  AssertEqual("folder", Suggest("trash").First().Kind)
+
+test ReadsFactsAndCopiesTheNetworkAddress
+  Automation.Stub(
+    Machine.Info,
+    topic => if topic == "ip" then "192.168.1.5 on Home" else "Battery 84%")
+  Automation.Stub(Desktop.Clipboard.Write, text => null)
+  AssertEqual("Battery 84%", Run(Quick(Label: "x", Kind: "info", Argument: "battery")))
+  AssertEqual("192.168.1.5 on Home, copied", Run(Quick(Label: "x", Kind: "info", Argument: "ip")))
+  AssertEqual(["192.168.1.5"], Automation.CallsTo(Desktop.Clipboard.Write).Last())
+
+test EmptiesTheTrashAndSaysHowMuchItHeld
+  Automation.Stub(Capture.Home, () => "/home/apps")
+  Automation.Stub(Machine.EmptyTrash, home => 3)
+  AssertEqual("Emptied the trash (3 items)", Run(Quick(Label: "x", Kind: "emptytrash")))
+  Automation.Stub(Machine.EmptyTrash, home => 0)
+  AssertEqual("The trash was already empty", Run(Quick(Label: "x", Kind: "emptytrash")))
 
 test KeepsTheScreenAwakeAndSwitchesTheProfile
   Automation.Stub(Auto.SetAwake, (enabled, seconds) => null)

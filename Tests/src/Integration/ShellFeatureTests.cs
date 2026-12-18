@@ -173,6 +173,21 @@ public sealed class ShellFeatureTests
     }
 
     [CompositorFact]
+    public async Task TheNetworkAddressTypedInTheQueryBoxIsCopied()
+    {
+        await using CompositorHarness harness = new();
+        string shell = Prepare(harness);
+        Tool(harness, "hostname", "echo 10.1.2.3 fd00::1");
+        Tool(harness, "nmcli", "echo yes:Home");
+        await harness.Start("1280x720", shell: shell);
+        await harness.WaitForWindow(window => window.Role == WindowRole.Control, 30);
+        await using CompositorRawClient raw = CompositorRawClient.Connect(harness);
+
+        await Type(harness, raw, "my ip");
+        await Until(harness, () => raw.Ok("get_clipboard").GetAwaiter().GetResult()["items"]!.AsArray().Any(item => item!.ToJsonString().Contains("10.1.2.3", StringComparison.Ordinal)), "the address to be copied");
+    }
+
+    [CompositorFact]
     public async Task ABluetoothDeviceListedInTheQueryBoxIsConnectedWithTheKeyboard()
     {
         await using CompositorHarness harness = new();
