@@ -39,6 +39,9 @@ state overviews: Map = Map()
 state queries: Map = Map()
 state tab = 0
 state queryDraft = ""
+// What was typed in the query box before, oldest first, and which of it Up and Down show now (-1 for none).
+state queryHistory: List<Text> = [] persisted
+state historyIndex = -1
 state apps: List<Launcher.App> = []
 // The drives that were already plugged in, so that each one is mounted and announced once.
 state knownDrives: List<Text> = []
@@ -327,7 +330,33 @@ function ShowAgent(text: Text, select: Condition)
     ShowControl()
   Auto.CloseQuery()
 
+function Remember(text: Text)
+  constant line = text.Trim()
+  historyIndex = -1
+  if line == "" || queryHistory.Last() == line
+    return
+  queryHistory.Add(line)
+  if queryHistory.Length > 50
+    queryHistory.RemoveAt(0)
+
+function RecallOlder()
+  if queryHistory.Length == 0
+    return
+  historyIndex = if historyIndex == -1 then queryHistory.Length - 1 else Math.Maximum(0, historyIndex - 1)
+  queryDraft = queryHistory[historyIndex]
+
+function RecallNewer()
+  if historyIndex == -1
+    return
+  historyIndex = historyIndex + 1
+  if historyIndex >= queryHistory.Length
+    historyIndex = -1
+    queryDraft = ""
+  else
+    queryDraft = queryHistory[historyIndex]
+
 function AskAndShow(text: Text)
+  Remember(text)
   constant quick = Quick.Suggest(text).Find(item => !item.Confirm)
   constant program = Launcher.Exact(apps, text)
   if quick != null
@@ -392,6 +421,7 @@ function LoadPrograms()
     Log.Warning("The installed programs cannot be listed: {failure.Message}")
 
 function AskInBackground(text: Text)
+  Remember(text)
   ShowAgent(text, false)
 
 function OnVoice(phase: Text)
@@ -449,6 +479,8 @@ window Query(output: Text) hidden
 
   shortcut .Escape => Auto.CloseQuery()
   shortcut Key.Enter with ModifierKey.Shift => AskInBackground(queryDraft)
+  shortcut .Up => RecallOlder()
+  shortcut .Down => RecallNewer()
 
   // Typing goes into the box as soon as it opens, and again after one of its buttons was used.
   on GotFocus => QueryInput.Focus()

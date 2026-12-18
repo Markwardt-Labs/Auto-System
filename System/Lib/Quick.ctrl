@@ -107,6 +107,37 @@ function Unit(word: Text?) -> Text
     return "d"
   "m"
 
+/// The 24 hour clock time of an hour, minutes and am or pm as "HH:mm", or null when it is not a time.
+function ClockTime(hour: Integer, minute: Integer, meridiem: Text?) -> Text?
+  let hours = hour
+  if meridiem != null && meridiem != ""
+    if hour < 1 || hour > 12
+      return null
+    hours = if meridiem == "am" then hour % 12 else hour % 12 + 12
+  if hours < 0 || hours > 23 || minute < 0 || minute > 59
+    return null
+  "{ToText(hours).PadStart(2, "0")}:{ToText(minute).PadStart(2, "0")}"
+
+/// The next time the clock shows the time, today when it is still ahead and tomorrow otherwise, as a trigger writes it: "2026-12-31 07:30".
+function NextTime(clock: Text) -> Text
+  constant now = Time.UnixMilliseconds()
+  constant day = if clock > Time.Format(now, pattern: "HH:mm") then now else now + 86400000
+  "{Time.Format(day, pattern: "yyyy-MM-dd")} {clock}"
+
+/// The scales the screen can be zoomed to, one step at a time.
+function ZoomSteps() -> List<Number>
+  [1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0]
+
+/// The scale after zooming in or out from the current one, back to 1 on reset, or to a percentage between 50 and 300.
+function NextScale(current: Number, action: Text) -> Number
+  if action == "reset"
+    return 1.0
+  if action == "in"
+    return ZoomSteps().Find(step => step > current + 0.01) ?? current
+  if action == "out"
+    return ZoomSteps().Where(step => step < current - 0.01).Last() ?? current
+  Math.Clamp(action.ToNumber(100.0) / 100, 0.5, 3.0)
+
 /// Adds the names of a unit to a table: its dimension, its size in the base unit of the dimension and the name shown.
 function Define(table: Map, dimension: Text, size: Number, names: List<Text>)
   for name in names
@@ -268,6 +299,41 @@ function Suggest(text: Text) -> List<Quick>
         Label: if what == "" then "Timer {after}" else "Remind in {after}: {what}",
         Kind: "timer",
         Argument: "{after}|{what}")]
+  constant zoom = RegularExpression.Find(r"^zoom\s+(in|out|reset|\d{2,3})\s*%?$", lowered)
+  if zoom != null
+    return [Quick(Label: "Zoom {zoom.Groups[0]}", Kind: "zoom", Argument: zoom.Groups[0])]
+  if RegularExpression.Test(r"^(?:next|change)\s+wallpaper$", lowered)
+    return [Quick(Label: "Next wallpaper", Kind: "wallpaper")]
+  constant alarm = RegularExpression.Find(
+    r"^(?:alarm(?:\s+at)?|remind(?:\s+me)?\s+at|timer\s+at)\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?(?:\s+(?:to\s+)?(.+))?$",
+    lowered)
+  if alarm != null
+    constant clock = ClockTime(
+      alarm.Groups[0].ToInteger(0),
+      (alarm.Groups[1] ?? "0").ToInteger(0),
+      alarm.Groups[2])
+    if clock != null
+      constant what = (alarm.Groups[3] ?? "").Trim()
+      return [
+        Quick(
+          Label: if what == "" then "Alarm at {clock}" else "Remind at {clock}: {what}",
+          Kind: "alarm",
+          Argument: "at {NextTime(clock)}|{what}")]
+  constant daily = RegularExpression.Find(
+    r"^(?:daily|every\s+day)(?:\s+at)?\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?(?:\s+(?:to\s+)?(.+))?$",
+    lowered)
+  if daily != null
+    constant clock = ClockTime(
+      daily.Groups[0].ToInteger(0),
+      (daily.Groups[1] ?? "0").ToInteger(0),
+      daily.Groups[2])
+    if clock != null
+      constant what = (daily.Groups[3] ?? "").Trim()
+      return [
+        Quick(
+          Label: if what == "" then "Every day at {clock}" else "Every day at {clock}: {what}",
+          Kind: "alarm",
+          Argument: "daily {clock}|{what}")]
   if lowered == "sleep" || lowered == "suspend"
     return [Quick(Label: "Sleep", Kind: "power", Argument: "suspend", Confirm: true)]
   if lowered == "restart" || lowered == "reboot"
@@ -292,6 +358,11 @@ function Run(quick: Quick) -> Text
       Auto.Lock()
       "Locked"
     "timer" => StartTimer(quick.Argument)
+    "alarm" => StartAlarm(quick.Argument)
+    "zoom" => Zoom(quick.Argument)
+    "wallpaper" =>
+      Auto.NextWallpaper()
+      "Next wallpaper"
     "power" =>
       Machine.Power(quick.Argument)
       ""
@@ -338,6 +409,27 @@ function SaveNote(note: Text) -> Text
   if !saved.Success
     throw "The note could not be saved."
   "Saved to Documents/Notes.md"
+
+/// Zooms the primary monitor in or out, or to a percentage, and says the new zoom.
+function Zoom(action: Text) -> Text
+  constant monitors = Auto.Monitors()
+  constant primary = monitors.Find(monitor => monitor.IsPrimary) ?? monitors.First()
+  if primary == null
+    throw "No monitor was found."
+  constant scale = NextScale(primary.Scale, action)
+  Auto.SetMonitor(primary.Name, scale: scale)
+  "Zoom {Math.Round(scale * 100)}%"
+
+/// Arranges a reminder at a time or every day as a standing request.
+function StartAlarm(argument: Text) -> Text
+  constant parts = argument.Split("|", 2)
+  constant trigger = parts[0]
+  constant what = if parts.Length > 1 then parts[1] else ""
+  constant about = if what == "" then "the alarm the user set has gone off" else "the user asked to be reminded: {what}"
+  Sessions.AddStanding(
+    "A reminder is due ({about}). Tell the user now with auto-notify, in a few words, and do nothing else.",
+    trigger)
+  if trigger.StartsWith("daily") then "Set for every day at {trigger[6..]}" else "Set for {trigger[3..]}"
 
 /// Arranges a reminder as a request that runs once when it is due, so it survives a restart of the shell.
 function StartTimer(argument: Text) -> Text
@@ -486,3 +578,52 @@ test TakesTheScreenshotAfterTheBoxIsGone
   Automation.Stub(Capture.Screenshot, () => "Pictures/a.png")
   AssertEqual("Saved Pictures/a.png", Run(Quick(Label: "x", Kind: "screenshot")))
   AssertEqual(1, Automation.CallsTo(Auto.CloseQuery).Length)
+
+test ReadsClockTimes
+  AssertEqual("07:30", ClockTime(7, 30, null))
+  AssertEqual("19:05", ClockTime(7, 5, "pm"))
+  AssertEqual("00:15", ClockTime(12, 15, "am"))
+  AssertEqual("12:00", ClockTime(12, 0, "pm"))
+  AssertEqual(null, ClockTime(25, 0, null))
+  AssertEqual(null, ClockTime(13, 0, "pm"))
+  AssertEqual(null, ClockTime(7, 60, null))
+
+test PicksTodayWhenTheTimeIsAheadAndTomorrowWhenItIsNot
+  Automation.Stub(Time.UnixMilliseconds, () => Time.Parse(
+    "2026-12-18 10:00:00",
+    pattern: "yyyy-MM-dd HH:mm:ss"))
+  AssertEqual("2026-12-18 15:30", NextTime("15:30"))
+  AssertEqual("2026-12-19 07:30", NextTime("07:30"))
+  AssertEqual("2026-12-19 10:00", NextTime("10:00"))
+
+test OffersAlarmsAndDailyReminders
+  Automation.Stub(Time.UnixMilliseconds, () => Time.Parse(
+    "2026-12-18 10:00:00",
+    pattern: "yyyy-MM-dd HH:mm:ss"))
+  AssertEqual("at 2026-12-19 07:30|", Suggest("alarm 7:30").First().Argument)
+  AssertEqual(
+    "at 2026-12-18 17:00|call mum",
+    Suggest("remind me at 5pm to call mum").First().Argument)
+  AssertEqual("daily 08:00|take pills", Suggest("every day at 8 to take pills").First().Argument)
+  AssertEqual("daily 21:30|", Suggest("daily 9:30pm").First().Argument)
+  AssertEqual([], Suggest("alarm 25:00"))
+
+test ArrangesAnAlarmAsAStandingRequest
+  Automation.Stub(Sessions.AddStanding, (request, trigger) => 7)
+  AssertEqual("Set for 2026-12-19 07:30", StartAlarm("at 2026-12-19 07:30|"))
+  AssertEqual("at 2026-12-19 07:30", Automation.CallsTo(Sessions.AddStanding).Last().Last())
+  AssertEqual("Set for every day at 08:00", StartAlarm("daily 08:00|take pills"))
+  AssertEqual("daily 08:00", Automation.CallsTo(Sessions.AddStanding).Last().Last())
+
+test ZoomsInSteps
+  AssertEqual(1.25, NextScale(1.0, "in"))
+  AssertEqual(1.0, NextScale(1.25, "out"))
+  AssertEqual(3.0, NextScale(3.0, "in"))
+  AssertEqual(1.0, NextScale(1.0, "out"))
+  AssertEqual(1.0, NextScale(2.0, "reset"))
+  AssertEqual(1.5, NextScale(1.0, "150"))
+  AssertEqual(3.0, NextScale(1.0, "999"))
+  AssertEqual(
+    ["Zoom in", "Zoom 150"],
+    [Suggest("zoom in").First().Label, Suggest("zoom 150%").First().Label])
+  AssertEqual("wallpaper", Suggest("next wallpaper").First().Kind)
