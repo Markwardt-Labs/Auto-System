@@ -38,7 +38,7 @@ Shell windows. The control window and the per-output overview windows are recogn
 
 Renderer. The renderer is chosen by wlroots; when no hardware renderer can start (a virtual GPU without 3D, a broken driver) the compositor sets `WLR_RENDERER=pixman` and retries, so the display always comes up. The systemd start script also falls back to software after repeated quick failures.
 
-Thumbnails and screenshots. A timer renders every window whose surface changed (and every window that has none yet) into a small buffer with the renderer, reads it back and writes the thumbnail file; screenshots render the scene of an output into a separate swapchain so the real frame is unaffected.
+Thumbnails and screenshots. A timer renders every window whose surface changed (and every window that has none yet) into a small buffer with the renderer, reads it back and writes the thumbnail file; screenshots render the scene of an output into a separate swapchain so the real frame is unaffected, with direct scanout off so that a fullscreen window is rendered rather than handed over unreadable.
 
 Control socket. See the API document. Input injection is always on: at start the compositor registers a virtual keyboard like any other (so injected keys take exactly the real code path) and the pointer commands drive the cursor. `AUTOSYS_DEBUG_INPUT` is still accepted but gates nothing. `inject_text` looks each character up in the virtual keyboard's active keymap (first key, lowest keycode, whose level needs no modifier or only Shift) and validates the whole text before it presses anything. Scroll goes straight to the seat as wheel axis events with v120 steps.
 

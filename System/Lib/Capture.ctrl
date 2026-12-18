@@ -18,6 +18,7 @@ function Screenshot() -> Text
   constant target = Path.Combine(Home(), "Pictures", name)
   constant user = Machine.AppsUser()
   if user == null
+    FileSystem.CreateDirectory(Path.Within(Home(), Path.Combine(Home(), "Pictures")))
     Auto.Screenshot(target)
   else
     constant temporary = Path.Within("/tmp", Path.Combine("/tmp", "auto-system-{name}"))

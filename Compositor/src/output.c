@@ -376,7 +376,11 @@ bool output_screenshot(struct server *s, struct output *o, const char *path, con
 	struct wlr_output_state state;
 	wlr_output_state_init(&state);
 	struct wlr_scene_output_state_options options = { .swapchain = swapchain };
+	/* A fullscreen window would otherwise be handed over as the output's own buffer, which cannot be read back. */
+	bool scanout = s->scene->direct_scanout;
+	s->scene->direct_scanout = false;
 	bool ok = wlr_scene_output_build_state(o->scene_output, &state, &options) && state.buffer;
+	s->scene->direct_scanout = scanout;
 	if (ok) {
 		ok = buffer_write_png(s, state.buffer, path, crop);
 	}

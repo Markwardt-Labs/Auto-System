@@ -1,0 +1,109 @@
+namespace Markwardt.AutoSystem.Tests;
+
+/// <summary>The real shell under the headless compositor, with fake system tools first on the path: what the user does reaches the machine.</summary>
+[Trait("Category", "Slow")]
+public sealed class ShellFeatureTests
+{
+    private static string? FindCtrl()
+    {
+        string root = Path.Combine(ChrootRoot.Repository, "Ctrl", "bin");
+        return !Directory.Exists(root) ? null : Directory.GetFiles(root, "ctrl", SearchOption.AllDirectories)
+            .Where(path => File.Exists(Path.Combine(Path.GetDirectoryName(path)!, "libhostpolicy.so")))
+            .OrderByDescending(File.GetLastWriteTimeUtc)
+            .FirstOrDefault();
+    }
+
+    private static string Prepare(CompositorHarness harness)
+    {
+        string ctrl = FindCtrl() ?? throw new InvalidOperationException("The ctrl binary is not built under Ctrl/bin.");
+        string source = Path.Combine(ChrootRoot.Repository, "System");
+        string target = Path.Combine(harness.RunDirectory, "system");
+        foreach (string directory in Directory.GetDirectories(source, "*", SearchOption.AllDirectories).Prepend(source))
+        {
+            string copy = Path.Combine(target, Path.GetRelativePath(source, directory));
+            Directory.CreateDirectory(copy);
+            foreach (string file in Directory.GetFiles(directory))
+            {
+                File.Copy(file, Path.Combine(copy, Path.GetFileName(file)));
+            }
+        }
+
+        string data = Path.Combine(harness.RunDirectory, "data");
+        Directory.CreateDirectory(data);
+        File.WriteAllText(Path.Combine(data, "setup-state.json"), "{\"complete\":true}");
+        File.WriteAllText(Path.Combine(data, "tour-seen"), string.Empty);
+        Directory.CreateDirectory(Path.Combine(harness.RunDirectory, "bin"));
+        return $"env HOME=/run/autosys/home PATH=/run/autosys/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin SDL_VIDEODRIVER=wayland /work/{Path.GetRelativePath(ChrootRoot.Repository, ctrl)} /run/autosys/system/Shell.ctrl";
+    }
+
+    private static void Tool(CompositorHarness harness, string name, string body)
+    {
+        string path = Path.Combine(harness.RunDirectory, "bin", name);
+        File.WriteAllText(path, "#!/bin/bash\n" + body + "\n");
+        File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+    }
+
+    private static async Task Until(CompositorHarness harness, Func<bool> condition, string what, int seconds = 30)
+    {
+        DateTime deadline = DateTime.UtcNow.AddSeconds(seconds);
+        while (!condition())
+        {
+            Assert.True(DateTime.UtcNow < deadline, $"Timed out waiting for {what}. Log:\n{harness.Log}");
+            await Task.Delay(250);
+        }
+    }
+
+    private static async Task Type(CompositorHarness harness, CompositorRawClient raw, string text)
+    {
+        await harness.Client.OpenQuery();
+        await Task.Delay(1500);
+        await raw.Ok("inject_text", new JsonObject { ["text"] = text });
+        await Task.Delay(1200);
+        await harness.Client.InjectKey("enter");
+    }
+
+    [CompositorFact]
+    public async Task ThePrintKeySavesAScreenshotInPictures()
+    {
+        await using CompositorHarness harness = new();
+        string shell = Prepare(harness);
+        await harness.Start("1280x720", shell: shell);
+        await harness.WaitForWindow(window => window.Role == WindowRole.Control, 30);
+        string pictures = Path.Combine(harness.RunDirectory, "home", "Pictures");
+
+        DateTime deadline = DateTime.UtcNow.AddSeconds(30);
+        while (!(Directory.Exists(pictures) && Directory.GetFiles(pictures, "Screenshot *.png").Length > 0))
+        {
+            Assert.True(DateTime.UtcNow < deadline, $"No screenshot was saved. Log:\n{harness.Log}");
+            await harness.Client.InjectKey("print");
+            await Task.Delay(1500);
+        }
+
+        PngImage picture = PngImage.Load(Directory.GetFiles(pictures, "Screenshot *.png")[0]);
+        Assert.Equal(1280, picture.Width);
+        Assert.Equal(720, picture.Height);
+    }
+
+    [CompositorFact]
+    public async Task APluggedInDriveIsMountedEjectedOnRequestAndTheScreenZoomsFromTheQueryBox()
+    {
+        await using CompositorHarness harness = new();
+        string shell = Prepare(harness);
+        Tool(harness, "lsblk", "if [ -f /run/autosys/mounted ]; then mount='\"/run/media/x/STICK\"'; else mount=null; fi\n" +
+            "echo '{\"blockdevices\":[{\"path\":\"/dev/sdz1\",\"label\":\"STICK\",\"size\":\"8G\",\"fstype\":\"vfat\",\"mountpoint\":'\"$mount\"',\"type\":\"part\",\"rm\":true,\"hotplug\":true,\"pkname\":\"sdz\"}]}'");
+        Tool(harness, "udisksctl", "echo \"$*\" >> /run/autosys/calls\ncase \"$1\" in\n  mount) touch /run/autosys/mounted; echo 'Mounted /dev/sdz1 at /run/media/x/STICK.' ;;\n  unmount) rm -f /run/autosys/mounted ;;\nesac");
+        await harness.Start("1280x720", shell: shell);
+        await harness.WaitForWindow(window => window.Role == WindowRole.Control, 30);
+        string calls = Path.Combine(harness.RunDirectory, "calls");
+
+        await Until(harness, () => File.Exists(calls) && File.ReadAllText(calls).Contains("mount --no-user-interaction -b /dev/sdz1", StringComparison.Ordinal), "the drive to be mounted");
+
+        await using CompositorRawClient raw = CompositorRawClient.Connect(harness);
+        await Type(harness, raw, "eject");
+        await Until(harness, () => File.ReadAllText(calls).Contains("power-off --no-user-interaction -b /dev/sdz", StringComparison.Ordinal), "the drive to be ejected");
+        Assert.Contains("unmount --no-user-interaction -b /dev/sdz1", File.ReadAllText(calls), StringComparison.Ordinal);
+
+        await Type(harness, raw, "zoom in");
+        await Until(harness, () => harness.Client.ListOutputs().GetAwaiter().GetResult().Any(output => Math.Abs(output.Scale - 1.25) < 0.01), "the screen to zoom");
+    }
+}
