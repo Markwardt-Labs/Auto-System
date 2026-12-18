@@ -28,6 +28,8 @@ public sealed class StandingTests : IDisposable
     [InlineData("every 2h", TriggerKind.Every)]
     [InlineData("daily 7:30", TriggerKind.Daily)]
     [InlineData("weekly sunday 03:00", TriggerKind.Weekly)]
+    [InlineData("in 20m", TriggerKind.Once)]
+    [InlineData("at 2026-12-31 15:30", TriggerKind.Once)]
     [InlineData("boot", TriggerKind.Boot)]
     [InlineData("service-failed", TriggerKind.ServiceFailed)]
     [InlineData("disk-low 10%", TriggerKind.DiskLow)]
@@ -41,6 +43,9 @@ public sealed class StandingTests : IDisposable
     [InlineData("sometimes")]
     [InlineData("every 0m")]
     [InlineData("every 3y")]
+    [InlineData("in 0m")]
+    [InlineData("at tomorrow")]
+    [InlineData("at 2026-13-01 10:00")]
     [InlineData("daily 25:00")]
     [InlineData("weekly su 03:00")]
     [InlineData("disk-low 0")]
@@ -101,6 +106,40 @@ public sealed class StandingTests : IDisposable
         clock.Now += TimeSpan.FromMinutes(2);
         await Runner().Tick();
         Assert.Equal(1, Sent());
+    }
+
+    [Theory]
+    [InlineData("in 30m", 30)]
+    [InlineData("at 2026-06-01 12:30", 30)]
+    public async Task AReminderRunsOnceWhenItIsDueAndIsThenGone(string trigger, int minutes)
+    {
+        ManualClock utc = new UtcClock() { Now = clock.Now };
+        StandingRunner runner = new(requests, service.Object, watch.Object, utc);
+        await requests.Add("remind me about the oven", trigger);
+        utc.Now += TimeSpan.FromMinutes(minutes - 1);
+        await runner.Tick();
+        Assert.Equal(0, Sent());
+
+        utc.Now += TimeSpan.FromMinutes(2);
+        await runner.Tick();
+        await runner.Tick();
+
+        Assert.Equal(1, Sent());
+        Assert.Empty(await requests.List());
+    }
+
+    [Fact]
+    public async Task AReminderThatCouldNotStartIsKeptSwitchedOffAndNotRepeated()
+    {
+        await requests.Add("remind me", "in 1m");
+        clock.Now += TimeSpan.FromMinutes(2);
+        service.Setup(item => item.Send("s1", "remind me", It.IsAny<string>(), null, It.IsAny<CancellationToken>())).ThrowsAsync(new AgentServiceException("no agent"));
+
+        await Runner().Tick();
+        await Runner().Tick();
+
+        Assert.Equal(1, Sent());
+        Assert.False(Assert.Single(await requests.List()).Enabled);
     }
 
     [Theory]

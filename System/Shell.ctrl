@@ -51,6 +51,9 @@ state setupDone = FirstRun.State().step == "Done"
 state online = true
 state notice: Text? = Boot.Notice()
 state tourSeen = Tour.Seen()
+// The lowest battery limit already warned about during this discharge, and whether the disk was warned about.
+state batteryWarned = 100
+state diskWarned = false
 
 derive primary = monitors.Find(monitor => monitor.IsPrimary)?.Name ?? ""
 
@@ -121,6 +124,39 @@ function SampleStatus()
     parts.Add("battery {info.BatteryPercent}%{if info.IsCharging then " charging" else ""}")
   status = parts.Join("   ")
   online = info.Network == "online"
+  if setupDone
+    try
+      WarnAboutPower(info.BatteryPercent, info.IsCharging)
+      WarnAboutDisk()
+    catch failure
+      Log.Warning("The warnings cannot be shown: {failure.Message}")
+
+function WarnAboutPower(level: Integer?, charging: Condition)
+  if level == null
+    return
+  if charging
+    batteryWarned = 100
+  else if level <= 5 && batteryWarned > 5
+    batteryWarned = 5
+    Auto.Notify(
+      "Battery almost empty",
+      "{level}% left. Plug in the charger now, and save what you are doing.")
+  else if level <= 15 && batteryWarned > 15
+    batteryWarned = 15
+    Auto.Notify("Battery low", "{level}% left. Plug in the charger soon.")
+
+function WarnAboutDisk()
+  constant root = System.Disks().Find(disk => disk.Mount == "/")
+  if root == null || root.Total == 0
+    return
+  constant free = root.Available * 100 / root.Total
+  if free >= 10
+    diskWarned = false
+  else if free < 5 && !diskWarned
+    diskWarned = true
+    Auto.Notify(
+      "The disk is almost full",
+      "{Format.Bytes(root.Available)} left. Ask the agent to free up space.")
 
 on Start
   UserInterface.SetTheme(Look.AutoSystemDark)
@@ -128,6 +164,30 @@ on Start
   Refresh()
   SampleSystem()
   Task.Start(SampleStatus)
+  try
+    Auto.GrabHotkey(1, "print")
+  catch failure
+    Log.Warning("The screenshot key is not available: {failure.Message}")
+
+function SaveScreenshot()
+  try
+    constant user = Machine.AppsUser()
+    constant home = if user == null then System.HomeDirectory else "/home/{user}"
+    constant name = "Screenshot {Time.Format(Time.UnixMilliseconds(), pattern: "yyyy-MM-dd HH-mm-ss")}.png"
+    constant target = Path.Combine(home, "Pictures", name)
+    if user == null
+      Auto.Screenshot(target)
+    else
+      constant temporary = Path.Within("/tmp", Path.Combine("/tmp", "auto-system-{name}"))
+      Auto.Screenshot(temporary)
+      constant saved = Process.Run(
+        ["sudo", "-n", "install", "-D", "-m", "644", "-o", user, "--", temporary, target])
+      FileSystem.Remove(temporary)
+      if !saved.Success
+        throw "The picture could not be saved."
+    Auto.Notify("Screenshot saved", "Pictures/{name}")
+  catch failure
+    Log.Warning("The screenshot could not be saved: {failure.Message}")
 
 service Events restart 1Seconds
   for event in Compositor.Events()
@@ -136,6 +196,9 @@ service Events restart 1Seconds
       continue
     if name == "voice"
       OnVoice(event.Get("state", ""))
+      continue
+    if name == "hotkey"
+      Task.Start(SaveScreenshot)
       continue
     if name == "mode_changed"
       mode = event.Get("mode", mode)

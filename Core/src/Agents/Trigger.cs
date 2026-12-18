@@ -4,7 +4,7 @@ namespace Markwardt.AutoSystem;
 public sealed record Trigger
 {
     /// <summary>Gets the forms a trigger can be written in.</summary>
-    public static string Forms => "every 30m (or 2h, 1d), daily 03:00, weekly sun 03:00, boot, service-failed, disk-low 10, drive-added [LABEL], file-changes /path";
+    public static string Forms => "every 30m (or 2h, 1d), in 20m (once, after that long), at 2026-12-31 15:30 (once, local time), daily 03:00, weekly sun 03:00, boot, service-failed, disk-low 10, drive-added [LABEL], file-changes /path";
 
     /// <summary>Reads a trigger.</summary>
     /// <param name="text">One of the <see cref="Forms" />.</param>
@@ -21,7 +21,7 @@ public sealed record Trigger
         string rest = words.Length > 1 ? text.Trim()[words[0].Length..].Trim() : string.Empty;
         switch (words[0].ToLowerInvariant())
         {
-            case "every" when words.Length == 2 && words[1].Length > 1 && int.TryParse(words[1][..^1], NumberStyles.None, CultureInfo.InvariantCulture, out int count) && count > 0:
+            case "every" or "in" when words.Length == 2 && words[1].Length > 1 && int.TryParse(words[1][..^1], NumberStyles.None, CultureInfo.InvariantCulture, out int count) && count > 0:
                 TimeSpan interval = words[1][^1] switch
                 {
                     'm' => TimeSpan.FromMinutes(count),
@@ -29,7 +29,9 @@ public sealed record Trigger
                     'd' => TimeSpan.FromDays(count),
                     _ => throw wrong,
                 };
-                return new() { Kind = TriggerKind.Every, Interval = interval };
+                return new() { Kind = words[0].Equals("in", StringComparison.OrdinalIgnoreCase) ? TriggerKind.Once : TriggerKind.Every, Interval = interval };
+            case "at" when words.Length == 3 && DateTime.TryParseExact($"{words[1]} {words[2]}", "yyyy-MM-dd H:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime moment):
+                return new() { Kind = TriggerKind.Once, Moment = moment };
             case "daily" when words.Length == 2 && TimeOnly.TryParseExact(words[1], "H:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out TimeOnly time):
                 return new() { Kind = TriggerKind.Daily, Time = time };
             case "weekly" when words.Length == 3 && TimeOnly.TryParseExact(words[2], "H:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out TimeOnly at):
@@ -60,8 +62,11 @@ public sealed record Trigger
     /// <summary>Gets the kind.</summary>
     public required TriggerKind Kind { get; init; }
 
-    /// <summary>Gets the time between runs of <see cref="TriggerKind.Every" />.</summary>
+    /// <summary>Gets the time between runs of <see cref="TriggerKind.Every" />, or how long after it was arranged a <see cref="TriggerKind.Once" /> runs.</summary>
     public TimeSpan Interval { get; init; }
+
+    /// <summary>Gets the local date and time at which a <see cref="TriggerKind.Once" /> runs, or null when it runs after <see cref="Interval" />.</summary>
+    public DateTime? Moment { get; init; }
 
     /// <summary>Gets the local time of day of <see cref="TriggerKind.Daily" /> and <see cref="TriggerKind.Weekly" />.</summary>
     public TimeOnly Time { get; init; }

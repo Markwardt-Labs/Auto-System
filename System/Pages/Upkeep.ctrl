@@ -94,7 +94,7 @@ component StandingCard
         Value <=> trigger
         on Submit(value) => Add()
       Button "Add" => Add()
-    Text "When can be: every 30m, daily 03:00, weekly sun 03:00, boot, service-failed, disk-low 10, drive-added, file-changes /path"
+    Text "When can be: every 30m, in 20m (once), at 2026-12-31 15:30 (once), daily 03:00, weekly sun 03:00, boot, service-failed, disk-low 10, drive-added, file-changes /path"
       FontSize: 12
       Color: Theme.TextMuted
     if unreachable != null

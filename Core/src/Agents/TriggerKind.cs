@@ -6,6 +6,9 @@ public enum TriggerKind
     /// <summary>Again and again, a fixed time apart.</summary>
     Every,
 
+    /// <summary>Once, after a time has passed since it was arranged or at a date and time, and then the request is gone: a reminder.</summary>
+    Once,
+
     /// <summary>Once a day at a time.</summary>
     Daily,
 

@@ -155,7 +155,7 @@ internal sealed class SessionsLibrary(IAgentRuntime runtime) : IBuiltinLibrary
                 ["lastSession"] = item.LastSession,
             })])));
         }, true);
-        registry.FunctionTaskSlot(owner, "AddStanding(request, trigger)", "Arranges a standing request and returns its number. The trigger is one of: every 30m (or 2h, 1d), daily 03:00, weekly sun 03:00, boot, service-failed, disk-low 10, drive-added [LABEL], file-changes /path.", async (arguments, cancellation) =>
+        registry.FunctionTaskSlot(owner, "AddStanding(request, trigger)", "Arranges a standing request and returns its number. The trigger is one of: every 30m (or 2h, 1d), in 20m (once, after that long), at 2026-12-31 15:30 (once, local time), daily 03:00, weekly sun 03:00, boot, service-failed, disk-low 10, drive-added [LABEL], file-changes /path.", async (arguments, cancellation) =>
         {
             runtime.Require("Adding a standing request");
             return await runtime.Guard(async () => runtime.Values.Script(JsonValue.Create((await runtime.Services.Standing.Add(arguments.Text(0), arguments.Text(1), cancellation)).Id)));

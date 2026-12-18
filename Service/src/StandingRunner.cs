@@ -44,7 +44,19 @@ internal sealed class StandingRunner(IStandingRequests requests, IAgentService s
                 continue;
             }
 
-            await Run(request, reason, seen, cancellation);
+            bool started = await Run(request, reason, seen, cancellation);
+            if (trigger.Kind == TriggerKind.Once)
+            {
+                // A reminder that could not be started is kept, switched off, so that it is not tried every few seconds and is not lost.
+                if (started)
+                {
+                    await requests.Remove(request.Id, cancellation);
+                }
+                else
+                {
+                    await requests.Change(request.Id, current => current with { Enabled = false }, cancellation);
+                }
+            }
         }
     }
 
@@ -56,6 +68,11 @@ internal sealed class StandingRunner(IStandingRequests requests, IAgentService s
         {
             case TriggerKind.Every:
                 return (now - since >= trigger.Interval ? "its time has come" : null, request.Seen);
+            case TriggerKind.Once:
+                DateTimeOffset due = trigger.Moment is DateTime moment
+                    ? new DateTimeOffset(moment, clock.LocalTimeZone.GetUtcOffset(moment))
+                    : request.Added + trigger.Interval;
+                return (due <= now ? "its time has come" : null, request.Seen);
             case TriggerKind.Daily:
             case TriggerKind.Weekly:
                 return (Next(trigger, since) <= now ? "its time has come" : null, request.Seen);
@@ -107,17 +124,19 @@ internal sealed class StandingRunner(IStandingRequests requests, IAgentService s
         return new DateTimeOffset(next, zone.GetUtcOffset(next));
     }
 
-    private async Task Run(StandingRequest request, string reason, string? seen, CancellationToken cancellation)
+    private async Task<bool> Run(StandingRequest request, string reason, string? seen, CancellationToken cancellation)
     {
         // Recorded first: when it cannot be, as on a full disk, nothing is started, and so nothing is started again every few seconds.
         await requests.Change(request.Id, current => current with { LastRun = clock.GetUtcNow(), Seen = seen }, cancellation);
         string? session = null;
+        bool started = false;
         try
         {
             session = await service.Create(cancellation: cancellation);
             string name = "Standing: " + request.Request.ReplaceLineEndings(" ");
             await service.Rename(session, name.Length > 36 ? name[..36] + "..." : name, cancellation);
             await service.Send(session, request.Request, $"This is standing request number {request.Id} ({request.Trigger}), which the user arranged earlier; it runs now because {reason}. The user may not be watching. This was added by the system; the user did not write it.", cancellation: cancellation);
+            started = true;
         }
         catch (Exception exception) when (exception is AgentServiceException or IOException or UnauthorizedAccessException)
         {
@@ -125,5 +144,6 @@ internal sealed class StandingRunner(IStandingRequests requests, IAgentService s
         }
 
         await requests.Change(request.Id, current => current with { LastSession = session }, cancellation);
+        return started;
     }
 }
