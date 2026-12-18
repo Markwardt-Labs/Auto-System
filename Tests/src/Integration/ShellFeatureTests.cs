@@ -297,6 +297,22 @@ public sealed class ShellFeatureTests
     }
 
     [CompositorFact]
+    public async Task MoneyTypedInTheQueryBoxIsConvertedAtTheLookedUpRateAndCopied()
+    {
+        await using CompositorHarness harness = new();
+        string shell = Prepare(harness);
+        Tool(harness, "curl", "echo \"curl $*\" >> /run/autosys/calls\necho '{\"date\":\"2026-12-18\",\"rates\":{\"EUR\":0.9}}'");
+        await harness.Start("1280x720", shell: shell);
+        await harness.WaitForWindow(window => window.Role == WindowRole.Control, 30);
+        await using CompositorRawClient raw = CompositorRawClient.Connect(harness);
+        string calls = Path.Combine(harness.RunDirectory, "calls");
+
+        await Type(harness, raw, "100 usd in eur");
+        await Until(harness, () => File.Exists(calls) && File.ReadAllText(calls).Contains("base=USD&symbols=EUR", StringComparison.Ordinal), "the rate to be looked up");
+        await Until(harness, () => raw.Ok("get_clipboard").GetAwaiter().GetResult()["items"]!.AsArray().Any(item => item!.ToJsonString().Contains("100 USD = 90 EUR", StringComparison.Ordinal)), "the result to be copied");
+    }
+
+    [CompositorFact]
     public async Task TheNetworkAddressTypedInTheQueryBoxIsCopied()
     {
         await using CompositorHarness harness = new();

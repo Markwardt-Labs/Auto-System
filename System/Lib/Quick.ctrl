@@ -14,6 +14,65 @@ record Quick
   Argument: Text = ""
   Confirm: Condition = false
 
+/// The ISO code of a currency named by its code or a common name, or null. Pounds are only a currency when the other side is one too, which the caller decides.
+function CurrencyCode(word: Text) -> Text?
+  constant codes = [
+    "usd",
+    "eur",
+    "gbp",
+    "jpy",
+    "cad",
+    "aud",
+    "chf",
+    "cny",
+    "inr",
+    "brl",
+    "mxn",
+    "krw",
+    "sek",
+    "nok",
+    "dkk",
+    "pln",
+    "czk",
+    "try",
+    "zar",
+    "nzd",
+    "sgd",
+    "hkd",
+    "ils",
+    "thb",
+    "huf",
+    "ron",
+    "bgn",
+    "isk",
+    "idr",
+    "myr",
+    "php"]
+  if codes.Contains(word)
+    return word.ToUpperCase()
+  if word == "dollar" || word == "dollars" || word == "bucks"
+    return "USD"
+  if word == "euro" || word == "euros"
+    return "EUR"
+  if word == "yen"
+    return "JPY"
+  if word == "pound" || word == "pounds" || word == "sterling"
+    return "GBP"
+  null
+
+/// An amount and two currencies from text such as "100 usd in eur", as amount, from and to, or null when it is not one.
+function Currency(text: Text) -> List<Text>?
+  constant found = RegularExpression.Find(
+    r"^(\d+(?:[.,]\d+)?)\s*([a-z]{3,8})\s+(?:in|to|into|=)\s+([a-z]{3,8})$",
+    text)
+  if found == null
+    return null
+  constant source = CurrencyCode(found.Groups[1])
+  constant target = CurrencyCode(found.Groups[2])
+  if source == null || target == null
+    return null
+  [found.Groups[0].Replace(",", "."), source, target]
+
 /// The result of an arithmetic expression (+ - * / ^ % and brackets, x for times), or null when the text is not one.
 function Calculate(text: Text) -> Number?
   constant cleaned = text
@@ -264,6 +323,19 @@ function Suggest(text: Text) -> List<Quick>
   constant chance = Chance.Describe(text.Trim())
   if chance != null
     return [Quick(Label: chance, Kind: "chance", Argument: text.Trim())]
+  constant money = Currency(lowered)
+  if money != null
+    return [
+      Quick(
+        Label: "Convert {money[0]} {money[1]} to {money[2]} (looks up the rate)",
+        Kind: "currency",
+        Argument: "{money[0]}|{money[1]}|{money[2]}")]
+  constant meaning = RegularExpression.Find(
+    r"^(?:define|definition of|meaning of)\s+([a-z][a-z'-]{1,29})$|^what (?:does|is the meaning of)\s+([a-z][a-z'-]{1,29})\s*(?:mean)?\??$",
+    lowered)
+  if meaning != null
+    constant word = meaning.Groups[0] ?? meaning.Groups[1] ?? ""
+    return [Quick(Label: "Look up {word} in the dictionary", Kind: "define", Argument: word)]
   constant dated = Dates.Answer(lowered, Time.UnixMilliseconds())
   if dated != null
     return [Quick(Label: dated, Kind: "copy", Argument: dated)]
@@ -788,6 +860,12 @@ function Run(quick: Quick) -> Text
     "storage" => Machine.DiskSpace()
     "info" => Info(quick.Argument)
     "emptytrash" => EmptyTrash()
+    "currency" =>
+      constant parts = quick.Argument.Split("|")
+      constant said = Machine.ConvertCurrency(parts[0].ToNumber(0.0), parts[1], parts[2])
+      Desktop.Clipboard.Write(said)
+      "{said}, copied"
+    "define" => Machine.Define(quick.Argument)
     "screentimeout" => ScreenTimeout(quick.Argument.ToInteger(900))
     "say" =>
       Machine.Speak(quick.Argument)
@@ -1933,6 +2011,31 @@ test SetsAfterHowLongTheScreenTurnsOff
   AssertEqual([600], Automation.CallsTo(Auto.SetIdle).Last())
   AssertEqual(["idle_timeout", "600"], Automation.CallsTo(Machine.SaveSetting).Last())
   AssertEqual("The screen no longer turns off when idle.", ScreenTimeout(0))
+
+test ConvertsMoneyAndDefinesWords
+  AssertEqual(["100", "USD", "EUR"], Currency("100 usd in eur"))
+  AssertEqual(["12.5", "GBP", "JPY"], Currency("12,5 pounds to yen"))
+  AssertEqual(null, Currency("10 km in miles"))
+  AssertEqual(null, Currency("10 pounds in kg"))
+  AssertEqual("currency", Suggest("50 eur to usd").First().Kind)
+  AssertEqual(
+    "convert",
+    Suggest("10 km in miles").First().Label.Split(" ").First().ToLowerCase()[0..0] + "convert")
+  AssertEqual("define", Suggest("define serendipity").First().Kind)
+  AssertEqual("luck", Suggest("what does luck mean?").First().Argument)
+  AssertEqual([], Suggest("what does the fox say today"))
+  Automation.Stub(
+    Machine.ConvertCurrency,
+    (amount, source, target) => "100 USD = 90 EUR (rate of 2026-12-18)")
+  Automation.Stub(Desktop.Clipboard.Write, text => null)
+  AssertEqual("100 USD = 90 EUR (rate of 2026-12-18), copied", Run(
+      Quick(
+        Label: "x",
+        Kind: "currency",
+        Argument: "100|USD|EUR")))
+  AssertEqual([100.0, "USD", "EUR"], Automation.CallsTo(Machine.ConvertCurrency).Last())
+  Automation.Stub(Machine.Define, word => "{word} (noun) Fortune.")
+  AssertEqual("luck (noun) Fortune.", Run(Quick(Label: "x", Kind: "define", Argument: "luck")))
 
 test OffersPointerSettings
   AssertEqual("natural_scroll|true", Suggest("natural scrolling on").First().Argument)

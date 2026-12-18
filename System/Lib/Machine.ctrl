@@ -305,6 +305,43 @@ function PublicIp() -> Text
     throw "The public address could not be read: is the computer online?"
   address
 
+/// What a web service answered to a request for its JSON, parsed; throws when there is no answer.
+function FetchJson(address: Text) -> Any
+  constant result = Process.Run(["curl", "-sS", "-m", "10", address])
+  if !result.Success || result.Output.Trim() == ""
+    throw "The answer could not be fetched: is the computer online?"
+  Json.Parse(result.Output)
+
+/// Converts an amount between two currencies (three letter codes) at the rate of the European Central Bank for the last working day, from frankfurter.dev, and says so as "100 USD = 93.42 EUR (rate of 2026-12-18)".
+function ConvertCurrency(amount: Number, source: Text, target: Text) -> Text
+  if source == target
+    return "{Plain(amount)} {source} = {Plain(amount)} {target}"
+  constant answer = FetchJson("https://api.frankfurter.dev/v1/latest?base={source}&symbols={target}")
+  constant rate = answer.Get("rates", Map()).Get(target, null)
+  if rate == null
+    throw "There is no rate from {source} to {target}."
+  "{Plain(amount)} {source} = {Plain(Math.Round(amount * rate, 2))} {target} (rate of {answer.Get("date", "today")})"
+
+/// A number without a trailing .0: 100 for 100.0, 1.5 as it is.
+function Plain(value: Number) -> Text
+  if value == Math.Round(value)
+    return "{Math.Round(value)}"
+  "{value}"
+
+/// What a word means, from dictionaryapi.dev: the first meaning of up to two parts of speech.
+function Define(word: Text) -> Text
+  constant answer = FetchJson("https://api.dictionaryapi.dev/api/v2/entries/en/{Url.Encode(word)}")
+  if answer is Map || answer.Length == 0
+    throw "No definition of {word} was found."
+  constant meanings = answer[0]
+    .Get("meanings", [])
+    .Take(2)
+    .Select(
+      meaning => "({meaning.Get("partOfSpeech", "")}) {meaning.Get("definitions", []).First().Get("definition", "")}")
+  if meanings.Length == 0
+    throw "No definition of {word} was found."
+  "{word} {meanings.Join("; ")}"
+
 /// A size in bytes as people say it: megabytes below a gigabyte, else gigabytes, terabytes from a thousand.
 function Written(bytes: Number) -> Text
   if bytes >= 1000000000000
@@ -1250,6 +1287,34 @@ test SpeaksMeasuresAndTellsThePublicAddress
   catch failure
     said = failure.Message
   AssertEqual("The public address could not be read: is the computer online?", said)
+
+test ConvertsCurrenciesAndDefinesWords
+  constant rates = r"""
+  {"amount":1.0,"base":"USD","date":"2026-12-18","rates":{"EUR":0.9}}
+  """
+  Automation.Stub(Process.Run, command => Finished(rates))
+  AssertEqual("100 USD = 90 EUR (rate of 2026-12-18)", ConvertCurrency(100, "USD", "EUR"))
+  AssertEqual("5 EUR = 5 EUR", ConvertCurrency(5, "EUR", "EUR"))
+  let said = ""
+  try
+    ConvertCurrency(1, "USD", "XXX")
+  catch failure
+    said = failure.Message
+  AssertEqual("There is no rate from USD to XXX.", said)
+  constant entry = r"""
+  [{"word":"luck","meanings":[{"partOfSpeech":"noun","definitions":[{"definition":"Fortune."}]},{"partOfSpeech":"verb","definitions":[{"definition":"To succeed."}]},{"partOfSpeech":"adjective","definitions":[{"definition":"Not shown."}]}]}]
+  """
+  Automation.Stub(Process.Run, command => Finished(entry))
+  AssertEqual("luck (noun) Fortune.; (verb) To succeed.", Define("luck"))
+  constant missing = r"""
+  {"title":"No Definitions Found"}
+  """
+  Automation.Stub(Process.Run, command => Finished(missing))
+  try
+    Define("zzzq")
+  catch failure
+    said = failure.Message
+  AssertEqual("No definition of zzzq was found.", said)
 
 test BacksUpToAUsbDriveWithTheSystemsScript
   Automation.Stub(
