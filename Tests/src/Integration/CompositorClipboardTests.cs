@@ -73,4 +73,19 @@ public sealed class CompositorClipboardTests
         Assert.Equal("item 5", items[^1]);
         Assert.Equal("bad arguments", await raw.Fails("set_clipboard", new JsonObject { ["text"] = string.Empty }));
     }
+
+    [CompositorFact("wl-copy")]
+    public async Task ASecretIsOnTheClipboardButNotInTheHistory()
+    {
+        await using CompositorHarness harness = new();
+        await harness.Start("1280x720");
+        await using CompositorRawClient raw = CompositorRawClient.Connect(harness);
+
+        await raw.Ok("set_clipboard", new JsonObject { ["text"] = "kept" });
+        await raw.Ok("set_clipboard", new JsonObject { ["text"] = "s3cret!", ["secret"] = true });
+
+        Assert.Equal("s3cret!", await Paste(harness));
+        await Task.Delay(1000);
+        Assert.Equal(["kept"], await Items(raw));
+    }
 }

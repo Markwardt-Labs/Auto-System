@@ -1,6 +1,8 @@
 /// Choosing a Bluetooth device, a sound output, a Wi-Fi network or a reminder to cancel from the query box without asking the agent: `bluetooth`, `sound`, `wifi` and `reminders` list what there is as buttons.
 
 import "Machine" as Machine
+import "Emoji" as Emoji
+import "Auto" as Auto
 
 /// One thing the query box offers to do with a device.
 record Choice
@@ -26,6 +28,8 @@ function Wanted(text: Text) -> Text?
     return "sound"
   if lowered == "wifi" || lowered == "wi-fi" || lowered == "networks"
     return "wifi"
+  if Emoji.Words(text) != null
+    return "emoji"
   if lowered == "reminders" || lowered == "alarms" || lowered == "timers"
     return "reminders"
   null
@@ -69,7 +73,15 @@ function ParseSinks(status: Text) -> List<List<Text>>
   sinks
 
 /// The choices for what was asked: the paired Bluetooth devices (connect or disconnect), the other sound outputs, or the Wi-Fi networks that are not in use.
-function Look(kind: Text) -> List<Choice>
+function Look(kind: Text, text: Text = "") -> List<Choice>
+  if kind == "emoji"
+    return Emoji.Find(Emoji.Words(text) ?? "")
+      .Select(entry => Choice(
+        Id: "emoji {entry[0]}",
+        Label: "{entry[0]} {entry[1]}",
+        Hint: "Copy {entry[0]}",
+        Kind: "emoji",
+        Argument: entry[0]))
   if kind == "bluetooth"
     constant paired = Machine.RunApp("bluetoothctl", ["devices", "Paired"])
     if !paired.Success
@@ -136,6 +148,9 @@ function Choose(choice: Choice) -> Text
       if !result.Success
         throw "The sound output could not be changed."
       "Sound output changed"
+    "emoji" =>
+      Auto.PutClipboard(choice.Argument)
+      "Copied {choice.Argument}, paste it with Ctrl+V"
     "reminder" =>
       Sessions.RemoveStanding(choice.Argument.ToInteger(0))
       "Reminder cancelled"
@@ -218,3 +233,12 @@ test CancelsAReminderTheUserSet
   Automation.Stub(Sessions.RemoveStanding, id => null)
   AssertEqual("Reminder cancelled", Choose(choices.First()))
   AssertEqual([4], Automation.CallsTo(Sessions.RemoveStanding).Last())
+
+test OffersEmojiToCopy
+  AssertEqual("emoji", Wanted("emoji heart"))
+  AssertEqual(null, Wanted("emotion"))
+  constant choices = Look("emoji", "emoji thumbs")
+  AssertEqual("👍", choices.First().Argument)
+  Automation.Stub(Auto.PutClipboard, (text, secret) => null)
+  AssertEqual("Copied 👍, paste it with Ctrl+V", Choose(choices.First()))
+  AssertEqual(["👍", false], Automation.CallsTo(Auto.PutClipboard).Last())

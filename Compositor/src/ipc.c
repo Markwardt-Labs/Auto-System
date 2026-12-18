@@ -316,7 +316,7 @@ static json_object *handle_command(struct server *s, struct ipc_client *client, 
 	}
 	if (!strcmp(cmd, "set_clipboard")) {
 		const char *text = get_str(req, "text");
-		return text && clipboard_set(s, text) ? ok() : err("bad arguments");
+		return text && clipboard_set(s, text, get_bool(req, "secret", false)) ? ok() : err("bad arguments");
 	}
 	if (!strcmp(cmd, "clear_clipboard")) {
 		clipboard_forget(s);

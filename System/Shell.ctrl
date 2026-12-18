@@ -51,7 +51,7 @@ state knownDrives: List<Text> = []
 state foundFiles: List<Text> = []
 // What the query box offers to copy again for "clipboard".
 state copiedItems: List<Text> = []
-// What the query box offers for "bluetooth", "sound", "wifi" and "reminders".
+// What the query box offers for "bluetooth", "sound", "wifi", "reminders" and "emoji".
 state offered: List<Choices.Choice> = []
 // The night light temperature the user chose, which the compositor forgets when it restarts.
 state nightKelvin = 6500 persisted
@@ -454,6 +454,16 @@ function RunQuick(quick: Quick.Quick)
     ShowControl()
     Auto.CloseQuery()
     return
+  if quick.Kind == "quit"
+    try
+      constant parts = quick.Argument.Split("|", 2)
+      constant said = Quick.Quit(parts[0], parts[1], windows)
+      queryDraft = ""
+      Auto.CloseQuery()
+      Auto.Notify(said, null, 2000, true)
+    catch failure
+      Auto.Notify("{quick.Label} did not work", failure.Message, 0, true)
+    return
   if quick.Kind == "window"
     try
       constant said = Quick.Arrange(quick.Argument, lastFocused)
@@ -512,7 +522,7 @@ function LookForChoices(draft: Text)
     offered = []
     return
   try
-    constant choices = Choices.Look(kind)
+    constant choices = Choices.Look(kind, draft)
     if queryDraft == draft
       offered = choices
   catch failure

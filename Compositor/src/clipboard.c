@@ -12,11 +12,13 @@
 
 #define CLIPBOARD_LIMIT 65536
 #define CLIPBOARD_TIMEOUT_MS 1500
+#define CLIPBOARD_SECRET_MS 60000
 
 struct clipboard_source {
 	struct wlr_data_source base;
 	char *text;
 	size_t length;
+	struct server *server;
 };
 
 static void source_send(struct wlr_data_source *base, const char *mime_type, int32_t fd) {
@@ -35,6 +37,9 @@ static void source_send(struct wlr_data_source *base, const char *mime_type, int
 
 static void source_destroy(struct wlr_data_source *base) {
 	struct clipboard_source *source = wl_container_of(base, source, base);
+	if (source->server && source->server->clipboard.secret == base) {
+		source->server->clipboard.secret = NULL;
+	}
 	free(source->text);
 	free(source);
 }
@@ -43,6 +48,8 @@ static const struct wlr_data_source_impl source_impl = {
 	.send = source_send,
 	.destroy = source_destroy,
 };
+
+static int secret_expired(void *data);
 
 static void read_stop(struct server *s) {
 	wl_event_source_timer_update(s->clipboard.timer, 0);
@@ -164,6 +171,7 @@ static void selection_changed(struct wl_listener *listener, void *data) {
 void clipboard_init(struct server *s) {
 	s->clipboard.fd = -1;
 	s->clipboard.timer = wl_event_loop_add_timer(s->loop, read_expired, s);
+	s->clipboard.secret_timer = wl_event_loop_add_timer(s->loop, secret_expired, s);
 	s->clipboard.set_selection.notify = selection_changed;
 	wl_signal_add(&s->seat->events.set_selection, &s->clipboard.set_selection);
 }
@@ -172,10 +180,19 @@ void clipboard_finish(struct server *s) {
 	read_stop(s);
 	wl_list_remove(&s->clipboard.set_selection.link);
 	wl_event_source_remove(s->clipboard.timer);
+	wl_event_source_remove(s->clipboard.secret_timer);
 	clipboard_clear(s);
 }
 
-bool clipboard_set(struct server *s, const char *text) {
+static int secret_expired(void *data) {
+	struct server *s = data;
+	if (s->clipboard.secret && s->seat->selection_source == s->clipboard.secret) {
+		wlr_seat_set_selection(s->seat, NULL, wl_display_next_serial(s->display));
+	}
+	return 0;
+}
+
+bool clipboard_set(struct server *s, const char *text, bool secret) {
 	size_t length = strlen(text);
 	if (length == 0 || length > CLIPBOARD_LIMIT) {
 		return false;
@@ -189,8 +206,13 @@ bool clipboard_set(struct server *s, const char *text) {
 	wlr_data_source_init(&source->base, &source_impl);
 	char **type = wl_array_add(&source->base.mime_types, sizeof(char *));
 	*type = strdup("text/plain;charset=utf-8");
-	remember(s, source->text, length);
+	source->server = s;
+	if (!secret) {
+		remember(s, source->text, length);
+	}
 	wlr_seat_set_selection(s->seat, &source->base, wl_display_next_serial(s->display));
+	s->clipboard.secret = secret ? &source->base : NULL;
+	wl_event_source_timer_update(s->clipboard.secret_timer, secret ? CLIPBOARD_SECRET_MS : 0);
 	return true;
 }
 

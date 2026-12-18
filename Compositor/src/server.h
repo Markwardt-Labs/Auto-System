@@ -399,6 +399,8 @@ struct server {
 		struct wl_event_source *timer;
 		char *data;
 		size_t length;
+		struct wlr_data_source *secret;
+		struct wl_event_source *secret_timer;
 	} clipboard;
 
 	struct config cfg;
@@ -619,10 +621,10 @@ bool night_apply(struct server *s, struct wlr_output *wlr_output, struct wlr_out
 int night_set(struct server *s, int kelvin);
 int night_supported(struct server *s);
 
-/* clipboard.c: the text that was copied lately (the newest first, in memory only, never what a password manager marks secret) and putting one of them back. */
+/* clipboard.c: the text that was copied lately (the newest first, in memory only, never what a password manager marks secret) and putting one back. A secret one (a generated password) is not listed and leaves the clipboard after a minute. */
 void clipboard_init(struct server *s);
 void clipboard_finish(struct server *s);
-bool clipboard_set(struct server *s, const char *text);
+bool clipboard_set(struct server *s, const char *text, bool secret);
 void clipboard_clear(struct server *s);
 void clipboard_forget(struct server *s);
 

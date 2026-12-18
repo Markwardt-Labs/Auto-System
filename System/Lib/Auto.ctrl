@@ -172,9 +172,9 @@ function Clipboard() -> List<Text>
   constant reply = Compositor.Call("get_clipboard")
   reply.Get("items", [])
 
-/// Puts the text on the clipboard, as the newest item of the history.
-function PutClipboard(text: Text)
-  Compositor.Call("set_clipboard", Map(text: text))
+/// Puts the text on the clipboard, as the newest item of the history; a secret (a password) is kept out of the history and leaves the clipboard after a minute.
+function PutClipboard(text: Text, secret: Condition = false)
+  Compositor.Call("set_clipboard", Map(text: text, secret: secret))
 
 /// Forgets the history and empties the clipboard.
 function ClearClipboard()

@@ -210,6 +210,12 @@ function TimeIn(place: Text) -> Text
     throw "The time in {place} could not be read."
   "{place.Trim()}: {result.Output.Trim()}"
 
+/// Kills a program at once, as the system's own user.
+function Kill(pid: Integer)
+  constant result = Process.Run(["sudo", "-n", "kill", "-KILL", "{pid}"])
+  if !result.Success
+    throw "Process {pid} could not be killed."
+
 /// Opens a file or an address in the program the system uses for it, as the apps user.
 function Open(target: Text) -> Text
   constant address = RegularExpression.Find(r"^[a-zA-Z][a-zA-Z0-9+.-]*:", target) != null

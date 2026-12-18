@@ -351,6 +351,27 @@ function Suggest(text: Text) -> List<Quick>
         Argument: name)]
   if lowered == "storage" || lowered == "disk space" || lowered == "free space"
     return [Quick(Label: "Show the free disk space", Kind: "storage")]
+  constant secret = RegularExpression.Find(
+    r"^(?:new\s+|generate\s+(?:a\s+)?)?password(?:\s+(\d{1,2}))?$",
+    lowered)
+  if secret != null
+    constant length = Math.Clamp((secret.Groups[0] ?? "20").ToInteger(20), 8, 64)
+    return [
+      Quick(
+        Label: "Make a password of {length} characters and copy it",
+        Kind: "password",
+        Argument: "{length}")]
+  constant quitting = RegularExpression.Find(
+    r"^(?:(quit|close all)|(force quit|kill))\s+(\S.{2,})$",
+    lowered)
+  if quitting != null
+    constant force = quitting.Groups[1] != null
+    return [
+      Quick(
+        Label: if force then "Force quit {quitting.Groups[2]}" else "Quit {quitting.Groups[2]}",
+        Kind: "quit",
+        Argument: "{if force then "kill" else "close"}|{quitting.Groups[2]}",
+        Confirm: force)]
   constant clock = RegularExpression.Find(
     r"^(?:what(?:'s| is) the )?(time|date|day)(?:\s+(?:in|at)\s+(.+))?$",
     lowered)
@@ -485,6 +506,7 @@ function Run(quick: Quick) -> Text
       Auto.BlankScreens()
       ""
     "profile" => Profile(quick.Argument)
+    "password" => MakePassword(quick.Argument.ToInteger(20))
     "time" => if quick.Argument == "" then Now() else Machine.TimeIn(quick.Argument)
     "storage" => Machine.DiskSpace()
     "night" => Night(quick.Argument.ToInteger(6500))
@@ -540,6 +562,38 @@ function Keyboard(argument: Text) -> Text
   catch failure
     kept = ", until the next start ({failure.Message})"
   "Keyboard {layout}{if variant == "" then "" else " {variant}"}{kept}"
+
+/// Makes a random password, puts it on the clipboard as a secret and says so (the password itself is never shown or logged).
+function MakePassword(length: Integer) -> Text
+  constant made = Process.Run(
+    [
+      "sh",
+      "-c",
+      "LC_ALL=C tr -dc 'A-Za-z0-9!@#%^*_+=-' < /dev/urandom | head -c \"$1\"",
+      "sh",
+      "{length}"])
+  if !made.Success || made.Output.Length < length
+    throw "A password could not be made."
+  Auto.PutClipboard(made.Output, true)
+  "A password of {length} characters is on the clipboard for a minute; paste it with Ctrl+V"
+
+/// Closes (action close) or kills (action kill) the windows whose title or application name contains the text, and says how many programs it reached.
+function Quit(action: Text, name: Text, windows: List<Auto.WindowInfo>) -> Text
+  constant wanted = name.Trim().ToLowerCase()
+  if wanted.Length < 3
+    throw "Give at least three letters of the program's name."
+  constant matches = windows.Where(window => window.Title.ToLowerCase().Contains(wanted)
+    || window.AppId.ToLowerCase().Contains(wanted))
+  if matches.Length == 0
+    throw "No open window matches {name}."
+  if action == "kill"
+    constant pids = matches.Select(window => window.Pid).Where(pid => pid > 1)
+    for pid in pids.Distinct()
+      Machine.Kill(pid)
+    return "Killed {pids.Distinct().Length} program{if pids.Distinct().Length == 1 then "" else "s"}"
+  for window in matches
+    Auto.Close(window.Id)
+  "Asked {matches.Length} window{if matches.Length == 1 then "" else "s"} to close"
 
 /// The local time, day and date as a sentence.
 function Now() -> Text
@@ -1022,3 +1076,75 @@ test MovesAWindowAndKeepsItMaximized
   AssertEqual("Moved to monitor B", Arrange("monitor:next", 7))
   AssertEqual([7, 1960, 40], Automation.CallsTo(Auto.Move).Last())
   AssertEqual([7, true], Automation.CallsTo(Auto.Maximize).Last())
+
+test OffersPasswordsAndQuittingAProgram
+  AssertEqual("20", Suggest("password").First().Argument)
+  AssertEqual("32", Suggest("generate a password 32").First().Argument)
+  AssertEqual("8", Suggest("password 3").First().Argument)
+  AssertEqual("64", Suggest("password 99").First().Argument)
+  AssertEqual([], Suggest("password manager"))
+  AssertEqual("close|firefox", Suggest("quit firefox").First().Argument)
+  AssertEqual(true, Suggest("force quit firefox").First().Confirm)
+  AssertEqual(false, Suggest("quit firefox").First().Confirm)
+  AssertEqual([], Suggest("quit it"))
+
+test PutsAPasswordOnTheClipboardAsASecret
+  Automation.Stub(Process.Run, command => Machine.Finished("abcdefghij0123456789"))
+  Automation.Stub(Auto.PutClipboard, (text, secret) => null)
+  Assert(MakePassword(20).Contains("20 characters"), "it says how long")
+  AssertEqual(["abcdefghij0123456789", true], Automation.CallsTo(Auto.PutClipboard).Last())
+
+test QuitsOrKillsTheWindowsThatMatch
+  constant windows = [
+    Auto.WindowInfo(
+      Id: 3,
+      Title: "Docs - Firefox",
+      AppId: "firefox",
+      Pid: 500,
+      Role: "normal",
+      Output: "A",
+      X: 0,
+      Y: 0,
+      Width: 1,
+      Height: 1,
+      IsMaximized: false,
+      IsFullscreen: false,
+      IsFocused: false,
+      ThumbnailSequence: 0),
+    Auto.WindowInfo(
+      Id: 4,
+      Title: "Other",
+      AppId: "firefox",
+      Pid: 500,
+      Role: "normal",
+      Output: "A",
+      X: 0,
+      Y: 0,
+      Width: 1,
+      Height: 1,
+      IsMaximized: false,
+      IsFullscreen: false,
+      IsFocused: false,
+      ThumbnailSequence: 0),
+    Auto.WindowInfo(
+      Id: 5,
+      Title: "Notes",
+      AppId: "mousepad",
+      Pid: 600,
+      Role: "normal",
+      Output: "A",
+      X: 0,
+      Y: 0,
+      Width: 1,
+      Height: 1,
+      IsMaximized: false,
+      IsFullscreen: false,
+      IsFocused: false,
+      ThumbnailSequence: 0)]
+  Automation.Stub(Auto.Close, window => null)
+  Automation.Stub(Machine.Kill, pid => null)
+  AssertEqual("Asked 2 windows to close", Quit("close", "firefox", windows))
+  AssertEqual(2, Automation.CallsTo(Auto.Close).Length)
+  AssertEqual("Killed 1 program", Quit("kill", "FIRE", windows))
+  AssertEqual([500], Automation.CallsTo(Machine.Kill).Last())
+  AssertEqual(1, Automation.CallsTo(Machine.Kill).Length)

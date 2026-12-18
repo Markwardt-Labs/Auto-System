@@ -196,4 +196,41 @@ public sealed class ShellFeatureTests
         string calls = Path.Combine(harness.RunDirectory, "calls");
         await Until(harness, () => File.Exists(calls) && File.ReadAllText(calls).Contains("timedatectl list-timezones", StringComparison.Ordinal), "the time zones to be read");
     }
+
+    [CompositorFact("wl-paste")]
+    public async Task AnEmojiIsCopiedAPasswordIsKeptOutOfTheHistoryAndAProgramIsQuitFromTheQueryBox()
+    {
+        await using CompositorHarness harness = new();
+        string shell = Prepare(harness);
+        await harness.Start("1280x720", shell: shell);
+        await harness.WaitForWindow(window => window.Role == WindowRole.Control, 30);
+        harness.StartClient("--app-id", "test.quit", "--title", "Quitting", "--color", "3366cc");
+        WindowInfo window = await harness.WaitForWindow(window => window.AppId == "test.quit");
+        await using CompositorRawClient raw = CompositorRawClient.Connect(harness);
+
+        await harness.Client.OpenQuery();
+        await Task.Delay(1500);
+        await raw.Ok("inject_text", new JsonObject { ["text"] = "emoji heart" });
+        await Task.Delay(1500);
+        await harness.Client.InjectKey("tab");
+        await Task.Delay(300);
+        await harness.Client.InjectKey("enter");
+        await Until(harness, () => raw.Ok("get_clipboard").GetAwaiter().GetResult()["items"]!.AsArray().Count == 1, "the emoji to be copied");
+        Assert.Equal("\U0001F60D", (await raw.Ok("get_clipboard"))["items"]![0]!.GetValue<string>());
+
+        await Type(harness, raw, "password 24");
+        await Until(harness, () => PasteLength(harness) == 24, "the password to be on the clipboard");
+        Assert.Single((await raw.Ok("get_clipboard"))["items"]!.AsArray());
+
+        await Type(harness, raw, "quit quitting");
+        await Until(harness, () => harness.Client.ListWindows().GetAwaiter().GetResult().All(item => item.Id != window.Id), "the window to close");
+    }
+
+    private static int PasteLength(CompositorHarness harness)
+    {
+        System.Diagnostics.Process paste = harness.StartProgram(null, "wl-paste", "--no-newline");
+        string text = paste.StandardOutput.ReadToEnd();
+        paste.WaitForExit();
+        return text.Length;
+    }
 }
