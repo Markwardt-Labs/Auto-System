@@ -1,6 +1,7 @@
 /// Starting an installed program by name, without asking the agent: what the query box offers while the user types.
 
 import "Machine" as Machine
+import "Auto" as Auto
 
 /// An installed program with a desktop entry.
 record App
@@ -74,6 +75,19 @@ function Matches(apps: List<App>, text: Text, limit: Integer = 3) -> List<App>
     && app.Name.ToLowerCase().Contains(wanted))
   [...starting, ...containing].Take(limit)
 
+/// The open windows whose title or application name contains the text, at most limit of them, to switch to instead of starting another program. Three letters are needed.
+function Running(
+  windows: List<Auto.WindowInfo>,
+  text: Text,
+  limit: Integer = 2) -> List<Auto.WindowInfo>
+  constant wanted = text.Trim().ToLowerCase()
+  if wanted.Length < 3
+    return []
+  windows
+    .Where(window => window.Title.ToLowerCase().Contains(wanted)
+      || window.AppId.ToLowerCase().Contains(wanted))
+    .Take(limit)
+
 /// The program whose name is the text, ignoring case, or null.
 function Exact(apps: List<App>, text: Text) -> App?
   constant wanted = text.Trim().ToLowerCase()
@@ -118,3 +132,39 @@ test StartsThroughGio
   constant call = Automation.CallsTo(Machine.StartApp).Last()
   AssertEqual("gio", call.First())
   AssertEqual(["launch", "/x/a.desktop"], call.Last())
+
+test FindsOpenWindowsByTitleOrApplication
+  constant first = Auto.WindowInfo(
+    Id: 1,
+    Title: "Taxes - Evince",
+    AppId: "org.gnome.Evince",
+    Pid: 1,
+    Role: "app",
+    Output: "A",
+    X: 0,
+    Y: 0,
+    Width: 1,
+    Height: 1,
+    IsMaximized: false,
+    IsFullscreen: false,
+    IsFocused: false,
+    ThumbnailSequence: 0)
+  constant second = Auto.WindowInfo(
+    Id: 2,
+    Title: "Inbox",
+    AppId: "firefox-esr",
+    Pid: 2,
+    Role: "app",
+    Output: "A",
+    X: 0,
+    Y: 0,
+    Width: 1,
+    Height: 1,
+    IsMaximized: false,
+    IsFullscreen: false,
+    IsFocused: false,
+    ThumbnailSequence: 0)
+  AssertEqual([1], Running([first, second], "taxes").Select(_.Id))
+  AssertEqual([2], Running([first, second], "FIRE").Select(_.Id))
+  AssertEqual([], Running([first, second], "in"))
+  AssertEqual([1], Running([first, second], "evince").Select(_.Id))

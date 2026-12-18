@@ -63,6 +63,7 @@ state tourSeen = Tour.Seen()
 // The lowest battery limit already warned about during this discharge, and whether the disk was warned about.
 state batteryWarned = 100
 state diskWarned = false
+state restartWarned = false
 
 derive primary = monitors.Find(monitor => monitor.IsPrimary)?.Name ?? ""
 
@@ -131,14 +132,32 @@ function SampleStatus()
     parts.Add("volume {info.VolumePercent}%{if info.IsMuted then " muted" else ""}")
   if info.BatteryPercent != null
     parts.Add("battery {info.BatteryPercent}%{if info.IsCharging then " charging" else ""}")
+  constant waiting = if setupDone then RestartReason() else null
+  if waiting != null
+    parts.Add("restart to finish updating")
   status = parts.Join("   ")
   online = info.Network == "online"
   if setupDone
     try
+      WarnAboutRestart(waiting)
       WarnAboutPower(info.BatteryPercent, info.IsCharging)
       WarnAboutDisk()
     catch failure
       Log.Warning("The warnings cannot be shown: {failure.Message}")
+
+function RestartReason() -> Text?
+  try
+    return Machine.RestartPending()
+  catch failure
+    Log.Warning("Waiting updates cannot be checked: {failure.Message}")
+    return null
+
+function WarnAboutRestart(reason: Text?)
+  if reason != null && !restartWarned
+    restartWarned = true
+    Auto.Notify(
+      "Restart to finish updating",
+      "Whenever it suits you: {reason}. Type restart in the query box.")
 
 function WarnAboutPower(level: Integer?, charging: Condition)
   if level == null
@@ -350,6 +369,14 @@ function LookForFiles(draft: Text)
   catch failure
     Log.Warning("Files cannot be listed: {failure.Message}")
 
+function SwitchTo(window: Auto.WindowInfo)
+  try
+    Auto.Focus(window.Id)
+    queryDraft = ""
+    Auto.CloseQuery()
+  catch failure
+    Auto.Notify("The window could not be shown", failure.Message)
+
 function OpenFile(path: Text)
   try
     Machine.StartApp("xdg-open", [path])
@@ -455,6 +482,11 @@ window Query(output: Text) hidden
       Button fileName => OpenFile(file)
         Variant: .Flat
         Tooltip: file
+    for window in Launcher.Running(windows, queryDraft) key window.Id
+      constant windowName = Finder.Label(if window.Title == "" then window.AppId else window.Title)
+      Button "Switch to {windowName}" => SwitchTo(window)
+        Variant: .Flat
+        Tooltip: "{window.Title} is open"
     for program in Launcher.Matches(apps, queryDraft)
       Button program.Name => StartProgram(program)
         Variant: .Flat

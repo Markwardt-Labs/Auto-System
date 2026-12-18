@@ -261,6 +261,20 @@ function EjectDrives() -> List<Text>
     ejected.Add(drive.Name)
   ejected
 
+/// Why the computer should restart soon: a release that waits for the next start, or a kernel that is installed and not running. Null when nothing waits.
+function RestartPending() -> Text?
+  if FileSystem.IsFile("/var/lib/auto-system/updates/release/auto-system.deb")
+    return "a new Auto System release installs at the next start"
+  constant running = Process.Output(["uname", "-r"]).Trim()
+  constant newest = Process.Run(
+    [
+      "sh",
+      "-c",
+      "ls /boot 2>/dev/null | sed -n 's/^vmlinuz-//p' | sort -V | tail -n 1"])
+  if newest.Success && newest.Output.Trim() != "" && newest.Output.Trim() != running
+    return "a new kernel starts at the next start"
+  null
+
 /// Turns the Wi-Fi or Bluetooth radio, or all of them (airplane), on or off.
 function Radio(device: Text, enabled: Condition)
   constant setting = if enabled then "on" else "off"
@@ -338,3 +352,25 @@ test MountsADriveAsTheAppsUserAndSaysWhere
         Size: "1G",
         Mount: "/run/media/apps/X",
         Parent: "sdc")))
+
+test SaysWhatWaitsForARestart
+  Automation.Stub(FileSystem.IsFile, path => false)
+  Automation.Stub(Process.Output, command => "6.12.1-amd64\n")
+  Automation.Stub(Process.Run, command => ProcessResult(
+    Success: true,
+    ExitCode: 0,
+    Output: "6.12.1-amd64\n",
+    ErrorOutput: "",
+    Signal: null,
+    Duration: 0Milliseconds))
+  AssertEqual(null, RestartPending())
+  Automation.Stub(Process.Run, command => ProcessResult(
+    Success: true,
+    ExitCode: 0,
+    Output: "6.12.9-amd64\n",
+    ErrorOutput: "",
+    Signal: null,
+    Duration: 0Milliseconds))
+  AssertEqual("a new kernel starts at the next start", RestartPending())
+  Automation.Stub(FileSystem.IsFile, path => true)
+  AssertEqual("a new Auto System release installs at the next start", RestartPending())

@@ -381,8 +381,17 @@ async Task<int> BootTest()
 
             // Ctrl+Alt+F3: the text console, which needs neither the compositor nor the shell.
             Quiet("VBoxManage", "controlvm", name, "keyboardputscancode", "1d", "38", "3d", "bd", "b8", "9d");
-            await Task.Delay(5000);
-            Quiet("VBoxManage", "controlvm", name, "screenshotpng", Path.Combine(testDir, "console.png"));
+            // The switch is slow on a loaded host, so Enter waits for the black console to be there.
+            for (int attempt = 0; attempt < 20; attempt++)
+            {
+                await Task.Delay(2500);
+                Quiet("VBoxManage", "controlvm", name, "screenshotpng", Path.Combine(testDir, "console.png"));
+                if (Png.Load(Path.Combine(testDir, "console.png")).Count("000000") > 200000)
+                {
+                    break;
+                }
+            }
+
             Quiet("VBoxManage", "controlvm", name, "keyboardputscancode", "1c", "9c");
             await Task.Delay(12000);
             Quiet("VBoxManage", "controlvm", name, "screenshotpng", Path.Combine(testDir, "console-open.png"));
