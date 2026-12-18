@@ -597,6 +597,41 @@ function MountDrive(drive: Drive) -> Text
     throw if result.ErrorOutput.Trim() == "" then "{drive.Name} could not be mounted." else result.ErrorOutput.Trim()
   found.Groups[0]
 
+/// The bytes the lines of `rsync --stats` say were copied, added up over every folder.
+function CopiedBytes(output: Text) -> Integer
+  let total = 0
+  for line in output.Lines()
+    constant found = RegularExpression.Find(r"^Total transferred file size:\s*([\d,]+) bytes", line)
+    if found != null
+      total = total + found.Groups[0].Replace(",", "").ToInteger(0)
+  total
+
+/// Copies the Documents, Pictures, Videos, Music and Desktop folders of the apps user, whose home is given, to AutoSystem-Backup on the first USB drive, mounting it when needed. Nothing on the drive is deleted, and only what changed is copied again. Returns a sentence about it.
+function Backup(home: Text) -> Text
+  constant drive = Drives().First()
+  if drive == null
+    throw "No USB drive is plugged in."
+  constant target = Path.Combine(MountDrive(drive), "AutoSystem-Backup")
+  constant result = RunApp(
+    "sh",
+    [
+      "-c",
+      r"""
+      dest="$1"; home="$2"; rc=0
+      mkdir -p "$dest" || exit 1
+      for d in Documents Pictures Videos Music Desktop; do
+        if [ -d "$home/$d" ]; then rsync -rtL --stats "$home/$d" "$dest/" || rc=$?; fi
+      done
+      exit $rc
+      """,
+      "sh",
+      target,
+      home])
+  constant partial = result.ExitCode == 23 || result.ExitCode == 24
+  if !result.Success && !partial
+    throw if result.ErrorOutput.Trim() == "" then "The backup to {drive.Name} failed." else result.ErrorOutput.Trim().Lines().First()
+  "Backed up to {drive.Name}, {Written(CopiedBytes(result.Output))} copied{if partial then ", but some files could not be copied" else ""}"
+
 /// Unmounts every mounted drive and powers off its disk where it can, and returns the names that are safe to unplug.
 function EjectDrives() -> List<Text>
   constant ejected: List<Text> = []
@@ -883,6 +918,31 @@ test SharesTheConnectionAndTheWifiPassword
     command => Finished(
       if command.Contains("--active") then "lo:loopback\nHome\\: 5G:802-11-wireless\n" else "hunter22\n"))
   AssertEqual(["Home: 5G", "hunter22"], WifiPassword())
+
+test BacksUpToAUsbDrive
+  Automation.Stub(
+    Drives,
+    () => [
+      Drive(
+        Device: "/dev/sdb1",
+        Name: "PHOTOS",
+        Size: "29G",
+        Mount: "/run/media/apps/PHOTOS",
+        Parent: "sdb")])
+  Automation.Stub(
+    RunApp,
+    (program, arguments) => Finished("Total transferred file size: 1,500,000,000 bytes\nTotal transferred file size: 250,000,000 bytes\n"))
+  AssertEqual("Backed up to PHOTOS, 2 GB copied", Backup("/home/apps"))
+  AssertEqual(
+    ["/run/media/apps/PHOTOS/AutoSystem-Backup", "/home/apps"],
+    Automation.CallsTo(RunApp).Last()[1].Skip(3))
+  Automation.Stub(Drives, () => [])
+  let said = ""
+  try
+    Backup("/home/apps")
+  catch failure
+    said = failure.Message
+  AssertEqual("No USB drive is plugged in.", said)
 
 test SwitchesThePowerProfileWithTheRightsOfTheSystem
   Automation.Stub(Process.Run, command => Finished(""))

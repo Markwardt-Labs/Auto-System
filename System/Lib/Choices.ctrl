@@ -60,6 +60,22 @@ function ParseDevices(output: Text) -> List<List<Text>>
       devices.Add([found.Groups[0], found.Groups[1]])
   devices
 
+/// The Bluetooth devices seen in a scan that are not paired yet and have a name of their own, as address and name.
+function NewDevices() -> List<List<Text>>
+  constant seen = Machine.RunApp("bluetoothctl", ["devices"])
+  if !seen.Success
+    return []
+  constant paired = ParseDevices(
+    Machine.RunApp("bluetoothctl", ["devices", "Paired"]).Output).Select(
+    device => device[0])
+  ParseDevices(seen.Output).Where(device => !paired.Contains(device[0])
+    && !RegularExpression.Test(r"^[0-9A-Fa-f]{2}(?:[-:][0-9A-Fa-f]{2}){5}$", device[1]))
+
+/// Looks for Bluetooth devices for eight seconds and returns how many new ones with a name there are to pair.
+function Scan() -> Integer
+  Machine.RunApp("bluetoothctl", ["--timeout", "8", "scan", "on"])
+  NewDevices().Length
+
 /// The sound outputs in the text of `wpctl status`, as number, name and whether it is the one in use.
 function ParseSinks(status: Text) -> List<List<Text>>
   constant sinks = []
@@ -114,14 +130,22 @@ function Look(kind: Text, text: Text = "") -> List<Choice>
       return []
     constant connected = ParseDevices(
       Machine.RunApp("bluetoothctl", ["devices", "Connected"]).Output).Select(device => device[0])
-    return ParseDevices(paired.Output)
+    constant fresh = NewDevices()
+      .Take(2)
+      .Select(device => Choice(
+        Id: "pair {device[0]}",
+        Label: "Pair {device[1]}",
+        Hint: "{device[0]}, put it in pairing mode first",
+        Kind: "bluetooth-pair",
+        Argument: device[0]))
+    constant known = ParseDevices(paired.Output)
       .Select(device => Choice(
         Id: "bluetooth {device[0]}",
         Label: "{if connected.Contains(device[0]) then "Disconnect" else "Connect"} {device[1]}",
         Hint: device[0],
         Kind: if connected.Contains(device[0]) then "bluetooth-disconnect" else "bluetooth-connect",
         Argument: device[0]))
-      .Take(Limit())
+    return [...fresh, ...known].Take(Limit())
   if kind == "sound"
     constant status = Machine.RunApp("wpctl", ["status"])
     if !status.Success
@@ -166,6 +190,13 @@ function Choose(choice: Choice) -> Text
       if !result.Success
         throw "It did not connect: is it switched on and near?"
       "Connected"
+    "bluetooth-pair" =>
+      constant result = Machine.RunApp("bluetoothctl", ["pair", choice.Argument])
+      if !result.Output.Contains("Pairing successful") && !result.Output.Contains("AlreadyExists")
+        throw "It did not pair: is it in pairing mode and near?"
+      Machine.RunApp("bluetoothctl", ["trust", choice.Argument])
+      Machine.RunApp("bluetoothctl", ["connect", choice.Argument])
+      "Paired"
     "bluetooth-disconnect" =>
       Machine.RunApp("bluetoothctl", ["disconnect", choice.Argument])
       "Disconnected"
@@ -225,6 +256,30 @@ test OffersBluetoothDevicesToConnectOrDisconnect
   constant choices = Look("bluetooth")
   AssertEqual(["Connect Pods", "Disconnect Mouse"], choices.Select(choice => choice.Label))
   AssertEqual("bluetooth-disconnect", choices.Last().Kind)
+
+function BluetoothReply(arguments: List<Text>) -> Text
+  if arguments == ["devices", "Paired"]
+    return "Device 11:22:33:44:55:66 Mouse\n"
+  if arguments == ["devices"]
+    return "Device 11:22:33:44:55:66 Mouse\nDevice AA:BB:CC:DD:EE:FF Pods\nDevice 12:34:56:78:9A:BC 12-34-56-78-9A-BC\n"
+  if arguments[0] == "pair"
+    return "Attempting to pair\nPairing successful\n"
+  ""
+
+test PairsANewDeviceFoundByAScan
+  Automation.Stub(Machine.RunApp, (program, arguments) => Finished(BluetoothReply(arguments)))
+  AssertEqual(1, Scan())
+  constant choices = Look("bluetooth")
+  AssertEqual(["Pair Pods", "Connect Mouse"], choices.Select(choice => choice.Label))
+  AssertEqual("Paired", Choose(choices.First()))
+  AssertEqual(["connect", "AA:BB:CC:DD:EE:FF"], Automation.CallsTo(Machine.RunApp).Last()[1])
+  Automation.Stub(Machine.RunApp, (program, arguments) => Finished("Failed to pair\n"))
+  let said = ""
+  try
+    Choose(choices.First())
+  catch failure
+    said = failure.Message
+  AssertEqual("It did not pair: is it in pairing mode and near?", said)
 
 test ChangesTheSoundOutput
   Automation.Stub(

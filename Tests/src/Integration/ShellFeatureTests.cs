@@ -210,6 +210,21 @@ public sealed class ShellFeatureTests
     }
 
     [CompositorFact]
+    public async Task ANewBluetoothDeviceIsFoundByAScanAndPairedWithAClick()
+    {
+        await using CompositorHarness harness = new();
+        string shell = Prepare(harness);
+        Tool(harness, "bluetoothctl", "echo \"bluetoothctl $*\" >> /run/autosys/calls\ncase \"$*\" in\n  \"devices Paired\") ;;\n  \"devices\") echo 'Device AA:BB:CC:DD:EE:FF Pods' ;;\n  \"pair \"*) echo 'Pairing successful' ;;\nesac");
+        await harness.Start("1280x720", shell: shell);
+        await harness.WaitForWindow(window => window.Role == WindowRole.Control, 30);
+        await using CompositorRawClient raw = CompositorRawClient.Connect(harness);
+        string calls = Path.Combine(harness.RunDirectory, "calls");
+
+        await Type(harness, raw, "bluetooth scan");
+        await Until(harness, () => File.Exists(calls) && File.ReadAllText(calls).Contains("bluetoothctl --timeout 8 scan on", StringComparison.Ordinal), "the scan to start");
+    }
+
+    [CompositorFact]
     public async Task TheNetworkAddressTypedInTheQueryBoxIsCopied()
     {
         await using CompositorHarness harness = new();

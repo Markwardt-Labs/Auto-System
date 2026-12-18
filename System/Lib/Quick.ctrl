@@ -4,6 +4,8 @@ import "Auto" as Auto
 import "Machine" as Machine
 import "Capture" as Capture
 import "Dates" as Dates
+import "Chance" as Chance
+import "Choices" as Choices
 
 /// What the query box offers for the text typed. Kind says what Run does with Argument; Confirm marks what only a click starts, never Enter.
 record Quick
@@ -259,6 +261,9 @@ function Suggest(text: Text) -> List<Quick>
   constant converted = Convert(lowered)
   if converted != null
     return [converted]
+  constant chance = Chance.Describe(text.Trim())
+  if chance != null
+    return [Quick(Label: chance, Kind: "chance", Argument: text.Trim())]
   constant dated = Dates.Answer(lowered, Time.UnixMilliseconds())
   if dated != null
     return [Quick(Label: dated, Kind: "copy", Argument: dated)]
@@ -571,8 +576,20 @@ function Suggest(text: Text) -> List<Quick>
         Label: if kelvin >= 6500 then "Normal screen colour" else "Warm screen {kelvin}K",
         Kind: "night",
         Argument: "{kelvin}")]
+  if RegularExpression.Test(
+    r"^(?:(?:scan|look|search)(?:\s+for)?\s+(?:new\s+)?bluetooth(?:\s+devices?)?|bluetooth\s+(?:scan|pair|search)|pair\s+(?:a\s+)?(?:new\s+)?bluetooth(?:\s+device)?|new bluetooth device)$",
+    lowered)
+    return [Quick(Label: "Look for new Bluetooth devices (8 seconds)", Kind: "btscan")]
   if lowered == "eject"
     return [Quick(Label: "Eject USB drives", Kind: "eject")]
+  if RegularExpression.Test(
+    r"^(?:back ?up|backup)(?:\s+(?:my\s+)?(?:files|documents|computer|home|stuff))?(?:\s+(?:to|on)\s+(?:a\s+|the\s+|my\s+)?(?:usb(?:\s+(?:drive|stick))?|drive|flash drive|external drive|disk))?$",
+    lowered)
+    return [
+      Quick(
+        Label: "Back up documents, pictures, videos, music and desktop to the USB drive",
+        Kind: "backup",
+        Confirm: true)]
   if lowered == "lock"
     return [Quick(Label: "Lock the screen", Kind: "lock")]
   constant timer = RegularExpression.Find(
@@ -675,6 +692,12 @@ function Run(quick: Quick) -> Text
     "storage" => Machine.DiskSpace()
     "info" => Info(quick.Argument)
     "emptytrash" => EmptyTrash()
+    "chance" =>
+      constant outcome = Chance.Roll(quick.Argument)
+      Desktop.Clipboard.Write(outcome)
+      "{outcome} (copied)"
+    "btscan" => BluetoothScan()
+    "backup" => Machine.Backup(Capture.Home())
     "weather" => Machine.Weather(quick.Argument)
     "hotspot" => Hotspot(quick.Argument)
     "wifipassword" =>
@@ -714,6 +737,13 @@ function Run(quick: Quick) -> Text
       Desktop.Clipboard.Write(quick.Argument)
       "Copied {quick.Argument}"
     _ => throw "Unknown action {quick.Kind}."
+
+/// Looks for Bluetooth devices and says how many new ones can be paired from the bluetooth choices.
+function BluetoothScan() -> Text
+  constant found = Choices.Scan()
+  if found == 0
+    return "No new devices found: put the device in pairing mode and scan again"
+  "Found {found} new {if found == 1 then "device" else "devices"}: type bluetooth to pair {if found == 1 then "it" else "one"}"
 
 /// Starts or stops the Wi-Fi hotspot (the argument is on or off) and says what it did; the password is copied.
 function Hotspot(argument: Text) -> Text
@@ -1333,6 +1363,36 @@ test ReadsTheWeatherSharesTheConnectionAndChecksUpdates
   AssertEqual("Home: hunter22 (copied)", Run(Quick(Label: "x", Kind: "wifipassword")))
   Automation.Stub(Machine.Updates, () => "No updates are waiting")
   AssertEqual("No updates are waiting", Run(Quick(Label: "x", Kind: "updates")))
+
+test LooksForNewBluetoothDevices
+  AssertEqual("btscan", Suggest("pair bluetooth device").First().Kind)
+  AssertEqual("btscan", Suggest("bluetooth scan").First().Kind)
+  AssertEqual("btscan", Suggest("scan for bluetooth devices").First().Kind)
+  Automation.Stub(Choices.Scan, () => 2)
+  AssertEqual("Found 2 new devices: type bluetooth to pair one", BluetoothScan())
+  Automation.Stub(Choices.Scan, () => 0)
+  AssertEqual(
+    "No new devices found: put the device in pairing mode and scan again",
+    BluetoothScan())
+
+test FlipsRollsAndPicksOnlyWhenRun
+  AssertEqual("Flip a coin", Suggest("flip a coin").First().Label)
+  AssertEqual("chance", Suggest("roll 2d6").First().Kind)
+  AssertEqual("roll 2d6", Suggest("roll 2d6").First().Argument)
+  AssertEqual([], Suggest("roll the credits"))
+  Automation.Stub(Desktop.Clipboard.Write, text => null)
+  constant said = Run(Quick(Label: "x", Kind: "chance", Argument: "random number from 4 to 4"))
+  AssertEqual("4 (copied)", said)
+  AssertEqual(["4"], Automation.CallsTo(Desktop.Clipboard.Write).Last())
+
+test BacksUpOnlyWhenClicked
+  AssertEqual(true, Suggest("backup").First().Confirm)
+  AssertEqual("backup", Suggest("back up my files to usb").First().Kind)
+  AssertEqual("backup", Suggest("backup to the usb drive").First().Kind)
+  AssertEqual([], Suggest("backup strategy for a small company"))
+  Automation.Stub(Capture.Home, () => "/home/apps")
+  Automation.Stub(Machine.Backup, home => "Backed up to PHOTOS, 2 GB copied")
+  AssertEqual("Backed up to PHOTOS, 2 GB copied", Run(Quick(Label: "x", Kind: "backup")))
 
 test KeepsTheScreenAwakeAndSwitchesTheProfile
   Automation.Stub(Auto.SetAwake, (enabled, seconds) => null)
