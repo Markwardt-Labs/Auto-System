@@ -48,6 +48,9 @@ public sealed class SystemCommandTests : IAsyncLifetime
         Tool("id", "exit 1");
         Tool("wpctl", "echo \"wpctl $*\" >> \"$CALLS\"\necho \"Volume: 0.40\"");
         Tool("nmcli", "echo \"nmcli $*\" >> \"$CALLS\"\ncase \"$*\" in\n  *general*) echo connected:full ;;\n  *list*) echo '*:Home:80:WPA2'; echo ':Cafe:40:' ;;\nesac");
+        Tool("lpstat", "echo 'printer Office is idle.  enabled since today'\necho 'system default destination: Office'");
+        Tool("lp", "echo \"lp $*\" >> \"$CALLS\"\necho 'request id is Office-7 (1 file(s))'");
+        Tool("cancel", "echo \"cancel $*\" >> \"$CALLS\"");
         compositor = new FakeCompositorSocket(folder.Combine("auto-system.sock"));
         compositor.Handler = Reply;
         return Task.CompletedTask;
@@ -128,7 +131,7 @@ public sealed class SystemCommandTests : IAsyncLifetime
     [Fact]
     public async Task EveryCommandHasTheSameFirstLineAndExplainsItself()
     {
-        Assert.Equal(19, commands.Length);
+        Assert.Equal(20, commands.Length);
         foreach (string command in commands)
         {
             Assert.Equal(firstLine, File.ReadLines(command).First());
@@ -311,6 +314,23 @@ public sealed class SystemCommandTests : IAsyncLifetime
         Assert.Equal(folder.Combine("work", "report.pdf"), Called().Split('\n').First(line => line.StartsWith("xdg-open", StringComparison.Ordinal))["xdg-open ".Length..]);
         Assert.Contains("xdg-open https://example.org/page", Called(), StringComparison.Ordinal);
         Assert.Equal(1, (await Run("auto-open", "missing.pdf")).Exit);
+    }
+
+    [Fact]
+    public async Task PrintListsPrintsAndManagesThePrinters()
+    {
+        Assert.Equal("Office\tidle\tdefault\n", await Succeed("auto-print"));
+        Assert.Equal("Office-7\n", await Succeed("auto-print", "file", "/tmp/a.pdf"));
+        Assert.Contains("lp /tmp/a.pdf", Called());
+        await Succeed("auto-print", "file", "/tmp/a.pdf", "Office");
+        Assert.Contains("lp -d Office /tmp/a.pdf", Called());
+        await Succeed("auto-print", "add", "Home", "ipp://h/ipp/print");
+        Assert.Contains("sudo -n lpadmin -p Home -E -v ipp://h/ipp/print -m everywhere", Called());
+        await Succeed("auto-print", "default", "Home");
+        Assert.Contains("sudo -n lpadmin -d Home", Called());
+        await Succeed("auto-print", "cancel");
+        Assert.Contains("cancel -a", Called());
+        Assert.Equal(64, (await Run("auto-print", "sideways")).Exit);
     }
 
     [Fact]

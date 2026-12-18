@@ -173,6 +173,25 @@ public sealed class ShellFeatureTests
     }
 
     [CompositorFact]
+    public async Task TheMicrophoneAndTheTimeZoneAreSwitchedFromTheQueryBox()
+    {
+        await using CompositorHarness harness = new();
+        string shell = Prepare(harness);
+        Tool(harness, "wpctl", "echo \"wpctl $*\" >> /run/autosys/calls\necho 'Volume: 1.00 [MUTED]'");
+        Tool(harness, "sudo", "echo \"sudo $*\" >> /run/autosys/calls");
+        Tool(harness, "timedatectl", "echo Asia/Tokyo\necho Europe/Paris");
+        await harness.Start("1280x720", shell: shell);
+        await harness.WaitForWindow(window => window.Role == WindowRole.Control, 30);
+        await using CompositorRawClient raw = CompositorRawClient.Connect(harness);
+        string calls = Path.Combine(harness.RunDirectory, "calls");
+
+        await Type(harness, raw, "mic off");
+        await Until(harness, () => File.Exists(calls) && File.ReadAllText(calls).Contains("wpctl set-mute @DEFAULT_AUDIO_SOURCE@ 1", StringComparison.Ordinal), "the microphone to be muted");
+        await Type(harness, raw, "timezone paris");
+        await Until(harness, () => File.ReadAllText(calls).Contains("sudo -n timedatectl set-timezone Europe/Paris", StringComparison.Ordinal), "the time zone to change");
+    }
+
+    [CompositorFact]
     public async Task TheNetworkAddressTypedInTheQueryBoxIsCopied()
     {
         await using CompositorHarness harness = new();

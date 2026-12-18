@@ -1,0 +1,42 @@
+#!/usr/bin/env -S ctrl --runtime auto-tools --daemon
+
+import "../Lib/Command" as Command
+import "../Lib/Machine" as Machine
+
+application
+  Name: "auto-print"
+  Description: "Prints files and manages the printers"
+
+/// Lists the printers, prints a file, sets the default printer, adds a printer or cancels what is waiting.
+///
+/// auto-print [list]
+/// auto-print file <path> [printer]
+/// auto-print default <printer>
+/// auto-print add <name> <address>
+/// auto-print cancel
+/// address: where the printer is, such as ipp://printer.local/ipp/print or the usb:// address that lpinfo -v shows
+function Main(...arguments: List<Text>) -> ExitCode
+  return Command.Guard("auto-print", () => Run(arguments))
+
+function Run(arguments: List<Text>) -> ExitCode
+  constant count = arguments.Length
+  if count == 0 || (count == 1 && arguments[0] == "list")
+    for printer in Machine.Printers()
+      Print("{printer[0]}\t{printer[1]}\t{if printer[2] == "yes" then "default" else "-"}")
+    return .Success
+  if (count == 2 || count == 3) && arguments[0] == "file"
+    Print(Machine.PrintFile(arguments[1], if count == 3 then arguments[2] else null))
+    return .Success
+  if count == 2 && arguments[0] == "default"
+    Machine.SetDefaultPrinter(arguments[1])
+    Print("default\t{arguments[1]}")
+    return .Success
+  if count == 3 && arguments[0] == "add"
+    Machine.AddPrinter(arguments[1], arguments[2])
+    Print("added\t{arguments[1]}")
+    return .Success
+  if count == 1 && arguments[0] == "cancel"
+    Machine.CancelPrinting()
+    Print("cancelled")
+    return .Success
+  return Command.Misused("auto-print")

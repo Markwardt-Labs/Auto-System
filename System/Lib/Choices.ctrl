@@ -3,6 +3,8 @@
 import "Machine" as Machine
 import "Emoji" as Emoji
 import "Auto" as Auto
+import "Attach" as Attach
+import "Finder" as Finder
 
 /// One thing the query box offers to do with a device.
 record Choice
@@ -28,6 +30,10 @@ function Wanted(text: Text) -> Text?
     return "sound"
   if lowered == "wifi" || lowered == "wi-fi" || lowered == "networks"
     return "wifi"
+  if lowered == "printers" || lowered == "printer"
+    return "printers"
+  if lowered == "print" || RegularExpression.Test(r"^print\s+\S", lowered)
+    return "print"
   if Emoji.Words(text) != null
     return "emoji"
   if lowered == "reminders" || lowered == "alarms" || lowered == "timers"
@@ -82,6 +88,26 @@ function Look(kind: Text, text: Text = "") -> List<Choice>
         Hint: "Copy {entry[0]}",
         Kind: "emoji",
         Argument: entry[0]))
+  if kind == "printers"
+    return Machine.Printers()
+      .Select(printer => Choice(
+        Id: "printer {printer[0]}",
+        Label: if printer[2] == "yes" then "{printer[0]}, the default ({printer[1]})" else "Use {printer[0]} for printing",
+        Hint: if printer[2] == "yes" then "The printer used when none is named" else "Print here from now on",
+        Kind: if printer[2] == "yes" then "printer-info" else "printer",
+        Argument: printer[0]))
+      .Take(Limit())
+  if kind == "print"
+    constant words = text.Trim().ToLowerCase().Split().Skip(1)
+    return Attach.RecentFiles(if words.Length == 0 then "" else words.First(), 500)
+      .Where(path => words.All(word => path.ToLowerCase().Contains(word)))
+      .Take(Finder.Limit())
+      .Select(path => Choice(
+        Id: "print {path}",
+        Label: "Print {Finder.Label(path)}",
+        Hint: path,
+        Kind: "print",
+        Argument: path))
   if kind == "bluetooth"
     constant paired = Machine.RunApp("bluetoothctl", ["devices", "Paired"])
     if !paired.Success
@@ -148,6 +174,11 @@ function Choose(choice: Choice) -> Text
       if !result.Success
         throw "The sound output could not be changed."
       "Sound output changed"
+    "print" => "Sent to the printer as {Machine.PrintFile(choice.Argument)}"
+    "printer" =>
+      Machine.SetDefaultPrinter(choice.Argument)
+      "{choice.Argument} is the default printer now"
+    "printer-info" => "{choice.Argument} is the default printer"
     "emoji" =>
       Auto.PutClipboard(choice.Argument)
       "Copied {choice.Argument}, paste it with Ctrl+V"
@@ -233,6 +264,26 @@ test CancelsAReminderTheUserSet
   Automation.Stub(Sessions.RemoveStanding, id => null)
   AssertEqual("Reminder cancelled", Choose(choices.First()))
   AssertEqual([4], Automation.CallsTo(Sessions.RemoveStanding).Last())
+
+test PrintsAFileOrChoosesThePrinter
+  AssertEqual("printers", Wanted("Printers"))
+  AssertEqual("print", Wanted("print"))
+  AssertEqual("print", Wanted("print tax 2025"))
+  AssertEqual(null, Wanted("printing press"))
+  Automation.Stub(
+    Attach.RecentFiles,
+    (filter, limit) => ["/home/apps/Documents/tax 2025.pdf", "/home/apps/Pictures/cat.png"])
+  constant files = Look("print", "print tax")
+  AssertEqual(["Print tax 2025.pdf"], files.Select(choice => choice.Label))
+  Automation.Stub(Machine.PrintFile, (path, printer) => "Office-3")
+  AssertEqual("Sent to the printer as Office-3", Choose(files.First()))
+  Automation.Stub(Machine.Printers, () => [["Office", "idle", "yes"], ["Home", "idle", "no"]])
+  constant printers = Look("printers")
+  AssertEqual(
+    ["Office, the default (idle)", "Use Home for printing"],
+    printers.Select(choice => choice.Label))
+  Automation.Stub(Machine.SetDefaultPrinter, name => null)
+  AssertEqual("Home is the default printer now", Choose(printers.Last()))
 
 test OffersEmojiToCopy
   AssertEqual("emoji", Wanted("emoji heart"))

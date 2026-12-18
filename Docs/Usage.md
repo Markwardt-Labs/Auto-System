@@ -68,6 +68,7 @@ auto-awake on 30                         # keep the screen on for 30 minutes (of
 auto-pointer natural_scroll true         # touchpad and mouse: tap_to_click, natural_scroll, left_handed, pointer_speed (-1 to 1)
 auto-open ~/Documents/report.pdf          # a file, folder or web address in the program for it
 auto-wifi | auto-wifi connect <ssid> [password]
+auto-print | auto-print file <path> [printer] | auto-print default <printer> | auto-print add <name> <address> | auto-print cancel
 auto-power suspend                        # or poweroff, reboot
 auto-status                               # network, volume and battery
 auto-accessibility list                   # programs; tree, click and type operate their controls

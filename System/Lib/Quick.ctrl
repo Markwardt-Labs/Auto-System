@@ -365,6 +365,27 @@ function Suggest(text: Text) -> List<Quick>
       return [
         Quick(Label: "Show how long the computer has been on", Kind: "info", Argument: "uptime")]
     return [Quick(Label: "Show and copy the network address", Kind: "info", Argument: "ip")]
+  constant microphone = RegularExpression.Find(
+    r"^(?:(mute|unmute|toggle)\s+(?:the\s+|my\s+)?(?:mic|microphone)|(?:mic|microphone)\s+(on|off|mute|unmute|muted|toggle))$",
+    lowered)
+  if microphone != null
+    constant word = microphone.Groups[0] ?? microphone.Groups[1] ?? ""
+    constant action = if word == "on" || word == "unmute" then "unmute" else if word == "toggle" then "toggle" else "mute"
+    return [
+      Quick(
+        Label: if action == "unmute" then "Turn the microphone on" else if action == "toggle" then "Switch the microphone" else "Mute the microphone",
+        Kind: "mic",
+        Argument: action)]
+  constant zone = RegularExpression.Find(
+    r"^(?:set\s+)?(?:the\s+)?time\s?zone(?:\s+to)?\s+(\S.*)$",
+    lowered)
+  if zone != null
+    return [
+      Quick(Label: "Set the time zone to {zone.Groups[0]}", Kind: "zone", Argument: zone.Groups[0])]
+  if RegularExpression.Test(
+    r"^(?:cancel|stop)\s+(?:all\s+)?(?:printing|print jobs?|the print jobs?)$",
+    lowered)
+    return [Quick(Label: "Cancel what is waiting to print", Kind: "cancelprint")]
   if lowered == "empty trash" || lowered == "empty the trash" || lowered == "empty recycle bin"
     return [Quick(Label: "Empty the trash", Kind: "emptytrash", Confirm: true)]
   constant plan = RegularExpression.Find(
@@ -624,6 +645,11 @@ function Run(quick: Quick) -> Text
     "storage" => Machine.DiskSpace()
     "info" => Info(quick.Argument)
     "emptytrash" => EmptyTrash()
+    "mic" => Machine.Microphone(quick.Argument)
+    "zone" => "Time zone set to {Machine.SetTimeZone(quick.Argument)}"
+    "cancelprint" =>
+      Machine.CancelPrinting()
+      "Printing cancelled"
     "night" => Night(quick.Argument.ToInteger(6500))
     "clearclipboard" =>
       Auto.ClearClipboard()
@@ -1215,6 +1241,25 @@ test EmptiesTheTrashAndSaysHowMuchItHeld
   AssertEqual("Emptied the trash (3 items)", Run(Quick(Label: "x", Kind: "emptytrash")))
   Automation.Stub(Machine.EmptyTrash, home => 0)
   AssertEqual("The trash was already empty", Run(Quick(Label: "x", Kind: "emptytrash")))
+
+test SwitchesTheMicrophoneTheTimeZoneAndCancelsPrinting
+  AssertEqual("mute", Suggest("mic off").First().Argument)
+  AssertEqual("unmute", Suggest("unmute my microphone").First().Argument)
+  AssertEqual("toggle", Suggest("toggle mic").First().Argument)
+  AssertEqual("tokyo", Suggest("timezone tokyo").First().Argument)
+  AssertEqual("new york", Suggest("set time zone to New York").First().Argument)
+  AssertEqual("time", Suggest("time in tokyo").First().Kind)
+  AssertEqual("cancelprint", Suggest("cancel printing").First().Kind)
+  Automation.Stub(Machine.Microphone, action => "Microphone is muted")
+  AssertEqual("Microphone is muted", Run(Quick(Label: "x", Kind: "mic", Argument: "mute")))
+  Automation.Stub(Machine.SetTimeZone, place => "Asia/Tokyo")
+  AssertEqual("Time zone set to Asia/Tokyo", Run(
+      Quick(
+        Label: "x",
+        Kind: "zone",
+        Argument: "tokyo")))
+  Automation.Stub(Machine.CancelPrinting, () => null)
+  AssertEqual("Printing cancelled", Run(Quick(Label: "x", Kind: "cancelprint")))
 
 test KeepsTheScreenAwakeAndSwitchesTheProfile
   Automation.Stub(Auto.SetAwake, (enabled, seconds) => null)
