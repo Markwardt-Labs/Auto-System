@@ -192,6 +192,24 @@ public sealed class ShellFeatureTests
     }
 
     [CompositorFact]
+    public async Task TheWeatherAndADateQuestionAreAnsweredFromTheQueryBox()
+    {
+        await using CompositorHarness harness = new();
+        string shell = Prepare(harness);
+        Tool(harness, "curl", "echo \"curl $*\" >> /run/autosys/calls\necho 'Paris: sunny +8C'");
+        await harness.Start("1280x720", shell: shell);
+        await harness.WaitForWindow(window => window.Role == WindowRole.Control, 30);
+        await using CompositorRawClient raw = CompositorRawClient.Connect(harness);
+
+        await Type(harness, raw, "weather in paris");
+        string calls = Path.Combine(harness.RunDirectory, "calls");
+        await Until(harness, () => File.Exists(calls) && File.ReadAllText(calls).Contains("https://wttr.in/paris?format=3", StringComparison.Ordinal), "the weather to be fetched");
+
+        await Type(harness, raw, "days until christmas");
+        await Until(harness, () => raw.Ok("get_clipboard").GetAwaiter().GetResult()["items"]!.AsArray().Any(item => item!.ToJsonString().Contains("until", StringComparison.Ordinal) || item.ToJsonString().Contains("is today", StringComparison.Ordinal)), "the answer to be copied");
+    }
+
+    [CompositorFact]
     public async Task TheNetworkAddressTypedInTheQueryBoxIsCopied()
     {
         await using CompositorHarness harness = new();

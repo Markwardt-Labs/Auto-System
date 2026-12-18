@@ -3,6 +3,7 @@
 import "Auto" as Auto
 import "Machine" as Machine
 import "Capture" as Capture
+import "Dates" as Dates
 
 /// What the query box offers for the text typed. Kind says what Run does with Argument; Confirm marks what only a click starts, never Enter.
 record Quick
@@ -258,6 +259,35 @@ function Suggest(text: Text) -> List<Quick>
   constant converted = Convert(lowered)
   if converted != null
     return [converted]
+  constant dated = Dates.Answer(lowered, Time.UnixMilliseconds())
+  if dated != null
+    return [Quick(Label: dated, Kind: "copy", Argument: dated)]
+  constant weather = RegularExpression.Find(
+    r"^(?:what(?:'s| is) the\s+)?(?:weather|forecast)(?:\s+like)?(?:\s+(?:in|for|at|of)\s+([a-z.'-]+(?:\s+[a-z.'-]+){0,2})|\s+([a-z.'-]+(?:\s+[a-z.'-]+){0,2}))?\s*\??$",
+    lowered)
+  if weather != null
+    constant place = weather.Groups[0] ?? weather.Groups[1] ?? ""
+    return [
+      Quick(
+        Label: if place == "" then "Show the weather" else "Show the weather in {place}",
+        Kind: "weather",
+        Argument: place)]
+  constant hotspot = RegularExpression.Find(
+    r"^(?:wi-?fi\s+)?hotspot(?:\s+(on|off|start|stop))?$",
+    lowered)
+  if hotspot != null
+    constant off = hotspot.Groups[0] == "off" || hotspot.Groups[0] == "stop"
+    return [
+      Quick(
+        Label: if off then "Stop the hotspot" else "Start a Wi-Fi hotspot",
+        Kind: "hotspot",
+        Argument: if off then "off" else "on")]
+  if RegularExpression.Test(r"^(?:what(?:'s| is) the\s+)?(?:wi-?fi)\s+password\??$", lowered)
+    return [Quick(Label: "Show and copy the Wi-Fi password", Kind: "wifipassword")]
+  if RegularExpression.Test(
+    r"^(?:updates|software updates|check (?:for )?updates|(?:are there|any) (?:any )?updates)\??$",
+    lowered)
+    return [Quick(Label: "Check for software updates", Kind: "updates")]
   constant sound = RegularExpression.Find(r"^(?:volume|vol)\s+(\d{1,3})\s*%?$", lowered)
   if sound != null
     return [
@@ -645,6 +675,13 @@ function Run(quick: Quick) -> Text
     "storage" => Machine.DiskSpace()
     "info" => Info(quick.Argument)
     "emptytrash" => EmptyTrash()
+    "weather" => Machine.Weather(quick.Argument)
+    "hotspot" => Hotspot(quick.Argument)
+    "wifipassword" =>
+      constant network = Machine.WifiPassword()
+      Auto.PutClipboard(network[1], true)
+      "{network[0]}: {network[1]} (copied)"
+    "updates" => Machine.Updates()
     "mic" => Machine.Microphone(quick.Argument)
     "zone" => "Time zone set to {Machine.SetTimeZone(quick.Argument)}"
     "cancelprint" =>
@@ -677,6 +714,14 @@ function Run(quick: Quick) -> Text
       Desktop.Clipboard.Write(quick.Argument)
       "Copied {quick.Argument}"
     _ => throw "Unknown action {quick.Kind}."
+
+/// Starts or stops the Wi-Fi hotspot (the argument is on or off) and says what it did; the password is copied.
+function Hotspot(argument: Text) -> Text
+  if argument == "off"
+    return if Machine.StopHotspot() then "The hotspot is off" else "No hotspot was running"
+  constant network = Machine.StartHotspot()
+  Auto.PutClipboard(network[1], true)
+  "Hotspot {network[0]} is on, password {network[1]} (copied). The Wi-Fi of this computer is off while it runs"
 
 /// Reads a fact about the computer; the network address is also copied.
 function Info(topic: Text) -> Text
@@ -1260,6 +1305,34 @@ test SwitchesTheMicrophoneTheTimeZoneAndCancelsPrinting
         Argument: "tokyo")))
   Automation.Stub(Machine.CancelPrinting, () => null)
   AssertEqual("Printing cancelled", Run(Quick(Label: "x", Kind: "cancelprint")))
+
+test OffersTheWeatherDatesTheHotspotAndUpdates
+  AssertEqual("", Suggest("weather").First().Argument)
+  AssertEqual("paris", Suggest("weather in Paris").First().Argument)
+  AssertEqual("new york", Suggest("what's the weather like in new york?").First().Argument)
+  AssertEqual("rome", Suggest("weather rome").First().Argument)
+  AssertEqual("hotspot", Suggest("hotspot").First().Kind)
+  AssertEqual("off", Suggest("hotspot off").First().Argument)
+  AssertEqual("wifipassword", Suggest("wifi password").First().Kind)
+  AssertEqual("updates", Suggest("check for updates").First().Kind)
+  AssertEqual("copy", Suggest("days until christmas").First().Kind)
+  AssertEqual([], Suggest("weather station parts for sale in my town"))
+
+test ReadsTheWeatherSharesTheConnectionAndChecksUpdates
+  Automation.Stub(Machine.Weather, place => "Paris: sun +8C")
+  AssertEqual("Paris: sun +8C", Run(Quick(Label: "x", Kind: "weather", Argument: "paris")))
+  Automation.Stub(Machine.StartHotspot, () => ["AutoSystem-abcd", "abcd1234ef"])
+  Automation.Stub(Machine.StopHotspot, () => true)
+  Automation.Stub(Auto.PutClipboard, (text, secret) => null)
+  Assert(
+    Hotspot("on").StartsWith("Hotspot AutoSystem-abcd is on, password abcd1234ef"),
+    "the hotspot starts")
+  AssertEqual(["abcd1234ef", true], Automation.CallsTo(Auto.PutClipboard).Last())
+  AssertEqual("The hotspot is off", Hotspot("off"))
+  Automation.Stub(Machine.WifiPassword, () => ["Home", "hunter22"])
+  AssertEqual("Home: hunter22 (copied)", Run(Quick(Label: "x", Kind: "wifipassword")))
+  Automation.Stub(Machine.Updates, () => "No updates are waiting")
+  AssertEqual("No updates are waiting", Run(Quick(Label: "x", Kind: "updates")))
 
 test KeepsTheScreenAwakeAndSwitchesTheProfile
   Automation.Stub(Auto.SetAwake, (enabled, seconds) => null)

@@ -1,0 +1,163 @@
+/// Date questions the query box answers by itself: the days until a date, the date some days or weeks away and the weekday of a date.
+
+/// The numbers of the months by the first three letters of their names.
+function Months() -> Map
+  Map(
+    jan: 1,
+    feb: 2,
+    mar: 3,
+    apr: 4,
+    may: 5,
+    jun: 6,
+    jul: 7,
+    aug: 8,
+    sep: 9,
+    oct: 10,
+    nov: 11,
+    dec: 12)
+
+/// The month and day of a holiday that falls on the same date every year, or null.
+function Holiday(text: Text) -> List<Integer>?
+  if RegularExpression.Test(r"^christmas(?: day)?$", text)
+    return [12, 25]
+  if text == "christmas eve"
+    return [12, 24]
+  if RegularExpression.Test(r"^new year(?:'?s)?(?: day)?$", text)
+    return [1, 1]
+  if RegularExpression.Test(r"^new year(?:'?s)? eve$", text)
+    return [12, 31]
+  if text == "halloween"
+    return [10, 31]
+  if RegularExpression.Test(r"^valentine(?:'?s)?(?: day)?$", text)
+    return [2, 14]
+  null
+
+/// The first instant of a calendar day, or null when there is no such day (such as 30 February).
+function Build(year: Integer, month: Integer, day: Integer) -> Integer?
+  if month < 1 || month > 12 || day < 1 || day > 31 || year < 1900 || year > 2200
+    return null
+  try
+    return Time.FromParts(year, month, day)
+  catch failure
+    return null
+
+/// A day from the text: 2027-03-14, 25 december, december 25 2027 or a holiday. A day without a year is the next one that is not past. The result is the first instant of that day, and whether a year was given.
+function ParseDay(text: Text, now: Integer) -> List<Any>?
+  constant today = Time.Parts(now)
+  constant start = Time.StartOfDay(now)
+  constant iso = RegularExpression.Find(r"^(\d{4})-(\d{1,2})-(\d{1,2})$", text)
+  if iso != null
+    constant built = Build(
+      iso.Groups[0].ToInteger(0),
+      iso.Groups[1].ToInteger(0),
+      iso.Groups[2].ToInteger(0))
+    return if built == null then null else [built, true]
+  let month = 0
+  let day = 0
+  let year: Integer? = null
+  constant holiday = Holiday(text)
+  if holiday != null
+    month = holiday[0]
+    day = holiday[1]
+  else
+    constant named = RegularExpression.Find(
+      r"^(?:(\d{1,2})(?:st|nd|rd|th)?\s+)?(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?(?:\s+(\d{1,2})(?:st|nd|rd|th)?)?(?:,?\s+(\d{4}))?$",
+      text)
+    if named == null || (named.Groups[0] == null) == (named.Groups[2] == null)
+      return null
+    month = Months().Get(named.Groups[1], 0)
+    day = (named.Groups[0] ?? named.Groups[2] ?? "0").ToInteger(0)
+    year = if named.Groups[3] == null then null else named.Groups[3].ToInteger(0)
+  if year != null
+    constant exact = Build(year, month, day)
+    return if exact == null then null else [exact, true]
+  constant thisYear = Build(today.Year, month, day)
+  if thisYear == null
+    return null
+  if thisYear >= start
+    return [thisYear, false]
+  constant nextYear = Build(today.Year + 1, month, day)
+  return if nextYear == null then null else [nextYear, false]
+
+/// A day as people say it, such as "Friday 25 December 2026".
+function Written(day: Integer) -> Text
+  Time.Format(day + 43200000, pattern: "dddd d MMMM yyyy")
+
+/// The answer to a date question, or null when the text is not one. The days are counted from the day of now.
+function Answer(text: Text, now: Integer) -> Text?
+  constant lowered = text.Trim().ToLowerCase()
+  constant start = Time.StartOfDay(now)
+  constant until = RegularExpression.Find(
+    r"^(?:how many\s+)?days?\s+(?:are there\s+|is there\s+|left\s+)?(?:until|till|to|before)\s+(.+?)\s*\??$",
+    lowered)
+  if until != null
+    constant found = ParseDay(until.Groups[0], now)
+    if found == null
+      return null
+    constant count = Math.Round((found[0] - start) / 86400000)
+    constant total = Math.Absolute(count)
+    constant noun = if total == 1 then "day" else "days"
+    if count == 0
+      return "{Written(found[0])} is today"
+    if count > 0
+      return "{total} {noun} until {Written(found[0])}"
+    return "{total} {noun} since {Written(found[0])}"
+  constant away = RegularExpression.Find(
+    r"^(?:in\s+(\d{1,4})\s+(day|week|month|year)s?|(\d{1,4})\s+(day|week|month|year)s?\s+(?:from\s+(?:now|today)|ago))$",
+    lowered)
+  if away != null
+    constant amount = (away.Groups[0] ?? away.Groups[2] ?? "0").ToInteger(0)
+    constant unit = away.Groups[1] ?? away.Groups[3] ?? "day"
+    constant sign = if lowered.EndsWith("ago") then -1 else 1
+    constant noon = start + 43200000
+    let moment = noon
+    if unit == "day"
+      moment = noon + sign * amount * 86400000
+    else if unit == "week"
+      moment = noon + sign * amount * 7 * 86400000
+    else if unit == "month"
+      moment = Time.AddMonths(noon, sign * amount)
+    else
+      moment = Time.AddMonths(noon, sign * amount * 12)
+    return "{Time.Format(moment, pattern: "dddd d MMMM yyyy")}"
+  constant weekday = RegularExpression.Find(
+    r"^(?:what\s+day\s+(?:is|was|will be)(?:\s+it\s+on)?|which\s+day\s+is|day of|weekday of)\s+(.+?)\s*\??$",
+    lowered)
+  if weekday != null
+    constant found = ParseDay(weekday.Groups[0], now)
+    if found == null
+      return null
+    return Written(found[0])
+  null
+
+test CountsTheDaysUntilADate
+  constant now = Time.FromParts(2026, 12, 18, 10, 0, 0)
+  AssertEqual("7 days until Friday 25 December 2026", Answer("days until christmas", now))
+  AssertEqual(
+    "7 days until Friday 25 December 2026",
+    Answer("How many days until December 25?", now))
+  AssertEqual("1 day until Saturday 19 December 2026", Answer("days until 19 dec", now))
+  AssertEqual("Friday 18 December 2026 is today", Answer("days until 18 december", now))
+  AssertEqual("14 days until Friday 1 January 2027", Answer("days until new year", now))
+  AssertEqual(
+    "380 days until Monday 1 January 2029",
+    Answer("days until 2029-01-01", Time.FromParts(2027, 12, 18, 10, 0, 0)))
+  AssertEqual("3 days since Tuesday 15 December 2026", Answer("days until 2026-12-15", now))
+  AssertEqual(null, Answer("days until 30 february", now))
+  AssertEqual(null, Answer("days until the weekend", now))
+
+test FindsADateSomeTimeAway
+  constant now = Time.FromParts(2026, 12, 18, 10, 0, 0)
+  AssertEqual("Friday 8 January 2027", Answer("in 3 weeks", now))
+  AssertEqual("Saturday 19 December 2026", Answer("in 1 day", now))
+  AssertEqual("Thursday 18 March 2027", Answer("3 months from now", now))
+  AssertEqual("Friday 11 December 2026", Answer("1 week ago", now))
+  AssertEqual(null, Answer("in 2 hours", now))
+  AssertEqual(null, Answer("3 apples", now))
+
+test NamesTheWeekdayOfADate
+  constant now = Time.FromParts(2026, 12, 18, 10, 0, 0)
+  AssertEqual("Sunday 14 March 2027", Answer("what day is 2027-03-14", now))
+  AssertEqual("Friday 25 December 2026", Answer("what day is christmas?", now))
+  AssertEqual("Saturday 4 July 2026", Answer("what day was july 4 2026", now))
+  AssertEqual(null, Answer("what day is it", now))

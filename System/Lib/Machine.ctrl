@@ -479,6 +479,75 @@ function ConnectWifi(ssid: Text, password: Text? = null) -> Condition
     command.Add(password)
   return Process.Run(command).Success
 
+/// The weather of a place as one line, or of where the computer seems to be when none is named (wttr.in sees the place and the address of the computer).
+function Weather(place: Text) -> Text
+  constant result = Process.Run(
+    [
+      "curl",
+      "-fsS",
+      "-m",
+      "10",
+      "https://wttr.in/{Url.Encode(place.Trim())}?format=3"])
+  if !result.Success || result.Output.Trim() == ""
+    throw "The weather could not be fetched: is the computer online?"
+  result.Output.Trim()
+
+/// Starts a Wi-Fi hotspot that shares the connection and returns its name and password.
+function StartHotspot() -> List<Text>
+  constant made = Process.Run(
+    ["sh", "-c", r"LC_ALL=C tr -dc 'a-z0-9' < /dev/urandom | head -c 10"])
+  constant password = made.Output.Trim()
+  if password.Length < 10
+    throw "A password could not be made."
+  constant name = "AutoSystem-{password[0..4]}"
+  constant result = Process.Run(
+    [
+      "nmcli",
+      "device",
+      "wifi",
+      "hotspot",
+      "con-name",
+      "Hotspot",
+      "ssid",
+      name,
+      "password",
+      password])
+  if !result.Success
+    throw if result.ErrorOutput.Trim() == "" then "The hotspot could not start." else result.ErrorOutput.Trim()
+  [name, password]
+
+/// Stops the hotspot and tells whether one was running.
+function StopHotspot() -> Condition
+  Process.Run(["nmcli", "connection", "down", "Hotspot"]).Success
+
+/// The name and password of the Wi-Fi network in use.
+function WifiPassword() -> List<Text>
+  constant active = Process.Run(
+    ["nmcli", "-t", "-f", "name,type", "connection", "show", "--active"])
+  constant line = active.Output.Lines().Find(item => item.EndsWith(":802-11-wireless"))
+  if !active.Success || line == null
+    throw "The computer is not on a Wi-Fi network."
+  constant name = line[0..(line.Length - 16)].Replace("\\:", ":")
+  constant secret = Process.Run(
+    ["nmcli", "-s", "-g", "802-11-wireless-security.psk", "connection", "show", name])
+  if !secret.Success || secret.Output.Trim() == ""
+    throw "{name} has no password the computer knows."
+  [name, secret.Output.Trim()]
+
+/// The software updates waiting, as a sentence, from the package lists as they were last fetched.
+function Updates() -> Text
+  constant result = Process.Run(["env", "LC_ALL=C", "apt-get", "-s", "upgrade"])
+  if !result.Success
+    throw "The updates could not be checked."
+  constant names = result.Output
+    .Lines()
+    .Where(line => line.StartsWith("Inst "))
+    .Select(line => line.Split()[1])
+  if names.Length == 0
+    return "No updates are waiting"
+  constant shown = names.Take(3).Join(", ")
+  "{names.Length} {if names.Length == 1 then "update is" else "updates are"} waiting: {shown}{if names.Length > 3 then ", and more" else ""}"
+
 /// The drives in the lsblk JSON that can be unplugged and hold a file system, not those the system itself uses.
 function ParseDrives(json: Text) -> List<Drive>
   constant found: List<Drive> = []
@@ -776,6 +845,44 @@ test SwitchesTheMicrophoneAndTheTimeZone
   AssertEqual(
     ["sudo", "-n", "timedatectl", "set-timezone", "Europe/Paris"],
     Automation.CallsTo(Process.Run).Last().First())
+
+test ReadsTheWeatherAndTheUpdates
+  Automation.Stub(Process.Run, command => Finished("Paris: sun +8C\n"))
+  AssertEqual("Paris: sun +8C", Weather("new york"))
+  AssertEqual(
+    "https://wttr.in/new%20york?format=3",
+    Automation.CallsTo(Process.Run).Last().First().Last())
+  Automation.Stub(
+    Process.Run,
+    command => Finished("Reading...\nInst curl [1.0] (1.1 Debian-Security:13/stable-security [amd64])\nInst bash [5] (6 x [amd64])\nConf curl (1.1 x)\n"))
+  AssertEqual("2 updates are waiting: curl, bash", Updates())
+  Automation.Stub(Process.Run, command => Finished("Reading...\n"))
+  AssertEqual("No updates are waiting", Updates())
+
+test SharesTheConnectionAndTheWifiPassword
+  Automation.Stub(
+    Process.Run,
+    command => Finished(
+      if command[0] == "sh" then "abcd1234ef\n" else "Device wlan0 hotspot started\n"))
+  AssertEqual(["AutoSystem-abcd", "abcd1234ef"], StartHotspot())
+  AssertEqual(
+    [
+      "nmcli",
+      "device",
+      "wifi",
+      "hotspot",
+      "con-name",
+      "Hotspot",
+      "ssid",
+      "AutoSystem-abcd",
+      "password",
+      "abcd1234ef"],
+    Automation.CallsTo(Process.Run).Last().First())
+  Automation.Stub(
+    Process.Run,
+    command => Finished(
+      if command.Contains("--active") then "lo:loopback\nHome\\: 5G:802-11-wireless\n" else "hunter22\n"))
+  AssertEqual(["Home: 5G", "hunter22"], WifiPassword())
 
 test SwitchesThePowerProfileWithTheRightsOfTheSystem
   Automation.Stub(Process.Run, command => Finished(""))
