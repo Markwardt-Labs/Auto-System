@@ -6,6 +6,7 @@ import "Lib/Machine" as Machine
 import "Lib/Attach" as Attach
 import "Lib/Speech" as Speech
 import "Lib/Launcher" as Launcher
+import "Lib/Quick" as Quick
 import "Pages/Activity" as Activity
 import "Pages/Overview" as Pages
 import "Pages/BootLog" as Logs
@@ -293,11 +294,24 @@ function ShowAgent(text: Text, select: Condition)
   Auto.CloseQuery()
 
 function AskAndShow(text: Text)
+  constant quick = Quick.Suggest(text).Find(item => !item.Confirm)
   constant program = Launcher.Exact(apps, text)
-  if program == null
-    ShowAgent(text, true)
-  else
+  if quick != null
+    RunQuick(quick)
+  else if program != null
     StartProgram(program)
+  else
+    ShowAgent(text, true)
+
+function RunQuick(quick: Quick.Quick)
+  try
+    constant said = Quick.Run(quick)
+    queryDraft = ""
+    Auto.CloseQuery()
+    if said != ""
+      Auto.Notify(said, null, 2500)
+  catch failure
+    Auto.Notify("{quick.Label} did not work", failure.Message)
 
 function StartProgram(program: Launcher.App)
   try
@@ -391,6 +405,10 @@ window Query(output: Text) hidden
       Grow: 1
       Value <=> queryDraft
       on Submit(value) => AskAndShow(value)
+    for quick in Quick.Suggest(queryDraft)
+      Button quick.Label => RunQuick(quick)
+        Variant: .Primary
+        Tooltip: "Do this without asking the agent"
     for program in Launcher.Matches(apps, queryDraft)
       Button program.Name => StartProgram(program)
         Variant: .Flat

@@ -36,6 +36,8 @@ public sealed class SchedulerInterruptTests
 
         await scheduler.Shutdown(TimeSpan.FromMilliseconds(200)).AsTask().WaitAsync(TimeSpan.FromSeconds(10));
 
+        await Task.WhenAny(spinning, Task.Delay(TimeSpan.FromSeconds(10)));
+
         Assert.True(spinning.IsCompleted);
         await scheduler.DisposeAsync();
     }

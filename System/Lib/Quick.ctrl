@@ -1,0 +1,248 @@
+/// Small things the query box does by itself instead of asking the agent: volume, brightness, locking, a timer, power and arithmetic.
+
+import "Auto" as Auto
+import "Machine" as Machine
+
+/// What the query box offers for the text typed. Kind says what Run does with Argument; Confirm marks what only a click starts, never Enter.
+record Quick
+  Label: Text key
+  Kind: Text
+  Argument: Text = ""
+  Confirm: Condition = false
+
+/// The result of an arithmetic expression (+ - * / ^ % and brackets, x for times), or null when the text is not one.
+function Calculate(text: Text) -> Number?
+  constant cleaned = text
+    .ToLowerCase()
+    .Replace("×", "*")
+    .Replace("÷", "/")
+    .Replace("x", "*")
+    .Replace(",", "")
+  if !RegularExpression.Test(r"^[0-9\s.+\-*/()%^]+$", cleaned)
+    return null
+  constant tokens = RegularExpression.FindAll(r"\d+(?:\.\d+)?|\.\d+|[-+*/()%^]", cleaned).Select(
+    _.Text)
+  constant cursor = Map(index: 0)
+  try
+    constant value = ParseSum(tokens, cursor)
+    if cursor["index"] != tokens.Length || Math.IsNotANumber(value) || Math.Absolute(value) > 1e15
+      return null
+    return value
+  catch failure
+    return null
+
+function Peek(tokens: List<Text>, cursor: Map) -> Text?
+  constant index = cursor["index"]
+  if index < tokens.Length
+    return tokens[index]
+  null
+
+function Next(tokens: List<Text>, cursor: Map) -> Text
+  constant token = Peek(tokens, cursor)
+  if token == null
+    throw "The expression ends too soon."
+  cursor["index"] = cursor["index"] + 1
+  token
+
+function ParseSum(tokens: List<Text>, cursor: Map) -> Number
+  let value = ParseProduct(tokens, cursor)
+  while Peek(tokens, cursor) == "+" || Peek(tokens, cursor) == "-"
+    constant operator = Next(tokens, cursor)
+    constant right = ParseProduct(tokens, cursor)
+    value = if operator == "+" then value + right else value - right
+  value
+
+function ParseProduct(tokens: List<Text>, cursor: Map) -> Number
+  let value = ParseUnary(tokens, cursor)
+  while Peek(tokens, cursor) == "*" || Peek(tokens, cursor) == "/"
+    constant operator = Next(tokens, cursor)
+    constant right = ParseUnary(tokens, cursor)
+    if operator == "/" && right == 0
+      throw "Division by zero."
+    value = if operator == "*" then value * right else value / right
+  value
+
+function ParseUnary(tokens: List<Text>, cursor: Map) -> Number
+  if Peek(tokens, cursor) == "-"
+    Next(tokens, cursor)
+    return 0 - ParseUnary(tokens, cursor)
+  if Peek(tokens, cursor) == "+"
+    Next(tokens, cursor)
+    return ParseUnary(tokens, cursor)
+  constant base = ParseAtom(tokens, cursor)
+  if Peek(tokens, cursor) == "^"
+    Next(tokens, cursor)
+    return Math.Power(base, ParseUnary(tokens, cursor))
+  base
+
+function ParseAtom(tokens: List<Text>, cursor: Map) -> Number
+  constant token = Next(tokens, cursor)
+  let value = 0.0
+  if token == "("
+    value = ParseSum(tokens, cursor)
+    if Next(tokens, cursor) != ")"
+      throw "A bracket is not closed."
+  else if RegularExpression.Test(r"^[\d.]", token)
+    value = token.ToNumber(0.0)
+  else
+    throw "A number was expected."
+  while Peek(tokens, cursor) == "%"
+    Next(tokens, cursor)
+    value = value / 100
+  value
+
+/// A result as it is written: whole numbers without a fraction, others rounded to ten digits.
+function Written(value: Number) -> Text
+  if value == Math.Floor(value)
+    return ToText(Math.Round(value))
+  ToText(Math.Round(value, 10))
+
+/// The unit of a timer as a trigger writes it.
+function Unit(word: Text?) -> Text
+  constant lowered = (word ?? "m").ToLowerCase()
+  if lowered.StartsWith("h")
+    return "h"
+  if lowered.StartsWith("d")
+    return "d"
+  "m"
+
+/// What to offer for the text typed in the query box, nothing for most text.
+function Suggest(text: Text) -> List<Quick>
+  constant lowered = text.Trim().ToLowerCase()
+  if lowered == ""
+    return []
+  constant sound = RegularExpression.Find(r"^(?:volume|vol)\s+(\d{1,3})\s*%?$", lowered)
+  if sound != null
+    return [
+      Quick(
+        Label: "Volume {Math.Clamp(sound.Groups[0].ToInteger(0), 0, 100)}%",
+        Kind: "volume",
+        Argument: sound.Groups[0])]
+  constant soundAction = RegularExpression.Find(
+    r"^(?:(?:volume|vol)\s+)?(up|down|mute|unmute)$",
+    lowered)
+  if soundAction != null && (lowered.StartsWith("vol") || soundAction.Groups[0].EndsWith("mute"))
+    return [
+      Quick(
+        Label: "Volume {soundAction.Groups[0]}",
+        Kind: "volume",
+        Argument: soundAction.Groups[0])]
+  constant light = RegularExpression.Find(r"^brightness\s+(\d{1,3}|up|down)\s*%?$", lowered)
+  if light != null
+    return [
+      Quick(Label: "Brightness {light.Groups[0]}", Kind: "brightness", Argument: light.Groups[0])]
+  if lowered == "lock"
+    return [Quick(Label: "Lock the screen", Kind: "lock")]
+  constant timer = RegularExpression.Find(
+    r"^(?:timer|remind(?:\s+me)?(?:\s+in)?)\s+(\d+)\s*(minutes?|mins?|m|hours?|hrs?|h|days?|d)?(?:\s+(?:to\s+)?(.+))?$",
+    lowered)
+  if timer != null && timer.Groups[0].ToInteger(0) > 0
+    constant after = "{timer.Groups[0].ToInteger(0)}{Unit(timer.Groups[1])}"
+    constant what = (timer.Groups[2] ?? "").Trim()
+    return [
+      Quick(
+        Label: if what == "" then "Timer {after}" else "Remind in {after}: {what}",
+        Kind: "timer",
+        Argument: "{after}|{what}")]
+  if lowered == "sleep" || lowered == "suspend"
+    return [Quick(Label: "Sleep", Kind: "power", Argument: "suspend", Confirm: true)]
+  if lowered == "restart" || lowered == "reboot"
+    return [Quick(Label: "Restart", Kind: "power", Argument: "reboot", Confirm: true)]
+  if lowered == "shutdown"
+    || lowered == "shut down"
+    || lowered == "power off"
+    || lowered == "poweroff"
+    return [Quick(Label: "Shut down", Kind: "power", Argument: "poweroff", Confirm: true)]
+  if RegularExpression.Test(r"\d\s*[-+*/^x×÷(]\s*[\d(.-]|\d\s*%\s*$|^\(", lowered)
+    constant value = Calculate(lowered)
+    if value != null
+      return [Quick(Label: "= {Written(value)}", Kind: "copy", Argument: Written(value))]
+  []
+
+/// Does what the suggestion says and returns what to tell the user.
+function Run(quick: Quick) -> Text
+  match quick.Kind
+    "volume" => "Volume {Machine.Volume(quick.Argument)}"
+    "brightness" => "Brightness {Machine.Brightness(quick.Argument)}"
+    "lock" =>
+      Auto.Lock()
+      "Locked"
+    "timer" => StartTimer(quick.Argument)
+    "power" =>
+      Machine.Power(quick.Argument)
+      ""
+    "copy" =>
+      Desktop.Clipboard.Write(quick.Argument)
+      "Copied {quick.Argument}"
+    _ => throw "Unknown action {quick.Kind}."
+
+/// Arranges a reminder as a request that runs once when it is due, so it survives a restart of the shell.
+function StartTimer(argument: Text) -> Text
+  constant parts = argument.Split("|", 2)
+  constant after = parts[0]
+  constant what = if parts.Length > 1 then parts[1] else ""
+  constant about = if what == "" then "the timer the user set has run out" else "the user asked to be reminded: {what}"
+  Sessions.AddStanding(
+    "A reminder is due ({about}). Tell the user now with auto-notify, in a few words, and do nothing else.",
+    "in {after}")
+  if what == "" then "Timer set for {after}" else "Reminder set for {after}"
+
+test CalculatesWithPrecedenceBracketsAndPercent
+  AssertEqual(14, Calculate("2+3*4"))
+  AssertEqual(20, Calculate("(2+3)*4"))
+  AssertEqual(8, Calculate("2^3"))
+  AssertEqual(-3, Calculate("-(1+2)"))
+  AssertEqual(50, Calculate("200 x 25%"))
+  AssertEqual(2.5, Calculate("5/2"))
+  AssertEqual(1000000, Calculate("1,000 * 1000"))
+
+test RefusesWhatIsNotAnExpression
+  AssertEqual(null, Calculate("hello"))
+  AssertEqual(null, Calculate("1/0"))
+  AssertEqual(null, Calculate("(1+2"))
+  AssertEqual(null, Calculate("1 +"))
+  AssertEqual(null, Calculate("2 3"))
+
+test WritesWholeNumbersWithoutAFraction
+  AssertEqual("14", Written(14.0))
+  AssertEqual("0.3333333333", Written(1.0 / 3.0))
+
+test OffersTheSoundAndLightActions
+  AssertEqual(["Volume 30%"], Suggest("volume 30").Select(_.Label))
+  AssertEqual(["Volume 100%"], Suggest("vol 250").Select(_.Label))
+  AssertEqual(["Volume mute"], Suggest("mute").Select(_.Label))
+  AssertEqual([], Suggest("up"))
+  AssertEqual(["Volume up"], Suggest("volume up").Select(_.Label))
+  AssertEqual("50", Suggest("Brightness 50%").First().Argument)
+  AssertEqual("lock", Suggest(" Lock ").First().Kind)
+
+test OffersTimersAndRemindersInTheUnitsATriggerKnows
+  AssertEqual("10m|", Suggest("timer 10").First().Argument)
+  AssertEqual("2h|call mum", Suggest("remind me in 2 hours to call mum").First().Argument)
+  AssertEqual("1d|", Suggest("timer 1d").First().Argument)
+  AssertEqual([], Suggest("timer 0"))
+
+test PowerNeedsAClickAndNeverEnter
+  AssertEqual(
+    [true, true, true],
+    ["sleep", "restart", "shut down"].Select(word => Suggest(word).First().Confirm))
+  AssertEqual(false, Suggest("lock").First().Confirm)
+
+test OffersAnAnswerOnlyForRealArithmetic
+  AssertEqual(["= 14"], Suggest("2+3*4").Select(_.Label))
+  AssertEqual([], Suggest("42"))
+  AssertEqual([], Suggest("open the file-2"))
+  AssertEqual([], Suggest("what is up"))
+
+test ArrangesAReminderAsAStandingRequest
+  Automation.Stub(Sessions.AddStanding, (request, trigger) => 7)
+  AssertEqual("Reminder set for 2h", StartTimer("2h|call mum"))
+  constant call = Automation.CallsTo(Sessions.AddStanding).Last()
+  AssertEqual("in 2h", call.Last())
+  Assert(call.First().Contains("call mum"), "The request should carry the reminder")
+  AssertEqual("Timer set for 10m", StartTimer("10m|"))
+
+test ChangesTheVolumeThroughTheMachine
+  Automation.Stub(Machine.Volume, (action, amount) => "30%")
+  AssertEqual("Volume 30%", Run(Quick(Label: "x", Kind: "volume", Argument: "30")))
+  AssertEqual("30", Automation.CallsTo(Machine.Volume).Last().First())

@@ -22,6 +22,8 @@ Agent tab. Each session keeps its own transcript built from the events of the ag
 
 Programs. The query box lists installed programs (desktop entries of Debian, Flatpak and the user, read by `Lib/Launcher` at start and every five minutes) whose name begins with or contains what is typed, as buttons, and Enter on a text that is exactly a program's name starts it as the apps user (`gio launch`) instead of asking the agent, so opening a program takes no agent turn.
 
+Quick actions. `Lib/Quick` turns some typed text into a button (and Enter runs the first one that needs no confirmation): `volume 30`, `volume up|down`, `mute`, `brightness 50`, `lock`, `timer 10m` or `remind me in 2 hours to call mum` (arranged as a standing request `in 2h`, so it survives a restart of the shell and the agent tells the user when it is due), an arithmetic expression (`2+3*4`, `200 x 25%`, brackets, `^`; the button shows the result and copies it), and `sleep`, `restart` and `shut down`, which only a click starts. It is plain text matching with no model involved, so these take no agent turn.
+
 Pointing. The query box and the chat can take attachments (`Lib/Attach`): a picture of the window that was in front or of a dragged region, the marked text, or a file, which is copied where the agent can read it if it cannot. The note of the message names them. Holding Super writes what is said into the query box (`Lib/Speech`).
 
 Activity. While an agent works and the control screen is not showing, a small window (`Pages/Activity`) says which session does what, with Stop, a reply field and Hide.
