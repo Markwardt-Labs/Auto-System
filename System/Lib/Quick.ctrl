@@ -500,7 +500,7 @@ function Suggest(text: Text) -> List<Quick>
         Kind: "mic",
         Argument: action)]
   constant zone = RegularExpression.Find(
-    r"^(?:set\s+)?(?:the\s+)?time\s?zone(?:\s+to)?\s+(\S.*)$",
+    r"^(?:set\s+)?(?:the\s+)?time\s?zone(?:\s+to)?\s+([a-z][a-z_/.'-]*(?:\s+[a-z][a-z_/.'-]*){0,2})$",
     lowered)
   if zone != null
     return [
@@ -715,9 +715,19 @@ function Suggest(text: Text) -> List<Quick>
   if code != null
     return [
       Quick(Label: "Make a QR code for {code.Groups[0]}", Kind: "qr", Argument: code.Groups[0])]
-  constant speech = RegularExpression.Find(r"(?i)^(?:say|speak)\s+(\S.*)$", text.Trim())
+  constant speech = RegularExpression.Find(
+    r"(?i)^(?:say|speak)\s+(?:aloud\s+|out loud\s+)?(?:\x22(.+)\x22|(\S.*))$",
+    text.Trim())
   if speech != null
-    return [Quick(Label: "Say it aloud", Kind: "say", Argument: speech.Groups[0])]
+    constant spoken = speech.Groups[0] ?? speech.Groups[1] ?? ""
+    constant quoted = speech.Groups[0] != null
+    if quoted
+      || (
+        spoken.Split().Length <= 8
+          && !RegularExpression.Test(
+            r"(?i)\b(?:me|my|mine|you|your|i|we|us|our|that|this|it|them|him|her|to|for|about|what|how|why|when|something|anything)\b",
+            spoken))
+      return [Quick(Label: "Say it aloud", Kind: "say", Argument: spoken)]
   if RegularExpression.Test(
     r"^(?:read\s+(?:it\s+|the clipboard\s+|what i copied\s+)?(?:aloud|out loud|to me)|read (?:the )?clipboard)$",
     lowered)
@@ -1777,6 +1787,11 @@ test ReadsTextAndQrCodesAndMakesQrCodes
 
 test SpeaksAndPresents
   AssertEqual("hello there", Suggest("say hello there").First().Argument)
+  AssertEqual("hello to my mum", Suggest("say \"hello to my mum\"").First().Argument)
+  AssertEqual([], Suggest("say hello to my mum for me"))
+  AssertEqual([], Suggest("say that again"))
+  AssertEqual([], Suggest("timezone problem in my calendar"))
+  AssertEqual("new york", Suggest("timezone new york").First().Argument)
   AssertEqual("Say it aloud", Suggest("Speak Hello").First().Label)
   AssertEqual("readclipboard", Suggest("read it aloud").First().Kind)
   AssertEqual("stopspeaking", Suggest("stop talking").First().Kind)
