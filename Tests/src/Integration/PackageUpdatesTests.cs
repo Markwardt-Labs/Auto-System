@@ -24,6 +24,7 @@ public sealed class PackageUpdatesTests : IDisposable
         Assert.True(installed > saved);
         Assert.Contains("apt-get -y purge linux-image-6.12.1-amd64", calls);
         Assert.Contains("apt-get clean", calls);
+        Assert.Contains("flatpak update --noninteractive -y", calls);
     }
 
     [Fact]

@@ -53,13 +53,13 @@ internal sealed class TypeResolver(IBuiltinRegistry registry) : ITypeResolver
         }
 
         string last = name[(name.LastIndexOf('.') + 1)..];
+        if (!name.Contains('.', StringComparison.Ordinal) && handleNames.Contains(name))
+        {
+            return ScriptType.ForHandle(name);
+        }
+
         if (found is null && !name.Contains('.', StringComparison.Ordinal))
         {
-            if (handleNames.Contains(name))
-            {
-                return ScriptType.ForHandle(name);
-            }
-
             if (registry.FindEnumeration(name) is EnumerationType builtinEnumeration)
             {
                 return ScriptType.ForEnumeration(builtinEnumeration);

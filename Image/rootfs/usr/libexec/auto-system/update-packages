@@ -1,8 +1,9 @@
 #!/bin/bash
 # Installs package updates by itself (auto-system-updates.timer): nothing is shown and nothing waits for anyone.
 # It installs what the configured apt sources offer without removing packages to make room, keeps configuration files
-# that were changed here and never restarts the computer, so a new kernel runs from the next start. A newer Auto System
-# is only fetched here, from the address in /etc/auto-system/releases, and installed at the next start.
+# that were changed here, updates the Flatpak programs and never restarts the computer, so a new kernel runs from the
+# next start. A newer Auto System is only fetched here, from the address in /etc/auto-system/releases, and installed at
+# the next start.
 # AUTOSYS_UPDATE_ROOT prefixes the files it reads and writes; AUTOSYS_SNAPSHOT and AUTOSYS_UPDATE_COMMAND replace the
 # snapshot script and auto-system-update (tests).
 set -u
@@ -119,8 +120,16 @@ fetch_release() {
   return $staged
 }
 
+# Programs from Flathub update along; being offline or a failed one never fails the run.
+update_flatpaks() {
+  command -v flatpak > /dev/null || return 0
+  flatpak update --noninteractive -y 9>&- || log "the Flatpak programs could not be updated"
+  flatpak uninstall --unused --noninteractive -y 9>&- || true
+}
+
 result=0
 upgrade_packages || result=1
+update_flatpaks
 # A release installs nothing now, so graphics-guard does not have to wait for its download.
 exec 9>&-
 fetch_release || result=1

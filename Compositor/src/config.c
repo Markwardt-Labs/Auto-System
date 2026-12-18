@@ -55,6 +55,7 @@ void config_defaults(struct config *c) {
 	c->wallpaper_interval_s = 600;
 	c->thumb_interval_ms = 500;
 	c->overview_thumb_interval_ms = 150;
+	c->idle_timeout_s = 900;
 }
 
 struct output_conf *config_output(struct config *c, const char *name) {
@@ -176,6 +177,8 @@ bool config_load(struct config *c, const char *path) {
 			c->thumb_interval_ms = atoi(value);
 		} else if (!strcmp(key, "overview_thumb_interval_ms")) {
 			c->overview_thumb_interval_ms = atoi(value);
+		} else if (!strcmp(key, "idle_timeout")) {
+			c->idle_timeout_s = atoi(value);
 		} else if (!strncmp(key, "output.", 7)) {
 			apply_output_key(c, key, value);
 		}

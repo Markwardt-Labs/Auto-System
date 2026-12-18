@@ -16,9 +16,13 @@ A system that no longer starts cannot run that script, so every `take` writes a 
 
 The image is a system that can copy itself: `auto-system-install /dev/<disk> --erase` partitions the disk, makes the subvolumes, copies the running system with the user's files, and makes it bootable with an identity of its own. It refuses the disk it runs from. `auto-system-grow.service` grows the partition and file system at start to fill the disk, for an image written to a larger one.
 
+## The user's files
+
+`/usr/libexec/auto-system/home-snapshot` (`take`, `list`, `ls`, `restore`) keeps read-only snapshots of `@home` in `@home-snapshots`, apart from the system's, because going back to an earlier system must not take the user's files with it and a lost file must not need the whole system to go back. `auto-system-home-snapshot.timer` takes one a day (also after a start that missed one) and the newest 14 are kept; `snapshot take` for an agent's session also takes one, and the agent takes one before it deletes or rewrites many files. Those labelled otherwise are counted apart (newest 20). A restore copies one file or folder out of a saved state, by default next to the current version, so that nothing is lost by restoring; it refuses paths that leave `/home`. Saved states keep deleted files on disk, so nothing is saved when under 2 GB are free.
+
 ## Package updates
 
-`auto-system-updates.timer` runs `/usr/libexec/auto-system/update-packages` after each start and every six hours, so fixes arrive without anyone asking. It installs what the configured apt sources offer, without removing packages to make room for one, keeps changed configuration files, purges old kernels and never restarts the computer: a new kernel runs from the next start. It depends on neither `ctrl`, the shell nor the agent, and its output goes to the journal only.
+`auto-system-updates.timer` runs `/usr/libexec/auto-system/update-packages` after each start and every six hours, so fixes arrive without anyone asking. It installs what the configured apt sources offer, without removing packages to make room for one, keeps changed configuration files, purges old kernels and never restarts the computer: the Flatpak programs update in the same run, and a new kernel runs from the next start. It depends on neither `ctrl`, the shell nor the agent, and its output goes to the journal only.
 
 A background install needs to stay undoable and out of the way:
 

@@ -1,4 +1,4 @@
-/// The machine beyond the compositor: running programs as the apps user, volume, network, battery and power.
+/// The machine beyond the compositor: running programs as the apps user, volume, screen brightness, opening things, network, battery and power.
 
 record SystemStatus
   Network: Text
@@ -31,6 +31,7 @@ function AppEnvironment() -> List<Text>
     "GTK_THEME=Adwaita:dark",
     "ADW_DEBUG_COLOR_SCHEME=prefer-dark",
     "QT_STYLE_OVERRIDE=Fusion",
+    "XDG_DATA_DIRS=/usr/local/share:/usr/share:/var/lib/flatpak/exports/share",
     "GNOME_ACCESSIBILITY=1",
     "QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1"]
   constant wayland = Environment.Get("WAYLAND_DISPLAY")
@@ -100,6 +101,39 @@ function VolumeChange(action: Text, amount: Integer, sink: Text) -> List<Text>
   if percent == null
     throw "The volume action must be get, a number from 0 to 100, up, down, mute, unmute or toggle."
   return ["set-volume", "-l", "1.0", sink, "{Math.Clamp(percent, 0, 100)}%"]
+
+/// Reads or changes the brightness of the screen's backlight and describes the result. The action is get, up, down or a number from 0 to 100.
+function Brightness(action: Text? = null, amount: Integer = 10) -> Text
+  if action != null && action != "get"
+    constant change = BrightnessChange(action, amount)
+    constant changed = Process.Run(["sudo", "-n", "brightnessctl", "--quiet", "set", change])
+    if !changed.Success
+      throw if changed.ErrorOutput.Trim() == "" then "There is no screen backlight on this computer." else changed.ErrorOutput.Trim()
+  constant status = Process.Run(
+    ["sudo", "-n", "brightnessctl", "--machine-readable", "--class=backlight", "info"])
+  constant fields = status.Output.Trim().Split(",")
+  if !status.Success || fields.Length < 4
+    throw "There is no screen backlight on this computer; a monitor's brightness is set on the monitor."
+  return fields[3]
+
+function BrightnessChange(action: Text, amount: Integer) -> Text
+  if action == "up"
+    return "{amount}%+"
+  if action == "down"
+    return "{amount}%-"
+  constant percent = action.ToInteger(null)
+  if percent == null
+    throw "The brightness action must be get, a number from 0 to 100, up or down."
+  return "{Math.Clamp(percent, 1, 100)}%"
+
+/// Opens a file or an address in the program the system uses for it, as the apps user.
+function Open(target: Text) -> Text
+  constant address = RegularExpression.Find(r"^[a-zA-Z][a-zA-Z0-9+.-]*:", target) != null
+  constant opened = if address then target else Path.Absolute(target)
+  if !address && !FileSystem.IsFile(opened) && !FileSystem.IsDirectory(opened)
+    throw "{opened} does not exist."
+  StartApp("xdg-open", [opened])
+  return opened
 
 function ReadVolume() -> Map?
   constant result = RunApp("wpctl", ["get-volume", "@DEFAULT_AUDIO_SINK@"])

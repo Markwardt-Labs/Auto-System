@@ -18,7 +18,7 @@ string[] depends =
 [
     "systemd", "systemd-sysv", "dbus", "dbus-user-session", "libpam-systemd", "sudo", "login", "passwd", "adduser", "util-linux", "mount", "procps", "kmod",
     "initramfs-tools", "grub-common", "grub2-common", "grub-efi-amd64-bin", "e2fsprogs", "dosfstools", "btrfs-progs", "cloud-guest-utils", "gdisk", "rsync", "diffutils", "parted",
-    "network-manager", "polkitd", "wpasupplicant", "curl", "unzip", "tmux", "nano", "pciutils", "usbutils", "plymouth", "kbd", "foot", "iproute2",
+    "network-manager", "polkitd", "wpasupplicant", "curl", "unzip", "tmux", "nano", "pciutils", "usbutils", "systemd-timesyncd", "brightnessctl", "xdg-utils", "plymouth", "kbd", "foot", "iproute2",
     "xwayland", "libwlroots-0.18", "libseat1", "libinput10", "libxkbcommon0", "xkb-data", "libgbm1", "libegl1", "libgles2", "libgl1-mesa-dri", "libvulkan1", "mesa-vulkan-drivers", "libdrm2",
     "libcairo2", "libpango-1.0-0", "libpangocairo-1.0-0", "libjson-c5", "libpixman-1-0", "libwayland-server0", "libwayland-client0", "libwayland-cursor0", "libwayland-egl1", "libglib2.0-0t64",
     "fonts-dejavu-core", "adwaita-icon-theme", "libfontconfig1", "libfreetype6", "libicu76", "libssl3t64", "libstdc++6", "libgomp1", "zlib1g",

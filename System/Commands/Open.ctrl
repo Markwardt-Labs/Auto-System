@@ -1,0 +1,15 @@
+#!/usr/bin/env -S ctrl --runtime auto-tools --daemon
+
+import "../Lib/Command" as Command
+import "../Lib/Machine" as Machine
+
+application
+  Name: "auto-open"
+  Description: "Opens a file, folder or web address in the program meant for it"
+
+/// Opens a file, a folder or an address (https:, mailto: and the like) in the program that the system uses for it, such as the PDF viewer, the media player or the browser.
+///
+/// auto-open <file, folder or address>
+/// target: what to open
+function Main(target: Text) -> ExitCode
+  return Command.Guard("auto-open", () => Print("Opening {Machine.Open(target)}"))

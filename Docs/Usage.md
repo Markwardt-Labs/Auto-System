@@ -14,6 +14,10 @@ The agent keeps a `context` folder (in the data directory, `/var/lib/auto-system
 
 Hold Super and speak to fill the query box, then correct it and press Enter (the first time downloads the speech model). The buttons of the query box and the chat attach a picture of the window in front, a region you drag, the marked text or a file. While an agent works elsewhere a small box in the corner says what it is doing, with Stop and a reply field.
 
+## Everyday things
+
+Documents, pictures, video, text and archives open in a viewer made for them (PDFs in Evince, pictures in Loupe, video and audio in mpv, text in Mousepad, archives in File Roller; ask the agent for an office suite). USB drives of any common format mount from the file manager, network printers appear by themselves and the agent can add others, and programs that Debian lacks come from Flathub. The first run asks once where you are (time zone) and which keyboard you use. Your own files are saved every day as well as before the agent starts large work, so ask the agent to bring back a file you deleted or overwrote: it appears next to the current one.
+
 ## Later, undo and phone
 
 Ask for something "every morning" or "when a drive is plugged in" and the agent arranges it; the Configuration page lists and removes these. The system is saved before large work: the Configuration page shows what changed since and goes back, as do `/undo` in Rescue and the undo entry of the boot menu when the computer no longer starts. Your files are never rolled back. Phone access is turned on there too: pair with the shown code at the shown address on the same network.
@@ -57,6 +61,8 @@ auto-mode overview
 auto-lock
 auto-notify "Done" "The build finished"
 auto-volume up | auto-volume 40 | auto-volume mute
+auto-brightness up | auto-brightness 60   # a laptop screen
+auto-open ~/Documents/report.pdf          # a file, folder or web address in the program for it
 auto-wifi | auto-wifi connect <ssid> [password]
 auto-power suspend                        # or poweroff, reboot
 auto-status                               # network, volume and battery
@@ -68,4 +74,4 @@ The first call starts a `ctrl` runtime named `auto-tools` that stays running and
 
 ## Configuration
 
-`/etc/auto-system/compositor.conf` (`key = value`) sets the shell and rescue commands, the primary output, per-output mode, position and scale, the keyboard layout, the background colour, the title bar height whether new windows open maximized and which other user (`x11_allow_user`) may use XWayland. `/etc/auto-system/compositor.env` can set wlroots variables such as `WLR_DRM_DEVICES` for a machine with two GPUs. Both are written by the agent during setup and editable by hand.
+`/etc/auto-system/compositor.conf` (`key = value`) sets the idle timeout (`idle_timeout`, seconds, 900 by default: the monitors turn off and the screen locks when a password is set), the shell and rescue commands, the primary output, per-output mode, position and scale, the keyboard layout, the background colour, the title bar height whether new windows open maximized and which other user (`x11_allow_user`) may use XWayland. `/etc/auto-system/compositor.env` can set wlroots variables such as `WLR_DRM_DEVICES` for a machine with two GPUs. Both are written by the agent during setup and editable by hand.

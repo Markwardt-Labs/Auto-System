@@ -239,6 +239,7 @@ static json_object *handle_command(struct server *s, struct ipc_client *client, 
 		return ok();
 	}
 	if (!strcmp(cmd, "notify")) {
+		idle_activity(s);
 		const char *title = get_str(req, "title");
 		const char *body = get_str(req, "body");
 		int64_t timeout = 5000;

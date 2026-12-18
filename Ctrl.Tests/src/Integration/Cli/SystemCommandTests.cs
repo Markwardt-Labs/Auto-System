@@ -43,7 +43,8 @@ public sealed class SystemCommandTests : IAsyncLifetime
         File.CreateSymbolicLink(Path.Combine(Bin, "ctrl"), CliBinaryTests.FindBinary());
 
         // Only these are on the PATH, so no test can reach the real tools of the machine.
-        Tool("sudo", "echo \"sudo $*\" >> \"$CALLS\"");
+        Tool("sudo", "echo \"sudo $*\" >> \"$CALLS\"\ncase \"$*\" in\n  *brightnessctl*info*) echo intel_backlight,backlight,500,50%,1000 ;;\nesac");
+        Tool("xdg-open", "echo \"xdg-open $*\" >> \"$CALLS\"");
         Tool("id", "exit 1");
         Tool("wpctl", "echo \"wpctl $*\" >> \"$CALLS\"\necho \"Volume: 0.40\"");
         Tool("nmcli", "echo \"nmcli $*\" >> \"$CALLS\"\ncase \"$*\" in\n  *general*) echo connected:full ;;\n  *list*) echo '*:Home:80:WPA2'; echo ':Cafe:40:' ;;\nesac");
@@ -123,7 +124,7 @@ public sealed class SystemCommandTests : IAsyncLifetime
     [Fact]
     public async Task EveryCommandHasTheSameFirstLineAndExplainsItself()
     {
-        Assert.Equal(13, commands.Length);
+        Assert.Equal(15, commands.Length);
         foreach (string command in commands)
         {
             Assert.Equal(firstLine, File.ReadLines(command).First());
@@ -234,6 +235,30 @@ public sealed class SystemCommandTests : IAsyncLifetime
         await Succeed("auto-volume", "down", "10");
         Assert.Contains("wpctl set-volume @DEFAULT_AUDIO_SINK@ 10%-", Called());
         Assert.StartsWith("network\tonline Home 80%\nvolume\t40%\nbattery\t", await Succeed("auto-status"));
+    }
+
+    [Fact]
+    public async Task BrightnessUsesTheBacklightTool()
+    {
+        Assert.Equal("50%\n", await Succeed("auto-brightness"));
+        await Succeed("auto-brightness", "up");
+        Assert.Contains("sudo -n brightnessctl --quiet set 10%+", Called());
+        await Succeed("auto-brightness", "30");
+        Assert.Contains("sudo -n brightnessctl --quiet set 30%", Called());
+        await Succeed("auto-brightness", "0");
+        Assert.Contains("sudo -n brightnessctl --quiet set 1%", Called());
+        Assert.Equal(1, (await Run("auto-brightness", "bright")).Exit);
+    }
+
+    [Fact]
+    public async Task OpenHandsAFileOrAnAddressToTheSystemsProgram()
+    {
+        File.WriteAllText(folder.Combine("work", "report.pdf"), "pdf");
+        Assert.Equal($"Opening {folder.Combine("work", "report.pdf")}\n", await Succeed("auto-open", "report.pdf"));
+        await Succeed("auto-open", "https://example.org/page");
+        Assert.Equal(folder.Combine("work", "report.pdf"), Called().Split('\n').First(line => line.StartsWith("xdg-open", StringComparison.Ordinal))["xdg-open ".Length..]);
+        Assert.Contains("xdg-open https://example.org/page", Called(), StringComparison.Ordinal);
+        Assert.Equal(1, (await Run("auto-open", "missing.pdf")).Exit);
     }
 
     [Fact]

@@ -1,0 +1,58 @@
+namespace Markwardt.AutoSystem.Tests;
+
+/// <summary>An idle computer turns its monitors off and any input turns them on again.</summary>
+[Trait("Category", "Slow")]
+public sealed class CompositorIdleTests
+{
+    private static async Task<bool> Enabled(CompositorHarness harness)
+        => (await harness.Client.ListOutputs()).All(output => output.Enabled);
+
+    private static async Task Until(Func<Task<bool>> condition)
+    {
+        DateTime deadline = DateTime.UtcNow.AddSeconds(15);
+        while (!await condition())
+        {
+            Assert.True(DateTime.UtcNow < deadline, "The condition did not hold in time.");
+            await Task.Delay(100);
+        }
+    }
+
+    [CompositorFact]
+    public async Task TheMonitorsGoOffAfterTheTimeoutAndComeBackOnInput()
+    {
+        await using CompositorHarness harness = new();
+        await harness.Start("1280x720", "idle_timeout = 2");
+        Assert.True(await Enabled(harness));
+
+        await Until(async () => !await Enabled(harness));
+        await harness.Client.InjectMotion(100, 100);
+
+        Assert.True(await Enabled(harness));
+        await Task.Delay(TimeSpan.FromSeconds(1));
+        Assert.True(await Enabled(harness));
+        await Until(async () => !await Enabled(harness));
+    }
+
+    [CompositorFact]
+    public async Task ATimeoutOfZeroKeepsTheMonitorsOn()
+    {
+        await using CompositorHarness harness = new();
+        await harness.Start("1280x720", "idle_timeout = 0");
+
+        await Task.Delay(TimeSpan.FromSeconds(3));
+
+        Assert.True(await Enabled(harness));
+    }
+
+    [CompositorFact]
+    public async Task AMonitorThatIsOffIsWokenByANotification()
+    {
+        await using CompositorHarness harness = new();
+        await harness.Start("1280x720", "idle_timeout = 2");
+        await Until(async () => !await Enabled(harness));
+
+        await harness.Client.Notify("Done", "The task finished");
+
+        Assert.True(await Enabled(harness));
+    }
+}

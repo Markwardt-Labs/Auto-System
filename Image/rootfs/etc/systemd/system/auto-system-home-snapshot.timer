@@ -1,0 +1,11 @@
+[Unit]
+Description=Save the user's files every day
+
+[Timer]
+OnBootSec=20min
+OnCalendar=daily
+Persistent=true
+RandomizedDelaySec=30min
+
+[Install]
+WantedBy=timers.target

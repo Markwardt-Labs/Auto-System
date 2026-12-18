@@ -14,6 +14,7 @@ public sealed record OutputInfo
             Scale = json["scale"]?.GetValue<double>() ?? 1.0,
             Primary = json["primary"]?.GetValue<bool>() ?? false,
             Refresh = json["refresh"]?.GetValue<int>() ?? 0,
+            Enabled = json["enabled"]?.GetValue<bool>() ?? true,
             Modes = [.. (json["modes"]?.AsArray() ?? []).Select(n => n!.GetValue<string>())],
             Wallpaper = json["wallpaper"]?.GetValue<string>() ?? string.Empty,
             Wallpapers = [.. (json["wallpapers"]?.AsArray() ?? []).Select(n => n!.GetValue<string>())],
@@ -43,6 +44,9 @@ public sealed record OutputInfo
 
     /// <summary>Gets the refresh rate in millihertz, or 0 when unknown.</summary>
     public int Refresh { get; init; }
+
+    /// <summary>Gets a value indicating whether the monitor is on; an idle computer turns its monitors off until the next input.</summary>
+    public bool Enabled { get; init; } = true;
 
     /// <summary>Gets the modes the monitor offers, each as width x height @ hertz, such as 1920x1080@60.00.</summary>
     public IReadOnlyList<string> Modes { get; init; } = [];

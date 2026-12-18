@@ -18,6 +18,8 @@ xkb_layout = us
 
 background = #1e1e1e
 title_height = 28
+# Seconds without input before the monitors turn off (and the screen locks when a password is set); 0 never.
+idle_timeout = 900
 default_maximize = true
 focus_new_windows = true
 xwayland = true

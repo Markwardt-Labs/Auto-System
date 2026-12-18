@@ -1,0 +1,9 @@
+[Unit]
+Description=Save the user's files so that deleted ones can be brought back
+ConditionPathIsMountPoint=/home
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/auto-system/home-snapshot take daily
+Nice=10
+IOSchedulingClass=idle

@@ -93,6 +93,10 @@ case ${1:-} in
 		printf '%s\t%s\t%s\n' "$now" "$session" "$label" > "$store/$id.info"
 		prune
 		boot_entry
+		# The user's files are saved along with the work of an agent; the system is not the only thing it can damage.
+		if [ -n "$session" ] && [ -x /usr/libexec/auto-system/home-snapshot ]; then
+			/usr/libexec/auto-system/home-snapshot take "$label" > /dev/null 2>&1 || true
+		fi
 		describe "$id"
 		;;
 	list)

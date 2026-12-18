@@ -1,0 +1,142 @@
+#!/bin/sh
+# Saved states of the user's files: read-only btrfs snapshots of /home, so that a file that was deleted, overwritten or
+# damaged (by the user, a program or the agent) can be brought back. The system itself is saved by `snapshot`, which
+# leaves /home alone.
+#   home-snapshot take [label]         home-snapshot list         home-snapshot ls <id> [folder]
+#   home-snapshot restore <id> <path> [--replace]
+# A line of take and list is "id<tab>unix time<tab>label". The label "daily" is what the timer uses; it keeps the
+# newest 14 of those (at most one a day) and the newest 20 of every other label. AUTOSYS_HOME_DIR replaces /home (for tests).
+set -eu
+
+home=${AUTOSYS_HOME_DIR:-/home}
+top=${AUTOSYS_HOME_TOP:-/run/auto-system-btrfs-home}
+keep_daily=14
+keep_other=20
+minimum=$((2 * 1024 * 1024))
+
+fail() {
+	echo "$1" >&2
+	exit 1
+}
+
+[ "$(id -u)" = 0 ] || fail "Only root can work with saved states of the files."
+[ "$(findmnt -no FSTYPE "$home")" = btrfs ] || fail "/home is not on btrfs, so there are no saved states of the files."
+device=$(findmnt -no SOURCE "$home" | sed 's/\[.*//')
+
+mkdir -p "$top"
+exec 9> "$top.lock"
+flock 9
+mountpoint -q "$top" || mount -t btrfs -o subvolid=5 "$device" "$top"
+trap 'umount "$top" 2>/dev/null || true' EXIT
+store=$top/@home-snapshots
+[ -d "$store" ] || btrfs subvolume create "$store" > /dev/null
+
+ids() {
+	ls "$store" 2> /dev/null | grep -E '^[0-9]+-[0-9]+$' | sort -t- -k1,1nr -k2,2nr || true
+}
+
+label_of() {
+	cut -f2 "$store/$1.info"
+}
+
+describe() {
+	printf '%s\t%s\n' "$1" "$(cat "$store/$1.info")"
+}
+
+known() {
+	case $1 in
+		*[!0-9-]* | '') fail "There is no saved state '$1'." ;;
+	esac
+	[ -d "$store/$1" ] && [ -f "$store/$1.info" ] || fail "There is no saved state '$1'."
+}
+
+drop() {
+	btrfs subvolume delete "$store/$1" > /dev/null
+	rm -f "$store/$1.info"
+}
+
+prune() {
+	daily=0
+	other=0
+	ids | while read -r id; do
+		[ -f "$store/$id.info" ] || continue
+		if [ "$(label_of "$id")" = daily ]; then
+			daily=$((daily + 1))
+			[ "$daily" -le "$keep_daily" ] || drop "$id"
+		else
+			other=$((other + 1))
+			[ "$other" -le "$keep_other" ] || drop "$id"
+		fi
+	done
+}
+
+# The path as it is inside a saved state: relative to /home, without a way out of it.
+inside() {
+	relative=${1#"$home"/}
+	relative=${relative#/home/}
+	relative=${relative#/}
+	case /$relative/ in
+		*/../*) fail "The path may not leave /home." ;;
+	esac
+	printf '%s' "$relative"
+}
+
+case ${1:-} in
+	take)
+		label=$(printf '%s' "${2:-manual}" | tr '\t\n' '  ' | cut -c1-120)
+		# Saved states keep deleted files alive, so a nearly full disk gets none rather than a full one.
+		free=$(df -Pk "$top" | awk 'NR == 2 { print $4 }')
+		[ "$free" -ge "$minimum" ] || fail "There is too little free space to save the files."
+		now=$(date +%s)
+		if [ "$label" = daily ]; then
+			# The timer also fires after every start; one a day is what the days of history are counted in.
+			for id in $(ids); do
+				[ -f "$store/$id.info" ] && [ "$(label_of "$id")" = daily ] || continue
+				[ $((now - $(cut -f1 "$store/$id.info"))) -ge $((20 * 3600)) ] || exit 0
+				break
+			done
+		fi
+		number=1
+		while [ -e "$store/$now-$number" ]; do
+			number=$((number + 1))
+		done
+		id=$now-$number
+		btrfs subvolume snapshot -r "$home" "$store/$id" > /dev/null
+		printf '%s\t%s\n' "$now" "$label" > "$store/$id.info"
+		prune
+		describe "$id"
+		;;
+	list)
+		ids | while read -r id; do
+			[ -f "$store/$id.info" ] && describe "$id"
+		done
+		;;
+	ls)
+		known "${2:-}"
+		relative=$(inside "${3:-}")
+		ls -la --time-style=long-iso -- "$store/$2/$relative"
+		;;
+	restore)
+		known "${2:-}"
+		[ -n "${3:-}" ] || fail "usage: home-snapshot restore <id> <path> [--replace]"
+		relative=$(inside "$3")
+		source=$store/$2/$relative
+		[ -e "$source" ] || [ -L "$source" ] || fail "There is nothing at /home/$relative in that saved state."
+		target=$home/$relative
+		when=$(date -d "@$(cut -f1 "$store/$2.info")" '+%Y-%m-%d %H.%M')
+		if [ "${4:-}" != --replace ]; then
+			# Next to the original, which may be there in a newer version.
+			target="$target (restored from $when)"
+			[ ! -e "$target" ] || fail "$target already exists."
+		fi
+		mkdir -p "$(dirname "$target")"
+		# Copied beside the target first, so that a failed copy never costs the version that is there.
+		cp -a --reflink=auto -- "$source" "$target.restoring"
+		rm -rf -- "$target"
+		mv -- "$target.restoring" "$target"
+		echo "$target"
+		;;
+	*)
+		fail "usage: home-snapshot take [label] | list | ls <id> [folder] | restore <id> <path> [--replace]"
+		;;
+esac

@@ -109,6 +109,7 @@ struct config {
 	int wallpaper_interval_s;
 	int thumb_interval_ms;
 	int overview_thumb_interval_ms;
+	int idle_timeout_s;
 	struct wl_list outputs;
 };
 
@@ -327,6 +328,12 @@ struct server {
 	bool query_open;
 	char query_output[64];
 
+	struct wl_event_source *idle_timer;
+	struct wlr_idle_inhibit_manager_v1 *idle_inhibit;
+	struct wl_listener new_idle_inhibitor;
+	int idle_inhibitors;
+	bool screens_off;
+
 	struct {
 		bool active;
 		bool by_super;
@@ -403,6 +410,10 @@ struct server {
 
 	bool quitting;
 };
+
+/* idle.c */
+void idle_init(struct server *s);
+void idle_activity(struct server *s);
 
 /* config.c */
 void config_defaults(struct config *c);

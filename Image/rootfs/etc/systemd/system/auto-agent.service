@@ -23,6 +23,7 @@ Environment=AUTOSYS_APPS_USER=apps
 Environment=AUTOSYS_AGENT_SOCKET=/run/auto-agent/agent.sock
 Environment=TERM=linux
 Environment=LANG=C.UTF-8
+Environment=XDG_DATA_DIRS=/usr/local/share:/usr/share:/var/lib/flatpak/exports/share
 Environment=PATH=/home/agent/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 EnvironmentFile=-/etc/auto-system/compositor.env
 ExecStart=/usr/libexec/auto-system/start-agent

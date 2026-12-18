@@ -30,6 +30,7 @@ Environment=TERM=linux
 Environment=AUTOSYS_DATA=/var/lib/auto-system
 Environment=XDG_DATA_HOME=/var/lib/auto-system
 Environment=LANG=C.UTF-8
+Environment=XDG_DATA_DIRS=/usr/local/share:/usr/share:/var/lib/flatpak/exports/share
 Environment=XDG_CURRENT_DESKTOP=AutoSystem
 Environment=AUTOSYS_APPS_USER=apps
 # The sessions of the agents run in the agent service; the shell shows them.

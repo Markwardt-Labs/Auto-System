@@ -1,0 +1,16 @@
+#!/usr/bin/env -S ctrl --runtime auto-tools --daemon
+
+import "../Lib/Command" as Command
+import "../Lib/Machine" as Machine
+
+application
+  Name: "auto-brightness"
+  Description: "Reads or changes the brightness of the screen"
+
+/// Reads or changes the brightness of a laptop screen or other built-in display and prints it.
+///
+/// auto-brightness [get|1-100|up|down] [amount]
+/// action: get, 1 to 100, up or down
+/// amount: how far up or down goes
+function Main(action: Text = "get", amount: Integer = 10) -> ExitCode
+  return Command.Guard("auto-brightness", () => Print(Machine.Brightness(action, amount)))

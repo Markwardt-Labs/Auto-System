@@ -306,6 +306,7 @@ static void place_drag_icon(struct server *s) {
 }
 
 static void process_cursor_motion(struct server *s, uint32_t time) {
+	idle_activity(s);
 	place_drag_icon(s);
 	if (s->locked) {
 		wlr_seat_pointer_clear_focus(s->seat);
@@ -383,6 +384,7 @@ static void snap_at_edge(struct server *s) {
 }
 
 static void handle_button(struct server *s, uint32_t time, uint32_t button, bool pressed) {
+	idle_activity(s);
 	if (s->locked) {
 		/* The seat counts the buttons held, so it still has to hear of one let go. */
 		if (!pressed) {
@@ -475,6 +477,7 @@ static void cursor_button(struct wl_listener *listener, void *data) {
 static void cursor_axis(struct wl_listener *listener, void *data) {
 	struct server *s = wl_container_of(listener, s, cursor_axis);
 	struct wlr_pointer_axis_event *event = data;
+	idle_activity(s);
 	if (s->locked) {
 		return;
 	}
@@ -514,6 +517,7 @@ static void keyboard_handle_key(struct wl_listener *listener, void *data) {
 	struct keyboard *kb = wl_container_of(listener, kb, key);
 	struct server *s = kb->server;
 	struct wlr_keyboard_key_event *event = data;
+	idle_activity(s);
 	uint32_t keycode = event->keycode + 8;
 	const xkb_keysym_t *syms;
 	int nsyms = xkb_state_key_get_syms(kb->wlr_keyboard->xkb_state, keycode, &syms);
@@ -889,6 +893,7 @@ void input_inject_button(struct server *s, uint32_t button, bool pressed) {
 }
 
 void input_inject_axis(struct server *s, double dx, double dy) {
+	idle_activity(s);
 	if (s->locked) {
 		return;
 	}

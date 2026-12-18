@@ -41,6 +41,7 @@ public sealed class FakeMachine : IDisposable
         Command("dpkg-query", "cat \"$FAKE/installed\"");
         Command("findmnt", "cat \"$FAKE/subvolume\" 2>/dev/null || echo /@");
         Command("busctl", "cat \"$FAKE/metered\" 2>/dev/null || echo 'u 4'");
+        Command("flatpak", "echo \"flatpak $*\" >> \"$FAKE/calls\"");
         Command("snapshot", "echo \"snapshot $*\" >> \"$FAKE/calls\"");
         Command("curl", """
             out=

@@ -332,6 +332,7 @@ json_object *outputs_to_json(struct server *s) {
 		json_object_object_add(j, "scale", json_object_new_double(o->wlr_output->scale));
 		json_object_object_add(j, "primary", json_object_new_boolean(o == primary));
 		json_object_object_add(j, "refresh", json_object_new_int(o->wlr_output->refresh));
+		json_object_object_add(j, "enabled", json_object_new_boolean(o->wlr_output->enabled));
 		json_object *modes = json_object_new_array();
 		struct wlr_output_mode *mode;
 		wl_list_for_each(mode, &o->wlr_output->modes, link) {
