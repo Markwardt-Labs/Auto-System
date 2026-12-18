@@ -38,6 +38,8 @@ state queries: Map = Map()
 state tab = 0
 state queryDraft = ""
 state apps: List<Launcher.App> = []
+// The drives that were already plugged in, so that each one is mounted and announced once.
+state knownDrives: List<Text> = []
 state queryAttachments: List<Attach.Attachment> = []
 // The application window the user was last in, which is what the query box attaches.
 state lastFocused = 0
@@ -221,6 +223,29 @@ timer Sampler every 2Seconds
 timer StatusSampler every 15Seconds => SampleStatus()
 
 timer ProgramLister every 5Minutes => LoadPrograms()
+
+timer DriveWatcher every 4Seconds => WatchDrives()
+
+function WatchDrives()
+  if !setupDone
+    return
+  try
+    constant drives = Machine.Drives()
+    for drive in drives.Where(drive => !knownDrives.Contains(drive.Device))
+      knownDrives.Add(drive.Device)
+      AnnounceDrive(drive)
+    knownDrives = knownDrives.Where(device => drives.Any(drive => drive.Device == device))
+  catch failure
+    Log.Warning("The drives cannot be watched: {failure.Message}")
+
+function AnnounceDrive(drive: Machine.Drive)
+  try
+    Machine.MountDrive(drive)
+    Auto.Notify(
+      "{drive.Name} is ready",
+      "{drive.Size}. Open it in Files, and type eject before you unplug it.")
+  catch failure
+    Auto.Notify("{drive.Name} could not be opened", failure.Message)
 
 timer ActivitySampler every 2Seconds => SampleActivity()
 

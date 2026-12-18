@@ -246,6 +246,8 @@ function Suggest(text: Text) -> List<Quick>
   if light != null
     return [
       Quick(Label: "Brightness {light.Groups[0]}", Kind: "brightness", Argument: light.Groups[0])]
+  if lowered == "eject"
+    return [Quick(Label: "Eject USB drives", Kind: "eject")]
   if lowered == "lock"
     return [Quick(Label: "Lock the screen", Kind: "lock")]
   constant timer = RegularExpression.Find(
@@ -286,6 +288,7 @@ function Run(quick: Quick) -> Text
     "power" =>
       Machine.Power(quick.Argument)
       ""
+    "eject" => Eject()
     "open" =>
       Machine.Open(quick.Argument)
       "Opening"
@@ -298,6 +301,13 @@ function Run(quick: Quick) -> Text
       Desktop.Clipboard.Write(quick.Argument)
       "Copied {quick.Argument}"
     _ => throw "Unknown action {quick.Kind}."
+
+/// Unmounts the plugged-in drives and says which are safe to unplug.
+function Eject() -> Text
+  constant names = Machine.EjectDrives()
+  if names.Length == 0
+    return "No drive is mounted"
+  "Safe to unplug: {names.Join(", ")}"
 
 /// Adds a line with the time to Notes.md in the Documents of the apps user, where the user finds it with any program.
 function SaveNote(note: Text) -> Text
@@ -437,3 +447,10 @@ test OpensAnAddressAsTheAppsUser
   Automation.Stub(Machine.Open, target => "")
   AssertEqual("Opening", Run(Quick(Label: "x", Kind: "open", Argument: "https://example.com")))
   AssertEqual("https://example.com", Automation.CallsTo(Machine.Open).Last().First())
+
+test EjectsThroughTheMachine
+  AssertEqual("eject", Suggest(" Eject ").First().Kind)
+  Automation.Stub(Machine.EjectDrives, () => ["PHOTOS", "USB drive"])
+  AssertEqual("Safe to unplug: PHOTOS, USB drive", Eject())
+  Automation.Stub(Machine.EjectDrives, () => [])
+  AssertEqual("No drive is mounted", Eject())

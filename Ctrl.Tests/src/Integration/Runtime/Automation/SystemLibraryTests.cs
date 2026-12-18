@@ -16,6 +16,7 @@ public sealed class SystemLibraryTests : IAsyncLifetime
     [InlineData("Tmux")]
     [InlineData("Launcher")]
     [InlineData("Quick")]
+    [InlineData("Machine")]
     public async Task ALibraryPassesItsOwnTests(string library)
     {
         string file = Path.Combine(Path.GetDirectoryName(UiHarness.Examples())!, "System", "Lib", $"{library}.ctrl");

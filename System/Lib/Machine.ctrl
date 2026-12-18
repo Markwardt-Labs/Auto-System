@@ -9,6 +9,14 @@ record SystemStatus
   BatteryPercent: Integer?
   IsCharging: Condition
 
+/// A plugged-in drive with a file system, such as a USB stick: its device, the name to show, its size and where it is mounted (empty when it is not).
+record Drive
+  Device: Text key
+  Name: Text
+  Size: Text
+  Mount: Text
+  Parent: Text
+
 record WifiNetwork
   Ssid: Text
   Signal: Integer
@@ -189,6 +197,70 @@ function ConnectWifi(ssid: Text, password: Text? = null) -> Condition
     command.Add(password)
   return Process.Run(command).Success
 
+/// The drives in the lsblk JSON that can be unplugged and hold a file system, not those the system itself uses.
+function ParseDrives(json: Text) -> List<Drive>
+  constant found: List<Drive> = []
+  for row in Json.Parse(json).Get("blockdevices", [])
+    constant kind = row.Get("type", "")
+    constant filesystem = row.Get("fstype") ?? ""
+    constant mount = row.Get("mountpoint") ?? ""
+    constant removable = ToText(row.Get("hotplug", false)) in ["true", "1"]
+      || ToText(row.Get("rm", false)) in ["true", "1"]
+    if (kind == "part" || kind == "disk")
+      && removable
+      && filesystem != ""
+      && filesystem != "swap"
+      && !filesystem.EndsWith("_member")
+      && !filesystem.StartsWith("crypto")
+      && (mount == "" || mount.StartsWith("/run/media"))
+      constant device = row.Get("path", "")
+      constant label = row.Get("label") ?? ""
+      found.Add(Drive(
+        Device: device,
+        Name: if label == "" then "USB drive" else label,
+        Size: row.Get("size") ?? "",
+        Mount: mount,
+        Parent: row.Get("pkname") ?? device))
+  found
+
+/// The drives that are plugged in now.
+function Drives() -> List<Drive>
+  constant result = Process.Run(
+    [
+      "lsblk",
+      "--json",
+      "--list",
+      "--output",
+      "PATH,LABEL,SIZE,FSTYPE,MOUNTPOINT,TYPE,RM,HOTPLUG,PKNAME"])
+  if !result.Success
+    return []
+  ParseDrives(result.Output)
+
+/// Mounts a drive for the apps user, so that the file manager shows it, and returns where.
+function MountDrive(drive: Drive) -> Text
+  if drive.Mount != ""
+    return drive.Mount
+  constant result = RunApp("udisksctl", ["mount", "--no-user-interaction", "-b", drive.Device])
+  constant found = RegularExpression.Find(r"at (.+?)\.?\s*$", result.Output)
+  if !result.Success || found == null
+    throw if result.ErrorOutput.Trim() == "" then "{drive.Name} could not be mounted." else result.ErrorOutput.Trim()
+  found.Groups[0]
+
+/// Unmounts every mounted drive and powers off its disk where it can, and returns the names that are safe to unplug.
+function EjectDrives() -> List<Text>
+  constant ejected: List<Text> = []
+  for drive in Drives().Where(drive => drive.Mount != "")
+    constant unmounted = RunApp(
+      "udisksctl",
+      ["unmount", "--no-user-interaction", "-b", drive.Device])
+    if !unmounted.Success
+      throw "{drive.Name} is in use: {unmounted.ErrorOutput.Trim()}"
+    RunApp(
+      "udisksctl",
+      ["power-off", "--no-user-interaction", "-b", "/dev/{drive.Parent.Split("/").Last()}"])
+    ejected.Add(drive.Name)
+  ejected
+
 /// Turns the Wi-Fi or Bluetooth radio, or all of them (airplane), on or off.
 function Radio(device: Text, enabled: Condition)
   constant setting = if enabled then "on" else "off"
@@ -231,3 +303,38 @@ function Status() -> SystemStatus
     IsMuted: volume?.Get("muted", false) ?? false,
     BatteryPercent: if battery == null then null else Math.Round(battery.Level * 100),
     IsCharging: battery?.IsCharging ?? false)
+
+test FindsOnlyDrivesThatCanBeUnplugged
+  constant json = r"""
+  {"blockdevices":[
+  {"path":"/dev/sda1","label":null,"size":"500G","fstype":"btrfs","mountpoint":"/","type":"part","rm":false,"hotplug":false,"pkname":"sda"},
+  {"path":"/dev/sdb1","label":"PHOTOS","size":"29.8G","fstype":"exfat","mountpoint":null,"type":"part","rm":true,"hotplug":true,"pkname":"sdb"},
+  {"path":"/dev/sdc","label":null,"size":"8G","fstype":"vfat","mountpoint":"/run/media/apps/X","type":"disk","rm":"1","hotplug":"1","pkname":null},
+  {"path":"/dev/sdd1","label":null,"size":"1G","fstype":"swap","mountpoint":null,"type":"part","rm":true,"hotplug":true,"pkname":"sdd"},
+  {"path":"/dev/loop0","label":null,"size":"4K","fstype":"squashfs","mountpoint":"/snap/x","type":"loop","rm":false,"hotplug":false,"pkname":null}
+  ]}
+  """
+  constant drives = ParseDrives(json)
+  AssertEqual(["/dev/sdb1", "/dev/sdc"], drives.Select(_.Device))
+  AssertEqual(["PHOTOS", "USB drive"], drives.Select(_.Name))
+  AssertEqual(["", "/run/media/apps/X"], drives.Select(_.Mount))
+  AssertEqual("sdb", drives.First().Parent)
+
+test MountsADriveAsTheAppsUserAndSaysWhere
+  Automation.Stub(RunApp, (program, arguments) => ProcessResult(
+    Success: true,
+    ExitCode: 0,
+    Output: "Mounted /dev/sdb1 at /run/media/apps/PHOTOS.\n",
+    ErrorOutput: "",
+    Signal: null,
+    Duration: 0Milliseconds))
+  constant drive = Drive(Device: "/dev/sdb1", Name: "PHOTOS", Size: "1G", Mount: "", Parent: "sdb")
+  AssertEqual("/run/media/apps/PHOTOS", MountDrive(drive))
+  AssertEqual("udisksctl", Automation.CallsTo(RunApp).Last().First())
+  AssertEqual("/run/media/apps/X", MountDrive(
+      Drive(
+        Device: "/dev/sdc",
+        Name: "X",
+        Size: "1G",
+        Mount: "/run/media/apps/X",
+        Parent: "sdc")))
