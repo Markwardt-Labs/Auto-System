@@ -17,6 +17,7 @@ public sealed class SystemLibraryTests : IAsyncLifetime
     [InlineData("Launcher")]
     [InlineData("Quick")]
     [InlineData("Machine")]
+    [InlineData("Finder")]
     public async Task ALibraryPassesItsOwnTests(string library)
     {
         string file = Path.Combine(Path.GetDirectoryName(UiHarness.Examples())!, "System", "Lib", $"{library}.ctrl");

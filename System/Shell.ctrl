@@ -7,6 +7,7 @@ import "Lib/Attach" as Attach
 import "Lib/Speech" as Speech
 import "Lib/Launcher" as Launcher
 import "Lib/Quick" as Quick
+import "Lib/Finder" as Finder
 import "Pages/Activity" as Activity
 import "Pages/Overview" as Pages
 import "Pages/BootLog" as Logs
@@ -40,6 +41,8 @@ state queryDraft = ""
 state apps: List<Launcher.App> = []
 // The drives that were already plugged in, so that each one is mounted and announced once.
 state knownDrives: List<Text> = []
+// The files the query box offers for "recent" and "find ...".
+state foundFiles: List<Text> = []
 state queryAttachments: List<Attach.Attachment> = []
 // The application window the user was last in, which is what the query box attaches.
 state lastFocused = 0
@@ -346,6 +349,28 @@ function StartProgram(program: Launcher.App)
   catch failure
     Auto.Notify("{program.Name} did not start", failure.Message)
 
+function LookForFiles(draft: Text)
+  if !Finder.Wanted(draft)
+    foundFiles = []
+    return
+  Time.Sleep(350Milliseconds)
+  if queryDraft != draft
+    return
+  try
+    constant files = Finder.Look(draft)
+    if queryDraft == draft
+      foundFiles = files
+  catch failure
+    Log.Warning("Files cannot be listed: {failure.Message}")
+
+function OpenFile(path: Text)
+  try
+    Machine.StartApp("xdg-open", [path])
+    queryDraft = ""
+    Auto.CloseQuery()
+  catch failure
+    Auto.Notify("{Path.FileName(path)} did not open", failure.Message)
+
 function LoadPrograms()
   try
     apps = Launcher.Installed()
@@ -418,6 +443,10 @@ window Query(output: Text) hidden
     constant attached = queryAttachments.Length
     QueryInput.Focus()
 
+  effect
+    constant draft = queryDraft
+    Task.Start(LookForFiles, draft)
+
   Row
     Grow: 1
     Padding: 12
@@ -434,6 +463,11 @@ window Query(output: Text) hidden
       Button quick.Label => RunQuick(quick)
         Variant: .Primary
         Tooltip: "Do this without asking the agent"
+    for file in foundFiles
+      constant fileName = Finder.Label(file)
+      Button fileName => OpenFile(file)
+        Variant: .Flat
+        Tooltip: file
     for program in Launcher.Matches(apps, queryDraft)
       Button program.Name => StartProgram(program)
         Variant: .Flat

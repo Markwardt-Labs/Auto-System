@@ -1,0 +1,62 @@
+/// Finding the user's files from the query box without asking the agent: `recent` lists what changed last, `find words` what has all the words in its path.
+
+import "Attach" as Attach
+
+/// How many files the query box shows.
+function Limit() -> Integer
+  3
+
+/// The words of a find request, or null when the text is not one. Two letters are needed.
+function Words(text: Text) -> List<Text>?
+  constant found = RegularExpression.Find(r"^find\s+(\S.*)$", text.Trim().ToLowerCase())
+  if found == null
+    return null
+  constant words = found.Groups[0].Split()
+  if words.Join("").Length < 2
+    return null
+  words
+
+/// The files for the text typed: the most recently changed ones, or those with every word in their path, newest first.
+function Look(text: Text) -> List<Text>
+  if text.Trim().ToLowerCase() == "recent"
+    return Attach.RecentFiles("", Limit())
+  constant words = Words(text)
+  if words == null
+    return []
+  Attach.RecentFiles(words.First(), 500)
+    .Where(path => words.All(word => path.ToLowerCase().Contains(word)))
+    .Take(Limit())
+
+/// Whether the text asks for files, so that nothing is searched for other text.
+function Wanted(text: Text) -> Condition
+  text.Trim().ToLowerCase() == "recent" || Words(text) != null
+
+/// A file as a button shows it: its name, cut short when it is long.
+function Label(path: Text) -> Text
+  constant name = Path.FileName(path)
+  if name.Length > 22 then name[0..20] + "..." else name
+
+test OnlyFindRequestsAreSearches
+  AssertEqual(["tax", "2025"], Words("Find tax 2025"))
+  AssertEqual(null, Words("find"))
+  AssertEqual(null, Words("find a"))
+  AssertEqual(null, Words("finding nemo"))
+  AssertEqual(null, Words("how do I find taxes"))
+
+test KnowsWhatAsksForFiles
+  Assert(Wanted("recent"), "recent asks for files")
+  Assert(Wanted("find tax"), "find asks for files")
+  Assert(!Wanted("open the door"), "other text does not")
+
+test ListsTheRecentFilesAndTheOnesWithEveryWord
+  Automation.Stub(
+    Attach.RecentFiles,
+    (filter, limit) => [
+      "/home/apps/Documents/Taxes 2025.pdf",
+      "/home/apps/Documents/taxes 2024.pdf",
+      "/home/apps/Pictures/tax-photo.png"])
+  AssertEqual(3, Look("recent").Length)
+  AssertEqual("a-very-long-document...", Label("/x/a-very-long-document-name.pdf"))
+  AssertEqual(["/home/apps/Documents/Taxes 2025.pdf"], Look("find tax 2025"))
+  AssertEqual(["Taxes 2025.pdf"], Look("find tax 2025").Select(Label))
+  AssertEqual([], Look("hello"))
