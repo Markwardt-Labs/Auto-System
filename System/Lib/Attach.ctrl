@@ -39,8 +39,8 @@ function WindowPicture(window: Auto.WindowInfo) -> Attachment
     Label: "Window: {Short(if window.Title == "" then window.AppId else window.Title)}",
     Note: "{path} is a picture of the window the user pointed at: id {window.Id}, {window.AppId} \"{window.Title}\".")
 
-/// Lets the user drag a rectangle over the screen and returns a picture of it, or null when they gave up. The applications are shown while they do.
-function AreaPicture() -> Attachment?
+/// Lets the user drag a rectangle over the screen and returns where it is (output, x, y, width, height), or null when they gave up. The applications are shown while they do.
+function SelectArea() -> Map?
   constant before = Auto.GetMode()
   if before != "app"
     Auto.SetMode("app")
@@ -52,23 +52,30 @@ function AreaPicture() -> Attachment?
         continue
       if event.Get("cancelled", false)
         return null
-      constant path = NewPath("area.png")
-      Compositor.Call("screenshot", Map(
-        path: path,
-        output: event.output,
-        x: event.x,
-        y: event.y,
-        width: event.width,
-        height: event.height))
-      return Attachment(
-        Path: path,
-        Label: "Area of the screen",
-        Note: "{path} is a picture of the area the user marked on monitor {event.output}: {event.width}x{event.height} at {event.x},{event.y}.")
+      return event
     return null
   finally
     events.Close()
     if before != "app"
       Auto.SetMode(before)
+
+/// Lets the user drag a rectangle over the screen and returns a picture of it, or null when they gave up.
+function AreaPicture() -> Attachment?
+  constant event = SelectArea()
+  if event == null
+    return null
+  constant path = NewPath("area.png")
+  Compositor.Call("screenshot", Map(
+    path: path,
+    output: event.output,
+    x: event.x,
+    y: event.y,
+    width: event.width,
+    height: event.height))
+  Attachment(
+    Path: path,
+    Label: "Area of the screen",
+    Note: "{path} is a picture of the area the user marked on monitor {event.output}: {event.width}x{event.height} at {event.x},{event.y}.")
 
 /// The text the user has selected, or null when nothing is selected.
 function SelectedText() -> Attachment?

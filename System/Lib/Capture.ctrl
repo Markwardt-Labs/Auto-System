@@ -2,6 +2,7 @@
 
 import "Auto" as Auto
 import "Machine" as Machine
+import "Attach" as Attach
 
 /// The home folder of the apps user.
 function Home() -> Text
@@ -14,21 +15,46 @@ function Stamp() -> Text
 
 /// Saves a picture of the screen in Pictures and returns its path relative to the home folder.
 function Screenshot() -> Text
+  Save(null)
+
+/// Saves a picture of one window, or of an area the user marks, as Screenshot does; options is a window or a region for the compositor's screenshot command.
+function Save(options: Map?) -> Text
   constant name = "Screenshot {Stamp()}.png"
   constant target = Path.Combine(Home(), "Pictures", name)
   constant user = Machine.AppsUser()
   if user == null
     FileSystem.CreateDirectory(Path.Within(Home(), Path.Combine(Home(), "Pictures")))
-    Auto.Screenshot(target)
+    Take(target, options)
   else
     constant temporary = Path.Within("/tmp", Path.Combine("/tmp", "auto-system-{name}"))
-    Auto.Screenshot(temporary)
+    Take(temporary, options)
     constant saved = Process.Run(
       ["sudo", "-n", "install", "-D", "-m", "644", "-o", user, "--", temporary, target])
     FileSystem.Remove(temporary)
     if !saved.Success
       throw "The picture could not be saved."
   "Pictures/{name}"
+
+function Take(path: Text, options: Map?)
+  if options == null
+    Auto.Screenshot(path)
+  else
+    constant request: Map = Map(path: path)
+    for [key, value] in options
+      request[key] = value
+    Compositor.Call("screenshot", request)
+
+/// Lets the user mark an area of the screen and saves a picture of it in Pictures; returns the path relative to the home folder, or null when they gave up.
+function AreaScreenshot() -> Text?
+  constant area = Attach.SelectArea()
+  if area == null
+    return null
+  Save(Map(
+    output: area.Get("output", ""),
+    x: area.Get("x", 0),
+    y: area.Get("y", 0),
+    width: area.Get("width", 0),
+    height: area.Get("height", 0)))
 
 /// Whether a recording is running.
 function IsRecording() -> Condition

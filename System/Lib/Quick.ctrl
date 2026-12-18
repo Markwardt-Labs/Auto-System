@@ -351,6 +351,49 @@ function Suggest(text: Text) -> List<Quick>
         Argument: name)]
   if lowered == "storage" || lowered == "disk space" || lowered == "free space"
     return [Quick(Label: "Show the free disk space", Kind: "storage")]
+  constant plan = RegularExpression.Find(
+    r"^(sleep|suspend|shut\s?down|power off|restart|reboot)\s+(?:in\s+(\d+)\s*(minutes?|mins?|m|hours?|hrs?|h)|at\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?)$",
+    lowered)
+  if plan != null
+    constant action = if plan.Groups[0].StartsWith("sleep") || plan.Groups[0] == "suspend" then "suspend" else if plan.Groups[0] == "restart" || plan.Groups[0] == "reboot" then "reboot" else "poweroff"
+    constant name = if action == "suspend" then "Sleep" else if action == "reboot" then "Restart" else "Shut down"
+    if plan.Groups[1] != null
+      constant seconds = plan.Groups[1].ToInteger(0) * (
+        if Unit(plan.Groups[2]) == "h" then 3600 else 60)
+      if seconds > 0
+        return [
+          Quick(
+            Label: "{name} in {plan.Groups[1]}{Unit(plan.Groups[2])}",
+            Kind: "plan",
+            Argument: "{action}|{seconds}|")]
+    constant clock = ClockTime(
+      (plan.Groups[3] ?? "0").ToInteger(0),
+      (plan.Groups[4] ?? "0").ToInteger(0),
+      plan.Groups[5])
+    if plan.Groups[3] != null && clock != null
+      return [
+        Quick(
+          Label: "{name} at {clock}",
+          Kind: "plan",
+          Argument: "{action}||{NextTime(clock)}")]
+  if RegularExpression.Test(
+    r"^cancel\s+(?:the\s+)?(?:shutdown|shut down|sleep|restart|power(?:\s+off)?|power plan)$",
+    lowered)
+    return [Quick(Label: "Cancel the planned power action", Kind: "cancelplan")]
+  constant folder = RegularExpression.Find(
+    r"^(?:open\s+(?:my\s+)?)?(downloads|documents|pictures|videos|music|desktop|home|my files|files)$",
+    lowered)
+  if folder != null
+    return [Quick(Label: "Open {folder.Groups[0]}", Kind: "folder", Argument: folder.Groups[0])]
+  constant partial = RegularExpression.Find(
+    r"^(?:take a |a )?screen ?shot\s+(area|region|selection|window)$",
+    lowered)
+  if partial != null
+    return [
+      Quick(
+        Label: if partial.Groups[0] == "window" then "Screenshot of the window" else "Screenshot of an area",
+        Kind: if partial.Groups[0] == "window" then "window" else "screenshotarea",
+        Argument: "screenshot")]
   constant secret = RegularExpression.Find(
     r"^(?:new\s+|generate\s+(?:a\s+)?)?password(?:\s+(\d{1,2}))?$",
     lowered)
@@ -506,6 +549,14 @@ function Run(quick: Quick) -> Text
       Auto.BlankScreens()
       ""
     "profile" => Profile(quick.Argument)
+    "plan" => Plan(quick.Argument)
+    "cancelplan" =>
+      if Machine.CancelPower() then "The planned power action is cancelled" else "Nothing was planned"
+    "folder" => OpenFolder(quick.Argument)
+    "screenshotarea" =>
+      Auto.CloseQuery()
+      constant saved = Capture.AreaScreenshot()
+      if saved == null then "" else "Saved {saved}"
     "password" => MakePassword(quick.Argument.ToInteger(20))
     "time" => if quick.Argument == "" then Now() else Machine.TimeIn(quick.Argument)
     "storage" => Machine.DiskSpace()
@@ -562,6 +613,32 @@ function Keyboard(argument: Text) -> Text
   catch failure
     kept = ", until the next start ({failure.Message})"
   "Keyboard {layout}{if variant == "" then "" else " {variant}"}{kept}"
+
+/// Plans a suspend, restart or power off for later, for an argument of action, seconds and date and time joined with bars, and says when.
+function Plan(argument: Text) -> Text
+  constant parts = argument.Split("|")
+  constant seconds = if parts[1] == "" then null else parts[1].ToInteger(0)
+  constant at = if parts[2] == "" then null else parts[2]
+  Machine.SchedulePower(parts[0], seconds, at)
+  constant name = if parts[0] == "suspend" then "Sleeping" else if parts[0] == "reboot" then "Restarting" else "Shutting down"
+  constant when = if seconds != null then "in {Math.Round(seconds / 60)} minutes" else "at {at[11..]}"
+  "{name} {when}; type cancel shutdown to stop it"
+
+/// Opens one of the user's folders in the program the system uses for folders, making it when it is not there.
+function OpenFolder(name: Text) -> Text
+  constant folders = Map(
+    downloads: "Downloads",
+    documents: "Documents",
+    pictures: "Pictures",
+    videos: "Videos",
+    music: "Music",
+    desktop: "Desktop")
+  constant home = Capture.Home()
+  constant folder = folders.Get(name, "")
+  constant path = if folder == "" then home else Path.Combine(home, folder)
+  Machine.RunApp("mkdir", ["-p", path])
+  Machine.StartApp("xdg-open", [path])
+  "Opening {if folder == "" then "your files" else folder}"
 
 /// Makes a random password, puts it on the clipboard as a secret and says so (the password itself is never shown or logged).
 function MakePassword(length: Integer) -> Text
@@ -631,6 +708,9 @@ function MoveToMonitor(action: Text, window: Integer) -> Text
 function Arrange(action: Text, window: Integer) -> Text
   if window == 0
     throw "There is no window to arrange."
+  if action == "screenshot"
+    Auto.CloseQuery()
+    return "Saved {Capture.Save(Map(window: window))}"
   if action.StartsWith("monitor:")
     return MoveToMonitor(action[8..], window)
   match action
@@ -1148,3 +1228,29 @@ test QuitsOrKillsTheWindowsThatMatch
   AssertEqual("Killed 1 program", Quit("kill", "FIRE", windows))
   AssertEqual([500], Automation.CallsTo(Machine.Kill).Last())
   AssertEqual(1, Automation.CallsTo(Machine.Kill).Length)
+
+test PlansAPowerActionAndOpensFolders
+  AssertEqual("suspend|1800|", Suggest("sleep in 30 minutes").First().Argument)
+  AssertEqual("poweroff|7200|", Suggest("shut down in 2h").First().Argument)
+  AssertEqual([], Suggest("sleep in 0m"))
+  Assert(Suggest("shutdown at 11pm").First().Argument.StartsWith("poweroff||"), "a clock time")
+  AssertEqual("cancelplan", Suggest("cancel shutdown").First().Kind)
+  AssertEqual("downloads", Suggest("open my downloads").First().Argument)
+  AssertEqual("window", Suggest("screenshot window").First().Kind)
+  AssertEqual(
+    "screenshotarea",
+    Suggest("screenshot area").First().Kind)
+  Automation.Stub(Machine.SchedulePower, (action, seconds, at) => null)
+  AssertEqual("Sleeping in 30 minutes; type cancel shutdown to stop it", Plan("suspend|1800|"))
+  AssertEqual(["suspend", 1800, null], Automation.CallsTo(Machine.SchedulePower).Last())
+  AssertEqual(
+    "Shutting down at 23:00; type cancel shutdown to stop it",
+    Plan("poweroff||2026-12-31 23:00"))
+
+test OpensAFolderOfTheUser
+  Automation.Stub(Capture.Home, () => "/home/apps")
+  Automation.Stub(Machine.RunApp, (program, arguments) => Machine.Finished(""))
+  Automation.Stub(Machine.StartApp, (program, arguments) => null)
+  AssertEqual("Opening Downloads", Run(Quick(Label: "x", Kind: "folder", Argument: "downloads")))
+  AssertEqual(["xdg-open", ["/home/apps/Downloads"]], Automation.CallsTo(Machine.StartApp).Last())
+  AssertEqual("Opening your files", Run(Quick(Label: "x", Kind: "folder", Argument: "files")))

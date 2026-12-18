@@ -233,4 +233,49 @@ public sealed class ShellFeatureTests
         paste.WaitForExit();
         return text.Length;
     }
+
+    [CompositorFact]
+    public async Task APowerActionIsPlannedAndCancelledAFolderIsOpenedAndAWindowIsPhotographed()
+    {
+        await using CompositorHarness harness = new();
+        string shell = Prepare(harness);
+        Tool(harness, "sudo", "echo \"sudo $*\" >> /run/autosys/calls");
+        Tool(harness, "xdg-open", "echo \"xdg-open $*\" >> /run/autosys/calls");
+        await harness.Start("1280x720", shell: shell);
+        await harness.WaitForWindow(window => window.Role == WindowRole.Control, 30);
+        harness.StartClient("--app-id", "test.shot", "--title", "Shot", "--color", "3366cc");
+        await harness.WaitForWindow(window => window.AppId == "test.shot");
+        await using CompositorRawClient raw = CompositorRawClient.Connect(harness);
+        string calls = Path.Combine(harness.RunDirectory, "calls");
+        await Task.Delay(2000);
+
+        await Type(harness, raw, "sleep in 30 minutes");
+        await Until(harness, () => File.Exists(calls) && File.ReadAllText(calls).Contains("--on-active=1800s systemctl suspend", StringComparison.Ordinal), "the sleep to be planned");
+        await Type(harness, raw, "cancel shutdown");
+        await Until(harness, () => File.ReadAllText(calls).Split("systemctl stop auto-system-power.timer").Length > 2, "the plan to be cancelled");
+
+        await Type(harness, raw, "open downloads");
+        await Until(harness, () => File.ReadAllText(calls).Contains("xdg-open /run/autosys/home/Downloads", StringComparison.Ordinal), "the folder to open");
+
+        await Type(harness, raw, "screenshot window");
+        string pictures = Path.Combine(harness.RunDirectory, "home", "Pictures");
+        await Until(harness, () => Directory.Exists(pictures) && Directory.GetFiles(pictures, "Screenshot *.png").Length > 0, "the window picture to be saved");
+        PngImage picture = PngImage.Load(Directory.GetFiles(pictures, "Screenshot *.png")[0]);
+        Assert.Equal("3366CC", picture.Pixel(picture.Width / 2, picture.Height / 2));
+        Assert.True(picture.Width > 100 && picture.Height > 100);
+
+        await Type(harness, raw, "screenshot area");
+        await Task.Delay(2500);
+        await harness.Client.InjectMotion(100, 100);
+        await Task.Delay(300);
+        await harness.Client.InjectButton("left", "press");
+        await harness.Client.InjectMotion(300, 220);
+        await Task.Delay(300);
+        await harness.Client.InjectMotion(340, 250);
+        await harness.Client.InjectButton("left", "release");
+        await Until(harness, () => Directory.GetFiles(pictures, "Screenshot *.png").Length > 1, "the area picture to be saved");
+        PngImage area = Directory.GetFiles(pictures, "Screenshot *.png").Select(PngImage.Load).First(image => image.Width < 400);
+        Assert.Equal(240, area.Width);
+        Assert.Equal(150, area.Height);
+    }
 }

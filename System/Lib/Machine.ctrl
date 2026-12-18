@@ -210,6 +210,35 @@ function TimeIn(place: Text) -> Text
     throw "The time in {place} could not be read."
   "{place.Trim()}: {result.Output.Trim()}"
 
+/// Arranges for the computer to suspend, restart or power off later, replacing an earlier plan. The time is "in 30m" style seconds as a number of seconds, or a local date and time "2026-12-31 23:00".
+function SchedulePower(action: Text, seconds: Integer?, at: Text?)
+  if action != "poweroff" && action != "reboot" && action != "suspend"
+    throw "The power action must be poweroff, reboot or suspend."
+  CancelPower()
+  constant timing = if seconds != null then "--on-active={seconds}s" else "--on-calendar={at}:00"
+  constant result = Process.Run(
+    [
+      "sudo",
+      "-n",
+      "systemd-run",
+      "--unit=auto-system-power",
+      "--timer-property=AccuracySec=1s",
+      timing,
+      "systemctl",
+      action])
+  if !result.Success
+    throw if result.ErrorOutput.Trim() == "" then "The power plan could not be made." else result.ErrorOutput.Trim()
+
+/// Drops the planned suspend, restart or power off, if there is one, and says whether there was.
+function CancelPower() -> Condition
+  constant planned = PowerPlanned()
+  Process.Run(["sudo", "-n", "systemctl", "stop", "auto-system-power.timer"])
+  planned
+
+/// Whether a suspend, restart or power off is planned.
+function PowerPlanned() -> Condition
+  Process.Run(["systemctl", "is-active", "--quiet", "auto-system-power.timer"]).Success
+
 /// Kills a program at once, as the system's own user.
 function Kill(pid: Integer)
   constant result = Process.Run(["sudo", "-n", "kill", "-KILL", "{pid}"])
@@ -508,3 +537,22 @@ test FindsTheTimeInAPlace
   AssertEqual(
     ["env", "TZ=Asia/Tokyo", "date", "+%A %H:%M"],
     Automation.CallsTo(Process.Run).Last().First())
+
+test PlansAPowerActionWithASystemdTimer
+  Automation.Stub(Process.Run, command => Finished(""))
+  SchedulePower("suspend", 1800, null)
+  AssertEqual(
+    [
+      "sudo",
+      "-n",
+      "systemd-run",
+      "--unit=auto-system-power",
+      "--timer-property=AccuracySec=1s",
+      "--on-active=1800s",
+      "systemctl",
+      "suspend"],
+    Automation.CallsTo(Process.Run).Last().First())
+  SchedulePower("poweroff", null, "2026-12-31 23:00")
+  AssertEqual(
+    "--on-calendar=2026-12-31 23:00:00",
+    Automation.CallsTo(Process.Run).Last().First()[5])

@@ -168,6 +168,8 @@ function Modes() -> List<Text>
       notes.Add("staying awake")
     if Capture.IsRecording()
       notes.Add("recording")
+    if Machine.PowerPlanned()
+      notes.Add("power action planned")
   catch failure
     Log.Warning("The modes cannot be read: {failure.Message}")
   if nightKelvin < 6500
@@ -483,6 +485,7 @@ function RunQuick(quick: Quick.Quick)
     if said != ""
       Auto.Notify(said, null, 2500, true)
   catch failure
+    Log.Warning("{quick.Label} did not work: {failure.Message}")
     Auto.Notify("{quick.Label} did not work", failure.Message, 0, true)
 
 function StartProgram(program: Launcher.App)
