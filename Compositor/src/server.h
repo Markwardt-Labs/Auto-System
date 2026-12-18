@@ -531,6 +531,7 @@ void input_inject_motion(struct server *s, double x, double y);
 void input_inject_button(struct server *s, uint32_t button, bool pressed);
 void input_inject_axis(struct server *s, double dx, double dy);
 int input_keycode_from_name(const char *name);
+bool input_set_layout(struct server *s, const char *layout, const char *variant, const char *options);
 void input_refocus_pointer(struct server *s);
 void input_reset(struct server *s);
 

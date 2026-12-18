@@ -1,0 +1,27 @@
+#!/usr/bin/env -S ctrl --runtime auto-tools --daemon
+
+import "../Lib/Auto" as Auto
+import "../Lib/Command" as Command
+import "../Lib/Machine" as Machine
+
+application
+  Name: "auto-keyboard"
+  Description: "Reads or changes the keyboard layout"
+
+/// Prints the keyboard layout, or changes it at once and keeps it for the next start.
+///
+/// auto-keyboard [layout] [variant] [options]
+/// layout: a layout such as us, de or fr, or several joined with a comma such as us,de
+/// variant: a variant such as intl, dvorak or nodeadkeys
+/// options: xkb options, such as grp:alt_shift_toggle to switch between several layouts with Alt+Shift
+function Main(layout: Text? = null, variant: Text = "", options: Text = "") -> ExitCode
+  return Command.Guard("auto-keyboard", () => Change(layout, variant, options))
+
+function Change(layout: Text?, variant: Text, options: Text)
+  if layout == null
+    constant current = Auto.GetKeyboard()
+    Print("{current.Get("layout", "")}\t{current.Get("variant", "")}\t{current.Get("options", "")}")
+    return
+  Auto.SetKeyboard(layout, variant, options)
+  Machine.SaveKeyboard(layout, variant, options)
+  Print(layout)

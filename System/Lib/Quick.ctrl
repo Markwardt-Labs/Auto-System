@@ -306,6 +306,17 @@ function Suggest(text: Text) -> List<Quick>
           Argument: "{seconds}")]
   if lowered == "notifications" || lowered == "missed"
     return [Quick(Label: "Show recent notifications", Kind: "notifications")]
+  constant keyboard = RegularExpression.Find(
+    r"^(?:keyboard|layout|keyboard layout)\s+([a-z]{2,5}(?:,[a-z]{2,5})*)(?:\s+(intl|altgr-intl|dvorak|colemak|nodeadkeys|mac|dvp|workman))?$",
+    lowered)
+  if keyboard != null
+    constant variant = keyboard.Groups[1] ?? ""
+    constant options = if keyboard.Groups[0].Contains(",") then "grp:alt_shift_toggle" else ""
+    return [
+      Quick(
+        Label: "Keyboard {keyboard.Groups[0]}{if variant == "" then "" else " {variant}"}",
+        Kind: "keyboard",
+        Argument: "{keyboard.Groups[0]}|{variant}|{options}")]
   if lowered == "eject"
     return [Quick(Label: "Eject USB drives", Kind: "eject")]
   if lowered == "lock"
@@ -389,6 +400,7 @@ function Run(quick: Quick) -> Text
       Machine.Power(quick.Argument)
       ""
     "eject" => Eject()
+    "keyboard" => Keyboard(quick.Argument)
     "quiet" => Quiet(quick.Argument)
     "screenshot" =>
       Auto.CloseQuery()
@@ -423,6 +435,20 @@ function Quiet(argument: Text) -> Text
   constant seconds = argument.ToInteger(0)
   Auto.SetQuiet(true, seconds)
   "Quiet for {if seconds >= 3600 then "{Math.Round(seconds / 3600)}h" else "{Math.Round(seconds / 60)}m"}"
+
+/// Changes the keyboard layout now and keeps it for the next start, for an argument of layout, variant and options joined with bars.
+function Keyboard(argument: Text) -> Text
+  constant parts = argument.Split("|")
+  constant layout = parts[0]
+  constant variant = if parts.Length > 1 then parts[1] else ""
+  constant options = if parts.Length > 2 then parts[2] else ""
+  Auto.SetKeyboard(layout, variant, options)
+  let kept = "."
+  try
+    Machine.SaveKeyboard(layout, variant, options)
+  catch failure
+    kept = ", until the next start ({failure.Message})"
+  "Keyboard {layout}{if variant == "" then "" else " {variant}"}{kept}"
 
 /// Unmounts the plugged-in drives and says which are safe to unplug.
 function Eject() -> Text
@@ -683,3 +709,18 @@ test SwitchesDoNotDisturbThroughTheCompositor
   AssertEqual([true, 3600], Automation.CallsTo(Auto.SetQuiet).Last())
   AssertEqual("Notifications are shown again", Quiet("off"))
   AssertEqual(false, Automation.CallsTo(Auto.SetQuiet).Last().First())
+
+test OffersAKeyboardLayoutOnlyForARealCode
+  AssertEqual("de||", Suggest("keyboard de").First().Argument)
+  AssertEqual("us|intl|", Suggest("layout us intl").First().Argument)
+  AssertEqual("us,de||grp:alt_shift_toggle", Suggest("keyboard layout us,de").First().Argument)
+  AssertEqual("it||", Suggest("layout it").First().Argument)
+  AssertEqual([], Suggest("layout is broken"))
+  AssertEqual([], Suggest("keyboard"))
+
+test ChangesTheLayoutAndKeepsIt
+  Automation.Stub(Auto.SetKeyboard, (layout, variant, options) => null)
+  Automation.Stub(Machine.SaveKeyboard, (layout, variant, options) => null)
+  AssertEqual("Keyboard de nodeadkeys.", Keyboard("de|nodeadkeys|"))
+  AssertEqual(["de", "nodeadkeys", ""], Automation.CallsTo(Auto.SetKeyboard).Last())
+  AssertEqual(["de", "nodeadkeys", ""], Automation.CallsTo(Machine.SaveKeyboard).Last())

@@ -659,19 +659,42 @@ static void keyboard_handle_destroy(struct wl_listener *listener, void *data) {
 	free(kb);
 }
 
+static struct xkb_keymap *keymap_compile(struct xkb_context *context, const char *model, const char *layout, const char *variant, const char *options) {
+	struct xkb_rule_names rules = {
+		.model = model[0] ? model : NULL,
+		.layout = layout[0] ? layout : NULL,
+		.variant = variant[0] ? variant : NULL,
+		.options = options[0] ? options : NULL,
+	};
+	return xkb_keymap_new_from_names(context, &rules, XKB_KEYMAP_COMPILE_NO_FLAGS);
+}
+
+bool input_set_layout(struct server *s, const char *layout, const char *variant, const char *options) {
+	struct xkb_context *context = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
+	struct xkb_keymap *keymap = keymap_compile(context, s->cfg.xkb_model, layout, variant, options);
+	if (!keymap) {
+		xkb_context_unref(context);
+		return false;
+	}
+	snprintf(s->cfg.xkb_layout, sizeof(s->cfg.xkb_layout), "%s", layout);
+	snprintf(s->cfg.xkb_variant, sizeof(s->cfg.xkb_variant), "%s", variant);
+	snprintf(s->cfg.xkb_options, sizeof(s->cfg.xkb_options), "%s", options);
+	struct keyboard *kb;
+	wl_list_for_each(kb, &s->keyboards, link) {
+		wlr_keyboard_set_keymap(kb->wlr_keyboard, keymap);
+	}
+	xkb_keymap_unref(keymap);
+	xkb_context_unref(context);
+	return true;
+}
+
 static void keyboard_attach(struct server *s, struct wlr_keyboard *wlr_keyboard) {
 	struct keyboard *kb = calloc(1, sizeof(*kb));
 	kb->server = s;
 	kb->wlr_keyboard = wlr_keyboard;
 
 	struct xkb_context *context = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
-	struct xkb_rule_names rules = {
-		.model = s->cfg.xkb_model[0] ? s->cfg.xkb_model : NULL,
-		.layout = s->cfg.xkb_layout[0] ? s->cfg.xkb_layout : NULL,
-		.variant = s->cfg.xkb_variant[0] ? s->cfg.xkb_variant : NULL,
-		.options = s->cfg.xkb_options[0] ? s->cfg.xkb_options : NULL,
-	};
-	struct xkb_keymap *keymap = xkb_keymap_new_from_names(context, &rules, XKB_KEYMAP_COMPILE_NO_FLAGS);
+	struct xkb_keymap *keymap = keymap_compile(context, s->cfg.xkb_model, s->cfg.xkb_layout, s->cfg.xkb_variant, s->cfg.xkb_options);
 	if (!keymap) {
 		wlr_log(WLR_ERROR, "invalid keyboard layout, falling back to defaults");
 		keymap = xkb_keymap_new_from_names(context, NULL, XKB_KEYMAP_COMPILE_NO_FLAGS);

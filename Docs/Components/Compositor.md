@@ -10,6 +10,8 @@ Pointing and speaking. `assist.c` helps the user show the agent what they mean. 
 
 Do not disturb. `quiet.c` holds the flag. While it is on (`set_quiet`, optionally for a number of seconds, after which it ends by itself) `notify` draws no toast and does not wake a dark screen, unless the request says `urgent`; every notification, urgent or not, is still sent to subscribers as a `notification` event (title, body, urgent), including those that programs send over D-Bus. Ending it sends a `quiet` event with the number held back, and `get_quiet` reads the state.
 
+Keyboard. `set_keyboard` (layout, variant, options) compiles a new keymap and gives it to every keyboard at once, or refuses an unknown layout and leaves the old one; the compositor does not write its configuration, so `auto-keyboard` also keeps the layout in `compositor.conf`. Several layouts and a `grp:` option switch between them with the usual keys.
+
 Screen capture. The compositor offers `wlr-screencopy`, so a program such as `wf-recorder` or `grim` can capture a monitor (the shell's recording uses it); it is open to every client, like the clipboard manager, since nothing is restricted from the agent.
 
 Idle. `idle.c` turns every monitor off after `idle_timeout` seconds without input (default 900, 0 never) and locks first when a lock password is set. Any key, pointer motion, button, scroll or toast turns them back on. A program that holds a Wayland idle inhibitor (a video player, a page playing video) keeps them on. `list_outputs` reports `enabled` for each monitor.

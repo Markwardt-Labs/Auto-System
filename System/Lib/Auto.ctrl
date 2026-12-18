@@ -151,6 +151,14 @@ function Notify(
     "notify",
     Map(title: title, body: body ?? "", timeout_ms: timeoutMilliseconds, urgent: urgent))
 
+/// Changes the keyboard layout at once: layout codes such as us, de or "us,de" (several, switched with the options), a variant such as intl, and xkb options.
+function SetKeyboard(layout: Text, variant: Text = "", options: Text = "")
+  Compositor.Call("set_keyboard", Map(layout: layout, variant: variant, options: options))
+
+/// The keyboard layout now: layout, variant and options.
+function GetKeyboard() -> Map
+  Compositor.Call("get_keyboard")
+
 /// Turns do not disturb on, for the seconds given or until it is turned off, or off.
 function SetQuiet(enabled: Condition, seconds: Integer = 0)
   Compositor.Call("set_quiet", Map(enabled: enabled, seconds: seconds))

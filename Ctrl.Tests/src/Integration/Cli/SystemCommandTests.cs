@@ -124,7 +124,7 @@ public sealed class SystemCommandTests : IAsyncLifetime
     [Fact]
     public async Task EveryCommandHasTheSameFirstLineAndExplainsItself()
     {
-        Assert.Equal(15, commands.Length);
+        Assert.Equal(16, commands.Length);
         foreach (string command in commands)
         {
             Assert.Equal(firstLine, File.ReadLines(command).First());
@@ -248,6 +248,17 @@ public sealed class SystemCommandTests : IAsyncLifetime
         await Succeed("auto-brightness", "0");
         Assert.Contains("sudo -n brightnessctl --quiet set 1%", Called());
         Assert.Equal(1, (await Run("auto-brightness", "bright")).Exit);
+    }
+
+    [Fact]
+    public async Task KeyboardChangesTheLayoutAtOnceAndKeepsItForTheNextStart()
+    {
+        Assert.Equal("\t\t\n", await Succeed("auto-keyboard"));
+        Assert.Equal("de\n", await Succeed("auto-keyboard", "de", "nodeadkeys"));
+        Assert.Equal("set_keyboard", compositor.Received.Last(request => request["cmd"]!.GetValue<string>() != "get_keyboard")["cmd"]!.GetValue<string>());
+        Assert.Contains("sudo -n sh -c", Called());
+        Assert.Contains("de nodeadkeys", Called());
+        Assert.Equal(1, (await Run("auto-keyboard", "de;rm", "")).Exit);
     }
 
     [Fact]

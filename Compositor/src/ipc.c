@@ -256,6 +256,24 @@ static json_object *handle_command(struct server *s, struct ipc_client *client, 
 		}
 		return ok();
 	}
+	if (!strcmp(cmd, "set_keyboard")) {
+		const char *layout = get_str(req, "layout");
+		const char *variant = get_str(req, "variant");
+		const char *options = get_str(req, "options");
+		if (!layout || !layout[0] || strlen(layout) >= sizeof(s->cfg.xkb_layout)
+				|| (variant && strlen(variant) >= sizeof(s->cfg.xkb_variant))
+				|| (options && strlen(options) >= sizeof(s->cfg.xkb_options))) {
+			return err("bad arguments");
+		}
+		return input_set_layout(s, layout, variant ? variant : "", options ? options : s->cfg.xkb_options) ? ok() : err("unknown keyboard layout");
+	}
+	if (!strcmp(cmd, "get_keyboard")) {
+		json_object *reply = ok();
+		json_object_object_add(reply, "layout", json_object_new_string(s->cfg.xkb_layout));
+		json_object_object_add(reply, "variant", json_object_new_string(s->cfg.xkb_variant));
+		json_object_object_add(reply, "options", json_object_new_string(s->cfg.xkb_options));
+		return reply;
+	}
 	if (!strcmp(cmd, "set_quiet")) {
 		int64_t seconds = 0;
 		get_int(req, "seconds", &seconds);

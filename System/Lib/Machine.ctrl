@@ -275,6 +275,17 @@ function RestartPending() -> Text?
     return "a new kernel starts at the next start"
   null
 
+/// Keeps a keyboard layout for the next start by writing it into the compositor's configuration.
+function SaveKeyboard(layout: Text, variant: Text, options: Text)
+  if !RegularExpression.Test(r"^[a-z0-9,_-]+$", layout)
+    || !RegularExpression.Test(r"^[a-z0-9_-]*$", variant)
+    || !RegularExpression.Test(r"^[a-z0-9:,_-]*$", options)
+    throw "That is not a keyboard layout."
+  constant script = "conf=/etc/auto-system/compositor.conf; sed -i '/^xkb_layout[[:space:]]*=/d;/^xkb_variant[[:space:]]*=/d;/^xkb_options[[:space:]]*=/d' \"$conf\" && printf 'xkb_layout = %s\\nxkb_variant = %s\\nxkb_options = %s\\n' \"$1\" \"$2\" \"$3\" >> \"$conf\""
+  constant result = Process.Run(["sudo", "-n", "sh", "-c", script, "sh", layout, variant, options])
+  if !result.Success
+    throw "The layout could not be saved for the next start: {result.ErrorOutput.Trim()}"
+
 /// Turns the Wi-Fi or Bluetooth radio, or all of them (airplane), on or off.
 function Radio(device: Text, enabled: Condition)
   constant setting = if enabled then "on" else "off"
