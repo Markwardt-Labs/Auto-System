@@ -189,6 +189,24 @@ function ConnectWifi(ssid: Text, password: Text? = null) -> Condition
     command.Add(password)
   return Process.Run(command).Success
 
+/// Turns the Wi-Fi or Bluetooth radio, or all of them (airplane), on or off.
+function Radio(device: Text, enabled: Condition)
+  constant setting = if enabled then "on" else "off"
+  constant commands: List = []
+  if device == "wifi"
+    commands.Add(["nmcli", "radio", "wifi", setting])
+  else if device == "bluetooth"
+    commands.Add(["sudo", "-n", "rfkill", if enabled then "unblock" else "block", "bluetooth"])
+  else if device == "airplane"
+    commands.Add(["sudo", "-n", "rfkill", if enabled then "unblock" else "block", "all"])
+    commands.Add(["nmcli", "radio", "all", setting])
+  else
+    throw "The radio must be wifi, bluetooth or airplane."
+  for command in commands
+    constant result = Process.Run(command)
+    if !result.Success
+      throw if result.ErrorOutput.Trim() == "" then "The {device} radio could not be changed." else result.ErrorOutput.Trim()
+
 /// Powers off, restarts or suspends the machine.
 function Power(action: Text)
   if action != "poweroff" && action != "reboot" && action != "suspend"

@@ -106,11 +106,126 @@ function Unit(word: Text?) -> Text
     return "d"
   "m"
 
+/// Adds the names of a unit to a table: its dimension, its size in the base unit of the dimension and the name shown.
+function Define(table: Map, dimension: Text, size: Number, names: List<Text>)
+  for name in names
+    table[name] = [dimension, size, names[0]]
+
+/// The units that can be converted, by every spelling.
+function Units() -> Map
+  constant table = Map()
+  Define(table, "length", 1.0, ["m", "meter", "meters", "metre", "metres"])
+  Define(table, "length", 1000.0, ["km", "kilometer", "kilometers", "kilometre", "kilometres"])
+  Define(table, "length", 0.01, ["cm", "centimeter", "centimeters", "centimetre", "centimetres"])
+  Define(table, "length", 0.001, ["mm", "millimeter", "millimeters", "millimetre", "millimetres"])
+  Define(table, "length", 1609.344, ["mi", "mile", "miles"])
+  Define(table, "length", 0.3048, ["ft", "foot", "feet"])
+  Define(table, "length", 0.0254, ["in", "inch", "inches"])
+  Define(table, "length", 0.9144, ["yd", "yard", "yards"])
+  Define(table, "mass", 1.0, ["kg", "kilogram", "kilograms", "kilo", "kilos"])
+  Define(table, "mass", 0.001, ["g", "gram", "grams"])
+  Define(table, "mass", 0.45359237, ["lb", "lbs", "pound", "pounds"])
+  Define(table, "mass", 0.028349523125, ["oz", "ounce", "ounces"])
+  Define(table, "volume", 1.0, ["l", "liter", "liters", "litre", "litres"])
+  Define(table, "volume", 0.001, ["ml", "milliliter", "milliliters", "millilitre", "millilitres"])
+  Define(table, "volume", 3.785411784, ["gal", "gallon", "gallons"])
+  Define(table, "speed", 1.0, ["m/s"])
+  Define(table, "speed", 0.2777777778, ["km/h", "kmh", "kph"])
+  Define(table, "speed", 0.44704, ["mph"])
+  Define(table, "data", 1.0, ["b", "byte", "bytes"])
+  Define(table, "data", 1000.0, ["kb"])
+  Define(table, "data", 1000000.0, ["mb"])
+  Define(table, "data", 1000000000.0, ["gb"])
+  Define(table, "data", 1000000000000.0, ["tb"])
+  Define(table, "time", 1.0, ["s", "sec", "second", "seconds"])
+  Define(table, "time", 60.0, ["min", "minute", "minutes"])
+  Define(table, "time", 3600.0, ["h", "hr", "hour", "hours"])
+  Define(table, "time", 86400.0, ["d", "day", "days"])
+  Define(table, "time", 604800.0, ["week", "weeks"])
+  Define(table, "temperature", 1.0, ["c", "°c", "celsius"])
+  Define(table, "temperature", 1.0, ["f", "°f", "fahrenheit"])
+  Define(table, "temperature", 1.0, ["k", "kelvin"])
+  table
+
+function ToCelsius(value: Number, unit: Text) -> Number
+  if unit == "f"
+    return (value - 32) * 5 / 9
+  if unit == "k"
+    return value - 273.15
+  value
+
+function FromCelsius(value: Number, unit: Text) -> Number
+  if unit == "f"
+    return value * 9 / 5 + 32
+  if unit == "k"
+    return value + 273.15
+  value
+
+/// Converts an amount between two units of one kind, such as "10 km in miles" or "72 f to c", or returns null.
+function Convert(text: Text) -> Quick?
+  constant found = RegularExpression.Find(
+    r"^(-?\d+(?:\.\d+)?)\s*([a-z°/]+)\s+(?:in|to|into|as)\s+([a-z°/]+)$",
+    text.Trim().ToLowerCase())
+  if found == null
+    return null
+  constant units = Units()
+  constant source = units.Get(found.Groups[1])
+  constant target = units.Get(found.Groups[2])
+  if source == null || target == null || source[0] != target[0]
+    return null
+  constant amount = found.Groups[0].ToNumber(0.0)
+  let result = 0.0
+  if source[0] == "temperature"
+    result = FromCelsius(ToCelsius(amount, source[2]), target[2])
+  else
+    result = amount * source[1] / target[1]
+  constant written = ToText(Math.Round(result, 6))
+  Quick(
+    Label: "{found.Groups[0]} {source[2]} = {written} {target[2]}",
+    Kind: "copy",
+    Argument: written)
+
+/// Where a typed address leads: with its scheme, or null when the text is not an address.
+function Address(text: Text) -> Text?
+  if RegularExpression.Test(r"^https?://\S+$", text)
+    return text
+  if RegularExpression.Test(
+    r"^(?:www\.)?[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.(?:com|org|net|io|dev|app|edu|gov|info|co|me|tv|ai|uk|de|fr|nl|ca|au)(?:[/?#]\S*)?$",
+    text)
+    return "https://{text}"
+  null
+
 /// What to offer for the text typed in the query box, nothing for most text.
 function Suggest(text: Text) -> List<Quick>
   constant lowered = text.Trim().ToLowerCase()
   if lowered == ""
     return []
+  constant address = Address(text.Trim())
+  if address != null
+    return [Quick(Label: "Open {Url.Parse(address).Host}", Kind: "open", Argument: address)]
+  constant search = RegularExpression.Find(r"^(?:web|google|\?)\s+(.+)$", lowered)
+  if search != null
+    return [
+      Quick(
+        Label: "Search the web: {search.Groups[0]}",
+        Kind: "open",
+        Argument: "https://duckduckgo.com/?q={Url.Encode(search.Groups[0])}")]
+  constant note = RegularExpression.Find(r"(?i)^note:\s*(.+)$", text.Trim())
+  if note != null
+    return [Quick(Label: "Save note: {note.Groups[0]}", Kind: "note", Argument: note.Groups[0])]
+  constant radio = RegularExpression.Find(
+    r"^(wi-?fi|bluetooth|airplane(?:\s+mode)?)\s+(on|off)$",
+    lowered)
+  if radio != null
+    constant device = if radio.Groups[0].StartsWith("airplane") then "airplane" else if radio.Groups[0].StartsWith("blue") then "bluetooth" else "wifi"
+    return [
+      Quick(
+        Label: "{radio.Groups[0]} {radio.Groups[1]}",
+        Kind: "radio",
+        Argument: "{device}|{radio.Groups[1]}")]
+  constant converted = Convert(lowered)
+  if converted != null
+    return [converted]
   constant sound = RegularExpression.Find(r"^(?:volume|vol)\s+(\d{1,3})\s*%?$", lowered)
   if sound != null
     return [
@@ -171,10 +286,32 @@ function Run(quick: Quick) -> Text
     "power" =>
       Machine.Power(quick.Argument)
       ""
+    "open" =>
+      Machine.Open(quick.Argument)
+      "Opening"
+    "note" => SaveNote(quick.Argument)
+    "radio" =>
+      constant parts = quick.Argument.Split("|")
+      Machine.Radio(parts[0], parts[1] == "on")
+      "{parts[0]} {parts[1]}"
     "copy" =>
       Desktop.Clipboard.Write(quick.Argument)
       "Copied {quick.Argument}"
     _ => throw "Unknown action {quick.Kind}."
+
+/// Adds a line with the time to Notes.md in the Documents of the apps user, where the user finds it with any program.
+function SaveNote(note: Text) -> Text
+  constant line = "- {Time.Format(Time.UnixMilliseconds(), pattern: "yyyy-MM-dd HH:mm")} {note.Replace("\n", " ")}"
+  constant saved = Machine.RunApp(
+    "sh",
+    [
+      "-c",
+      "mkdir -p \"$HOME/Documents\" && printf '%s\\n' \"$1\" >> \"$HOME/Documents/Notes.md\"",
+      "sh",
+      line])
+  if !saved.Success
+    throw "The note could not be saved."
+  "Saved to Documents/Notes.md"
 
 /// Arranges a reminder as a request that runs once when it is due, so it survives a restart of the shell.
 function StartTimer(argument: Text) -> Text
@@ -246,3 +383,57 @@ test ChangesTheVolumeThroughTheMachine
   Automation.Stub(Machine.Volume, (action, amount) => "30%")
   AssertEqual("Volume 30%", Run(Quick(Label: "x", Kind: "volume", Argument: "30")))
   AssertEqual("30", Automation.CallsTo(Machine.Volume).Last().First())
+
+test ConvertsBetweenUnitsOfOneKind
+  AssertEqual("10 km = 6.213712 mi", Convert("10 km in miles")?.Label)
+  AssertEqual("72 f = 22.222222 c", Convert("72 F to c")?.Label)
+  AssertEqual("0 c = 273.15 k", Convert("0 c to k")?.Label)
+  AssertEqual("2 in = 5.08 cm", Convert("2 in in cm")?.Label)
+  AssertEqual("90 min = 1.5 h", Convert("90 min to hours")?.Label)
+  AssertEqual(null, Convert("10 km in kg"))
+  AssertEqual(null, Convert("10 parsecs in km"))
+  AssertEqual("5.08", Suggest("2 in in cm").First().Argument)
+
+test OffersAnAddressAndAWebSearchOnlyWhenAskedFor
+  AssertEqual("https://example.com/a?b=1", Suggest("example.com/a?b=1").First().Argument)
+  AssertEqual("Open example.com", Suggest("www.example.com").First().Label.Replace("www.", ""))
+  AssertEqual("http://localhost:8080", Suggest("http://localhost:8080").First().Argument)
+  AssertEqual("https://duckduckgo.com/?q=cat%20videos", Suggest("web cat videos").First().Argument)
+  AssertEqual("https://duckduckgo.com/?q=best%20pizza", Suggest("? best pizza").First().Argument)
+  AssertEqual([], Suggest("search my documents for taxes"))
+  AssertEqual([], Suggest("1.5"))
+  AssertEqual([], Suggest("what is the file.txt"))
+
+test OffersANoteOnlyWithItsPrefix
+  AssertEqual("Buy Milk", Suggest("Note: Buy Milk").First().Argument)
+  AssertEqual([], Suggest("note that I like tea"))
+
+test OffersTheRadios
+  AssertEqual("wifi|off", Suggest("wifi off").First().Argument)
+  AssertEqual("bluetooth|on", Suggest("Bluetooth on").First().Argument)
+  AssertEqual("airplane|on", Suggest("airplane mode on").First().Argument)
+  AssertEqual([], Suggest("wifi"))
+
+test SavesANoteThroughTheAppsUser
+  Automation.Stub(Machine.RunApp, (program, arguments) => ProcessResult(
+    Success: true,
+    ExitCode: 0,
+    Output: "",
+    ErrorOutput: "",
+    Signal: null,
+    Duration: 0Milliseconds))
+  AssertEqual("Saved to Documents/Notes.md", SaveNote("buy milk"))
+  constant call = Automation.CallsTo(Machine.RunApp).Last()
+  AssertEqual("sh", call.First())
+  Assert(call.Last().Last().EndsWith("buy milk"), "The note should be the last argument")
+
+test TurnsARadioOffThroughTheMachine
+  Automation.Stub(Machine.Radio, (device, enabled) => null)
+  AssertEqual("wifi off", Run(Quick(Label: "x", Kind: "radio", Argument: "wifi|off")))
+  constant call = Automation.CallsTo(Machine.Radio).Last()
+  AssertEqual(["wifi", false], call)
+
+test OpensAnAddressAsTheAppsUser
+  Automation.Stub(Machine.Open, target => "")
+  AssertEqual("Opening", Run(Quick(Label: "x", Kind: "open", Argument: "https://example.com")))
+  AssertEqual("https://example.com", Automation.CallsTo(Machine.Open).Last().First())
