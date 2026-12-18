@@ -137,6 +137,7 @@ function Entries() -> List<Entry>
     Entry(Phrase: "pictures", Hint: "open the Pictures folder"),
     Entry(Phrase: "10 km in miles", Hint: "convert units"),
     Entry(Phrase: "2+3*4", Hint: "calculate"),
+    Entry(Phrase: "15% of 80", Hint: "work out a percentage"),
     Entry(Phrase: "web cats", Hint: "search the web"),
     Entry(Phrase: "help", Hint: "tips and what you can type")]
 

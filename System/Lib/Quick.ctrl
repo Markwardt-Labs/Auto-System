@@ -6,6 +6,9 @@ import "Capture" as Capture
 import "Dates" as Dates
 import "Chance" as Chance
 import "Choices" as Choices
+import "Finder" as Finder
+import "Copied" as Copied
+import "Catalog" as Catalog
 
 /// What the query box offers for the text typed. Kind says what Run does with Argument; Confirm marks what only a click starts, never Enter.
 record Quick
@@ -273,9 +276,23 @@ function Convert(text: Text) -> Quick?
     result = FromCelsius(ToCelsius(amount, source[2]), target[2])
   else
     result = amount * source[1] / target[1]
-  constant written = ToText(Math.Round(result, 6))
+  constant written = Written(Math.Round(result, 6))
   Quick(
     Label: "{found.Groups[0]} {source[2]} = {written} {target[2]}",
+    Kind: "copy",
+    Argument: written)
+
+/// A share of an amount from text such as "15% of 80", or null when it is not one.
+function PercentOf(text: Text) -> Quick?
+  constant found = RegularExpression.Find(
+    r"^(\d+(?:\.\d+)?)\s*%\s+of\s+(\d[\d,]*(?:\.\d+)?)$",
+    text.Trim().ToLowerCase())
+  if found == null
+    return null
+  constant written = Written(
+    found.Groups[0].ToNumber(0.0) * found.Groups[1].Replace(",", "").ToNumber(0.0) / 100)
+  Quick(
+    Label: "{found.Groups[0]}% of {found.Groups[1]} = {written}",
     Kind: "copy",
     Argument: written)
 
@@ -317,6 +334,9 @@ function Suggest(text: Text) -> List<Quick>
         Label: "{radio.Groups[0]} {radio.Groups[1]}",
         Kind: "radio",
         Argument: "{device}|{radio.Groups[1]}")]
+  constant share = PercentOf(lowered)
+  if share != null
+    return [share]
   constant converted = Convert(lowered)
   if converted != null
     return [converted]
@@ -372,6 +392,26 @@ function Suggest(text: Text) -> List<Quick>
         Label: "Volume {Math.Clamp(sound.Groups[0].ToInteger(0), 0, 100)}%",
         Kind: "volume",
         Argument: sound.Groups[0])]
+  constant relative = RegularExpression.Find(
+    r"^(?:(louder)|(quieter)|(brighter)|(dimmer)|turn (?:it |the (?:volume|sound) )?(up|down))$",
+    lowered)
+  if relative != null
+    constant louder = relative.Groups[0] != null
+      || relative.Groups[4] == "up"
+    constant quieter = relative.Groups[1] != null
+      || relative.Groups[4] == "down"
+    if louder || quieter
+      return [
+        Quick(
+          Label: "Volume {if louder then "up" else "down"}",
+          Kind: "volume",
+          Argument: if louder then "up" else "down")]
+    constant brighter = relative.Groups[2] != null
+    return [
+      Quick(
+        Label: "Brightness {if brighter then "up" else "down"}",
+        Kind: "brightness",
+        Argument: if brighter then "up" else "down")]
   constant soundAction = RegularExpression.Find(
     r"^(?:(?:volume|vol)\s+)?(up|down|mute|unmute)$",
     lowered)
@@ -576,7 +616,7 @@ function Suggest(text: Text) -> List<Quick>
         Argument: "{if force then "kill" else "close"}|{quitting.Groups[2]}",
         Confirm: force)]
   constant clock = RegularExpression.Find(
-    r"^(?:what(?:'s| is) the )?(time|date|day)(?:\s+(?:in|at)\s+(.+))?$",
+    r"^(?:what(?:'s| is) the |what )?(time|date|day)(?:\s+is it)?(?:\s+(?:in|at)\s+(.+?))?\s*\??$",
     lowered)
   if clock != null
     constant place = clock.Groups[1] ?? ""
@@ -768,8 +808,24 @@ function Suggest(text: Text) -> List<Quick>
         Label: "Back up your files (/home) to the USB drive",
         Kind: "backup",
         Confirm: true)]
-  if lowered == "lock"
+  if RegularExpression.Test(r"^lock(?: (?:the|my) (?:screen|computer)| screen)?$", lowered)
     return [Quick(Label: "Lock the screen", Kind: "lock")]
+  constant trailing = RegularExpression.Find(
+    r"^remind\s+me\s+to\s+(.+?)\s+in\s+(\d+)\s*(minutes?|mins?|m|hours?|hrs?|h|days?|d)$",
+    lowered)
+  if trailing != null && trailing.Groups[1].ToInteger(0) > 0
+    constant after = "{trailing.Groups[1].ToInteger(0)}{Unit(trailing.Groups[2])}"
+    return [
+      Quick(
+        Label: "Remind in {after}: {trailing.Groups[0]}",
+        Kind: "timer",
+        Argument: "{after}|{trailing.Groups[0]}")]
+  constant compound = RegularExpression.Find(
+    r"^timer\s+(\d+)\s*h(?:ours?|rs?)?\s*(\d+)\s*m?(?:in(?:ute)?s?)?$",
+    lowered)
+  if compound != null
+    constant minutes = compound.Groups[0].ToInteger(0) * 60 + compound.Groups[1].ToInteger(0)
+    return [Quick(Label: "Timer {minutes}m", Kind: "timer", Argument: "{minutes}m|")]
   constant timer = RegularExpression.Find(
     r"^(?:timer|remind(?:\s+me)?(?:\s+in)?)\s+(\d+)\s*(minutes?|mins?|m|hours?|hrs?|h|days?|d)?(?:\s+(?:to\s+)?(.+))?$",
     lowered)
@@ -1346,12 +1402,27 @@ test OffersTheSoundAndLightActions
   AssertEqual(["Volume up"], Suggest("volume up").Select(_.Label))
   AssertEqual("50", Suggest("Brightness 50%").First().Argument)
   AssertEqual("lock", Suggest(" Lock ").First().Kind)
+  AssertEqual("lock", Suggest("lock the screen").First().Kind)
+  AssertEqual("lock", Suggest("lock screen").First().Kind)
+  AssertEqual([], Suggest("lock down the server"))
+  AssertEqual("time", Suggest("what time is it").First().Kind)
+  AssertEqual("tokyo", Suggest("what time is it in tokyo?").First().Argument)
+  AssertEqual("up", Suggest("louder").First().Argument)
+  AssertEqual("down", Suggest("turn it down").First().Argument)
+  AssertEqual("down", Suggest("Quieter").First().Argument)
+  AssertEqual("brightness", Suggest("brighter").First().Kind)
+  AssertEqual("down", Suggest("dimmer").First().Argument)
+  AssertEqual([], Suggest("turn it off"))
 
 test OffersTimersAndRemindersInTheUnitsATriggerKnows
   AssertEqual("10m|", Suggest("timer 10").First().Argument)
   AssertEqual("2h|call mum", Suggest("remind me in 2 hours to call mum").First().Argument)
   AssertEqual("1d|", Suggest("timer 1d").First().Argument)
   AssertEqual([], Suggest("timer 0"))
+  AssertEqual("90m|", Suggest("timer 1h30m").First().Argument)
+  AssertEqual("90m|", Suggest("timer 1 hour 30 minutes").First().Argument)
+  AssertEqual("10m|call mum", Suggest("remind me to call mum in 10 minutes").First().Argument)
+  AssertEqual([], Suggest("remind me to call mum in 0 minutes"))
 
 test PowerNeedsAClickAndNeverEnter
   AssertEqual(
@@ -1379,6 +1450,11 @@ test ChangesTheVolumeThroughTheMachine
   AssertEqual("30", Automation.CallsTo(Machine.Volume).Last().First())
 
 test ConvertsBetweenUnitsOfOneKind
+  AssertEqual("32 f = 0 c", Convert("32 f to c")?.Label)
+  AssertEqual("100 cm = 1 m", Convert("100 cm in m")?.Label)
+  AssertEqual("12", PercentOf("15% of 80")?.Argument)
+  AssertEqual("15% of 1,200 = 180", PercentOf("15 % of 1,200")?.Label)
+  AssertEqual(null, PercentOf("15% of cheese"))
   AssertEqual("10 km = 6.213712 mi", Convert("10 km in miles")?.Label)
   AssertEqual("72 f = 22.222222 c", Convert("72 F to c")?.Label)
   AssertEqual("0 c = 273.15 k", Convert("0 c to k")?.Label)
@@ -2068,3 +2144,12 @@ test ChangesAPointerSettingAndKeepsIt
   AssertEqual(["natural_scroll", "true"], Automation.CallsTo(Machine.SaveSetting).Last())
   Automation.Stub(Auto.SetPointer, settings => 0)
   AssertEqual("Pointer speed set (no touchpad or mouse found yet).", Pointer("pointer_speed|0.4"))
+
+test EveryCatalogPhraseDoesWhatItPromises
+  constant unhandled = Catalog.Entries()
+    .Where(entry => Suggest(entry.Phrase).Length == 0
+      && Choices.Wanted(entry.Phrase) == null
+      && !Finder.Wanted(entry.Phrase)
+      && !Copied.Wanted(entry.Phrase))
+    .Select(entry => entry.Phrase)
+  AssertEqual([], unhandled)

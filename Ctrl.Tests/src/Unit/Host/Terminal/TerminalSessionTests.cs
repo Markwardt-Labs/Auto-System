@@ -269,6 +269,7 @@ public sealed class TerminalSessionTests : IAsyncLifetime
     public async Task AtLeastFiveThousandLinesOfHistoryAreKept()
     {
         await Show(string.Join("\r\n", Enumerable.Range(1, 6100).Select(number => $"n{number}")));
+        await Until(() => Enumerable.Range(0, session.Snapshot().Lines.Count).Any(row => Line(session.Snapshot(), row) == "n6100"));
         TerminalSnapshotData snapshot = session.Snapshot();
         Assert.Equal(5000, snapshot.ScrollbackLines);
         session.ScrollBack(100000);
