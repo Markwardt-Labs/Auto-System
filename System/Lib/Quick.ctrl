@@ -652,6 +652,14 @@ function Suggest(text: Text) -> List<Quick>
     return [Quick(Label: "Test the download speed (fetches 25 MB)", Kind: "speedtest")]
   if RegularExpression.Test(r"^(?:my\s+)?(?:public|external)\s+ip(?:\s+address)?$", lowered)
     return [Quick(Label: "Show and copy the public address", Kind: "publicip")]
+  if RegularExpression.Test(
+    r"^(?:last backup|when was (?:my|the) last backup|backup status)\??$",
+    lowered)
+    return [Quick(Label: "Show when the last backup was made", Kind: "lastbackup")]
+  if RegularExpression.Test(
+    r"^(?:save my files|save files|restore point|make a restore point|snapshot my files)$",
+    lowered)
+    return [Quick(Label: "Save a restore point of your files", Kind: "savefiles")]
   if lowered == "eject"
     return [Quick(Label: "Eject USB drives", Kind: "eject")]
   if RegularExpression.Test(
@@ -659,7 +667,7 @@ function Suggest(text: Text) -> List<Quick>
     lowered)
     return [
       Quick(
-        Label: "Back up documents, pictures, videos, music and desktop to the USB drive",
+        Label: "Back up your files (/home) to the USB drive",
         Kind: "backup",
         Confirm: true)]
   if lowered == "lock"
@@ -795,7 +803,11 @@ function Run(quick: Quick) -> Text
       Desktop.Clipboard.Write(outcome)
       "{outcome} (copied)"
     "btscan" => BluetoothScan()
-    "backup" => Machine.Backup(Capture.Home())
+    "backup" => Machine.Backup()
+    "lastbackup" => Machine.LastBackup()
+    "savefiles" =>
+      Machine.SaveFiles()
+      "Your files are saved as a restore point"
     "weather" => Machine.Weather(quick.Argument)
     "hotspot" => Hotspot(quick.Argument)
     "wifipassword" =>
@@ -855,14 +867,14 @@ function OpenNotes() -> Text
 
 /// What to tell the user about the update that was started: nothing while it runs, and when it has ended its title and message.
 function UpdateOutcome() -> List<Text>?
-  constant activity = Machine.JobState("auto-system-update")
+  constant activity = Machine.JobState("auto-system-updates")
   if activity == "running"
     return null
   if activity == "failed"
-    Machine.ForgetJob("auto-system-update")
+    Machine.ForgetJob("auto-system-updates")
     return [
       "The updates did not finish",
-      "Ask the agent to look at journalctl -u auto-system-update."]
+      "Ask the agent to look at journalctl -u auto-system-updates."]
   [
     "The updates are installed",
     if Machine.RestartNeeded() then "Restart the computer to finish them." else "Nothing else is needed."]
@@ -1684,8 +1696,12 @@ test BacksUpOnlyWhenClicked
   AssertEqual("backup", Suggest("backup to the usb drive").First().Kind)
   AssertEqual([], Suggest("backup strategy for a small company"))
   Automation.Stub(Capture.Home, () => "/home/apps")
-  Automation.Stub(Machine.Backup, home => "Backed up to PHOTOS, 2 GB copied")
-  AssertEqual("Backed up to PHOTOS, 2 GB copied", Run(Quick(Label: "x", Kind: "backup")))
+  Automation.Stub(Machine.Backup, () => "Backed up to PHOTOS, 1.2G on the drive")
+  AssertEqual("Backed up to PHOTOS, 1.2G on the drive", Run(Quick(Label: "x", Kind: "backup")))
+  AssertEqual("lastbackup", Suggest("last backup").First().Kind)
+  AssertEqual("savefiles", Suggest("save my files").First().Kind)
+  Automation.Stub(Machine.SaveFiles, () => null)
+  AssertEqual("Your files are saved as a restore point", Run(Quick(Label: "x", Kind: "savefiles")))
 
 test KeepsTheScreenAwakeAndSwitchesTheProfile
   Automation.Stub(Auto.SetAwake, (enabled, seconds) => null)

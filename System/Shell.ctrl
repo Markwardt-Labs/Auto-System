@@ -244,7 +244,7 @@ on Start
 
 function RestoreUpdate()
   try
-    updating = Machine.JobState("auto-system-update") == "running"
+    updating = Machine.JobState("auto-system-updates") == "running"
   catch failure
     Log.Warning("The running update cannot be looked up: {failure.Message}")
 

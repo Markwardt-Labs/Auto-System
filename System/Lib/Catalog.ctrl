@@ -85,6 +85,8 @@ function Entries() -> List<Entry>
     Entry(Phrase: "wifi password", Hint: "show and copy it"),
     Entry(Phrase: "updates", Hint: "software updates waiting"),
     Entry(Phrase: "backup", Hint: "copy your files to a USB drive"),
+    Entry(Phrase: "last backup", Hint: "when it was made"),
+    Entry(Phrase: "save my files", Hint: "make a restore point of your files"),
     Entry(Phrase: "pair bluetooth device", Hint: "look for new devices to pair"),
     Entry(Phrase: "flip a coin", Hint: "heads or tails"),
     Entry(Phrase: "roll a die", Hint: "1 to 6"),
