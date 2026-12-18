@@ -24,7 +24,7 @@ function Change(setting: Text?, value: Text)
     Print("pointer_speed\t{current.Get("pointer_speed", 0.0)}")
     Print("devices\t{current.Get("devices", 0)}")
     return
-  Machine.SavePointer(setting, value)
+  Machine.SaveSetting(setting, value)
   constant settings: Map = Map()
   settings[setting] = if setting == "pointer_speed" then value.ToNumber(0.0) else value == "true"
   Auto.SetPointer(settings)

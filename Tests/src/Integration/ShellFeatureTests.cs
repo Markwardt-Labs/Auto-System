@@ -281,6 +281,22 @@ public sealed class ShellFeatureTests
     }
 
     [CompositorFact]
+    public async Task TheTimeBeforeTheScreenTurnsOffIsSetFromTheQueryBoxAndKept()
+    {
+        await using CompositorHarness harness = new();
+        string shell = Prepare(harness);
+        Tool(harness, "sudo", "echo \"sudo $*\" >> /run/autosys/calls");
+        await harness.Start("1280x720", shell: shell);
+        await harness.WaitForWindow(window => window.Role == WindowRole.Control, 30);
+        await using CompositorRawClient raw = CompositorRawClient.Connect(harness);
+        string calls = Path.Combine(harness.RunDirectory, "calls");
+
+        await Type(harness, raw, "screen off after 10 minutes");
+        await Until(harness, () => raw.Ok("get_idle").GetAwaiter().GetResult()["seconds"]!.GetValue<int>() == 600, "the idle time to change");
+        await Until(harness, () => File.Exists(calls) && File.ReadAllText(calls).Contains("idle_timeout 600", StringComparison.Ordinal), "the setting to be kept");
+    }
+
+    [CompositorFact]
     public async Task TheNetworkAddressTypedInTheQueryBoxIsCopied()
     {
         await using CompositorHarness harness = new();

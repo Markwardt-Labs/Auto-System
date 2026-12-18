@@ -878,13 +878,14 @@ function RestartPending() -> Text?
     return "a new kernel starts at the next start"
   null
 
-/// Keeps a touchpad or mouse setting for the next start by writing it into the compositor's configuration.
-function SavePointer(key: Text, value: Text)
+/// Keeps a touchpad, mouse or screen timeout setting for the next start by writing it into the compositor's configuration.
+function SaveSetting(key: Text, value: Text)
   if key != "tap_to_click"
     && key != "natural_scroll"
     && key != "left_handed"
     && key != "pointer_speed"
-    throw "{key} is not a pointer setting."
+    && key != "idle_timeout"
+    throw "{key} is not a setting that is kept this way."
   if !RegularExpression.Test(r"^(?:true|false|-?[0-9]+(?:\.[0-9]+)?)$", value)
     throw "{value} is not a value for {key}."
   constant script = "conf=/etc/auto-system/compositor.conf; sed -i \"/^$1[[:space:]]*=/d\" \"$conf\" && printf '%s = %s\\n' \"$1\" \"$2\" >> \"$conf\""
@@ -1326,7 +1327,7 @@ test PlansAPowerActionWithASystemdTimer
 
 test KeepsAPointerSettingInTheConfiguration
   Automation.Stub(Process.Run, command => Finished(""))
-  SavePointer("natural_scroll", "true")
+  SaveSetting("natural_scroll", "true")
   AssertEqual("sudo", Automation.CallsTo(Process.Run).Last().First()[0])
   AssertEqual(
     ["sh", "natural_scroll", "true"],

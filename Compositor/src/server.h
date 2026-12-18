@@ -444,6 +444,7 @@ void idle_activity(struct server *s);
 void idle_blank(struct server *s);
 /* Keeps the monitors on whatever the idle time, for the seconds given or until switched off. */
 void idle_set_awake(struct server *s, bool enabled, int seconds);
+void idle_set_timeout(struct server *s, int seconds);
 
 /* quiet.c: do not disturb, which keeps toasts away (the shell still hears of them) until switched off or until its time is up. */
 void quiet_init(struct server *s);

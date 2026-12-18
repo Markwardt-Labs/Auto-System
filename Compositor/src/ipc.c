@@ -285,6 +285,19 @@ static json_object *handle_command(struct server *s, struct ipc_client *client, 
 		json_object_object_add(reply, "enabled", json_object_new_boolean(s->awake));
 		return reply;
 	}
+	if (!strcmp(cmd, "set_idle")) {
+		int64_t seconds;
+		if (!get_int(req, "seconds", &seconds) || seconds < 0 || seconds > 86400 * 7) {
+			return err("bad arguments");
+		}
+		idle_set_timeout(s, (int)seconds);
+		return ok();
+	}
+	if (!strcmp(cmd, "get_idle")) {
+		json_object *reply = ok();
+		json_object_object_add(reply, "seconds", json_object_new_int(s->cfg.idle_timeout_s));
+		return reply;
+	}
 	if (!strcmp(cmd, "blank_screens")) {
 		idle_blank(s);
 		return ok();

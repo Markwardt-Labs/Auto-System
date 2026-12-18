@@ -34,6 +34,27 @@ public sealed class CompositorIdleTests
     }
 
     [CompositorFact]
+    public async Task TheTimeoutCanBeChangedWhileRunningAndOnlyWithinAWeek()
+    {
+        await using CompositorHarness harness = new();
+        await harness.Start("1280x720");
+        await using CompositorRawClient raw = CompositorRawClient.Connect(harness);
+
+        Assert.Equal(900, (await raw.Ok("get_idle"))["seconds"]!.GetValue<int>());
+        await raw.Ok("set_idle", new JsonObject { ["seconds"] = 2 });
+        Assert.Equal(2, (await raw.Ok("get_idle"))["seconds"]!.GetValue<int>());
+        await Until(async () => !await Enabled(harness));
+        await harness.Client.InjectMotion(100, 100);
+
+        await raw.Ok("set_idle", new JsonObject { ["seconds"] = 0 });
+        await Task.Delay(TimeSpan.FromSeconds(3));
+        Assert.True(await Enabled(harness));
+
+        Assert.Equal("bad arguments", await raw.Fails("set_idle", new JsonObject { ["seconds"] = -1 }));
+        Assert.Equal("bad arguments", await raw.Fails("set_idle", new JsonObject { ["seconds"] = 999999 }));
+    }
+
+    [CompositorFact]
     public async Task ATimeoutOfZeroKeepsTheMonitorsOn()
     {
         await using CompositorHarness harness = new();

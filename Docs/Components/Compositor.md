@@ -24,7 +24,7 @@ Window snapping by name. `snap` (`window`, `side` left, right, up or down) does 
 
 Screen capture. The compositor offers `wlr-screencopy`, so a program such as `wf-recorder` or `grim` can capture a monitor (the shell's recording uses it); it is open to every client, like the clipboard manager, since nothing is restricted from the agent.
 
-Idle. `idle.c` turns every monitor off after `idle_timeout` seconds without input (default 900, 0 never) and locks first when a lock password is set. Any key, pointer motion, button, scroll or toast turns them back on. A program that holds a Wayland idle inhibitor (a video player, a page playing video) keeps them on. `list_outputs` reports `enabled` for each monitor.
+Idle. `idle.c` turns every monitor off after `idle_timeout` seconds (`set_idle` changes it while running, within a week, and `get_idle` reports it; the shell's `screen off after 10 minutes` also keeps it in `compositor.conf`) without input (default 900, 0 never) and locks first when a lock password is set. Any key, pointer motion, button, scroll or toast turns them back on. A program that holds a Wayland idle inhibitor (a video player, a page playing video) keeps them on. `list_outputs` reports `enabled` for each monitor.
 
 Rescue window. Super+Escape focuses the window with the application id `auto-system.rescue` owned by the compositor's user, or starts it with the `rescue` command of the configuration (by default `auto-rescue` in `foot`; empty turns it off). The shell lock on shortcuts does not stop it, the screen lock does. The same command runs once when the shell has stopped three times in a row within ten seconds of starting, and the window takes the focus even with `focus_new_windows` off.
 

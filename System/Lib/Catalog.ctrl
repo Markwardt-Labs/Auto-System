@@ -111,6 +111,8 @@ function Entries() -> List<Entry>
     Entry(Phrase: "movie mode", Hint: "stay awake and quiet"),
     Entry(Phrase: "speed test", Hint: "measure the download speed"),
     Entry(Phrase: "public ip", Hint: "the address the internet sees"),
+    Entry(Phrase: "screen off after 10 minutes", Hint: "when the screen turns off by itself"),
+    Entry(Phrase: "never turn off the screen", Hint: "keep the screen on when idle"),
     Entry(Phrase: "storage", Hint: "free disk space"),
     Entry(Phrase: "clipboard", Hint: "earlier copies"),
     Entry(Phrase: "clipboard clear", Hint: "forget what was copied"),

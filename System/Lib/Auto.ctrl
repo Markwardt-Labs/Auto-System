@@ -201,6 +201,14 @@ function GetPointer() -> Map
 function SetAwake(enabled: Condition, seconds: Integer = 0)
   Compositor.Call("set_awake", Map(enabled: enabled, seconds: seconds))
 
+/// Sets how many seconds without input turn the monitors off (0 never) until the compositor restarts.
+function SetIdle(seconds: Integer)
+  Compositor.Call("set_idle", Map(seconds: seconds))
+
+/// The seconds without input after which the monitors turn off, 0 for never.
+function GetIdle() -> Integer
+  Compositor.Call("get_idle").Get("seconds", 900)
+
 /// Turns the monitors off now, like the idle time does (any input turns them on).
 function BlankScreens()
   Compositor.Call("blank_screens")

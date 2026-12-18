@@ -352,6 +352,22 @@ function Suggest(text: Text) -> List<Quick>
         Label: "Keyboard {keyboard.Groups[0]}{if variant == "" then "" else " {variant}"}",
         Kind: "keyboard",
         Argument: "{keyboard.Groups[0]}|{variant}|{options}")]
+  constant timeout = RegularExpression.Find(
+    r"^(?:(?:screen|monitor|display)\s+(?:off|sleep|timeout|blank)s?(?:\s+after)?|(?:turn off|blank|sleep)\s+(?:the\s+)?(?:screen|monitors?|display)\s+after)\s+(\d{1,3})\s*(minutes?|mins?|m|hours?|hrs?|h)$|^(?:never\s+(?:turn off|blank|sleep)\s+(?:the\s+)?(?:screen|monitors?|display)|(?:screen|monitor|display)\s+(?:timeout|sleep)\s+(?:off|never)|(?:screen|monitor|display)\s+never\s+(?:turns?\s+off|sleeps?))$",
+    lowered)
+  if timeout != null
+    constant minutes = if timeout.Groups[0] == null then 0 else timeout.Groups[0].ToInteger(0) * (
+      if Unit(timeout.Groups[1]) == "h" then 60 else 1)
+    if timeout.Groups[0] == null
+      return [
+        Quick(Label: "Never turn the screen off when idle", Kind: "screentimeout", Argument: "0")]
+    if minutes >= 1 && minutes <= 10080
+      return [
+        Quick(
+          Label: "Turn the screen off after {timeout.Groups[0]}{Unit(timeout.Groups[1])} without use",
+          Kind: "screentimeout",
+          Argument: "{minutes * 60}")]
+    return []
   constant awake = RegularExpression.Find(
     r"^(?:stay|keep(?:\s+the\s+screen)?)\s+awake(?:\s+(on|off|\d+\s*(?:minutes?|mins?|m|hours?|hrs?|h)))?$|^(sleep\s+normally|allow\s+sleep)$",
     lowered)
@@ -772,6 +788,7 @@ function Run(quick: Quick) -> Text
     "storage" => Machine.DiskSpace()
     "info" => Info(quick.Argument)
     "emptytrash" => EmptyTrash()
+    "screentimeout" => ScreenTimeout(quick.Argument.ToInteger(900))
     "say" =>
       Machine.Speak(quick.Argument)
       "Speaking, type stop talking to end it"
@@ -912,6 +929,18 @@ function ShowQr(text: Text, secret: Condition) -> Text
   Machine.StartApp("xdg-open", [path])
   if secret then "Scan it with the phone to join" else "Opening the QR code"
 
+/// Sets after how many seconds without use the monitors turn off (0 never), now and for the next start, and says so.
+function ScreenTimeout(seconds: Integer) -> Text
+  Auto.SetIdle(seconds)
+  let kept = "."
+  try
+    Machine.SaveSetting("idle_timeout", "{seconds}")
+  catch failure
+    kept = ", until the next start ({failure.Message})"
+  if seconds == 0
+    return "The screen no longer turns off when idle{kept}"
+  "The screen turns off after {if seconds >= 3600 then "{Math.Round(seconds / 3600, 1)}h" else "{Math.Round(seconds / 60)}m"} without use{kept}"
+
 /// Reads the copied text aloud.
 function ReadClipboard() -> Text
   constant copied = Desktop.Clipboard.Read() ?? ""
@@ -991,7 +1020,7 @@ function Pointer(argument: Text) -> Text
   constant devices = Auto.SetPointer(settings)
   let kept = "."
   try
-    Machine.SavePointer(parts[0], parts[1])
+    Machine.SaveSetting(parts[0], parts[1])
   catch failure
     kept = ", until the next start ({failure.Message})"
   constant name = if parts[0] == "natural_scroll" then "Natural scrolling" else if parts[0] == "tap_to_click" then "Tap to click" else if parts[0] == "left_handed" then "Left handed buttons" else "Pointer speed"
@@ -1891,6 +1920,20 @@ test OffersAnEveningSchedule
   AssertEqual("", Suggest("night schedule off").First().Argument)
   AssertEqual([], Suggest("night at 25"))
 
+test SetsAfterHowLongTheScreenTurnsOff
+  AssertEqual("600", Suggest("screen off after 10 minutes").First().Argument)
+  AssertEqual("3600", Suggest("turn off the screen after 1 hour").First().Argument)
+  AssertEqual("1800", Suggest("screen timeout 30 min").First().Argument)
+  AssertEqual("0", Suggest("never turn off the screen").First().Argument)
+  AssertEqual("blank", Suggest("screen off").First().Kind)
+  AssertEqual([], Suggest("screen off after 0 minutes"))
+  Automation.Stub(Auto.SetIdle, seconds => null)
+  Automation.Stub(Machine.SaveSetting, (key, value) => null)
+  AssertEqual("The screen turns off after 10m without use.", ScreenTimeout(600))
+  AssertEqual([600], Automation.CallsTo(Auto.SetIdle).Last())
+  AssertEqual(["idle_timeout", "600"], Automation.CallsTo(Machine.SaveSetting).Last())
+  AssertEqual("The screen no longer turns off when idle.", ScreenTimeout(0))
+
 test OffersPointerSettings
   AssertEqual("natural_scroll|true", Suggest("natural scrolling on").First().Argument)
   AssertEqual("tap_to_click|false", Suggest("tap to click off").First().Argument)
@@ -1901,9 +1944,9 @@ test OffersPointerSettings
 
 test ChangesAPointerSettingAndKeepsIt
   Automation.Stub(Auto.SetPointer, settings => 2)
-  Automation.Stub(Machine.SavePointer, (key, value) => null)
+  Automation.Stub(Machine.SaveSetting, (key, value) => null)
   AssertEqual("Natural scrolling set.", Pointer("natural_scroll|true"))
   AssertEqual([Map(natural_scroll: true)], Automation.CallsTo(Auto.SetPointer).Last())
-  AssertEqual(["natural_scroll", "true"], Automation.CallsTo(Machine.SavePointer).Last())
+  AssertEqual(["natural_scroll", "true"], Automation.CallsTo(Machine.SaveSetting).Last())
   Automation.Stub(Auto.SetPointer, settings => 0)
   AssertEqual("Pointer speed set (no touchpad or mouse found yet).", Pointer("pointer_speed|0.4"))

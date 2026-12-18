@@ -100,6 +100,11 @@ void idle_set_awake(struct server *s, bool enabled, int seconds) {
 	}
 }
 
+void idle_set_timeout(struct server *s, int seconds) {
+	s->cfg.idle_timeout_s = seconds;
+	arm(s);
+}
+
 void idle_init(struct server *s) {
 	s->awake_timer = wl_event_loop_add_timer(s->loop, awake_expired, s);
 	s->idle_timer = wl_event_loop_add_timer(s->loop, idle_fired, s);
