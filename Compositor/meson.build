@@ -93,6 +93,7 @@ compositor_sources = files(
   'src/rescue.c',
   'src/assist.c',
   'src/idle.c',
+  'src/quiet.c',
 )
 
 executable('auto-system-compositor',

@@ -239,13 +239,34 @@ static json_object *handle_command(struct server *s, struct ipc_client *client, 
 		return ok();
 	}
 	if (!strcmp(cmd, "notify")) {
-		idle_activity(s);
 		const char *title = get_str(req, "title");
 		const char *body = get_str(req, "body");
+		bool urgent = get_bool(req, "urgent", false);
 		int64_t timeout = 5000;
 		get_int(req, "timeout_ms", &timeout);
-		toast_show(s, title, body, (int)timeout);
+		json_object *ev = json_object_new_object();
+		json_object_object_add(ev, "event", json_object_new_string("notification"));
+		json_object_object_add(ev, "title", json_object_new_string(title ? title : ""));
+		json_object_object_add(ev, "body", json_object_new_string(body ? body : ""));
+		json_object_object_add(ev, "urgent", json_object_new_boolean(urgent));
+		ipc_broadcast(s, ev);
+		if (!quiet_hold(s, urgent)) {
+			idle_activity(s);
+			toast_show(s, title, body, (int)timeout);
+		}
 		return ok();
+	}
+	if (!strcmp(cmd, "set_quiet")) {
+		int64_t seconds = 0;
+		get_int(req, "seconds", &seconds);
+		quiet_set(s, get_bool(req, "enabled", true), seconds > 0 && seconds < 86400 * 7 ? (int)seconds : 0);
+		return ok();
+	}
+	if (!strcmp(cmd, "get_quiet")) {
+		json_object *reply = ok();
+		json_object_object_add(reply, "enabled", json_object_new_boolean(s->quiet));
+		json_object_object_add(reply, "missed", json_object_new_int(s->quiet_missed));
+		return reply;
 	}
 	if (!strcmp(cmd, "add_wallpaper") || !strcmp(cmd, "remove_wallpaper")) {
 		const char *output = get_str(req, "output");

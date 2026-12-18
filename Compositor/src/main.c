@@ -347,6 +347,7 @@ int main(int argc, char *argv[]) {
 	input_init(&s);
 	assist_init(&s);
 	idle_init(&s);
+	quiet_init(&s);
 	thumb_init(&s);
 
 	activation = wlr_xdg_activation_v1_create(s.display);

@@ -328,6 +328,10 @@ struct server {
 	bool query_open;
 	char query_output[64];
 
+	bool quiet;
+	int quiet_missed;
+	struct wl_event_source *quiet_timer;
+
 	struct wl_event_source *idle_timer;
 	struct wlr_idle_inhibit_manager_v1 *idle_inhibit;
 	struct wl_listener new_idle_inhibitor;
@@ -414,6 +418,11 @@ struct server {
 /* idle.c */
 void idle_init(struct server *s);
 void idle_activity(struct server *s);
+
+/* quiet.c: do not disturb, which keeps toasts away (the shell still hears of them) until switched off or until its time is up. */
+void quiet_init(struct server *s);
+void quiet_set(struct server *s, bool enabled, int seconds);
+bool quiet_hold(struct server *s, bool urgent);
 
 /* config.c */
 void config_defaults(struct config *c);

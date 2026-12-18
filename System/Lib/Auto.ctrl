@@ -141,9 +141,19 @@ function CloseQuery()
 function LockShortcuts(locked: Condition)
   Compositor.Call("lock_shortcuts", Map(locked: locked))
 
-/// Shows a toast notification.
-function Notify(title: Text, body: Text? = null, timeoutMilliseconds: Integer = 0)
-  Compositor.Call("notify", Map(title: title, body: body ?? "", timeout_ms: timeoutMilliseconds))
+/// Shows a toast notification. An urgent one is shown also while do not disturb is on, for what the user just asked for or must not miss.
+function Notify(
+  title: Text,
+  body: Text? = null,
+  timeoutMilliseconds: Integer = 0,
+  urgent: Condition = false)
+  Compositor.Call(
+    "notify",
+    Map(title: title, body: body ?? "", timeout_ms: timeoutMilliseconds, urgent: urgent))
+
+/// Turns do not disturb on, for the seconds given or until it is turned off, or off.
+function SetQuiet(enabled: Condition, seconds: Integer = 0)
+  Compositor.Call("set_quiet", Map(enabled: enabled, seconds: seconds))
 
 function SetWallpaper(output: Text, path: Text?)
   if path == null

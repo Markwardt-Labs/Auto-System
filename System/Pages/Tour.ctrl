@@ -2,7 +2,7 @@ record TourSlide
   Title: Text
   Text: Text
 
-/// The introduction shown once, the first time the control screen is usable after the setup: five slides with Back and Next, closed by the last one or Escape.
+/// The introduction shown once, the first time the control screen is usable after the setup: slides with Back and Next, closed by the last one or Escape.
 /// onClose: called when the introduction is closed
 component TourPage(onClose: Function())
   state index = 0
@@ -16,6 +16,9 @@ component TourPage(onClose: Function())
     TourSlide(
       "The Super key",
       "Tap Super to ask the agent from anywhere. Tap twice for the overview of every window and three times for this screen. In the ask box, Shift+Enter keeps you where you are while the agent works."),
+    TourSlide(
+      "Small things, at once",
+      "The ask box does many small things itself, without the agent: volume 30, brightness 50, zoom in, lock, screenshot, record, eject, alarm 7:30, timer 10m, 2+3*4, 10 km in miles, example.com, web cats, note: buy milk, recent, find taxes, or the start of the name of a program or window. Up brings back what you asked before. Type help to see this again."),
     TourSlide(
       "Windows",
       "Alt+Tab switches windows, Super and the arrow keys snap them, Alt+F4 asks and then closes one, Super+D shows only the wallpapers and Super+L locks the computer."),

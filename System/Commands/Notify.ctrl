@@ -9,8 +9,9 @@ application
 
 /// Shows a toast notification over everything.
 ///
-/// auto-notify <title> [text]
+/// auto-notify <title> [text] [--urgent]
 /// title: the first line
 /// text: more text under it
-function Main(title: Text, text: Text? = null) -> ExitCode
-  return Command.Guard("auto-notify", () => Auto.Notify(title, text))
+/// urgent: show it also while the user has turned on do not disturb, for what they must not miss
+function Main(title: Text, text: Text? = null, urgent: Condition = false) -> ExitCode
+  return Command.Guard("auto-notify", () => Auto.Notify(title, text, 0, urgent))

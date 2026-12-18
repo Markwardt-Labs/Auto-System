@@ -67,6 +67,8 @@ state tourSeen = Tour.Seen()
 state batteryWarned = 100
 state diskWarned = false
 state restartWarned = false
+// What was announced while the user was away or did not look, newest last: title, body and time.
+state notifications: List<Map> = []
 
 derive primary = monitors.Find(monitor => monitor.IsPrimary)?.Name ?? ""
 
@@ -171,7 +173,9 @@ function WarnAboutPower(level: Integer?, charging: Condition)
     batteryWarned = 5
     Auto.Notify(
       "Battery almost empty",
-      "{level}% left. Plug in the charger now, and save what you are doing.")
+      "{level}% left. Plug in the charger now, and save what you are doing.",
+      0,
+      true)
   else if level <= 15 && batteryWarned > 15
     batteryWarned = 15
     Auto.Notify("Battery low", "{level}% left. Plug in the charger soon.")
@@ -187,7 +191,9 @@ function WarnAboutDisk()
     diskWarned = true
     Auto.Notify(
       "The disk is almost full",
-      "{Format.Bytes(root.Available)} left. Ask the agent to free up space.")
+      "{Format.Bytes(root.Available)} left. Ask the agent to free up space.",
+      0,
+      true)
 
 on Start
   UserInterface.SetTheme(Look.AutoSystemDark)
@@ -203,7 +209,7 @@ on Start
 
 function SaveScreenshot()
   try
-    Auto.Notify("Screenshot saved", Capture.Screenshot())
+    Auto.Notify("Screenshot saved", Capture.Screenshot(), 0, true)
   catch failure
     Log.Warning("The screenshot could not be saved: {failure.Message}")
 
@@ -211,6 +217,12 @@ service Events restart 1Seconds
   for event in Compositor.Events()
     constant name = event.Get("event", "")
     if name == "thumbnail"
+      continue
+    if name == "notification"
+      NoteNotification(event)
+      continue
+    if name == "quiet"
+      OnQuiet(event.Get("enabled", false), event.Get("missed", 0))
       continue
     if name == "voice"
       OnVoice(event.Get("state", ""))
@@ -366,15 +378,58 @@ function AskAndShow(text: Text)
   else
     ShowAgent(text, true)
 
+function NoteNotification(event: Map)
+  if event.Get("urgent", false)
+    return
+  notifications.Add(Map(
+    title: event.Get("title", ""),
+    body: event.Get("body", ""),
+    at: Time.Format(Time.UnixMilliseconds(), pattern: "HH:mm")))
+  if notifications.Length > 30
+    notifications.RemoveAt(0)
+
+function OnQuiet(enabled: Condition, missed: Integer)
+  if !enabled && missed > 0
+    Auto.Notify(
+      "{missed} notification{if missed == 1 then "" else "s"} while it was quiet",
+      "Type notifications to read them.",
+      8000,
+      true)
+
+function ShowNotifications()
+  constant latest = notifications.TakeLast(5)
+  if latest.Length == 0
+    Auto.Notify("Nothing new", "No notification arrived since the shell started.", 4000, true)
+    return
+  Auto.Notify(
+    "Recent notifications",
+    latest
+      .Reversed()
+      .Select(item => "{item.Get("at", "")} {item.Get("title", "")}: {item.Get("body", "")}")
+      .Join("\n"),
+    15000,
+    true)
+
 function RunQuick(quick: Quick.Quick)
+  if quick.Kind == "notifications"
+    queryDraft = ""
+    Auto.CloseQuery()
+    ShowNotifications()
+    return
+  if quick.Kind == "help"
+    queryDraft = ""
+    tourSeen = false
+    ShowControl()
+    Auto.CloseQuery()
+    return
   try
     constant said = Quick.Run(quick)
     queryDraft = ""
     Auto.CloseQuery()
     if said != ""
-      Auto.Notify(said, null, 2500)
+      Auto.Notify(said, null, 2500, true)
   catch failure
-    Auto.Notify("{quick.Label} did not work", failure.Message)
+    Auto.Notify("{quick.Label} did not work", failure.Message, 0, true)
 
 function StartProgram(program: Launcher.App)
   try
@@ -382,7 +437,7 @@ function StartProgram(program: Launcher.App)
     queryDraft = ""
     Auto.CloseQuery()
   catch failure
-    Auto.Notify("{program.Name} did not start", failure.Message)
+    Auto.Notify("{program.Name} did not start", failure.Message, 0, true)
 
 function LookForFiles(draft: Text)
   if !Finder.Wanted(draft)
@@ -404,7 +459,7 @@ function SwitchTo(window: Auto.WindowInfo)
     queryDraft = ""
     Auto.CloseQuery()
   catch failure
-    Auto.Notify("The window could not be shown", failure.Message)
+    Auto.Notify("The window could not be shown", failure.Message, 0, true)
 
 function OpenFile(path: Text)
   try
@@ -412,7 +467,7 @@ function OpenFile(path: Text)
     queryDraft = ""
     Auto.CloseQuery()
   catch failure
-    Auto.Notify("{Path.FileName(path)} did not open", failure.Message)
+    Auto.Notify("{Path.FileName(path)} did not open", failure.Message, 0, true)
 
 function LoadPrograms()
   try
@@ -452,7 +507,7 @@ function WriteDown(current: Process)
 function AttachFocused()
   constant window = windows.Find(window => window.Id == lastFocused) ?? windows.First()
   if window == null
-    Auto.Notify("There is no window to attach")
+    Auto.Notify("There is no window to attach", null, 0, true)
   else
     queryAttachments.Add(Attach.WindowPicture(window))
 
@@ -467,7 +522,7 @@ function AttachArea()
 function AttachSelection()
   constant selected = Attach.SelectedText()
   if selected == null
-    Auto.Notify("Nothing is selected")
+    Auto.Notify("Nothing is selected", null, 0, true)
   else
     queryAttachments.Add(selected)
 

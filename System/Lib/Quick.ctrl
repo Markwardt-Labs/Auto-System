@@ -284,6 +284,28 @@ function Suggest(text: Text) -> List<Quick>
     return [Quick(Label: "Record the screen", Kind: "record")]
   if RegularExpression.Test(r"^(?:stop|end) record(?:ing)?$", lowered)
     return [Quick(Label: "Stop recording", Kind: "stoprecording")]
+  if lowered == "help" || lowered == "tour" || lowered == "tips"
+    return [Quick(Label: "Show the introduction and tips", Kind: "help")]
+  constant quiet = RegularExpression.Find(
+    r"^(?:quiet|do not disturb|dnd|silence notifications)(?:\s+(on|off|\d+\s*(?:minutes?|mins?|m|hours?|hrs?|h)))?$",
+    lowered)
+  if quiet != null
+    constant amount = quiet.Groups[0] ?? "on"
+    if amount == "off"
+      return [Quick(Label: "Show notifications again", Kind: "quiet", Argument: "off")]
+    if amount == "on"
+      return [Quick(Label: "Quiet until you turn it off", Kind: "quiet", Argument: "on")]
+    constant count = RegularExpression.Find(r"^(\d+)\s*([a-z]+)$", amount)
+    constant seconds = count.Groups[0].ToInteger(0) * (
+      if Unit(count.Groups[1]) == "h" then 3600 else 60)
+    if seconds > 0
+      return [
+        Quick(
+          Label: "Quiet for {count.Groups[0]}{Unit(count.Groups[1])}",
+          Kind: "quiet",
+          Argument: "{seconds}")]
+  if lowered == "notifications" || lowered == "missed"
+    return [Quick(Label: "Show recent notifications", Kind: "notifications")]
   if lowered == "eject"
     return [Quick(Label: "Eject USB drives", Kind: "eject")]
   if lowered == "lock"
@@ -367,6 +389,7 @@ function Run(quick: Quick) -> Text
       Machine.Power(quick.Argument)
       ""
     "eject" => Eject()
+    "quiet" => Quiet(quick.Argument)
     "screenshot" =>
       Auto.CloseQuery()
       Time.Sleep(400Milliseconds)
@@ -388,6 +411,18 @@ function Run(quick: Quick) -> Text
       Desktop.Clipboard.Write(quick.Argument)
       "Copied {quick.Argument}"
     _ => throw "Unknown action {quick.Kind}."
+
+/// Turns do not disturb on or off and says what it did: the argument is on, off or a number of seconds.
+function Quiet(argument: Text) -> Text
+  if argument == "off"
+    Auto.SetQuiet(false)
+    return "Notifications are shown again"
+  if argument == "on"
+    Auto.SetQuiet(true)
+    return "Quiet until you turn it off"
+  constant seconds = argument.ToInteger(0)
+  Auto.SetQuiet(true, seconds)
+  "Quiet for {if seconds >= 3600 then "{Math.Round(seconds / 3600)}h" else "{Math.Round(seconds / 60)}m"}"
 
 /// Unmounts the plugged-in drives and says which are safe to unplug.
 function Eject() -> Text
@@ -627,3 +662,24 @@ test ZoomsInSteps
     ["Zoom in", "Zoom 150"],
     [Suggest("zoom in").First().Label, Suggest("zoom 150%").First().Label])
   AssertEqual("wallpaper", Suggest("next wallpaper").First().Kind)
+
+test OffersTheIntroductionAgain
+  AssertEqual("help", Suggest("Help").First().Kind)
+  AssertEqual([], Suggest("help me with my taxes"))
+
+test OffersDoNotDisturb
+  AssertEqual("on", Suggest("quiet").First().Argument)
+  AssertEqual("off", Suggest("do not disturb off").First().Argument)
+  AssertEqual("3600", Suggest("quiet 1h").First().Argument)
+  AssertEqual("1800", Suggest("dnd 30 minutes").First().Argument)
+  AssertEqual("Quiet for 1h", Suggest("quiet 1 hour").First().Label)
+  AssertEqual("notifications", Suggest("notifications").First().Kind)
+  AssertEqual([], Suggest("quiet please"))
+  AssertEqual([], Suggest("quiet 0m"))
+
+test SwitchesDoNotDisturbThroughTheCompositor
+  Automation.Stub(Auto.SetQuiet, (enabled, seconds) => null)
+  AssertEqual("Quiet for 1h", Quiet("3600"))
+  AssertEqual([true, 3600], Automation.CallsTo(Auto.SetQuiet).Last())
+  AssertEqual("Notifications are shown again", Quiet("off"))
+  AssertEqual(false, Automation.CallsTo(Auto.SetQuiet).Last().First())

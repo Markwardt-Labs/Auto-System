@@ -28,6 +28,8 @@ Windows. What is typed also lists up to two open windows whose title or applicat
 
 Updates. The status sampler adds "restart to finish updating" to the status line and toasts once when a release waits for the next start (`/var/lib/auto-system/updates/release`) or a newer kernel is installed than the one running; `restart` in the query box does it.
 
+Notifications. The shell keeps the last 30 non-urgent notifications it heard of (its own and programs') and `notifications` in the query box shows the newest five in one toast. `quiet`, `quiet 1h`, `quiet off` and `do not disturb` switch the compositor's do not disturb; when it ends the shell says how many were held back. What the user just asked for (feedback of the query box, a screenshot, a failed start) and what must not be missed (a nearly empty battery, a full disk) is sent urgent and shows anyway.
+
 History. Up and Down in the query box walk through what was typed before (the newest 50, kept between runs); Enter on anything, a quick action included, adds to it.
 
 Files. `recent` and `find <words>` in the query box show up to three of the user's files as buttons that open in the program the system uses for them (`Lib/Finder`, over the same listing the agent's attachments use: the files the apps user changed last, five levels deep, no hidden ones; `find` keeps those with every word in the path). The search runs half a second after the last key, never for other text, and Enter still goes to the agent.
@@ -40,4 +42,4 @@ Activity. While an agent works and the control screen is not showing, a small wi
 
 Upkeep. The Configuration page lists the standing requests (add, turn off, remove), the saved states of the system (see what changed, go back) and phone access (`Pages/Upkeep`). A failed answer says why and offers to try again or with another agent.
 
-Boot notice and introduction. `Boot.Notice()` gives the text of a notice bar shown above the tabs after an unusual start, dismissed for good with Dismiss; its Show log button, like F4, puts the boot log (`BootLog.ctrl`) in place of the tabs. `Tour.Seen()` decides whether the five slides of `Tour.ctrl` show the first time the control screen is usable after the setup; Enter or Right goes on, Left goes back, Escape closes.
+Boot notice and introduction. `Boot.Notice()` gives the text of a notice bar shown above the tabs after an unusual start, dismissed for good with Dismiss; its Show log button, like F4, puts the boot log (`BootLog.ctrl`) in place of the tabs. `Tour.Seen()` decides whether the slides of `Tour.ctrl` show the first time the control screen is usable after the setup; Enter or Right goes on, Left goes back, Escape closes.
