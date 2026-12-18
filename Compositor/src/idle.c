@@ -38,10 +38,15 @@ static void arm(struct server *s) {
 
 static int idle_fired(void *data) {
 	struct server *s = data;
-	if (s->idle_inhibitors > 0) {
+	if (s->idle_inhibitors > 0 || s->awake) {
 		arm(s);
 		return 0;
 	}
+	idle_blank(s);
+	return 0;
+}
+
+void idle_blank(struct server *s) {
 	if (!s->screens_off) {
 		/* The lock only exists when the user set a password: without one the screen just goes dark. */
 		if (!s->locked && lock_password_set()) {
@@ -50,7 +55,6 @@ static int idle_fired(void *data) {
 		s->screens_off = true;
 		outputs_power(s, false);
 	}
-	return 0;
 }
 
 static void inhibitor_destroy(struct wl_listener *listener, void *data) {
@@ -83,7 +87,21 @@ void idle_activity(struct server *s) {
 	arm(s);
 }
 
+static int awake_expired(void *data) {
+	idle_set_awake(data, false, 0);
+	return 0;
+}
+
+void idle_set_awake(struct server *s, bool enabled, int seconds) {
+	s->awake = enabled;
+	wl_event_source_timer_update(s->awake_timer, enabled && seconds > 0 ? seconds * 1000 : 0);
+	if (enabled) {
+		idle_activity(s);
+	}
+}
+
 void idle_init(struct server *s) {
+	s->awake_timer = wl_event_loop_add_timer(s->loop, awake_expired, s);
 	s->idle_timer = wl_event_loop_add_timer(s->loop, idle_fired, s);
 	s->idle_inhibit = wlr_idle_inhibit_v1_create(s->display);
 	s->new_idle_inhibitor.notify = new_inhibitor;

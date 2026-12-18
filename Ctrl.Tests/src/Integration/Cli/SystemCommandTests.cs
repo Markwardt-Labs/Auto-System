@@ -126,7 +126,7 @@ public sealed class SystemCommandTests : IAsyncLifetime
     [Fact]
     public async Task EveryCommandHasTheSameFirstLineAndExplainsItself()
     {
-        Assert.Equal(17, commands.Length);
+        Assert.Equal(18, commands.Length);
         foreach (string command in commands)
         {
             Assert.Equal(firstLine, File.ReadLines(command).First());
@@ -272,6 +272,20 @@ public sealed class SystemCommandTests : IAsyncLifetime
         await Succeed("auto-night", "100");
         Assert.Equal(1500, compositor.Received.Last(request => request["cmd"]!.GetValue<string>() == "set_night")["kelvin"]!.GetValue<int>());
         Assert.Equal(64, (await Run("auto-night", "warm")).Exit);
+    }
+
+    [Fact]
+    public async Task AwakeKeepsTheScreenOnForAWhileLetsItSleepAndBlanksIt()
+    {
+        Assert.Equal("on\n", await Succeed("auto-awake", "on", "30"));
+        JsonObject kept = compositor.Received.Last(request => request["cmd"]!.GetValue<string>() == "set_awake");
+        Assert.True(kept["enabled"]!.GetValue<bool>());
+        Assert.Equal(1800, kept["seconds"]!.GetValue<int>());
+        await Succeed("auto-awake", "off");
+        Assert.False(compositor.Received.Last(request => request["cmd"]!.GetValue<string>() == "set_awake")["enabled"]!.GetValue<bool>());
+        await Succeed("auto-awake", "blank");
+        Assert.Equal("blank_screens", compositor.Received.Last()["cmd"]!.GetValue<string>());
+        Assert.Equal(1, (await Run("auto-awake", "sideways")).Exit);
     }
 
     [Fact]

@@ -127,4 +127,29 @@ public sealed class ShellFeatureTests
         await Type(harness, raw, "night off");
         await Until(harness, () => raw.Ok("get_night").GetAwaiter().GetResult()["kelvin"]!.GetValue<int>() == 6500, "the night light to end");
     }
+
+    [CompositorFact]
+    public async Task StayingAwakeTheScreenOffAndThePowerProfileAreControlledFromTheQueryBox()
+    {
+        await using CompositorHarness harness = new();
+        string shell = Prepare(harness);
+        Tool(harness, "sudo", "echo \"sudo $*\" >> /run/autosys/calls");
+        await harness.Start("1280x720", shell: shell);
+        await harness.WaitForWindow(window => window.Role == WindowRole.Control, 30);
+        await using CompositorRawClient raw = CompositorRawClient.Connect(harness);
+
+        await Type(harness, raw, "stay awake 1h");
+        await Until(harness, () => raw.Ok("get_awake").GetAwaiter().GetResult()["enabled"]!.GetValue<bool>(), "the screen to stay awake");
+        await Type(harness, raw, "stay awake off");
+        await Until(harness, () => !raw.Ok("get_awake").GetAwaiter().GetResult()["enabled"]!.GetValue<bool>(), "the screen to sleep normally again");
+
+        await Type(harness, raw, "battery saver");
+        string calls = Path.Combine(harness.RunDirectory, "calls");
+        await Until(harness, () => File.Exists(calls) && File.ReadAllText(calls).Contains("sudo -n powerprofilesctl set power-saver", StringComparison.Ordinal), "the power profile to change");
+
+        await Type(harness, raw, "screen off");
+        await Until(harness, () => harness.Client.ListOutputs().GetAwaiter().GetResult().All(output => !output.Enabled), "the screen to turn off");
+        await harness.Client.InjectMotion(100, 100);
+        Assert.True((await harness.Client.ListOutputs()).All(output => output.Enabled));
+    }
 }

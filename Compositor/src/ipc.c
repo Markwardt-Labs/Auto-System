@@ -274,6 +274,21 @@ static json_object *handle_command(struct server *s, struct ipc_client *client, 
 		json_object_object_add(reply, "options", json_object_new_string(s->cfg.xkb_options));
 		return reply;
 	}
+	if (!strcmp(cmd, "set_awake")) {
+		int64_t seconds = 0;
+		get_int(req, "seconds", &seconds);
+		idle_set_awake(s, get_bool(req, "enabled", true), seconds > 0 && seconds < 86400 * 7 ? (int)seconds : 0);
+		return ok();
+	}
+	if (!strcmp(cmd, "get_awake")) {
+		json_object *reply = ok();
+		json_object_object_add(reply, "enabled", json_object_new_boolean(s->awake));
+		return reply;
+	}
+	if (!strcmp(cmd, "blank_screens")) {
+		idle_blank(s);
+		return ok();
+	}
 	if (!strcmp(cmd, "set_night")) {
 		int64_t kelvin = NIGHT_NEUTRAL;
 		get_int(req, "kelvin", &kelvin);

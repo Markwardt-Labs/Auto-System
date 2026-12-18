@@ -16,6 +16,8 @@ Clipboard history. `clipboard.c` listens to the seat's selection: when a program
 
 Night light. `night.c` turns a temperature in kelvin into a colour ramp (a black body approximation) and commits it as the gamma table of every output that has one (`set_night` replies with how many took it; 6500 or more is the normal colour; `get_night` reports the temperature and how many outputs support it). New outputs get it as part of their first commit. It is held by the compositor only, so whoever sets it sets it again after a restart.
 
+Staying awake. `set_awake` (`enabled`, optionally `seconds`, at most a week) makes the idle timer find the screens on whatever the idle time is, like an idle inhibitor of a program does, and ends by itself when its time is up; `get_awake` reports it. `blank_screens` does what the idle time does at once (monitors off, and the lock when a password is set). The state is held by the compositor only.
+
 Window snapping by name. `snap` (`window`, `side` left, right, up or down) does what Super with the arrow keys does to a window.
 
 Screen capture. The compositor offers `wlr-screencopy`, so a program such as `wf-recorder` or `grim` can capture a monitor (the shell's recording uses it); it is open to every client, like the clipboard manager, since nothing is restricted from the agent.

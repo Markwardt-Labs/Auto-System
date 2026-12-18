@@ -317,6 +317,40 @@ function Suggest(text: Text) -> List<Quick>
         Label: "Keyboard {keyboard.Groups[0]}{if variant == "" then "" else " {variant}"}",
         Kind: "keyboard",
         Argument: "{keyboard.Groups[0]}|{variant}|{options}")]
+  constant awake = RegularExpression.Find(
+    r"^(?:stay|keep(?:\s+the\s+screen)?)\s+awake(?:\s+(on|off|\d+\s*(?:minutes?|mins?|m|hours?|hrs?|h)))?$|^(sleep\s+normally|allow\s+sleep)$",
+    lowered)
+  if awake != null
+    constant amount = if awake.Groups[1] != null then "off" else awake.Groups[0] ?? "on"
+    if amount == "off"
+      return [Quick(Label: "Let the screen sleep again", Kind: "awake", Argument: "off")]
+    if amount == "on"
+      return [Quick(Label: "Stay awake until you turn it off", Kind: "awake", Argument: "on")]
+    constant count = RegularExpression.Find(r"^(\d+)\s*([a-z]+)$", amount)
+    constant seconds = count.Groups[0].ToInteger(0) * (
+      if Unit(count.Groups[1]) == "h" then 3600 else 60)
+    if seconds > 0
+      return [
+        Quick(
+          Label: "Stay awake for {count.Groups[0]}{Unit(count.Groups[1])}",
+          Kind: "awake",
+          Argument: "{seconds}")]
+  if RegularExpression.Test(
+    r"^(?:screen off|blank(?: the)? screen|turn off(?: the)? screen)$",
+    lowered)
+    return [Quick(Label: "Turn the screen off", Kind: "blank")]
+  constant profile = RegularExpression.Find(
+    r"^(?:(?:battery|power)\s+saver(?:\s+mode)?|(performance)(?:\s+mode)?|(balanced)(?:\s+mode)?)$",
+    lowered)
+  if profile != null
+    constant name = if profile.Groups[0] != null then "performance" else if profile.Groups[1] != null then "balanced" else "power-saver"
+    return [
+      Quick(
+        Label: if name == "power-saver" then "Battery saver" else "{name[0..1].ToUpperCase()}{name[1..]} power",
+        Kind: "profile",
+        Argument: name)]
+  if lowered == "storage" || lowered == "disk space" || lowered == "free space"
+    return [Quick(Label: "Show the free disk space", Kind: "storage")]
   constant arrange = RegularExpression.Find(
     r"^(?:snap\s+(left|right)|(maximi[sz]e|restore|full\s?screen|close(?:\s+window)?))$",
     lowered)
@@ -425,6 +459,14 @@ function Run(quick: Quick) -> Text
       Machine.Power(quick.Argument)
       ""
     "eject" => Eject()
+    "awake" => Awake(quick.Argument)
+    "blank" =>
+      Auto.CloseQuery()
+      Time.Sleep(300Milliseconds)
+      Auto.BlankScreens()
+      ""
+    "profile" => Profile(quick.Argument)
+    "storage" => Machine.DiskSpace()
     "night" => Night(quick.Argument.ToInteger(6500))
     "clearclipboard" =>
       Auto.ClearClipboard()
@@ -494,6 +536,27 @@ function Arrange(action: Text, window: Integer) -> Text
     "close" => Auto.Close(window)
     _ => throw "Unknown window action {action}."
   if action == "left" || action == "right" then "Snapped {action}" else "Done"
+
+/// Keeps the screens on, for a number of seconds or until it is turned off, or lets them sleep again, and says which.
+function Awake(argument: Text) -> Text
+  if argument == "off"
+    Auto.SetAwake(false)
+    return "The screen sleeps when idle again"
+  if argument == "on"
+    Auto.SetAwake(true)
+    return "Staying awake until you turn it off"
+  constant seconds = argument.ToInteger(0)
+  Auto.SetAwake(true, seconds)
+  "Staying awake for {if seconds >= 3600 then "{Written(Math.Round(seconds / 3600, 1))}h" else "{Math.Round(seconds / 60)}m"}"
+
+/// Switches the power profile and says which one is on now.
+function Profile(name: Text) -> Text
+  constant now = Machine.PowerProfile(name)
+  if now == "power-saver"
+    return "Battery saver is on"
+  if now == "performance"
+    return "Performance mode is on"
+  "Balanced power is on"
 
 /// Sets the warmth of the screens in kelvin and says what it did.
 function Night(kelvin: Integer) -> Text
@@ -816,3 +879,28 @@ test ArrangesTheWindowTheUserWasIn
   AssertEqual([7, "left"], Automation.CallsTo(Auto.Snap).Last())
   AssertEqual("Done", Arrange("maximize", 7))
   AssertEqual([7, true], Automation.CallsTo(Auto.Maximize).Last())
+
+test OffersStayingAwakeTheScreenOffAndThePowerProfiles
+  AssertEqual("on", Suggest("stay awake").First().Argument)
+  AssertEqual("5400", Suggest("keep the screen awake 90 min").First().Argument)
+  AssertEqual("7200", Suggest("stay awake 2h").First().Argument)
+  AssertEqual("off", Suggest("stay awake off").First().Argument)
+  AssertEqual("off", Suggest("sleep normally").First().Argument)
+  AssertEqual([], Suggest("stay awake 0m"))
+  AssertEqual("blank", Suggest("screen off").First().Kind)
+  AssertEqual("power-saver", Suggest("battery saver").First().Argument)
+  AssertEqual("performance", Suggest("Performance mode").First().Argument)
+  AssertEqual("balanced", Suggest("balanced").First().Argument)
+  AssertEqual([], Suggest("performance review"))
+  AssertEqual("storage", Suggest("disk space").First().Kind)
+
+test KeepsTheScreenAwakeAndSwitchesTheProfile
+  Automation.Stub(Auto.SetAwake, (enabled, seconds) => null)
+  AssertEqual("Staying awake for 2h", Awake("7200"))
+  AssertEqual([true, 7200], Automation.CallsTo(Auto.SetAwake).Last())
+  AssertEqual("The screen sleeps when idle again", Awake("off"))
+  Automation.Stub(Machine.PowerProfile, profile => profile)
+  AssertEqual("Battery saver is on", Profile("power-saver"))
+  AssertEqual("Performance mode is on", Profile("performance"))
+  Automation.Stub(Machine.DiskSpace, () => "84 GB free of 457 GB")
+  AssertEqual("84 GB free of 457 GB", Run(Quick(Label: "x", Kind: "storage")))

@@ -1,0 +1,27 @@
+#!/usr/bin/env -S ctrl --runtime auto-tools --daemon
+
+import "../Lib/Auto" as Auto
+import "../Lib/Command" as Command
+
+application
+  Name: "auto-awake"
+  Description: "Keeps the screen on, or turns it off"
+
+/// Keeps the monitors on whatever the idle time, for a number of minutes or until turned off, or turns them off now.
+///
+/// auto-awake <on|off|blank> [minutes]
+/// action: on keeps the screen awake, off lets it sleep when idle again, blank turns the monitors off at once
+/// minutes: how long on lasts (until turned off when left out)
+function Main(action: Text, minutes: Integer = 0) -> ExitCode
+  return Command.Guard("auto-awake", () => Change(action, minutes))
+
+function Change(action: Text, minutes: Integer)
+  if action == "on"
+    Auto.SetAwake(true, minutes * 60)
+  else if action == "off"
+    Auto.SetAwake(false)
+  else if action == "blank"
+    Auto.BlankScreens()
+  else
+    throw "The action must be on, off or blank."
+  Print(action)

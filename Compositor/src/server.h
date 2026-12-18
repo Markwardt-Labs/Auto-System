@@ -339,6 +339,8 @@ struct server {
 	struct wlr_idle_inhibit_manager_v1 *idle_inhibit;
 	struct wl_listener new_idle_inhibitor;
 	int idle_inhibitors;
+	bool awake;
+	struct wl_event_source *awake_timer;
 	bool screens_off;
 
 	struct {
@@ -431,6 +433,10 @@ struct server {
 /* idle.c */
 void idle_init(struct server *s);
 void idle_activity(struct server *s);
+/* Turns the monitors off now (and locks when a password is set), as the idle timeout does. */
+void idle_blank(struct server *s);
+/* Keeps the monitors on whatever the idle time, for the seconds given or until switched off. */
+void idle_set_awake(struct server *s, bool enabled, int seconds);
 
 /* quiet.c: do not disturb, which keeps toasts away (the shell still hears of them) until switched off or until its time is up. */
 void quiet_init(struct server *s);

@@ -180,6 +180,14 @@ function PutClipboard(text: Text)
 function ClearClipboard()
   Compositor.Call("clear_clipboard")
 
+/// Keeps the monitors on whatever the idle time, for the seconds given or until it is turned off, or lets them sleep again.
+function SetAwake(enabled: Condition, seconds: Integer = 0)
+  Compositor.Call("set_awake", Map(enabled: enabled, seconds: seconds))
+
+/// Turns the monitors off now, like the idle time does (any input turns them on).
+function BlankScreens()
+  Compositor.Call("blank_screens")
+
 /// Warms the colour of every screen that can change it to the temperature in kelvin (6500 is the normal colour) and returns how many screens took it.
 function SetNight(kelvin: Integer) -> Integer
   constant reply = Compositor.Call("set_night", Map(kelvin: kelvin))

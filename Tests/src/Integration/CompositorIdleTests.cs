@@ -55,4 +55,41 @@ public sealed class CompositorIdleTests
 
         Assert.True(await Enabled(harness));
     }
+
+    [CompositorFact]
+    public async Task StayingAwakeKeepsTheMonitorsOnUntilItEndsOrItsTimeIsUp()
+    {
+        await using CompositorHarness harness = new();
+        await harness.Start("1280x720", "idle_timeout = 2");
+        await using CompositorRawClient raw = CompositorRawClient.Connect(harness);
+
+        await raw.Ok("set_awake", new JsonObject { ["enabled"] = true });
+        Assert.True((await raw.Ok("get_awake"))["enabled"]!.GetValue<bool>());
+        await Task.Delay(TimeSpan.FromSeconds(5));
+        Assert.True(await Enabled(harness));
+
+        await raw.Ok("set_awake", new JsonObject { ["enabled"] = true, ["seconds"] = 3 });
+        await Until(async () => !(await raw.Ok("get_awake"))["enabled"]!.GetValue<bool>());
+        await Until(async () => !await Enabled(harness));
+
+        await harness.Client.InjectMotion(100, 100);
+        await raw.Ok("set_awake", new JsonObject { ["enabled"] = true });
+        await raw.Ok("set_awake", new JsonObject { ["enabled"] = false });
+        await Until(async () => !await Enabled(harness));
+    }
+
+    [CompositorFact]
+    public async Task TheScreensCanBeBlankedAtOnceAndAnyInputWakesThem()
+    {
+        await using CompositorHarness harness = new();
+        await harness.Start("1280x720", "idle_timeout = 600");
+        await using CompositorRawClient raw = CompositorRawClient.Connect(harness);
+        Assert.True(await Enabled(harness));
+
+        await raw.Ok("blank_screens");
+        Assert.False(await Enabled(harness));
+
+        await harness.Client.InjectMotion(100, 100);
+        Assert.True(await Enabled(harness));
+    }
 }

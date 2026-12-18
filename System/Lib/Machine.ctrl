@@ -134,6 +134,37 @@ function BrightnessChange(action: Text, amount: Integer) -> Text
     throw "The brightness action must be get, a number from 0 to 100, up or down."
   return "{Math.Clamp(percent, 1, 100)}%"
 
+/// The power profile now (power-saver, balanced or performance), or switches to the one given and returns it.
+function PowerProfile(profile: Text? = null) -> Text
+  if profile != null
+    constant changed = Process.Run(["sudo", "-n", "powerprofilesctl", "set", profile])
+    if !changed.Success
+      throw if changed.ErrorOutput.Trim() == "" then "This computer has no power profiles." else changed.ErrorOutput.Trim()
+    return profile
+  constant current = Process.Run(["powerprofilesctl", "get"])
+  if !current.Success
+    throw "This computer has no power profiles."
+  current.Output.Trim()
+
+/// A size in bytes as people say it: megabytes below a gigabyte, else gigabytes, terabytes from a thousand.
+function Written(bytes: Number) -> Text
+  if bytes >= 1000000000000
+    return "{Math.Round(bytes / 1000000000000, 1)} TB"
+  if bytes >= 1000000000
+    return "{Math.Round(bytes / 1000000000)} GB"
+  "{Math.Round(bytes / 1000000)} MB"
+
+/// How much room the main disk has left, as "84 GB free of 457 GB".
+function DiskSpace() -> Text
+  constant result = Process.Run(["df", "-B1", "--output=avail,size", "/"])
+  constant lines = result.Output.Lines()
+  if !result.Success || lines.Length < 2
+    throw "The free space could not be read."
+  constant fields = lines[1].Trim().Split()
+  if fields.Length < 2
+    throw "The free space could not be read."
+  "{Written(fields[0].ToInteger(0))} free of {Written(fields[1].ToInteger(0))}"
+
 /// Opens a file or an address in the program the system uses for it, as the apps user.
 function Open(target: Text) -> Text
   constant address = RegularExpression.Find(r"^[a-zA-Z][a-zA-Z0-9+.-]*:", target) != null
@@ -385,3 +416,30 @@ test SaysWhatWaitsForARestart
   AssertEqual("a new kernel starts at the next start", RestartPending())
   Automation.Stub(FileSystem.IsFile, path => true)
   AssertEqual("a new Auto System release installs at the next start", RestartPending())
+
+function Finished(output: Text) -> ProcessResult
+  ProcessResult(
+    Success: true,
+    ExitCode: 0,
+    Output: output,
+    ErrorOutput: "",
+    Signal: null,
+    Duration: 0Milliseconds)
+
+test WritesSizesTheWayPeopleSayThem
+  AssertEqual("84 GB", Written(84000000000))
+  AssertEqual("1.5 TB", Written(1500000000000))
+  AssertEqual("250 MB", Written(250000000))
+
+test ReadsTheFreeSpaceOfTheMainDisk
+  Automation.Stub(
+    Process.Run,
+    command => Finished("      Avail        1B-blocks\n84000000000 457000000000\n"))
+  AssertEqual("84 GB free of 457 GB", DiskSpace())
+
+test SwitchesThePowerProfileWithTheRightsOfTheSystem
+  Automation.Stub(Process.Run, command => Finished(""))
+  AssertEqual("power-saver", PowerProfile("power-saver"))
+  AssertEqual(
+    ["sudo", "-n", "powerprofilesctl", "set", "power-saver"],
+    Automation.CallsTo(Process.Run).Last().First())
