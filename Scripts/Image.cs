@@ -47,7 +47,7 @@ string[] baseSet = ["ca-certificates", "systemd", "systemd-sysv", "udev", "dbus"
     ("wayland", ["libwayland-cursor0", "libwayland-egl1", "libglib2.0-0t64"]),
     ("system", ["dbus-user-session", "libpam-systemd", "network-manager", "polkitd", "wpasupplicant", "curl", "unzip", "tmux", "nano", "pciutils", "usbutils", "systemd-timesyncd", "brightnessctl", "power-profiles-daemon", "xdg-utils"]),
     ("printing", ["cups", "cups-client", "cups-filters", "cups-browsed", "ipp-usb"]),
-    ("recognition", ["tesseract-ocr", "tesseract-ocr-eng", "qrencode", "zbar-tools"]),
+    ("recognition", ["tesseract-ocr", "tesseract-ocr-eng", "qrencode", "zbar-tools", "espeak-ng"]),
     ("storage", ["btrfs-progs", "cloud-guest-utils", "gdisk", "parted", "rsync", "diffutils"]),
     ("devices", ["pipewire-bin", "at-spi2-core", "libgomp1"]),
     ("splash", ["plymouth", "kbd"]),

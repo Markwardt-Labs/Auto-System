@@ -260,6 +260,27 @@ public sealed class ShellFeatureTests
     }
 
     [CompositorFact]
+    public async Task TextIsReadAloudAndPresentationModeKeepsTheScreenAwake()
+    {
+        await using CompositorHarness harness = new();
+        string shell = Prepare(harness);
+        Tool(harness, "espeak-ng", "echo \"espeak-ng $*\" >> /run/autosys/calls\necho audio");
+        Tool(harness, "pw-play", "cat > /dev/null");
+        await harness.Start("1280x720", shell: shell);
+        await harness.WaitForWindow(window => window.Role == WindowRole.Control, 30);
+        await using CompositorRawClient raw = CompositorRawClient.Connect(harness);
+        string calls = Path.Combine(harness.RunDirectory, "calls");
+
+        await Type(harness, raw, "say hello world");
+        await Until(harness, () => File.Exists(calls) && File.ReadAllText(calls).Contains("espeak-ng --stdout hello world", StringComparison.Ordinal), "the text to be spoken");
+
+        await Type(harness, raw, "movie mode");
+        await Until(harness, () => raw.Ok("get_awake").GetAwaiter().GetResult()["enabled"]!.GetValue<bool>(), "the screen to stay awake");
+        await Type(harness, raw, "movie mode off");
+        await Until(harness, () => !raw.Ok("get_awake").GetAwaiter().GetResult()["enabled"]!.GetValue<bool>(), "the screen to sleep normally again");
+    }
+
+    [CompositorFact]
     public async Task TheNetworkAddressTypedInTheQueryBoxIsCopied()
     {
         await using CompositorHarness harness = new();

@@ -262,6 +262,49 @@ function WifiQrText(name: Text, password: Text) -> Text
       .Replace("\"", "\\\""))
   "WIFI:T:WPA;S:{escaped[0]};P:{escaped[1]};;"
 
+/// Reads text aloud through the speakers, as the apps user, and returns while it speaks. At most 5000 characters are read.
+function Speak(text: Text)
+  constant spoken = if text.Length > 5000 then text[0..5000] else text
+  StartApp(
+    "sh",
+    [
+      "-c",
+      r"""
+      espeak-ng --stdout "$1" | pw-play -
+      """,
+      "sh",
+      spoken])
+
+/// Stops what is being read aloud and tells whether something was.
+function StopSpeaking() -> Condition
+  RunApp("pkill", ["-x", "espeak-ng"]).Success
+
+/// The download speed in megabits per second, measured by fetching 25 MB from a content network.
+function SpeedTest() -> Number
+  constant result = Process.Run(
+    [
+      "curl",
+      "-sS",
+      "-m",
+      "30",
+      "-o",
+      "/dev/null",
+      "-w",
+      "%\{speed_download\}",
+      "https://speed.cloudflare.com/__down?bytes=25000000"])
+  constant bytesPerSecond = result.Output.Trim().ToNumber(0.0)
+  if !result.Success || bytesPerSecond <= 0
+    throw "The speed could not be measured: is the computer online?"
+  Math.Round(bytesPerSecond * 8 / 1000000, 1)
+
+/// The address the internet sees this computer as, from a web service that echoes it.
+function PublicIp() -> Text
+  constant result = Process.Run(["curl", "-sS", "-m", "8", "https://api.ipify.org"])
+  constant address = result.Output.Trim()
+  if !result.Success || !RegularExpression.Test(r"^[0-9a-fA-F:.]{3,45}$", address)
+    throw "The public address could not be read: is the computer online?"
+  address
+
 /// A size in bytes as people say it: megabytes below a gigabyte, else gigabytes, terabytes from a thousand.
 function Written(bytes: Number) -> Text
   if bytes >= 1000000000000
@@ -1185,6 +1228,25 @@ test ReadsPicturesAndMakesQrCodes
     ["qrencode", ["-s", "10", "-m", "2", "-o", "/tmp/q.png", "https://example.com"]],
     Automation.CallsTo(RunApp).Last())
   AssertEqual("WIFI:T:WPA;S:Home\\: 5G;P:pa\\;ss;;", WifiQrText("Home: 5G", "pa;ss"))
+
+test SpeaksMeasuresAndTellsThePublicAddress
+  Automation.Stub(StartApp, (program, arguments) => null)
+  Speak("hello")
+  AssertEqual("sh", Automation.CallsTo(StartApp).Last().First())
+  AssertEqual(["sh", "hello"], Automation.CallsTo(StartApp).Last()[1].Skip(2))
+  Automation.Stub(RunApp, (program, arguments) => Finished(""))
+  AssertEqual(true, StopSpeaking())
+  Automation.Stub(Process.Run, command => Finished("12500000"))
+  AssertEqual(100.0, SpeedTest())
+  Automation.Stub(Process.Run, command => Finished("203.0.113.9\n"))
+  AssertEqual("203.0.113.9", PublicIp())
+  Automation.Stub(Process.Run, command => Finished("<html>blocked</html>"))
+  let said = ""
+  try
+    PublicIp()
+  catch failure
+    said = failure.Message
+  AssertEqual("The public address could not be read: is the computer online?", said)
 
 test BacksUpToAUsbDrive
   Automation.Stub(

@@ -22,7 +22,7 @@ string[] depends =
     "xwayland", "libwlroots-0.18", "libseat1", "libinput10", "libxkbcommon0", "xkb-data", "libgbm1", "libegl1", "libgles2", "libgl1-mesa-dri", "libvulkan1", "mesa-vulkan-drivers", "libdrm2",
     "libcairo2", "libpango-1.0-0", "libpangocairo-1.0-0", "libjson-c5", "libpixman-1-0", "libwayland-server0", "libwayland-client0", "libwayland-cursor0", "libwayland-egl1", "libglib2.0-0t64",
     "fonts-dejavu-core", "adwaita-icon-theme", "libfontconfig1", "libfreetype6", "libicu76", "libssl3t64", "libstdc++6", "libgomp1", "zlib1g",
-    "pipewire-bin", "at-spi2-core", "cups", "cups-client", "cups-filters", "cups-browsed", "ipp-usb", "tesseract-ocr", "tesseract-ocr-eng", "qrencode", "zbar-tools",
+    "pipewire-bin", "at-spi2-core", "cups", "cups-client", "cups-filters", "cups-browsed", "ipp-usb", "tesseract-ocr", "tesseract-ocr-eng", "qrencode", "zbar-tools", "espeak-ng",
 ];
 
 if (!File.Exists(Path.Combine(repo, ".build", "cbuild", "auto-system-compositor")))

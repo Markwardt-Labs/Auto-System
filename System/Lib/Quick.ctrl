@@ -627,6 +627,31 @@ function Suggest(text: Text) -> List<Quick>
   if code != null
     return [
       Quick(Label: "Make a QR code for {code.Groups[0]}", Kind: "qr", Argument: code.Groups[0])]
+  constant speech = RegularExpression.Find(r"(?i)^(?:say|speak)\s+(\S.*)$", text.Trim())
+  if speech != null
+    return [Quick(Label: "Say it aloud", Kind: "say", Argument: speech.Groups[0])]
+  if RegularExpression.Test(
+    r"^(?:read\s+(?:it\s+|the clipboard\s+|what i copied\s+)?(?:aloud|out loud|to me)|read (?:the )?clipboard)$",
+    lowered)
+    return [Quick(Label: "Read the copied text aloud", Kind: "readclipboard")]
+  if RegularExpression.Test(
+    r"^(?:stop|quiet)\s+(?:talking|speaking|reading|the voice)$|^shut up$",
+    lowered)
+    return [Quick(Label: "Stop reading aloud", Kind: "stopspeaking")]
+  constant presenting = RegularExpression.Find(
+    r"^(?:presentation|movie|cinema)\s+mode(?:\s+(on|off))?$",
+    lowered)
+  if presenting != null
+    constant off = presenting.Groups[0] == "off"
+    return [
+      Quick(
+        Label: if off then "End presentation mode" else "Presentation mode: stay awake and quiet",
+        Kind: "presentation",
+        Argument: if off then "off" else "on")]
+  if RegularExpression.Test(r"^(?:speed\s?test|how fast is (?:my|the) internet)\??$", lowered)
+    return [Quick(Label: "Test the download speed (fetches 25 MB)", Kind: "speedtest")]
+  if RegularExpression.Test(r"^(?:my\s+)?(?:public|external)\s+ip(?:\s+address)?$", lowered)
+    return [Quick(Label: "Show and copy the public address", Kind: "publicip")]
   if lowered == "eject"
     return [Quick(Label: "Eject USB drives", Kind: "eject")]
   if RegularExpression.Test(
@@ -739,6 +764,17 @@ function Run(quick: Quick) -> Text
     "storage" => Machine.DiskSpace()
     "info" => Info(quick.Argument)
     "emptytrash" => EmptyTrash()
+    "say" =>
+      Machine.Speak(quick.Argument)
+      "Speaking, type stop talking to end it"
+    "readclipboard" => ReadClipboard()
+    "stopspeaking" => if Machine.StopSpeaking() then "Stopped" else "Nothing was being read"
+    "presentation" => Presentation(quick.Argument)
+    "speedtest" => "Download speed {Machine.SpeedTest()} Mbit/s"
+    "publicip" =>
+      constant address = Machine.PublicIp()
+      Desktop.Clipboard.Write(address)
+      "{address}, copied"
     "ocr" => ReadScreen(false)
     "scanqr" => ReadScreen(true)
     "qr" => ShowQr(quick.Argument, false)
@@ -863,6 +899,20 @@ function ShowQr(text: Text, secret: Condition) -> Text
     Machine.RunApp("chmod", ["600", path])
   Machine.StartApp("xdg-open", [path])
   if secret then "Scan it with the phone to join" else "Opening the QR code"
+
+/// Reads the copied text aloud.
+function ReadClipboard() -> Text
+  constant copied = Desktop.Clipboard.Read() ?? ""
+  if copied.Trim() == ""
+    throw "Nothing is copied to read."
+  Machine.Speak(copied)
+  "Reading the copied text, type stop talking to end it"
+
+/// Keeps the screen awake and silences notifications for a talk or a film, or ends both.
+function Presentation(argument: Text) -> Text
+  Awake(argument)
+  Quiet(argument)
+  if argument == "off" then "Presentation mode is over" else "Presentation mode: the screen stays awake and notifications are quiet until you end it"
 
 /// Looks for Bluetooth devices and says how many new ones can be paired from the bluetooth choices.
 function BluetoothScan() -> Text
@@ -1605,6 +1655,28 @@ test ReadsTextAndQrCodesAndMakesQrCodes
   AssertEqual(
     ["chmod", ["600", "/tmp/QR 2026-12-18 10-00-00.png"]],
     Automation.CallsTo(Machine.RunApp).Last())
+
+test SpeaksAndPresents
+  AssertEqual("hello there", Suggest("say hello there").First().Argument)
+  AssertEqual("Say it aloud", Suggest("Speak Hello").First().Label)
+  AssertEqual("readclipboard", Suggest("read it aloud").First().Kind)
+  AssertEqual("stopspeaking", Suggest("stop talking").First().Kind)
+  AssertEqual("on", Suggest("movie mode").First().Argument)
+  AssertEqual("off", Suggest("presentation mode off").First().Argument)
+  AssertEqual("speedtest", Suggest("speed test").First().Kind)
+  AssertEqual("publicip", Suggest("my public ip").First().Kind)
+  AssertEqual([], Suggest("sayonara"))
+  Automation.Stub(Machine.Speak, text => null)
+  Automation.Stub(Desktop.Clipboard.Read, () => "copied words")
+  Assert(Run(Quick(Label: "x", Kind: "readclipboard")).StartsWith("Reading"), "reads")
+  AssertEqual(["copied words"], Automation.CallsTo(Machine.Speak).Last())
+  Automation.Stub(Auto.SetAwake, (enabled, seconds) => null)
+  Automation.Stub(Auto.SetQuiet, (enabled, seconds) => null)
+  Assert(Presentation("on").StartsWith("Presentation mode:"), "on")
+  AssertEqual([true, 0], Automation.CallsTo(Auto.SetQuiet).Last())
+  AssertEqual("Presentation mode is over", Presentation("off"))
+  Automation.Stub(Machine.SpeedTest, () => 87.5)
+  AssertEqual("Download speed 87.5 Mbit/s", Run(Quick(Label: "x", Kind: "speedtest")))
 
 test BacksUpOnlyWhenClicked
   AssertEqual(true, Suggest("backup").First().Confirm)
