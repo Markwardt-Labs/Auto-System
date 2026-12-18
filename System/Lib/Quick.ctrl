@@ -351,6 +351,25 @@ function Suggest(text: Text) -> List<Quick>
         Argument: name)]
   if lowered == "storage" || lowered == "disk space" || lowered == "free space"
     return [Quick(Label: "Show the free disk space", Kind: "storage")]
+  constant clock = RegularExpression.Find(
+    r"^(?:what(?:'s| is) the )?(time|date|day)(?:\s+(?:in|at)\s+(.+))?$",
+    lowered)
+  if clock != null
+    constant place = clock.Groups[1] ?? ""
+    return [
+      Quick(
+        Label: if place == "" then "Show the {clock.Groups[0]}" else "Time in {place}",
+        Kind: "time",
+        Argument: place)]
+  constant monitor = RegularExpression.Find(
+    r"^(?:move\s+(?:the\s+)?(?:window\s+)?to\s+|go\s+to\s+)?(next|other|\d)\s+(?:monitor|screen|display)$",
+    lowered)
+  if monitor != null
+    return [
+      Quick(
+        Label: "Move the window to {if monitor.Groups[0] == "next" || monitor.Groups[0] == "other" then "the next monitor" else "monitor {monitor.Groups[0]}"}",
+        Kind: "window",
+        Argument: "monitor:{monitor.Groups[0]}")]
   constant arrange = RegularExpression.Find(
     r"^(?:snap\s+(left|right)|(maximi[sz]e|restore|full\s?screen|close(?:\s+window)?))$",
     lowered)
@@ -466,6 +485,7 @@ function Run(quick: Quick) -> Text
       Auto.BlankScreens()
       ""
     "profile" => Profile(quick.Argument)
+    "time" => if quick.Argument == "" then Now() else Machine.TimeIn(quick.Argument)
     "storage" => Machine.DiskSpace()
     "night" => Night(quick.Argument.ToInteger(6500))
     "clearclipboard" =>
@@ -521,10 +541,44 @@ function Keyboard(argument: Text) -> Text
     kept = ", until the next start ({failure.Message})"
   "Keyboard {layout}{if variant == "" then "" else " {variant}"}{kept}"
 
+/// The local time, day and date as a sentence.
+function Now() -> Text
+  constant now = Time.UnixMilliseconds()
+  "It is {Time.Format(now, pattern: "HH:mm")} on {Time.Format(now, pattern: "dddd d MMMM yyyy")}"
+
+/// The index of the monitor a window moves to: the next one (wrapping round) or the number the user gave, counted from the left.
+function TargetMonitor(action: Text, current: Integer, count: Integer) -> Integer
+  if action == "next" || action == "other"
+    return (current + 1) % count
+  constant number = action.ToInteger(1)
+  if number < 1 || number > count
+    throw "There is no monitor {number}; the monitors are 1 to {count}."
+  number - 1
+
+/// Moves a window to another monitor, keeping it maximized when it was.
+function MoveToMonitor(action: Text, window: Integer) -> Text
+  constant monitors = Auto.Monitors().Sorted(monitor => monitor.X)
+  if monitors.Length < 2
+    throw "There is only one monitor."
+  constant info = Auto.Windows().Find(item => item.Id == window)
+  if info == null
+    throw "That window is gone."
+  let current = 0
+  for index in 0..monitors.Length
+    if monitors[index].Name == info.Output
+      current = index
+  constant target = monitors[TargetMonitor(action, current, monitors.Length)]
+  Auto.Move(window, target.X + 40, target.Y + 40)
+  if info.IsMaximized
+    Auto.Maximize(window, true)
+  "Moved to monitor {target.Name}"
+
 /// Arranges one window: left or right half, maximize, restore, fullscreen or close, and says what it did.
 function Arrange(action: Text, window: Integer) -> Text
   if window == 0
     throw "There is no window to arrange."
+  if action.StartsWith("monitor:")
+    return MoveToMonitor(action[8..], window)
   match action
     "left" => Auto.Snap(window, "left")
     "right" => Auto.Snap(window, "right")
@@ -904,3 +958,67 @@ test KeepsTheScreenAwakeAndSwitchesTheProfile
   AssertEqual("Performance mode is on", Profile("performance"))
   Automation.Stub(Machine.DiskSpace, () => "84 GB free of 457 GB")
   AssertEqual("84 GB free of 457 GB", Run(Quick(Label: "x", Kind: "storage")))
+
+test OffersTheTimeAndMovingAWindowToAnotherMonitor
+  AssertEqual("", Suggest("time").First().Argument)
+  AssertEqual("time", Suggest("what's the date").First().Kind)
+  AssertEqual("new york", Suggest("time in New York").First().Argument)
+  AssertEqual([], Suggest("time to go home"))
+  AssertEqual("monitor:next", Suggest("next monitor").First().Argument)
+  AssertEqual("monitor:2", Suggest("move to 2 screen").First().Argument)
+  AssertEqual("monitor:other", Suggest("move window to other display").First().Argument)
+
+test KnowsWhichMonitorAWindowMovesTo
+  AssertEqual(1, TargetMonitor("next", 0, 2))
+  AssertEqual(0, TargetMonitor("other", 1, 2))
+  AssertEqual(2, TargetMonitor("3", 0, 3))
+
+test MovesAWindowAndKeepsItMaximized
+  constant first = Auto.Monitor(
+    Name: "A",
+    X: 0,
+    Y: 0,
+    Width: 1920,
+    Height: 1080,
+    Scale: 1.0,
+    IsPrimary: true,
+    Refresh: 60,
+    Modes: [],
+    Wallpaper: "",
+    Wallpapers: [],
+    WallpaperInterval: 0)
+  constant second = Auto.Monitor(
+    Name: "B",
+    X: 1920,
+    Y: 0,
+    Width: 1280,
+    Height: 720,
+    Scale: 1.0,
+    IsPrimary: false,
+    Refresh: 60,
+    Modes: [],
+    Wallpaper: "",
+    Wallpapers: [],
+    WallpaperInterval: 0)
+  Automation.Stub(Auto.Monitors, () => [second, first])
+  Automation.Stub(Auto.Windows, () => [
+    Auto.WindowInfo(
+      Id: 7,
+      Title: "T",
+      AppId: "a",
+      Pid: 1,
+      Role: "normal",
+      Output: "A",
+      X: 0,
+      Y: 0,
+      Width: 800,
+      Height: 600,
+      IsMaximized: true,
+      IsFullscreen: false,
+      IsFocused: true,
+      ThumbnailSequence: 0)])
+  Automation.Stub(Auto.Move, (window, x, y) => null)
+  Automation.Stub(Auto.Maximize, (window, value) => null)
+  AssertEqual("Moved to monitor B", Arrange("monitor:next", 7))
+  AssertEqual([7, 1960, 40], Automation.CallsTo(Auto.Move).Last())
+  AssertEqual([7, true], Automation.CallsTo(Auto.Maximize).Last())

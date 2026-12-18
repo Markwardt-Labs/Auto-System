@@ -145,6 +145,7 @@ function SampleStatus()
     parts.Add("volume {info.VolumePercent}%{if info.IsMuted then " muted" else ""}")
   if info.BatteryPercent != null
     parts.Add("battery {info.BatteryPercent}%{if info.IsCharging then " charging" else ""}")
+  parts.AddRange(Modes())
   constant waiting = if setupDone then RestartReason() else null
   if waiting != null
     parts.Add("restart to finish updating")
@@ -157,6 +158,21 @@ function SampleStatus()
       WarnAboutDisk()
     catch failure
       Log.Warning("The warnings cannot be shown: {failure.Message}")
+
+function Modes() -> List<Text>
+  constant notes = []
+  try
+    if Auto.GetQuiet().Get("enabled", false)
+      notes.Add("quiet")
+    if Auto.GetAwake().Get("enabled", false)
+      notes.Add("staying awake")
+    if Capture.IsRecording()
+      notes.Add("recording")
+  catch failure
+    Log.Warning("The modes cannot be read: {failure.Message}")
+  if nightKelvin < 6500
+    notes.Add("warm screen")
+  notes
 
 function RestartReason() -> Text?
   try
@@ -449,6 +465,7 @@ function RunQuick(quick: Quick.Quick)
     return
   try
     constant said = Quick.Run(quick)
+    Task.Start(SampleStatus)
     if quick.Kind == "night"
       nightKelvin = quick.Argument.ToInteger(6500)
     queryDraft = ""

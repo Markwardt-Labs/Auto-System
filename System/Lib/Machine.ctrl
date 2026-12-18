@@ -165,6 +165,51 @@ function DiskSpace() -> Text
     throw "The free space could not be read."
   "{Written(fields[0].ToInteger(0))} free of {Written(fields[1].ToInteger(0))}"
 
+/// Names people use for a place whose time zone is not named after a city.
+function PlaceZones() -> Map
+  Map(
+    india: "Asia/Kolkata",
+    delhi: "Asia/Kolkata",
+    mumbai: "Asia/Kolkata",
+    japan: "Asia/Tokyo",
+    china: "Asia/Shanghai",
+    beijing: "Asia/Shanghai",
+    korea: "Asia/Seoul",
+    uk: "Europe/London",
+    england: "Europe/London",
+    germany: "Europe/Berlin",
+    france: "Europe/Paris",
+    spain: "Europe/Madrid",
+    italy: "Europe/Rome",
+    california: "America/Los_Angeles",
+    seattle: "America/Los_Angeles",
+    texas: "America/Chicago",
+    florida: "America/New_York",
+    utc: "UTC",
+    gmt: "UTC",
+    brazil: "America/Sao_Paulo")
+
+/// The time zone for a place the user named: a known name, or the city of a zone such as America/New_York.
+function ZoneOf(place: Text) -> Text?
+  constant wanted = place.Trim().ToLowerCase().Replace(" ", "_")
+  constant known = PlaceZones().Get(wanted.Replace("_", ""), "")
+  if known != ""
+    return known
+  constant zones = Process.Run(["timedatectl", "list-timezones"])
+  if !zones.Success
+    return null
+  zones.Output.Lines().Find(zone => zone.ToLowerCase().EndsWith("/{wanted}"))
+
+/// The time and day in a place, such as "Tokyo: Friday 22:15".
+function TimeIn(place: Text) -> Text
+  constant zone = ZoneOf(place)
+  if zone == null
+    throw "I do not know the time zone of {place}."
+  constant result = Process.Run(["env", "TZ={zone}", "date", "+%A %H:%M"])
+  if !result.Success
+    throw "The time in {place} could not be read."
+  "{place.Trim()}: {result.Output.Trim()}"
+
 /// Opens a file or an address in the program the system uses for it, as the apps user.
 function Open(target: Text) -> Text
   constant address = RegularExpression.Find(r"^[a-zA-Z][a-zA-Z0-9+.-]*:", target) != null
@@ -442,4 +487,18 @@ test SwitchesThePowerProfileWithTheRightsOfTheSystem
   AssertEqual("power-saver", PowerProfile("power-saver"))
   AssertEqual(
     ["sudo", "-n", "powerprofilesctl", "set", "power-saver"],
+    Automation.CallsTo(Process.Run).Last().First())
+
+test FindsTheTimeInAPlace
+  Automation.Stub(
+    Process.Run,
+    command => Finished(
+      if command.First() == "timedatectl" then "Asia/Tokyo\nAmerica/New_York\nEurope/London\n" else "Friday 22:15\n"))
+  AssertEqual("America/New_York", ZoneOf("New York"))
+  AssertEqual("Asia/Tokyo", ZoneOf("tokyo"))
+  AssertEqual("Asia/Kolkata", ZoneOf("India"))
+  AssertEqual(null, ZoneOf("atlantis"))
+  AssertEqual("Tokyo: Friday 22:15", TimeIn("Tokyo"))
+  AssertEqual(
+    ["env", "TZ=Asia/Tokyo", "date", "+%A %H:%M"],
     Automation.CallsTo(Process.Run).Last().First())

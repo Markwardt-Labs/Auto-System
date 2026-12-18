@@ -174,4 +174,26 @@ public sealed class ShellFeatureTests
         await harness.Client.InjectKey("enter");
         await Until(harness, () => File.ReadAllText(calls).Contains("bluetoothctl connect AA:BB:CC:DD:EE:FF", StringComparison.Ordinal), "the device to be connected");
     }
+
+    [CompositorFact]
+    public async Task TheWindowMovesToTheOtherMonitorAndTheTimeInAPlaceIsLookedUpFromTheQueryBox()
+    {
+        await using CompositorHarness harness = new();
+        string shell = Prepare(harness);
+        Tool(harness, "timedatectl", "echo \"timedatectl $*\" >> /run/autosys/calls\necho Asia/Tokyo");
+        await harness.Start("1280x720,1024x768", "primary = HEADLESS-1", shell: shell);
+        await harness.WaitForWindow(window => window.Role == WindowRole.Control, 30);
+        harness.StartClient("--app-id", "test.move", "--title", "Move", "--color", "3366cc");
+        WindowInfo window = await harness.WaitForWindow(window => window.AppId == "test.move");
+        await using CompositorRawClient raw = CompositorRawClient.Connect(harness);
+        await Task.Delay(2000);
+        string before = window.Output;
+
+        await Type(harness, raw, "next monitor");
+        await Until(harness, () => harness.Get(window.Id).GetAwaiter().GetResult().Output != before, "the window to change monitor");
+
+        await Type(harness, raw, "time in tokyo");
+        string calls = Path.Combine(harness.RunDirectory, "calls");
+        await Until(harness, () => File.Exists(calls) && File.ReadAllText(calls).Contains("timedatectl list-timezones", StringComparison.Ordinal), "the time zones to be read");
+    }
 }

@@ -180,6 +180,14 @@ function PutClipboard(text: Text)
 function ClearClipboard()
   Compositor.Call("clear_clipboard")
 
+/// Whether do not disturb is on, and how many notifications it has held back.
+function GetQuiet() -> Map
+  Compositor.Call("get_quiet")
+
+/// Whether the screens are kept awake.
+function GetAwake() -> Map
+  Compositor.Call("get_awake")
+
 /// Keeps the monitors on whatever the idle time, for the seconds given or until it is turned off, or lets them sleep again.
 function SetAwake(enabled: Condition, seconds: Integer = 0)
   Compositor.Call("set_awake", Map(enabled: enabled, seconds: seconds))
