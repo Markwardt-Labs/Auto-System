@@ -1,0 +1,120 @@
+/// Starting an installed program by name, without asking the agent: what the query box offers while the user types.
+
+import "Machine" as Machine
+
+/// An installed program with a desktop entry.
+record App
+  Path: Text key
+  Name: Text
+
+/// The folders that hold desktop entries: Debian packages, Flatpak programs and the user's own.
+function Folders() -> List<Text>
+  constant user = Machine.AppsUser()
+  constant home = if user == null then System.HomeDirectory else "/home/{user}"
+  [
+    "/usr/share/applications",
+    "/var/lib/flatpak/exports/share/applications",
+    Path.Combine(home, ".local/share/applications")]
+
+/// The program a desktop entry describes, or null when it is hidden, not a program or has no name.
+function ParseEntry(path: Text, text: Text) -> App?
+  let name: Text? = null
+  let kind = ""
+  let hidden = false
+  let inEntry = false
+  for line in text.Lines()
+    constant trimmed = line.Trim()
+    if trimmed.StartsWith("[")
+      inEntry = trimmed == "[Desktop Entry]"
+    else if inEntry
+      if trimmed.StartsWith("Name=")
+        name = trimmed[5..]
+      else if trimmed == "Type=Application"
+        kind = "Application"
+      else if trimmed == "NoDisplay=true" || trimmed == "Hidden=true"
+        hidden = true
+  if name == null || name == "" || kind != "Application" || hidden
+    return null
+  App(Path: path, Name: name)
+
+/// The desktop entries of a folder, none when it does not exist or cannot be read.
+function Entries(folder: Text) -> List<DirectoryEntry>
+  try
+    if !FileSystem.IsDirectory(folder)
+      return []
+    FileSystem.ListDirectory(folder).Where(entry => entry.IsFile && entry.Name.EndsWith(".desktop"))
+  catch failure
+    Log.Warning("The programs in {folder} cannot be listed: {failure.Message}")
+    []
+
+/// Every program that can be started, by name, the first entry of a file name winning.
+function Installed() -> List<App>
+  constant found: List<App> = []
+  constant seen: List<Text> = []
+  for folder in Folders()
+    for entry in Entries(folder)
+      if seen.Contains(entry.Name)
+        continue
+      seen.Add(entry.Name)
+      try
+        constant app = ParseEntry(entry.Path, FileSystem.ReadText(entry.Path))
+        if app != null
+          found.Add(app)
+      catch failure
+        Log.Warning("The program entry {entry.Path} cannot be read: {failure.Message}")
+  found.Sorted(app => app.Name.ToLowerCase())
+
+/// The programs whose name starts with the text, then those that contain it, at most limit of them. Two letters are needed.
+function Matches(apps: List<App>, text: Text, limit: Integer = 3) -> List<App>
+  constant wanted = text.Trim().ToLowerCase()
+  if wanted.Length < 2
+    return []
+  constant starting = apps.Where(app => app.Name.ToLowerCase().StartsWith(wanted))
+  constant containing = apps.Where(app => !app.Name.ToLowerCase().StartsWith(wanted)
+    && app.Name.ToLowerCase().Contains(wanted))
+  [...starting, ...containing].Take(limit)
+
+/// The program whose name is the text, ignoring case, or null.
+function Exact(apps: List<App>, text: Text) -> App?
+  constant wanted = text.Trim().ToLowerCase()
+  apps.Find(app => app.Name.ToLowerCase() == wanted)
+
+/// Starts the program as the apps user and returns without waiting.
+function Start(app: App)
+  Machine.StartApp("gio", ["launch", app.Path])
+
+test ReadsAProgramEntry
+  constant text = "[Desktop Entry]\nType=Application\nName=Files\nName[de]=Dateien\nExec=thunar %U\n[Desktop Action new]\nName=New window\n"
+  constant app = ParseEntry("/x/thunar.desktop", text)
+  AssertEqual("Files", app?.Name)
+  AssertEqual("/x/thunar.desktop", app?.Path)
+
+test SkipsHiddenAndNonProgramEntries
+  AssertEqual(
+    null,
+    ParseEntry("/x/a.desktop", "[Desktop Entry]\nType=Application\nName=Hidden\nNoDisplay=true\n"))
+  AssertEqual(null, ParseEntry("/x/b.desktop", "[Desktop Entry]\nType=Link\nName=Link\n"))
+  AssertEqual(null, ParseEntry("/x/c.desktop", "[Desktop Entry]\nType=Application\n"))
+
+test MatchesBeginningsBeforeOtherParts
+  constant apps = [
+    App(Path: "1", Name: "Image Viewer"),
+    App(Path: "2", Name: "GIMP"),
+    App(Path: "3", Name: "Imagination"),
+    App(Path: "4", Name: "Magic")]
+  AssertEqual(["Image Viewer", "Imagination"], Matches(apps, "ima").Select(_.Name))
+  AssertEqual([], Matches(apps, "i"))
+  AssertEqual(["GIMP"], Matches(apps, "gimp").Select(_.Name))
+  AssertEqual(1, Matches(apps, "ima", 1).Length)
+
+test FindsAnExactNameIgnoringCase
+  constant apps = [App(Path: "1", Name: "Firefox ESR"), App(Path: "2", Name: "Files")]
+  AssertEqual("Files", Exact(apps, " files ")?.Name)
+  AssertEqual(null, Exact(apps, "fire"))
+
+test StartsThroughGio
+  Automation.Stub(Machine.StartApp, (program, arguments) => null)
+  Start(App(Path: "/x/a.desktop", Name: "A"))
+  constant call = Automation.CallsTo(Machine.StartApp).Last()
+  AssertEqual("gio", call.First())
+  AssertEqual(["launch", "/x/a.desktop"], call.Last())

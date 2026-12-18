@@ -1,0 +1,91 @@
+#!/bin/sh
+# A copy of the user's files on another drive, which is what survives a lost disk (saved states of the files stay on
+# the same disk).
+#   backup run <folder on the drive>      backup last      backup restore <folder on the drive> <path> [--replace]
+# `run` makes <folder>/Auto-System-Backup/home a mirror of /home. What the mirror drops (files deleted or changed since
+# the last run) moves to <folder>/Auto-System-Backup/removed/<date> and is deleted after 30 days. The drive must not
+# be the disk /home is on. `last` prints the unix time and folder of the last successful run, or "never".
+# AUTOSYS_HOME_DIR replaces /home and AUTOSYS_DATA replaces /var/lib/auto-system (for tests).
+set -eu
+
+home=${AUTOSYS_HOME_DIR:-/home}
+data=${AUTOSYS_DATA:-/var/lib/auto-system}
+name=Auto-System-Backup
+
+fail() {
+	echo "$1" >&2
+	exit 1
+}
+
+[ "$(id -u)" = 0 ] || fail "Only root can read all of the user's files."
+
+device_of() {
+	df -P "$1" | awk 'NR == 2 { print $1 }'
+}
+
+# A drive that cannot keep owners and permissions (FAT, exFAT, NTFS) gets the files without them.
+options_for() {
+	case $(findmnt -no FSTYPE -T "$1" 2> /dev/null || true) in
+		vfat | exfat | ntfs | ntfs3 | fuseblk) printf '%s' "-rltD --modify-window=2" ;;
+		*) printf '%s' "-aHAX" ;;
+	esac
+}
+
+folder_of() {
+	[ -n "${1:-}" ] || fail "usage: backup run <folder on the drive> | last | restore <folder on the drive> <path> [--replace]"
+	[ -d "$1" ] || fail "$1 is not a folder."
+	(cd "$1" && pwd -P)
+}
+
+case ${1:-} in
+	run)
+		target=$(folder_of "${2:-}")
+		[ "$(device_of "$target")" != "$(device_of "$home")" ] || fail "$target is on the same disk as /home, which would not survive a lost disk. Use a drive that is plugged in."
+		options=$(options_for "$target")
+		now=$(date +%s)
+		root=$target/$name
+		mkdir -p "$root/home" "$root/removed"
+		removed=$root/removed/$(date '+%Y-%m-%d_%H.%M.%S')
+		# shellcheck disable=SC2086
+		rsync $options --delete --backup --backup-dir="$removed" \
+			--exclude='/*/.cache/' --exclude='/*/.local/share/Trash/' --exclude='/lost+found/' \
+			"$home/" "$root/home/"
+		rmdir "$removed" 2> /dev/null || true
+		find "$root/removed" -mindepth 1 -maxdepth 1 -type d -mtime +30 -exec rm -rf -- {} +
+		mkdir -p "$data"
+		printf '%s\t%s\n' "$now" "$target" > "$data/backup.last"
+		echo "Copied /home to $root/home ($(du -sh "$root/home" | cut -f1) on the drive)."
+		;;
+	last)
+		if [ -f "$data/backup.last" ]; then
+			cat "$data/backup.last"
+		else
+			echo never
+		fi
+		;;
+	restore)
+		target=$(folder_of "${2:-}")
+		[ -n "${3:-}" ] || fail "usage: backup restore <folder on the drive> <path> [--replace]"
+		relative=${3#"$home"/}
+		relative=${relative#/home/}
+		relative=${relative#/}
+		case /$relative/ in
+			*/../*) fail "The path may not leave /home." ;;
+		esac
+		source=$target/$name/home/$relative
+		[ -e "$source" ] || [ -L "$source" ] || fail "There is nothing at /home/$relative in the backup."
+		destination=$home/$relative
+		if [ "${4:-}" != --replace ]; then
+			destination="$destination (restored from backup)"
+			[ ! -e "$destination" ] || fail "$destination already exists."
+		fi
+		mkdir -p "$(dirname "$destination")"
+		cp -a -- "$source" "$destination.restoring"
+		rm -rf -- "$destination"
+		mv -- "$destination.restoring" "$destination"
+		echo "$destination"
+		;;
+	*)
+		fail "usage: backup run <folder on the drive> | last | restore <folder on the drive> <path> [--replace]"
+		;;
+esac

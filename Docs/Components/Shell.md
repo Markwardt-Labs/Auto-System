@@ -20,6 +20,8 @@ First run. Until `FirstRun.State()` reports `Done` the control window shows the 
 
 Agent tab. Each session keeps its own transcript built from the events of the agent (deltas become one line replaced by the final message, neighbouring tool calls fold into one item that lists the commands and results when opened, replies are rendered as Markdown). The query box starts a session from the text and shows the control screen, or with Shift+Enter keeps the user where they are. Every message goes with a note about the computer as it is now (`Lib/Computer`), the page asks for a spare session when it loads, and a notification says when a request turned out to be large.
 
+Programs. The query box lists installed programs (desktop entries of Debian, Flatpak and the user, read by `Lib/Launcher` at start and every five minutes) whose name begins with or contains what is typed, as buttons, and Enter on a text that is exactly a program's name starts it as the apps user (`gio launch`) instead of asking the agent, so opening a program takes no agent turn.
+
 Pointing. The query box and the chat can take attachments (`Lib/Attach`): a picture of the window that was in front or of a dragged region, the marked text, or a file, which is copied where the agent can read it if it cannot. The note of the message names them. Holding Super writes what is said into the query box (`Lib/Speech`).
 
 Activity. While an agent works and the control screen is not showing, a small window (`Pages/Activity`) says which session does what, with Stop, a reply field and Hide.

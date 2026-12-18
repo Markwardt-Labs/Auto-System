@@ -12,10 +12,12 @@ public sealed class SystemLibraryTests : IAsyncLifetime
     public async Task DisposeAsync()
         => await harness.DisposeAsync();
 
-    [Fact]
-    public async Task TheTmuxLibraryPassesItsOwnTests()
+    [Theory]
+    [InlineData("Tmux")]
+    [InlineData("Launcher")]
+    public async Task ALibraryPassesItsOwnTests(string library)
     {
-        string file = Path.Combine(Path.GetDirectoryName(UiHarness.Examples())!, "System", "Lib", "Tmux.ctrl");
+        string file = Path.Combine(Path.GetDirectoryName(UiHarness.Examples())!, "System", "Lib", $"{library}.ctrl");
 
         TestReport report = await harness.Run(file);
 

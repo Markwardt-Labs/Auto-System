@@ -5,6 +5,7 @@ import "Lib/Theme" as Look
 import "Lib/Machine" as Machine
 import "Lib/Attach" as Attach
 import "Lib/Speech" as Speech
+import "Lib/Launcher" as Launcher
 import "Pages/Activity" as Activity
 import "Pages/Overview" as Pages
 import "Pages/BootLog" as Logs
@@ -35,6 +36,7 @@ state overviews: Map = Map()
 state queries: Map = Map()
 state tab = 0
 state queryDraft = ""
+state apps: List<Launcher.App> = []
 state queryAttachments: List<Attach.Attachment> = []
 // The application window the user was last in, which is what the query box attaches.
 state lastFocused = 0
@@ -164,6 +166,7 @@ on Start
   Refresh()
   SampleSystem()
   Task.Start(SampleStatus)
+  Task.Start(LoadPrograms)
   try
     Auto.GrabHotkey(1, "print")
   catch failure
@@ -215,6 +218,8 @@ timer Sampler every 2Seconds
     RefreshThumbnails()
 
 timer StatusSampler every 15Seconds => SampleStatus()
+
+timer ProgramLister every 5Minutes => LoadPrograms()
 
 timer ActivitySampler every 2Seconds => SampleActivity()
 
@@ -288,7 +293,25 @@ function ShowAgent(text: Text, select: Condition)
   Auto.CloseQuery()
 
 function AskAndShow(text: Text)
-  ShowAgent(text, true)
+  constant program = Launcher.Exact(apps, text)
+  if program == null
+    ShowAgent(text, true)
+  else
+    StartProgram(program)
+
+function StartProgram(program: Launcher.App)
+  try
+    Launcher.Start(program)
+    queryDraft = ""
+    Auto.CloseQuery()
+  catch failure
+    Auto.Notify("{program.Name} did not start", failure.Message)
+
+function LoadPrograms()
+  try
+    apps = Launcher.Installed()
+  catch failure
+    Log.Warning("The installed programs cannot be listed: {failure.Message}")
 
 function AskInBackground(text: Text)
   ShowAgent(text, false)
@@ -368,6 +391,10 @@ window Query(output: Text) hidden
       Grow: 1
       Value <=> queryDraft
       on Submit(value) => AskAndShow(value)
+    for program in Launcher.Matches(apps, queryDraft)
+      Button program.Name => StartProgram(program)
+        Variant: .Flat
+        Tooltip: "Start {program.Name} without asking the agent"
     if queryAttachments.Length > 0
       Button "{queryAttachments.Length} attached  x" => queryAttachments = []
         Variant: .Flat
