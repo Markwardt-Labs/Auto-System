@@ -1,0 +1,100 @@
+/// Pictures and recordings of the screen, saved in the Pictures and Videos of the apps user.
+
+import "Auto" as Auto
+import "Machine" as Machine
+
+/// The home folder of the apps user.
+function Home() -> Text
+  constant user = Machine.AppsUser()
+  if user == null then System.HomeDirectory else "/home/{user}"
+
+/// The time as it is part of a file name.
+function Stamp() -> Text
+  Time.Format(Time.UnixMilliseconds(), pattern: "yyyy-MM-dd HH-mm-ss")
+
+/// Saves a picture of the screen in Pictures and returns its path relative to the home folder.
+function Screenshot() -> Text
+  constant name = "Screenshot {Stamp()}.png"
+  constant target = Path.Combine(Home(), "Pictures", name)
+  constant user = Machine.AppsUser()
+  if user == null
+    Auto.Screenshot(target)
+  else
+    constant temporary = Path.Within("/tmp", Path.Combine("/tmp", "auto-system-{name}"))
+    Auto.Screenshot(temporary)
+    constant saved = Process.Run(
+      ["sudo", "-n", "install", "-D", "-m", "644", "-o", user, "--", temporary, target])
+    FileSystem.Remove(temporary)
+    if !saved.Success
+      throw "The picture could not be saved."
+  "Pictures/{name}"
+
+/// Whether a recording is running.
+function IsRecording() -> Condition
+  Machine.RunApp("pgrep", ["-x", "wf-recorder"]).Success
+
+/// Starts recording the screen to a file in Videos and returns its path relative to the home folder.
+function StartRecording() -> Text
+  if IsRecording()
+    throw "The screen is already being recorded."
+  constant name = "Recording {Stamp()}.mp4"
+  constant target = Path.Combine(Home(), "Videos", name)
+  Machine.StartApp(
+    "sh",
+    ["-c", "mkdir -p \"$(dirname \"$1\")\" && exec wf-recorder -f \"$1\"", "sh", target])
+  Time.Sleep(900Milliseconds)
+  if !IsRecording()
+    throw "The screen recorder could not start."
+  "Videos/{name}"
+
+/// Ends the recording, waits until the file is complete and returns its path relative to the home folder.
+function StopRecording() -> Text
+  if !IsRecording()
+    throw "The screen is not being recorded."
+  Machine.RunApp("pkill", ["-INT", "-x", "wf-recorder"])
+  for attempt in 0..15
+    if !IsRecording()
+      break
+    Auto.Notify("Saving the recording", null, 1000)
+    Time.Sleep(700Milliseconds)
+  constant latest = Machine.RunApp(
+    "sh",
+    ["-c", "ls -t \"$HOME\"/Videos/Recording*.mp4 2>/dev/null | head -n 1"])
+  constant file = latest.Output.Trim()
+  if file == "" then "Videos" else "Videos/{Path.FileName(file)}"
+
+test PicksTheFolderOfTheAppsUser
+  Automation.Stub(Machine.AppsUser, () => "apps")
+  AssertEqual("/home/apps", Home())
+
+test StartsTheRecorderThroughTheAppsUser
+  Automation.Stub(Machine.AppsUser, () => null)
+  Automation.Stub(Machine.StartApp, (program, arguments) => null)
+  Automation.Stub(Machine.RunApp, (program, arguments) => ProcessResult(
+    Success: Automation.CallsTo(Machine.StartApp).Length > 0,
+    ExitCode: 0,
+    Output: "",
+    ErrorOutput: "",
+    Signal: null,
+    Duration: 0Milliseconds))
+  Automation.Stub(Time.Sleep, duration => null)
+  constant shown = StartRecording()
+  Assert(shown.StartsWith("Videos/Recording "), "The file goes to Videos")
+  AssertEqual("sh", Automation.CallsTo(Machine.StartApp).Last().First())
+  Assert(Automation.CallsTo(Machine.StartApp).Last().Last().Last().EndsWith(".mp4"), "A video file")
+
+test RefusesToStopWhenNothingRecords
+  Automation.Stub(Machine.RunApp, (program, arguments) => ProcessResult(
+    Success: false,
+    ExitCode: 1,
+    Output: "",
+    ErrorOutput: "",
+    Signal: null,
+    Duration: 0Milliseconds))
+  Assert(!IsRecording(), "Nothing records")
+  let failure = ""
+  try
+    StopRecording()
+  catch problem
+    failure = problem.Message
+  AssertEqual("The screen is not being recorded.", failure)

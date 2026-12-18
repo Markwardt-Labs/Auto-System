@@ -2,6 +2,7 @@
 
 import "Auto" as Auto
 import "Machine" as Machine
+import "Capture" as Capture
 
 /// What the query box offers for the text typed. Kind says what Run does with Argument; Confirm marks what only a click starts, never Enter.
 record Quick
@@ -246,6 +247,12 @@ function Suggest(text: Text) -> List<Quick>
   if light != null
     return [
       Quick(Label: "Brightness {light.Groups[0]}", Kind: "brightness", Argument: light.Groups[0])]
+  if RegularExpression.Test(r"^(?:take a |a )?screen ?shot$", lowered)
+    return [Quick(Label: "Take a screenshot", Kind: "screenshot")]
+  if RegularExpression.Test(r"^(?:start recording|record(?: the)?(?: screen)?)$", lowered)
+    return [Quick(Label: "Record the screen", Kind: "record")]
+  if RegularExpression.Test(r"^(?:stop|end) record(?:ing)?$", lowered)
+    return [Quick(Label: "Stop recording", Kind: "stoprecording")]
   if lowered == "eject"
     return [Quick(Label: "Eject USB drives", Kind: "eject")]
   if lowered == "lock"
@@ -289,6 +296,15 @@ function Run(quick: Quick) -> Text
       Machine.Power(quick.Argument)
       ""
     "eject" => Eject()
+    "screenshot" =>
+      Auto.CloseQuery()
+      Time.Sleep(400Milliseconds)
+      "Saved {Capture.Screenshot()}"
+    "record" =>
+      Auto.CloseQuery()
+      Time.Sleep(400Milliseconds)
+      "Recording the screen, type stop recording to save {Capture.StartRecording()}"
+    "stoprecording" => "Saved {Capture.StopRecording()}"
     "open" =>
       Machine.Open(quick.Argument)
       "Opening"
@@ -454,3 +470,19 @@ test EjectsThroughTheMachine
   AssertEqual("Safe to unplug: PHOTOS, USB drive", Eject())
   Automation.Stub(Machine.EjectDrives, () => [])
   AssertEqual("No drive is mounted", Eject())
+
+test OffersAScreenshotAndARecording
+  AssertEqual("screenshot", Suggest("Screenshot").First().Kind)
+  AssertEqual("screenshot", Suggest("take a screenshot").First().Kind)
+  AssertEqual("record", Suggest("record the screen").First().Kind)
+  AssertEqual("record", Suggest("record").First().Kind)
+  AssertEqual("stoprecording", Suggest("stop recording").First().Kind)
+  AssertEqual([], Suggest("record a meeting for me"))
+  AssertEqual([], Suggest("stop"))
+
+test TakesTheScreenshotAfterTheBoxIsGone
+  Automation.Stub(Auto.CloseQuery, () => null)
+  Automation.Stub(Time.Sleep, duration => null)
+  Automation.Stub(Capture.Screenshot, () => "Pictures/a.png")
+  AssertEqual("Saved Pictures/a.png", Run(Quick(Label: "x", Kind: "screenshot")))
+  AssertEqual(1, Automation.CallsTo(Auto.CloseQuery).Length)

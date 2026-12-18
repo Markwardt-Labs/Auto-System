@@ -20,6 +20,7 @@
 #include <wlr/types/wlr_data_control_v1.h>
 #include <wlr/types/wlr_presentation_time.h>
 #include <wlr/types/wlr_relative_pointer_v1.h>
+#include <wlr/types/wlr_screencopy_v1.h>
 #include <wlr/types/wlr_single_pixel_buffer_v1.h>
 #include <wlr/types/wlr_subcompositor.h>
 #include <wlr/types/wlr_viewporter.h>
@@ -310,6 +311,7 @@ int main(int argc, char *argv[]) {
 	wlr_data_device_manager_create(s.display);
 	wlr_primary_selection_v1_device_manager_create(s.display);
 	wlr_data_control_manager_v1_create(s.display);
+	wlr_screencopy_manager_v1_create(s.display);
 	wlr_viewporter_create(s.display);
 	wlr_fractional_scale_manager_v1_create(s.display, 1);
 	wlr_single_pixel_buffer_manager_v1_create(s.display);

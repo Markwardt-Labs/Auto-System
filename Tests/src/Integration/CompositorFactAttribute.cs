@@ -4,6 +4,13 @@ namespace Markwardt.AutoSystem.Tests;
 public sealed class CompositorFactAttribute : FactAttribute
 {
     /// <summary>Creates the attribute.</summary>
-    public CompositorFactAttribute()
-        => Skip = ChrootRoot.SkipReason;
+    /// <param name="requires">A program the test needs in the build root, or null; the test is skipped without it.</param>
+    public CompositorFactAttribute(string? requires = null)
+    {
+        Skip = ChrootRoot.SkipReason;
+        if (Skip is null && requires is not null && !File.Exists(Path.Combine(ChrootRoot.Repository, ".build", "trixie", "usr", "bin", requires)))
+        {
+            Skip = $"The build root has no {requires}; run `sudo chroot .build/trixie apt-get install {requires}`.";
+        }
+    }
 }

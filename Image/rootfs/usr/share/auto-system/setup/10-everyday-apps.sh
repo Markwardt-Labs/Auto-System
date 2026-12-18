@@ -1,10 +1,12 @@
 #!/bin/bash
-# Programs for documents, pictures, video, text and archives, set as what opens those files
+# Programs for documents, pictures, video, text and archives, set as what opens those files, and the screen recorder
 # Estimate: 90
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
 echo "@progress 5 Installing the document, picture and video viewers"
 apt-get -o DPkg::Lock::Timeout=600 install -y --no-install-recommends evince loupe mpv mousepad file-roller gnome-calculator xdg-utils xdg-user-dirs shared-mime-info
+echo "@progress 60 Installing the screen recorder"
+apt-get -o DPkg::Lock::Timeout=600 install -y --no-install-recommends wf-recorder
 echo "@progress 70 Installing the file search index"
 apt-get -o DPkg::Lock::Timeout=600 install -y --no-install-recommends plocate
 echo "@progress 80 Making them what opens files"

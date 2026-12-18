@@ -7,6 +7,7 @@ import "Lib/Attach" as Attach
 import "Lib/Speech" as Speech
 import "Lib/Launcher" as Launcher
 import "Lib/Quick" as Quick
+import "Lib/Capture" as Capture
 import "Lib/Finder" as Finder
 import "Pages/Activity" as Activity
 import "Pages/Overview" as Pages
@@ -180,21 +181,7 @@ on Start
 
 function SaveScreenshot()
   try
-    constant user = Machine.AppsUser()
-    constant home = if user == null then System.HomeDirectory else "/home/{user}"
-    constant name = "Screenshot {Time.Format(Time.UnixMilliseconds(), pattern: "yyyy-MM-dd HH-mm-ss")}.png"
-    constant target = Path.Combine(home, "Pictures", name)
-    if user == null
-      Auto.Screenshot(target)
-    else
-      constant temporary = Path.Within("/tmp", Path.Combine("/tmp", "auto-system-{name}"))
-      Auto.Screenshot(temporary)
-      constant saved = Process.Run(
-        ["sudo", "-n", "install", "-D", "-m", "644", "-o", user, "--", temporary, target])
-      FileSystem.Remove(temporary)
-      if !saved.Success
-        throw "The picture could not be saved."
-    Auto.Notify("Screenshot saved", "Pictures/{name}")
+    Auto.Notify("Screenshot saved", Capture.Screenshot())
   catch failure
     Log.Warning("The screenshot could not be saved: {failure.Message}")
 
