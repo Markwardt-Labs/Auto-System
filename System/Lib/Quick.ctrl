@@ -753,6 +753,12 @@ function Suggest(text: Text) -> List<Quick>
     r"^(?:ocr|read text(?: (?:on|from) (?:the )?screen)?|copy text (?:on|from) (?:the )?screen|screen text|grab text)$",
     lowered)
     return [Quick(Label: "Copy the text in an area of the screen", Kind: "ocr")]
+  if RegularExpression.Test(
+    r"^(?:scan|scanner|scan\s+(?:a\s+|the\s+|this\s+)?(?:page|document|paper|photo))$",
+    lowered)
+    return [Quick(Label: "Scan a page from the scanner into Pictures", Kind: "scandoc")]
+  if RegularExpression.Test(r"^scan\s+(?:a\s+|the\s+)?(?:page\s+)?(?:to\s+|for\s+)?text$", lowered)
+    return [Quick(Label: "Scan a page and copy its text", Kind: "scantext")]
   if RegularExpression.Test(r"^(?:scan|read)\s+(?:a\s+)?qr(?:\s+code)?$", lowered)
     return [Quick(Label: "Read a QR code on the screen", Kind: "scanqr")]
   if RegularExpression.Test(
@@ -974,6 +980,8 @@ function Run(quick: Quick) -> Text
       constant address = Machine.PublicIp()
       Desktop.Clipboard.Write(address)
       "{address}, copied"
+    "scandoc" => "Saved {ScanDocument()}"
+    "scantext" => ScanText()
     "ocr" => ReadScreen(false)
     "scanqr" => ReadScreen(true)
     "qr" => ShowQr(quick.Argument, false)
@@ -1086,6 +1094,27 @@ function ReadScreen(qr: Condition) -> Text
   Auto.PutClipboard(found, qr && found.StartsWith("WIFI:"))
   if qr
     return "Copied: {if found.Length > 60 then "{found[0..57]}..." else found}"
+  "Copied {found.Length} characters of text"
+
+/// Scans a page into Pictures and returns its path relative to the home folder.
+function ScanDocument() -> Text
+  constant name = "Scan {Capture.Stamp()}.png"
+  Machine.RunApp("mkdir", ["-p", Path.Combine(Capture.Home(), "Pictures")])
+  Machine.ScanPage(Path.Combine(Capture.Home(), "Pictures", name))
+  "Pictures/{name}"
+
+/// Scans a page, copies the text on it and says so; the picture is not kept.
+function ScanText() -> Text
+  constant path = "/tmp/auto-system-scan-{Capture.Stamp()}.png"
+  let found = ""
+  try
+    Machine.ScanPage(path)
+    found = Machine.ReadText(path)
+  finally
+    Machine.RunApp("rm", ["-f", path])
+  if found == ""
+    return "No text was found on the page"
+  Auto.PutClipboard(found, false)
   "Copied {found.Length} characters of text"
 
 /// The text for a QR code that joins the Wi-Fi network in use.
@@ -1868,6 +1897,25 @@ test CleansUpChecksTheNetworkAndMeasuresTheDisk
   AssertEqual("All fine", Run(Quick(Label: "x", Kind: "netcheck")))
   Automation.Stub(Machine.Reconnect, () => null)
   Assert(Run(Quick(Label: "x", Kind: "reconnect")).StartsWith("Networking is back"), "reconnects")
+
+test ScansPagesWithTheScanner
+  AssertEqual("scandoc", Suggest("scan").First().Kind)
+  AssertEqual("scandoc", Suggest("scan a document").First().Kind)
+  AssertEqual("scandoc", Suggest("scan this page").First().Kind)
+  AssertEqual("scantext", Suggest("scan to text").First().Kind)
+  AssertEqual("scanqr", Suggest("scan qr code").First().Kind)
+  AssertEqual([], Suggest("scan my network for devices"))
+  Automation.Stub(Capture.Stamp, () => "T")
+  Automation.Stub(Capture.Home, () => "/home/apps")
+  Automation.Stub(Machine.RunApp, (program, arguments) => Machine.Finished(""))
+  Automation.Stub(Machine.ScanPage, path => null)
+  AssertEqual("Saved Pictures/Scan T.png", Run(Quick(Label: "x", Kind: "scandoc")))
+  AssertEqual(["/home/apps/Pictures/Scan T.png"], Automation.CallsTo(Machine.ScanPage).Last())
+  Automation.Stub(Machine.ReadText, picture => "hello")
+  Automation.Stub(Auto.PutClipboard, (text, secret) => null)
+  AssertEqual("Copied 5 characters of text", Run(Quick(Label: "x", Kind: "scantext")))
+  Automation.Stub(Machine.ReadText, picture => "")
+  AssertEqual("No text was found on the page", Run(Quick(Label: "x", Kind: "scantext")))
 
 test ReadsTextAndQrCodesAndMakesQrCodes
   AssertEqual("ocr", Suggest("ocr").First().Kind)

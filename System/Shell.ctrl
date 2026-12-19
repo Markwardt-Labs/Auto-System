@@ -515,6 +515,12 @@ function RunQuick(quick: Quick.Quick)
     ShowControl()
     Auto.CloseQuery()
     return
+  if quick.Kind == "scandoc" || quick.Kind == "scantext"
+    queryDraft = ""
+    Auto.CloseQuery()
+    Auto.Notify("Scanning, this takes a moment", null, 2500, true)
+    Task.Start(ScanInBackground, quick.Kind)
+    return
   if quick.Kind == "nightschedule"
     SetNightSchedule(quick.Argument)
     return
@@ -551,6 +557,13 @@ function RunQuick(quick: Quick.Quick)
   catch failure
     Log.Warning("{quick.Label} did not work: {failure.Message}")
     Auto.Notify("{quick.Label} did not work", failure.Message, 0, true)
+
+function ScanInBackground(kind: Text)
+  try
+    constant said = Quick.Run(Quick.Quick(Label: "Scan", Kind: kind))
+    Auto.Notify(said, null, 4000, true)
+  catch failure
+    Auto.Notify("The scan did not work", failure.Message, 0, true)
 
 function StartProgram(program: Launcher.App)
   try

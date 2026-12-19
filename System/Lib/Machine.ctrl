@@ -238,6 +238,26 @@ function ReadText(picture: Text) -> Text
     throw "The text could not be read from the picture."
   result.Output.Trim()
 
+/// The scanners in the text of `scanimage -L`, each by the name of its device.
+function ParseScanners(output: Text) -> List<Text>
+  constant names: List<Text> = []
+  for line in output.Lines()
+    constant found = RegularExpression.Find(r"^device `([^']+)'", line.Trim())
+    if found != null
+      names.Add(found.Groups[0])
+  names
+
+/// Scans one page on the first scanner found, as the apps user, into a PNG file at the path.
+function ScanPage(path: Text)
+  if ParseScanners(RunApp("scanimage", ["-L"]).Output).Length == 0
+    throw "No scanner was found. Switch it on and connect it, or join its network."
+  constant result = RunApp(
+    "scanimage",
+    ["--format=png", "--resolution", "200", "--output-file", path])
+  if !result.Success
+    RunApp("rm", ["-f", path])
+    throw if result.ErrorOutput.Trim() == "" then "The page could not be scanned." else result.ErrorOutput.Trim()
+
 /// The text of the QR code in a picture, as the apps user.
 function ReadQr(picture: Text) -> Text
   constant result = RunApp("zbarimg", ["--quiet", "--raw", picture])
@@ -1268,6 +1288,27 @@ test ReadsPicturesAndMakesQrCodes
     ["qrencode", ["-s", "10", "-m", "2", "-o", "/tmp/q.png", "https://example.com"]],
     Automation.CallsTo(RunApp).Last())
   AssertEqual("WIFI:T:WPA;S:Home\\: 5G;P:pa\\;ss;;", WifiQrText("Home: 5G", "pa;ss"))
+
+test ScansAPageOnTheFirstScannerFound
+  AssertEqual(
+    ["airscan:e0:HP", "epson2:libusb:001:004"],
+    ParseScanners("device `airscan:e0:HP' is a eSCL HP\ndevice `epson2:libusb:001:004' is a Epson\nnoise"))
+  AssertEqual([], ParseScanners("No scanners were identified.\n"))
+  Automation.Stub(RunApp, (program, arguments) => Finished("No scanners were identified.\n"))
+  let said = ""
+  try
+    ScanPage("/tmp/s.png")
+  catch failure
+    said = failure.Message
+  Assert(said.StartsWith("No scanner was found"), "says there is none")
+  Automation.Stub(
+    RunApp,
+    (program, arguments) => Finished(
+      if arguments[0] == "-L" then "device `x:1' is a Scanner\n" else ""))
+  ScanPage("/tmp/s.png")
+  AssertEqual(
+    ["scanimage", ["--format=png", "--resolution", "200", "--output-file", "/tmp/s.png"]],
+    Automation.CallsTo(RunApp).Last())
 
 test SpeaksMeasuresAndTellsThePublicAddress
   Automation.Stub(StartApp, (program, arguments) => null)

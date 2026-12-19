@@ -105,6 +105,8 @@ function Entries() -> List<Entry>
     Entry(Phrase: "reconnect", Hint: "switch networking off and on"),
     Entry(Phrase: "vpn", Hint: "switch a VPN on or off"),
     Entry(Phrase: "ocr", Hint: "copy the text in part of the screen"),
+    Entry(Phrase: "scan", Hint: "scan a page into Pictures"),
+    Entry(Phrase: "scan to text", Hint: "scan a page and copy its text"),
     Entry(Phrase: "scan qr code", Hint: "read a QR code on the screen"),
     Entry(Phrase: "share wifi", Hint: "QR code that joins this Wi-Fi"),
     Entry(Phrase: "qr https://example.com", Hint: "make a QR code"),
