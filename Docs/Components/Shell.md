@@ -42,7 +42,7 @@ History. Up and Down in the query box walk through what was typed before (the ne
 
 The query box. Everything typed goes to the agent: there are no magic phrases to remember, and the user describes what they want in their own words. What used to be phrases is a set of `auto-*` commands (`Commands/`, over `Lib/Actions` and `Lib/Machine`), each with `--help`, that the agent runs: media, microphone, speech, facts, files, archives, scanning, QR codes, quiet hours, capture, windows by name, radios, the network, updates, backups and the power plan. The agent's manual lists them. Sums, conversions, dates, passwords, random choices and text changes need no command, since the agent does them itself.
 
-Pointing. The query box and the chat can take attachments (`Lib/Attach`): a picture of the window that was in front or of a dragged region, the marked text, or a file, which is copied where the agent can read it if it cannot. The note of the message names them. Holding Super writes what is said into the query box (`Lib/Speech`).
+Pointing. The query box and the chat can take attachments (`Lib/Attach`): a picture of the window that was in front or of a dragged region, the marked text, the copied text, or a file, which is copied where the agent can read it if it cannot. The note of the message names them. Holding Super writes what is said into the query box (`Lib/Speech`).
 
 Activity. While an agent works and the control screen is not showing, a small window (`Pages/Activity`) says which session does what, with Stop, a reply field and Hide.
 

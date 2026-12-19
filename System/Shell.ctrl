@@ -576,6 +576,13 @@ function AttachArea()
     queryAttachments.Add(picture)
   Auto.OpenQuery()
 
+function AttachCopied()
+  constant copied = Attach.CopiedText()
+  if copied == null
+    Auto.Notify("Nothing is copied", null, 0, true)
+  else
+    queryAttachments.Add(copied)
+
 function AttachSelection()
   constant selected = Attach.SelectedText()
   if selected == null
@@ -635,6 +642,9 @@ window Query(output: Text) hidden
     Button "Selection" => AttachSelection()
       Variant: .Flat
       Tooltip: "Send the selected text along"
+    Button "Copied" => AttachCopied()
+      Variant: .Flat
+      Tooltip: "Send the copied text along"
 
 window ControlWindow
   Title: "auto-system.control"

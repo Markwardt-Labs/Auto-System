@@ -77,6 +77,18 @@ function AreaPicture() -> Attachment?
     Label: "Area of the screen",
     Note: "{path} is a picture of the area the user marked on monitor {event.output}: {event.width}x{event.height} at {event.x},{event.y}.")
 
+/// The text the user has copied, or null when nothing is copied.
+function CopiedText() -> Attachment?
+  constant text = Desktop.Clipboard.Read() ?? ""
+  if text.Trim() == ""
+    return null
+  constant path = NewPath("copied.txt")
+  FileSystem.WriteText(path, text)
+  Attachment(
+    Path: path,
+    Label: "Copied: {Short(text)}",
+    Note: "{path} holds the text the user had copied.")
+
 /// The text the user has selected, or null when nothing is selected.
 function SelectedText() -> Attachment?
   constant events = Compositor.Events()
@@ -212,11 +224,12 @@ component AttachmentPicker(items: List<Attachment>)
       Align: .Center
       Button(if step == "" then "Attach" else "Close") => step = if step == "" then "kind" else ""
         Variant: .Flat
-        Tooltip: "Send a window, an area, the selected text or a file along"
+        Tooltip: "Send a window, an area, the selected or copied text or a file along"
       if step == "kind"
         Button "Window" => ChooseWindow()
         Button "Area" => Add(AreaPicture)
         Button "Selected text" => Add(SelectedText)
+        Button "Copied text" => Add(CopiedText)
         Button "File" => ChooseFile()
       AttachmentChips(items)
       if problem != null
@@ -247,3 +260,16 @@ test IgnoresTheFilesProgramsKeepForThemselves
   Assert(IsHousekeeping("/home/a/Downloads/movie.mp4.part"), "partial download")
   Assert(!IsHousekeeping("/home/a/Documents/Taxes 2025.pdf"), "a document")
   Assert(!IsHousekeeping("/home/a/Documents/blockchain.txt"), "a name that only ends like a lock")
+
+function CopiedPath(name: Text) -> Text
+  "/tmp/auto-system-copied-test.txt"
+
+test AttachesTheCopiedTextOrNothing
+  Automation.Stub(NewPath, CopiedPath)
+  Automation.Stub(Desktop.Clipboard.Read, () => "  ")
+  AssertEqual(null, CopiedText())
+  Automation.Stub(Desktop.Clipboard.Read, () => "hello world\nsecond line")
+  constant item = CopiedText()
+  AssertEqual("Copied: hello world second line", item.Label)
+  AssertEqual("hello world\nsecond line", FileSystem.ReadText("/tmp/auto-system-copied-test.txt"))
+  FileSystem.Remove("/tmp/auto-system-copied-test.txt")
