@@ -140,6 +140,8 @@ function Entries() -> List<Entry>
     Entry(Phrase: "fullscreen", Hint: "window over the whole screen"),
     Entry(Phrase: "close window", Hint: "close the window"),
     Entry(Phrase: "next monitor", Hint: "move the window to the next screen"),
+    Entry(Phrase: "switch to firefox", Hint: "bring an open window to the front"),
+    Entry(Phrase: "what windows are open", Hint: "list the programs that are running"),
     Entry(Phrase: "quit firefox", Hint: "close a program"),
     Entry(Phrase: "force quit firefox", Hint: "kill a frozen program"),
     Entry(Phrase: "time in tokyo", Hint: "the time elsewhere"),

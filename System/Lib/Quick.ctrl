@@ -701,6 +701,19 @@ function Match(text: Text) -> List<Quick>
         Label: "Make a password of {length} characters and copy it",
         Kind: "password",
         Argument: "{length}")]
+  constant switching = RegularExpression.Find(
+    r"^(?:(?:switch|jump|alt[ -]?tab) to|focus)\s+(?:the\s+)?(\S.{1,}?)(?:\s+window)?$",
+    lowered)
+  if switching != null
+    return [
+      Quick(
+        Label: "Switch to {switching.Groups[0]}",
+        Kind: "switch",
+        Argument: switching.Groups[0])]
+  if RegularExpression.Test(
+    r"^(?:what(?:'s| is| are)\s+)?(?:(?:the\s+)?(?:open|running)\s+(?:windows|apps|programs|applications)|open|running|running now)\??$|^(?:list|show)\s+(?:the\s+|my\s+)?(?:open\s+)?(?:windows|apps|programs)$|^what windows are open\??$",
+    lowered)
+    return [Quick(Label: "List the open windows", Kind: "windows")]
   constant quitting = RegularExpression.Find(
     r"^(?:(quit|close all)|(force quit|kill))\s+(\S.{2,})$",
     lowered)
@@ -1457,6 +1470,33 @@ function Quit(action: Text, name: Text, windows: List<Auto.WindowInfo>) -> Text
   for window in matches
     Auto.Close(window.Id)
   "Asked {matches.Length} window{if matches.Length == 1 then "" else "s"} to close"
+
+/// The windows whose title or application name contains the text.
+function FindWindows(name: Text, windows: List<Auto.WindowInfo>) -> List<Auto.WindowInfo>
+  constant wanted = name.Trim().ToLowerCase()
+  if wanted.Length < 2
+    return []
+  windows.Where(window => window.Title.ToLowerCase().Contains(wanted)
+    || window.AppId.ToLowerCase().Contains(wanted))
+
+/// Brings the window that matches the text to the front, the next one of the matches when the first already is in front, and says which.
+function BringToFront(name: Text, windows: List<Auto.WindowInfo>) -> Text
+  constant matches = FindWindows(name, windows)
+  if matches.Length == 0
+    throw "No open window matches {name}."
+  constant target = matches.Find(window => !window.IsFocused) ?? matches.First()
+  Auto.Focus(target.Id)
+  "Switched to {if target.Title == "" then target.AppId else target.Title}"
+
+/// The open windows as lines, the program first and the title after it.
+function Listing(windows: List<Auto.WindowInfo>) -> Text
+  if windows.Length == 0
+    return "No windows are open"
+  windows
+    .Take(12)
+    .Select(
+      window => if window.Title == "" then window.AppId else if window.AppId == "" then window.Title else "{window.AppId}: {window.Title}")
+    .Join("\n")
 
 /// The local time, day and date as a sentence.
 function Now() -> Text
@@ -2399,6 +2439,62 @@ test MovesAWindowAndKeepsItMaximized
   AssertEqual("Moved to monitor B", Arrange("monitor:next", 7))
   AssertEqual([7, 1960, 40], Automation.CallsTo(Auto.Move).Last())
   AssertEqual([7, true], Automation.CallsTo(Auto.Maximize).Last())
+
+test SwitchesToAWindowAndListsThem
+  AssertEqual("firefox", Suggest("switch to firefox").First().Argument)
+  AssertEqual("my editor", Suggest("Focus the my editor window").First().Argument)
+  AssertEqual("terminal", Suggest("jump to terminal").First().Argument)
+  AssertEqual("windows", Suggest("what windows are open").First().Kind)
+  AssertEqual("windows", Suggest("list windows").First().Kind)
+  AssertEqual("windows", Suggest("running apps").First().Kind)
+  AssertEqual([], Suggest("switch to"))
+  AssertEqual("suspend", Suggest("go to sleep").First().Argument)
+  constant windows = [
+    Auto.WindowInfo(
+      Id: 3,
+      Title: "Docs - Firefox",
+      AppId: "firefox",
+      Pid: 500,
+      Role: "normal",
+      Output: "A",
+      X: 0,
+      Y: 0,
+      Width: 1,
+      Height: 1,
+      IsMaximized: false,
+      IsFullscreen: false,
+      IsFocused: true,
+      ThumbnailSequence: 0),
+    Auto.WindowInfo(
+      Id: 4,
+      Title: "Mail - Firefox",
+      AppId: "firefox",
+      Pid: 500,
+      Role: "normal",
+      Output: "A",
+      X: 0,
+      Y: 0,
+      Width: 1,
+      Height: 1,
+      IsMaximized: false,
+      IsFullscreen: false,
+      IsFocused: false,
+      ThumbnailSequence: 0)]
+  Automation.Stub(Auto.Focus, window => null)
+  AssertEqual("Switched to Mail - Firefox", BringToFront("Firefox", windows))
+  AssertEqual([4], Automation.CallsTo(Auto.Focus).Last())
+  AssertEqual("Switched to Docs - Firefox", BringToFront("docs", windows))
+  AssertEqual([3], Automation.CallsTo(Auto.Focus).Last())
+  AssertEqual(2, FindWindows("fire", windows).Length)
+  AssertEqual(0, FindWindows("f", windows).Length)
+  AssertEqual("firefox: Docs - Firefox\nfirefox: Mail - Firefox", Listing(windows))
+  AssertEqual("No windows are open", Listing([]))
+  let said = ""
+  try
+    BringToFront("gimp", windows)
+  catch failure
+    said = failure.Message
+  AssertEqual("No open window matches gimp.", said)
 
 test OffersPasswordsAndQuittingAProgram
   AssertEqual("20", Suggest("password").First().Argument)

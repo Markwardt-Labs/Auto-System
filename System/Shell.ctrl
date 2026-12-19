@@ -519,9 +519,14 @@ function RecallNewer()
   else
     queryDraft = queryHistory[historyIndex]
 
+/// What the query box can do for the text itself: a switch to a window that is not open is left to the agent.
+function QuickFor(text: Text) -> List<Quick.Quick>
+  Quick.Suggest(text).Where(item => item.Kind != "switch"
+    || Quick.FindWindows(item.Argument, windows).Length > 0)
+
 function AskAndShow(text: Text)
   Remember(text)
-  constant quick = Quick.Suggest(text).Find(item => !item.Confirm)
+  constant quick = QuickFor(text).Find(item => !item.Confirm)
   constant program = Launcher.Exact(apps, text)
   if quick != null && !(quick.Kind == "tab" && program != null)
     RunQuick(quick)
@@ -608,6 +613,17 @@ function RunQuick(quick: Quick.Quick)
       queryDraft = ""
       Auto.CloseQuery()
       Auto.Notify(said, null, 2000, true)
+    catch failure
+      Auto.Notify("{quick.Label} did not work", failure.Message, 0, true)
+    return
+  if quick.Kind == "switch" || quick.Kind == "windows"
+    try
+      queryDraft = ""
+      Auto.CloseQuery()
+      if quick.Kind == "windows"
+        Auto.Notify("Open windows", Quick.Listing(windows), 8000, true)
+      else
+        Auto.Notify(Quick.BringToFront(quick.Argument, windows), null, 1500, true)
     catch failure
       Auto.Notify("{quick.Label} did not work", failure.Message, 0, true)
     return
@@ -825,7 +841,7 @@ window Query(output: Text) hidden
       Grow: 1
       Value <=> queryDraft
       on Submit(value) => AskAndShow(value)
-    for quick in Quick.Suggest(queryDraft)
+    for quick in QuickFor(queryDraft)
       Button quick.Label => RunQuick(quick)
         Variant: .Primary
         Tooltip: "Do this without asking the agent"
@@ -853,7 +869,7 @@ window Query(output: Text) hidden
       Button program.Name => StartProgram(program)
         Variant: .Flat
         Tooltip: "Start {program.Name} without asking the agent"
-    if Quick.Suggest(queryDraft).Length == 0
+    if QuickFor(queryDraft).Length == 0
       for entry in Catalog.Complete(queryDraft) key entry.Phrase
         Button entry.Phrase => Fill(entry.Phrase)
           Variant: .Flat
