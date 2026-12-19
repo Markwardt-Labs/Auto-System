@@ -1258,6 +1258,15 @@ function SetSoundOutput(wanted: Text) -> Text
     throw "The sound output could not be changed: {result.ErrorOutput.Trim()}"
   chosen[1]
 
+/// Makes the sound output after the default one the default (the first again after the last) and says which one plays now.
+function NextSoundOutput() -> Text
+  constant outputs = SoundOutputs()
+  if outputs.Length < 2
+    throw "There is only one sound output."
+  constant current = outputs.IndexOf(outputs.Find(output => output[2] == "yes") ?? outputs[0])
+  constant next = outputs[(current + 1) % outputs.Length]
+  "Playing through {SetSoundOutput(next[0])}"
+
 /// Turns the Wi-Fi or Bluetooth radio, or all of them (airplane), on or off.
 function Radio(device: Text, enabled: Condition)
   constant setting = if enabled then "on" else "off"
@@ -1976,3 +1985,21 @@ test TogglesARadioTheOtherWay
   AssertEqual(
     ["sudo", "-n", "rfkill", "unblock", "bluetooth"],
     Automation.CallsTo(Process.Run).Last().First())
+
+test ChoosesTheNextSoundOutputAndWrapsAround
+  constant status = "Audio\n ├─ Sinks:\n │  *   52. Speakers   [vol: 0.40]\n │      53. HDMI Output   [vol: 1.00]\n │\n ├─ Sources:\n"
+  Automation.Stub(RunApp, (program, arguments) => Finished(status))
+  AssertEqual("Playing through HDMI Output", NextSoundOutput())
+  AssertEqual(["wpctl", ["set-default", "53"]], Automation.CallsTo(RunApp).Last())
+  constant second = "Audio\n ├─ Sinks:\n │      52. Speakers   [vol: 0.40]\n │  *   53. HDMI Output   [vol: 1.00]\n │\n ├─ Sources:\n"
+  Automation.Stub(RunApp, (program, arguments) => Finished(second))
+  AssertEqual("Playing through Speakers", NextSoundOutput())
+  AssertEqual(["wpctl", ["set-default", "52"]], Automation.CallsTo(RunApp).Last())
+  constant only = "Audio\n ├─ Sinks:\n │  *   52. Speakers   [vol: 0.40]\n │\n ├─ Sources:\n"
+  Automation.Stub(RunApp, (program, arguments) => Finished(only))
+  let said = ""
+  try
+    NextSoundOutput()
+  catch failure
+    said = failure.Message
+  AssertEqual("There is only one sound output.", said)

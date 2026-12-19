@@ -82,6 +82,9 @@ component QuickSettings(onDone: Function())
       Button "Mute" => Try(() => Machine.Volume("toggle"))
         Grow: 1
         Basis: 0
+      Button "Output" => Try(Machine.NextSoundOutput)
+        Grow: 1
+        Basis: 0
 
     Row
       Gap: 6

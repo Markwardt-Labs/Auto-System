@@ -11,6 +11,7 @@ application
 ///
 /// auto-audio [outputs]                 id, name and whether it is the one in use
 /// auto-audio output <id or part of the name>
+/// auto-audio next                      the next output after the one in use
 function Main(...arguments: List<Text>) -> ExitCode
   return Command.Guard("auto-audio", () => Run(arguments))
 
@@ -25,5 +26,8 @@ function Run(arguments: List<Text>) -> ExitCode
     return .Success
   if action == "output" && arguments.Length >= 2
     Print("Playing through {Machine.SetSoundOutput(arguments.Skip(1).Join(" "))}")
+    return .Success
+  if action == "next" && arguments.Length == 1
+    Print(Machine.NextSoundOutput())
     return .Success
   return Command.Misused("auto-audio")

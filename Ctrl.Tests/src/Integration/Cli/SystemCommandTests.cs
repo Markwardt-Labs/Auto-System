@@ -294,6 +294,7 @@ public sealed class SystemCommandTests : IAsyncLifetime
         Assert.Equal("52\tSpeakers\tdefault\n53\tHDMI Output\t\n", await Succeed("auto-audio"));
         Assert.Equal("Playing through HDMI Output\n", await Succeed("auto-audio", "output", "hdmi"));
         Assert.Contains("wpctl set-default 53", Called());
+        Assert.Equal("Playing through HDMI Output\n", await Succeed("auto-audio", "next"));
         Assert.Equal(1, (await Run("auto-audio", "output", "nothing")).Exit);
     }
 

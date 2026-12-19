@@ -73,7 +73,7 @@ auto-processes memory                     # top by cpu or memory; end <name or n
 auto-apps search vlc                      # install <name>, remove <name>, list; Debian first, then Flathub
 auto-vpn on work                          # off, import <file.conf|file.ovpn>, list
 auto-bluetooth scan                       # then pair <address>, connect, disconnect, remove
-auto-audio output hdmi                    # which sound output plays; auto-audio lists them
+auto-audio output hdmi                    # which sound output plays; auto-audio lists them, next goes to the next one
 auto-network check                        # reconnect, password, hotspot [on|off]
 auto-scan text                            # document, screen-text, screen-qr
 auto-clipboard history

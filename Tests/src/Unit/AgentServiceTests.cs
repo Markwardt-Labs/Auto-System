@@ -110,6 +110,7 @@ public sealed class AgentServiceTests : IAsyncDisposable
         string id = await service.Create();
         fixture.Session(id).Hang();
         await service.Send(id, "a long job");
+        await AgentServiceFixture.Until(async () => (await fixture.Turns.All()).Count == 1);
 
         await service.Interrupt(id);
 
