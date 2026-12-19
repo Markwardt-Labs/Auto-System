@@ -1,0 +1,49 @@
+/// Tidying up the text that was copied, without asking the agent: counting it, changing its case and ordering its lines.
+
+/// How many words, characters and lines the text has, as a sentence.
+function Describe(text: Text) -> Text
+  constant words = text.Split().Length
+  constant lines = if text.Trim() == "" then 0 else text.Lines().Length
+  "{words} {if words == 1 then "word" else "words"}, {text.Length} characters, {lines} {if lines == 1 then "line" else "lines"}"
+
+/// The text with the first letter of every word in capitals and the rest in small letters.
+function TitleCase(text: Text) -> Text
+  let result = ""
+  let atStart = true
+  for index in Range(0, text.Length)
+    constant letter = text[index..(index + 1)]
+    constant isSpace = letter.Trim() == ""
+    constant changed = if isSpace then letter else if atStart then letter.ToUpperCase() else letter.ToLowerCase()
+    result = result + changed
+    atStart = isSpace
+  result
+
+/// The text changed as the operation says (uppercase, lowercase, title, sort, unique or trim), or null for another operation.
+function Transform(operation: Text, text: Text) -> Text?
+  if operation == "uppercase"
+    return text.ToUpperCase()
+  if operation == "lowercase"
+    return text.ToLowerCase()
+  if operation == "title"
+    return TitleCase(text)
+  if operation == "sort"
+    return text.Lines().Sorted(line => line.ToLowerCase()).Join("\n")
+  if operation == "unique"
+    return text.Lines().Distinct().Join("\n")
+  if operation == "trim"
+    return text.Lines().Select(line => line.Trim()).Join("\n")
+  null
+
+test CountsWordsCharactersAndLines
+  AssertEqual("0 words, 0 characters, 0 lines", Describe(""))
+  AssertEqual("1 word, 5 characters, 1 line", Describe("hello"))
+  AssertEqual("4 words, 18 characters, 2 lines", Describe("one two\nthree four"))
+
+test ChangesCaseAndOrdersLines
+  AssertEqual("HELLO THERE", Transform("uppercase", "Hello there"))
+  AssertEqual("hello there", Transform("lowercase", "Hello THERE"))
+  AssertEqual("Hello There  Now", Transform("title", "hELLO tHERE  now"))
+  AssertEqual("apple\nBanana\ncherry", Transform("sort", "cherry\nBanana\napple"))
+  AssertEqual("a\nb\nc", Transform("unique", "a\nb\na\nc\nb"))
+  AssertEqual("a\nb", Transform("trim", "  a  \n\tb"))
+  AssertEqual(null, Transform("shout", "x"))

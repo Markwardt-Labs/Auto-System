@@ -864,7 +864,8 @@ internal sealed partial class InstanceRun : IInstanceRun, IReloadTarget
             return;
         }
 
-        // Code that is running now would use up the time of the handlers, or keep them from starting at all.
+        // Code that is running now would use up the time of the handlers, or keep them from starting at all, and a timer would start it again.
+        await Entities.StopTimers();
         await Scheduler.Run(() => { }).AsTask().WaitAsync(TimeSpan.FromSeconds(4));
         TaskHandle handlers = StartTask(
             async token =>

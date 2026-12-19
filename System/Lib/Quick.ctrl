@@ -8,6 +8,7 @@ import "Chance" as Chance
 import "Choices" as Choices
 import "Finder" as Finder
 import "Copied" as Copied
+import "Texts" as Texts
 import "Catalog" as Catalog
 
 /// What the query box offers for the text typed. Kind says what Run does with Argument; Confirm marks what only a click starts, never Enter.
@@ -788,6 +789,20 @@ function Suggest(text: Text) -> List<Quick>
     r"^(?:read\s+(?:it\s+|the clipboard\s+|what i copied\s+)?(?:aloud|out loud|to me)|read (?:the )?clipboard)$",
     lowered)
     return [Quick(Label: "Read the copied text aloud", Kind: "readclipboard")]
+  if RegularExpression.Test(r"^(?:word count|count (?:the )?words|how many words)$", lowered)
+    return [
+      Quick(Label: "Count the words of the copied text", Kind: "copiedtext", Argument: "count")]
+  constant tidy = RegularExpression.Find(
+    r"^(?:make (?:it |the clipboard |clipboard )?)?(uppercase|upper case|lowercase|lower case|title case|sort lines|sort the lines|unique lines|remove duplicate lines|trim spaces)(?: of)?(?: the)?(?: clipboard| copied text)?$",
+    lowered)
+  if tidy != null
+    constant word = tidy.Groups[0]
+    constant operation = if word.StartsWith("upper") then "uppercase" else if word.StartsWith("lower") then "lowercase" else if word.StartsWith("title") then "title" else if word.StartsWith("sort") then "sort" else if word.StartsWith("trim") then "trim" else "unique"
+    return [
+      Quick(
+        Label: "Change the copied text: {word}",
+        Kind: "copiedtext",
+        Argument: operation)]
   if RegularExpression.Test(
     r"^(?:stop|quiet)\s+(?:talking|speaking|reading|the voice)$|^shut up$",
     lowered)
@@ -973,6 +988,7 @@ function Run(quick: Quick) -> Text
       Machine.Speak(quick.Argument)
       "Speaking, type stop talking to end it"
     "readclipboard" => ReadClipboard()
+    "copiedtext" => ChangeCopied(quick.Argument)
     "stopspeaking" => if Machine.StopSpeaking() then "Stopped" else "Nothing was being read"
     "presentation" => Presentation(quick.Argument)
     "speedtest" => "Download speed {Machine.SpeedTest()} Mbit/s"
@@ -1151,6 +1167,19 @@ function ReadClipboard() -> Text
     throw "Nothing is copied to read."
   Machine.Speak(copied)
   "Reading the copied text, type stop talking to end it"
+
+/// Counts the copied text, or changes it as the operation says and copies the result.
+function ChangeCopied(operation: Text) -> Text
+  constant copied = Desktop.Clipboard.Read() ?? ""
+  if copied.Trim() == ""
+    throw "Nothing is copied."
+  if operation == "count"
+    return Texts.Describe(copied)
+  constant changed = Texts.Transform(operation, copied)
+  if changed == null
+    throw "Unknown change {operation}."
+  Auto.PutClipboard(changed, false)
+  "Copied text changed ({Texts.Describe(changed)})"
 
 /// Keeps the screen awake and silences notifications for a talk or a film, or ends both.
 function Presentation(argument: Text) -> Text
@@ -1981,6 +2010,33 @@ test SpeaksAndPresents
   AssertEqual("Presentation mode is over", Presentation("off"))
   Automation.Stub(Machine.SpeedTest, () => 87.5)
   AssertEqual("Download speed 87.5 Mbit/s", Run(Quick(Label: "x", Kind: "speedtest")))
+
+test CountsAndChangesTheCopiedText
+  AssertEqual("count", Suggest("word count").First().Argument)
+  AssertEqual("uppercase", Suggest("uppercase").First().Argument)
+  AssertEqual("uppercase", Suggest("make it upper case").First().Argument)
+  AssertEqual("title", Suggest("Title case").First().Argument)
+  AssertEqual("sort", Suggest("sort the lines of the clipboard").First().Argument)
+  AssertEqual("unique", Suggest("remove duplicate lines").First().Argument)
+  AssertEqual([], Suggest("uppercase letters in german"))
+  Automation.Stub(Desktop.Clipboard.Read, () => "b a\nc")
+  Automation.Stub(Auto.PutClipboard, (text, secret) => null)
+  AssertEqual("3 words, 5 characters, 2 lines", Run(
+      Quick(
+        Label: "x",
+        Kind: "copiedtext",
+        Argument: "count")))
+  AssertEqual(
+    "Copied text changed (3 words, 5 characters, 2 lines)",
+    Run(Quick(Label: "x", Kind: "copiedtext", Argument: "uppercase")))
+  AssertEqual(["B A\nC", false], Automation.CallsTo(Auto.PutClipboard).Last())
+  Automation.Stub(Desktop.Clipboard.Read, () => "")
+  let said = ""
+  try
+    Run(Quick(Label: "x", Kind: "copiedtext", Argument: "count"))
+  catch failure
+    said = failure.Message
+  AssertEqual("Nothing is copied.", said)
 
 test BacksUpOnlyWhenClicked
   AssertEqual(true, Suggest("backup").First().Confirm)

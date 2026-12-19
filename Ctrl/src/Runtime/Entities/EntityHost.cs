@@ -71,6 +71,12 @@ internal interface IEntityHost : IDisposable
     /// <param name="cancellation">Stops waiting for services.</param>
     /// <returns>A task completing when they stopped.</returns>
     ValueTask Stop(CancellationToken cancellation = default);
+
+    /// <summary>
+    /// Stops only the timers, so that no new tick starts while an instance winds down and takes the time of its stop handlers.
+    /// </summary>
+    /// <returns>A task completing when they stopped.</returns>
+    ValueTask StopTimers();
 }
 
 /// <inheritdoc />
@@ -280,6 +286,15 @@ internal sealed class EntityHost(IEntityContext context) : IEntityHost
         foreach (IEntityRuntime entity in Snapshot())
         {
             await entity.Stop(cancellation);
+        }
+    }
+
+    /// <inheritdoc />
+    public async ValueTask StopTimers()
+    {
+        foreach (IEntityRuntime entity in Snapshot().Where(entity => entity is TimerEntity))
+        {
+            await entity.Stop();
         }
     }
 
