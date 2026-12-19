@@ -463,7 +463,11 @@ function Written(bytes: Number) -> Text
     return "{Math.Round(bytes / 1000000000000, 1)} TB"
   if bytes >= 1000000000
     return "{Math.Round(bytes / 1000000000)} GB"
-  "{Math.Round(bytes / 1000000)} MB"
+  if bytes >= 1000000
+    return "{Math.Round(bytes / 1000000)} MB"
+  if bytes >= 1000
+    return "{Math.Round(bytes / 1000)} KB"
+  "{Math.Round(bytes)} B"
 
 /// How much room the main disk has left, as "84 GB free of 457 GB".
 function DiskSpace() -> Text
@@ -1341,6 +1345,8 @@ test WritesSizesTheWayPeopleSayThem
   AssertEqual("84 GB", Written(84000000000))
   AssertEqual("1.5 TB", Written(1500000000000))
   AssertEqual("250 MB", Written(250000000))
+  AssertEqual("12 KB", Written(12000))
+  AssertEqual("0 B", Written(0))
 
 test ReadsTheFreeSpaceOfTheMainDisk
   Automation.Stub(

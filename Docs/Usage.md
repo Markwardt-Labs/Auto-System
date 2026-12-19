@@ -75,6 +75,14 @@ auto-audio output hdmi                    # which sound output plays; auto-audio
 auto-network check                        # reconnect, password, hotspot [on|off]
 auto-scan text                            # document, screen-text, screen-qr
 auto-clipboard history
+auto-notifications                        # what the user missed; clear forgets it
+auto-lookup currency 100 USD EUR          # or define <word>
+auto-speak "Dinner is ready"              # reads aloud; stop ends it
+auto-mic toggle                           # mute, unmute
+auto-qr --wifi                           # or a QR code of any text
+auto-timezone tokyo                       # without a place it shows the zone
+auto-updates                              # check, or install in the background
+auto-backup last                          # run, snapshot
 auto-mode overview
 auto-lock
 auto-notify "Done" "The build finished"

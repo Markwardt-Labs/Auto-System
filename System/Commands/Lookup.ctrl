@@ -9,14 +9,14 @@ application
 
 /// Looks something up on the internet.
 ///
-/// auto-lookup define <word>
+/// auto-lookup define <word or phrase>
 /// auto-lookup currency <amount> <from> <to>       for example 100 USD EUR (current rate)
 function Main(...arguments: List<Text>) -> ExitCode
   return Command.Guard("auto-lookup", () => Run(arguments))
 
 function Run(arguments: List<Text>) -> ExitCode
-  if arguments.Length == 2 && arguments[0] == "define"
-    Print(Machine.Define(arguments[1]))
+  if arguments.Length >= 2 && arguments[0] == "define"
+    Print(Machine.Define(arguments.Skip(1).Join(" ")))
     return .Success
   if arguments.Length == 4 && arguments[0] == "currency"
     Print(Machine.ConvertCurrency(

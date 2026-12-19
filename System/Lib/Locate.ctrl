@@ -8,12 +8,8 @@ record Hit
   Bytes: Integer
   Path: Text
 
-/// A size as people say it: bytes, kilobytes, then the units of Machine.Written.
+/// A size as people say it.
 function Size(bytes: Integer) -> Text
-  if bytes < 1000
-    return "{bytes} B"
-  if bytes < 1000000
-    return "{Math.Round(bytes / 1000)} KB"
   Machine.Written(bytes)
 
 /// The files in lines of "date|bytes|path", the newest first, at most limit of them.

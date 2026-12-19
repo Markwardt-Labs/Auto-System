@@ -17,7 +17,10 @@ function Main(...arguments: List<Text>) -> ExitCode
 function Run(arguments: List<Text>) -> ExitCode
   constant count = arguments.Length
   if count == 0 || (count == 1 && arguments[0] == "list")
-    for network in Machine.WifiNetworks()
+    constant networks = Machine.WifiNetworks()
+    if networks.Length == 0
+      Print("No Wi-Fi network was found.")
+    for network in networks
       Print("{if network.IsInUse then "*" else " "} {network.Ssid}\t{network.Signal}%\t{if network.IsSecured then "secured" else "open"}")
     return .Success
   if (count == 2 || count == 3) && arguments[0] == "connect"

@@ -23,7 +23,10 @@ function Run(arguments: List<Text>) -> ExitCode
   else if action == "set" && arguments.Length >= 2
     Auto.PutClipboard(arguments.Skip(1).Join(" "), false)
   else if action == "history" && arguments.Length == 1
-    for item in Auto.Clipboard()
+    constant items = Auto.Clipboard()
+    if items.Length == 0
+      Print("Nothing was copied yet.")
+    for item in items
       Print(item.Replace("\n", " "))
   else if action == "clear" && arguments.Length == 1
     Auto.ClearClipboard()

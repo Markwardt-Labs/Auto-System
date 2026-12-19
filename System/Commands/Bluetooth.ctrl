@@ -31,5 +31,7 @@ function Run(arguments: List<Text>) -> ExitCode
   return Command.Misused("auto-bluetooth")
 
 function Show(devices: List<List<Text>>)
+  if devices.Length == 0
+    Print("No Bluetooth device was found.")
   for device in devices
     Print("{device[0]}\t{device[1]}\tpaired {device[2]}\tconnected {device[3]}")

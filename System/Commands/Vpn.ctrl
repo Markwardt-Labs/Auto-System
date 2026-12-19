@@ -19,7 +19,10 @@ function Run(arguments: List<Text>) -> ExitCode
   constant action = if arguments.Length == 0 then "list" else arguments[0]
   constant rest = arguments.Skip(1)
   if action == "list" && rest.Length == 0
-    for vpn in Machine.VpnConnections()
+    constant vpns = Machine.VpnConnections()
+    if vpns.Length == 0
+      Print("No VPN is set up.")
+    for vpn in vpns
       Print("{vpn[0]}\t{if vpn[1] == "yes" then "connected" else "off"}")
     return .Success
   if (action == "on" || action == "off") && rest.Length >= 1

@@ -375,6 +375,12 @@ public sealed class SystemCommandTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task EmptyListsSaySoInsteadOfPrintingNothing()
+    {
+        Assert.Equal("Nothing was copied yet.\n", await Succeed("auto-clipboard", "history"));
+    }
+
+    [Fact]
     public async Task MissedNotificationsAreListedAndForgotten()
     {
         string listed = await Succeed("auto-notifications");

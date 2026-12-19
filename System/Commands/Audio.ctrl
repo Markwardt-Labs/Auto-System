@@ -17,7 +17,10 @@ function Main(...arguments: List<Text>) -> ExitCode
 function Run(arguments: List<Text>) -> ExitCode
   constant action = if arguments.Length == 0 then "outputs" else arguments[0]
   if action == "outputs" && arguments.Length <= 1
-    for output in Machine.SoundOutputs()
+    constant outputs = Machine.SoundOutputs()
+    if outputs.Length == 0
+      Print("No sound output was found.")
+    for output in outputs
       Print("{output[0]}\t{output[1]}\t{if output[2] == "yes" then "default" else ""}")
     return .Success
   if action == "output" && arguments.Length >= 2

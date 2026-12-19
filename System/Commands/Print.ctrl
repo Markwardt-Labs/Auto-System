@@ -21,7 +21,10 @@ function Main(...arguments: List<Text>) -> ExitCode
 function Run(arguments: List<Text>) -> ExitCode
   constant count = arguments.Length
   if count == 0 || (count == 1 && arguments[0] == "list")
-    for printer in Machine.Printers()
+    constant printers = Machine.Printers()
+    if printers.Length == 0
+      Print("No printer is set up.")
+    for printer in printers
       Print("{printer[0]}\t{printer[1]}\t{if printer[2] == "yes" then "default" else "-"}")
     return .Success
   if (count == 2 || count == 3) && arguments[0] == "file"
