@@ -8,6 +8,11 @@ record Hit
   Bytes: Integer
   Path: Text
 
+/// A file or folder and the room it takes.
+record Use
+  Bytes: Integer
+  Path: Text
+
 /// A size as people say it.
 function Size(bytes: Integer) -> Text
   Machine.Written(bytes)
@@ -75,6 +80,60 @@ function ByContent(home: Text, phrase: Text, limit: Integer = 20) -> List<Hit>
       home,
       phrase.Trim()])
   ParseHits(result.Output, limit)
+
+/// The files and folders directly in a folder with what they take, the biggest first, at most limit of them, and the total of the folder.
+function Usage(folder: Text, limit: Integer = 15) -> List<Use>
+  constant result = Machine.RunApp(
+    "sh",
+    [
+      "-c",
+      r"""
+      du -x -a -d1 -B1 "$1" 2>/dev/null | sort -rn
+      """,
+      "sh",
+      folder])
+  constant rows = result.Output
+    .Lines()
+    .Select(line => line.Split("\t", limit: 2))
+    .Where(parts => parts.Length == 2 && parts[1] != "")
+    .Select(parts => Use(Bytes: parts[0].Trim().ToInteger(0), Path: parts[1]))
+  if rows.Length == 0
+    throw "{folder} could not be measured."
+  rows.Take(limit + 1)
+
+/// One use as a line: its size and its path.
+function DescribeUse(use: Use) -> Text
+  "{Size(use.Bytes)}\t{use.Path}"
+
+/// Moves files and folders to the trash of the user, where `auto-files empty-trash` clears them and the file manager can bring them back. Returns what it did.
+function Trash(paths: List<Text>) -> Text
+  if paths.Length == 0
+    throw "Say what to move to the trash."
+  constant result = Machine.RunApp("gio", ["trash", "--", ...paths])
+  if !result.Success
+    throw "Nothing was moved to the trash: {result.Output.Trim()}"
+  "Moved {paths.Length} {if paths.Length == 1 then "item" else "items"} to the trash"
+
+test ListsTheBiggestThingsInAFolderWithItsTotalFirst
+  Automation.Stub(
+    Machine.RunApp,
+    (program, arguments) => Machine.Finished("5000000\t/h\n4000000\t/h/Videos\n900000\t/h/a b.txt\n"))
+  constant uses = Usage("/h", 1)
+  AssertEqual(["/h", "/h/Videos"], uses.Select(use => use.Path))
+  AssertEqual("4 MB\t/h/Videos", DescribeUse(uses[1]))
+  AssertEqual(["sh", "/h"], Automation.CallsTo(Machine.RunApp).Last().Last().Skip(2))
+
+test MovesFilesToTheTrashAndSaysWhenItCannot
+  Automation.Stub(Machine.RunApp, (program, arguments) => Machine.Finished(""))
+  AssertEqual("Moved 2 items to the trash", Trash(["/h/a", "/h/b"]))
+  AssertEqual(["trash", "--", "/h/a", "/h/b"], Automation.CallsTo(Machine.RunApp).Last().Last())
+  AssertEqual("Moved 1 item to the trash", Trash(["/h/a"]))
+  let said = ""
+  try
+    Trash([])
+  catch failure
+    said = failure.Message
+  AssertEqual("Say what to move to the trash.", said)
 
 test ListsTheNewestFilesFirstAndKeepsPathsWithBars
   constant hits = ParseHits(

@@ -64,7 +64,9 @@ public sealed class SystemCommandTests : IAsyncLifetime
         Tool("pkill", "echo \"pkill $*\" >> \"$CALLS\"\nrm -f \"$CALLS.rec\"");
         Tool("ps", "printf '    1  0.0  9000 systemd\\n  420 55.5 800000 firefox-esr\\n  421  1.0 120000 firefox-esr\\n'");
         Tool("xdg-mime", "echo \"xdg-mime $*\" >> \"$CALLS\"\ncase \"$1\" in\n  query) echo testviewer.desktop ;;\nesac");
-        foreach (string name in new[] { "find", "grep", "xargs", "stat", "head", "sh", "ls", "mkdir", "dirname", "touch", "rm", "sleep" })
+        Tool("df", "printf '     Avail  1B-blocks\\n 84000000000 457000000000\\n'");
+        Tool("gio", "echo \"gio $*\" >> \"$CALLS\"");
+        foreach (string name in new[] { "du", "sort", "find", "grep", "xargs", "stat", "head", "sh", "ls", "mkdir", "dirname", "touch", "rm", "sleep" })
         {
             File.CreateSymbolicLink(Path.Combine(Bin, name), "/usr/bin/" + name);
         }
@@ -327,6 +329,15 @@ public sealed class SystemCommandTests : IAsyncLifetime
         Assert.DoesNotContain("old.txt", await Succeed("auto-files", "recent"), StringComparison.Ordinal);
         Assert.Contains("old.txt", await Succeed("auto-files", "recent", "30"), StringComparison.Ordinal);
         Assert.Equal(64, (await Run("auto-files", "find")).Exit);
+
+        File.WriteAllText(Path.Combine(documents, "big.bin"), new string('x', 20000));
+        string usage = await Succeed("auto-files", "usage", documents);
+        Assert.StartsWith("84 GB free of 457 GB\n", usage, StringComparison.Ordinal);
+        Assert.Contains($"\t{documents}\n", usage, StringComparison.Ordinal);
+        Assert.Contains($"20 KB\t{Path.Combine(documents, "big.bin")}\n", usage, StringComparison.Ordinal);
+        Assert.Equal("Moved 1 item to the trash\n", await Succeed("auto-files", "trash", Path.Combine(documents, "big.bin")));
+        Assert.Contains($"gio trash -- {Path.Combine(documents, "big.bin")}", Called());
+        Assert.Equal(64, (await Run("auto-files", "trash")).Exit);
 
         string applications = folder.Combine("home", ".local", "share", "applications");
         Directory.CreateDirectory(applications);
