@@ -152,6 +152,7 @@ component ConfigurationPage
                 TextAlign: .Center
             if setupFlow == null
               Upkeep.StandingCard()
+              Upkeep.LockCard()
               Upkeep.UndoCard()
               Upkeep.PhoneCard()
       if message != null

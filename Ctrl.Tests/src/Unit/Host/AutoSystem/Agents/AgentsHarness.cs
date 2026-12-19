@@ -24,6 +24,7 @@ internal sealed class AgentsHarness : IDisposable
         Services.SetupGet(item => item.AgentService).Returns(() => service.Value);
         Services.SetupGet(item => item.Setups).Returns(Setups.Object);
         Services.SetupGet(item => item.FirstRun).Returns(FirstRun.Object);
+        Services.SetupGet(item => item.LockPassword).Returns(LockPassword.Object);
         Services.SetupGet(item => item.Runner).Returns(Runner.Object);
         Services.SetupGet(item => item.Paths).Returns(new AutoSystem.AutoSystemPaths { DataDirectory = Folder.Combine("data"), SetupDirectory = Folder.Combine("setup"), CompositorSocket = Folder.Combine("socket"), RuntimeDirectory = Folder.Combine("run") });
         States.Setup(item => item.Completed(It.IsAny<CancellationToken>())).ReturnsAsync(new Dictionary<string, DateTimeOffset>());
@@ -72,6 +73,9 @@ internal sealed class AgentsHarness : IDisposable
     public Mock<AutoSystem.IAgentSetup.IFactory> Setups { get; } = new();
 
     public Mock<AutoSystem.IFirstRun> FirstRun { get; } = new();
+
+    /// <summary>Gets the mock of the lock password.</summary>
+    public Mock<AutoSystem.ILockPassword> LockPassword { get; } = new();
 
     public Mock<AutoSystem.IProcessRunner> Runner { get; } = new();
 

@@ -105,6 +105,81 @@ component StandingCard
       Text(problem)
         Color: Theme.Danger
 
+/// The password that unlocks the computer after it was locked or left alone. It is typed here by the user, so that no one else, the agent included, needs to see it.
+component LockCard
+  state isSet = false
+  state password = ""
+  state repeat = ""
+  state message: Text? = null
+  state problem: Text? = null
+
+  derive mismatch = if repeat != "" && password != repeat then "The two passwords are not the same." else ""
+
+  function Refresh()
+    isSet = FirstRun.LockPasswordIsSet()
+
+  function Change()
+    problem = null
+    message = null
+    if password == "" || password != repeat
+      return
+    try
+      FirstRun.ChangeLockPassword(password)
+      password = ""
+      repeat = ""
+      message = "The password is set."
+      Refresh()
+    catch failure
+      problem = failure.Message
+
+  function Remove()
+    problem = null
+    message = null
+    try
+      FirstRun.RemoveLockPassword()
+      message = "The password is removed: any key unlocks the computer."
+      Refresh()
+    catch failure
+      problem = failure.Message
+
+  effect
+    constant task = Task.Start(Refresh)
+    OnCleanup(() => task.Cancel())
+
+  Kit.Card
+    Text "Lock password"
+      FontSize: 16
+      FontWeight: .SemiBold
+    Text(
+      if isSet then "A password is needed to unlock the computer." else "No password is set: any key unlocks the computer.")
+      Color: Theme.TextMuted
+    Input(if isSet then "New password" else "Password")
+      Secret: true
+      Value <=> password
+    Row
+      Gap: 8
+      Align: .Center
+      Input "Type it again"
+        Secret: true
+        Grow: 1
+        Value <=> repeat
+        on Submit(value) => Change()
+      Button(if isSet then "Change" else "Set") => Change()
+        Variant: .Primary
+        Enabled: password != "" && password == repeat
+      if isSet
+        Button "Remove" => Remove()
+          Variant: .Danger
+    if mismatch != ""
+      Text(mismatch)
+        Color: Theme.Danger
+    if message != null
+      Text(message)
+        Color: Theme.TextMuted
+    if problem != null
+      Text(problem)
+        Color: Theme.Danger
+
 /// The saved states of the system, with what changed since each and a button that puts the system back.
 component UndoCard
   state saved: List<Saved> = []

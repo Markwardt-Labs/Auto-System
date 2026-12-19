@@ -36,6 +36,20 @@ public sealed class SetupLibraryTests : IDisposable
     }
 
     [Fact]
+    public async Task TheLockPasswordCanBeReadChangedAndRemovedAfterTheFirstRun()
+    {
+        agents.LockPassword.SetupGet(item => item.IsSet).Returns(true);
+        Assert.True(((ConditionValue)await agents.Run("return FirstRun.LockPasswordIsSet()")).Value);
+
+        await agents.Run("FirstRun.ChangeLockPassword(\"secret\")\nFirstRun.RemoveLockPassword()");
+        agents.LockPassword.Verify(item => item.Set("secret", It.IsAny<CancellationToken>()), Times.Once);
+        agents.LockPassword.Verify(item => item.Clear(), Times.Once);
+
+        await Assert.ThrowsAsync<ScriptException>(() => agents.Run("FirstRun.ChangeLockPassword(\"\")"));
+        agents.LockPassword.Verify(item => item.Set("", It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
     public async Task TheFirstRunAgentFlowIsAddressedByAFixedIdentifier()
     {
         Assert.Equal("first-run", ((TextValue)await agents.Run("return FirstRun.AgentFlow()")).Text);

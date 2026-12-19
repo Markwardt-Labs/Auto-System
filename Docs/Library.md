@@ -549,6 +549,9 @@ An agent creation flow (choose provider, install, sign in with a subscription or
 | `FirstRun.Events()` | A `Stream` of state maps, the first at once. |
 | `FirstRun.Start()`, `ConfirmNetwork()`, `SetPassword(password)`, `RunSetup()` | *Suspends.* Advance the first run; `RunSetup` returns when the setup ended. |
 | `FirstRun.SkipPassword()`, `FirstRun.ClearError()` | Moves on without a password; forgets the error. |
+| `FirstRun.LockPasswordIsSet()` | Whether a password is needed to unlock the computer. |
+| `FirstRun.ChangeLockPassword(password)` | *Suspends.* Sets or replaces the lock password without touching the first run; an empty one is a `ValueError`. Only the user should type it. |
+| `FirstRun.RemoveLockPassword()` | Removes the lock password, so that any key unlocks. |
 | `Boot.Notice()`, `Boot.Dismiss()` | The text to tell the user about an unusual start, or null; forgets it. |
 | `Boot.Log(everything = false, previousBoot = false)` | *Suspends.* The newest system log lines as text. |
 | `Tour.Seen()`, `Tour.MarkSeen()` | Whether the introduction was shown and closed; records it (`MarkSeen` *suspends*). |

@@ -47,6 +47,33 @@ internal sealed class FirstRunLibrary(IAgentRuntime runtime) : IBuiltinLibrary
             runtime.Services.FirstRun.SkipPassword();
             return NullValue.Instance;
         });
+        registry.FunctionSlot(owner, "LockPasswordIsSet()", "Whether a password is needed to unlock the computer.", _ =>
+        {
+            runtime.Require("Reading the lock password");
+            return ConditionValue.Of(runtime.Services.LockPassword.IsSet);
+        });
+        registry.FunctionTaskSlot(owner, "ChangeLockPassword(password)", "Sets or replaces the password that unlocks the computer, without touching the first run. Only the user should type it, never the agent.", async (arguments, cancellation) =>
+        {
+            runtime.Require("Changing the lock password");
+            string password = arguments.Text(0);
+            if (password.Length == 0)
+            {
+                throw ScriptException.ValueError("The password cannot be empty; remove it instead.");
+            }
+
+            await runtime.Guard(async () =>
+            {
+                await runtime.Services.LockPassword.Set(password, cancellation);
+                return NullValue.Instance;
+            });
+            return NullValue.Instance;
+        }, true);
+        registry.FunctionSlot(owner, "RemoveLockPassword()", "Removes the lock password, so that any key unlocks.", _ =>
+        {
+            runtime.Require("Changing the lock password");
+            runtime.Services.LockPassword.Clear();
+            return NullValue.Instance;
+        });
         registry.FunctionSlot(owner, "ClearError()", "Forgets the error that is showing.", _ =>
         {
             runtime.Require("Running the first run");

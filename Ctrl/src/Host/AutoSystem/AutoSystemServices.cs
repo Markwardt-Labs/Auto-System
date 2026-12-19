@@ -91,6 +91,11 @@ internal interface IAutoSystemServices
     AutoSystem.IFirstRun FirstRun { get; }
 
     /// <summary>
+    /// Gets the optional password that unlocks the computer.
+    /// </summary>
+    AutoSystem.ILockPassword LockPassword { get; }
+
+    /// <summary>
     /// Gets the compositor client of the core library.
     /// </summary>
     AutoSystem.ICompositorClient Compositor { get; }
@@ -125,7 +130,8 @@ internal sealed class AutoSystemServices : IAutoSystemServices
         Provisioner = new AutoSystem.BrowserProvisioner(new AutoSystem.BrowserInstaller(Runner, new AutoSystem.BrowserInstallOptions()), Network, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(30));
         SignIn = new AutoSystem.SignInService(Provisioner, new AutoSystem.BrowserLauncher(Launcher), Compositor, StartReceiver);
         Setups = new AutoSystem.IAgentSetup.Factory(Providers, Agents, Credentials, Provisioner, SignIn, clock);
-        FirstRun = new AutoSystem.FirstRun(Network, Providers, Agents, Credentials, new AutoSystem.SetupStateStore(Paths), Orchestrator, stack.Sessions, Power, Provisioner, new AutoSystem.LockPassword(Paths.LockFile), new AutoSystem.AgentReadyCheck(), Setups.Create(), stack.SessionNames, stack.SessionStates);
+        LockPassword = new AutoSystem.LockPassword(Paths.LockFile);
+        FirstRun = new AutoSystem.FirstRun(Network, Providers, Agents, Credentials, new AutoSystem.SetupStateStore(Paths), Orchestrator, stack.Sessions, Power, Provisioner, LockPassword, new AutoSystem.AgentReadyCheck(), Setups.Create(), stack.SessionNames, stack.SessionStates);
     }
 
     /// <inheritdoc />
@@ -178,6 +184,9 @@ internal sealed class AutoSystemServices : IAutoSystemServices
 
     /// <inheritdoc />
     public AutoSystem.IFirstRun FirstRun { get; }
+
+    /// <inheritdoc />
+    public AutoSystem.ILockPassword LockPassword { get; }
 
     /// <inheritdoc />
     public AutoSystem.ICompositorClient Compositor { get; }
