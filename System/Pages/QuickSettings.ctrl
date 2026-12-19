@@ -9,6 +9,7 @@ component QuickSettings(onDone: Function())
   state note = ""
   state confirming: Text? = null
   state quietOn = false
+  state awakeOn = false
   state nightOn = false
   state wifiOn = false
   state bluetoothOn = false
@@ -16,6 +17,7 @@ component QuickSettings(onDone: Function())
   function Read()
     try
       quietOn = Auto.GetQuiet().Get("enabled", false)
+      awakeOn = Auto.GetAwake().Get("enabled", false)
       nightOn = Auto.GetNight().Get("kelvin", 6500) < 6500
       wifiOn = Machine.RadioIsOn("wifi")
       bluetoothOn = Machine.RadioIsOn("bluetooth")
@@ -40,6 +42,19 @@ component QuickSettings(onDone: Function())
     constant quiet = Auto.GetQuiet().Get("enabled", false)
     Auto.SetQuiet(!quiet)
     if quiet then "Notifications are shown again" else "Quiet until you turn it off"
+
+  function Awake() -> Text
+    constant awake = Auto.GetAwake().Get("enabled", false)
+    Auto.SetAwake(!awake)
+    if awake then "The screen sleeps when idle again" else "Staying awake until you turn it off"
+
+  function Profile() -> Text
+    constant next = Machine.NextProfile(Machine.PowerProfile())
+    "Power profile: {Machine.PowerProfile(next)}"
+
+  function ScreenOff() -> Text
+    Auto.BlankScreens()
+    ""
 
   function Lock() -> Text
     Auto.Lock()
@@ -98,6 +113,19 @@ component QuickSettings(onDone: Function())
         Grow: 1
         Basis: 0
         Variant: if nightOn then .Primary else .Default
+
+    Row
+      Gap: 6
+      Button "Awake" => Try(Awake)
+        Grow: 1
+        Basis: 0
+        Variant: if awakeOn then .Primary else .Default
+      Button "Profile" => Try(Profile)
+        Grow: 1
+        Basis: 0
+      Button "Screen off" => Try(ScreenOff)
+        Grow: 1
+        Basis: 0
 
     Row
       Gap: 6

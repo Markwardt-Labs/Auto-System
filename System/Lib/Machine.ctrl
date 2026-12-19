@@ -146,6 +146,14 @@ function PowerProfile(profile: Text? = null) -> Text
     throw "This computer has no power profiles."
   current.Output.Trim()
 
+/// The power profile after the given one, going from power-saver to balanced to performance and back, as the profile to switch to.
+function NextProfile(current: Text) -> Text
+  if current == "power-saver"
+    return "balanced"
+  if current == "balanced"
+    return "performance"
+  "power-saver"
+
 /// Mutes or unmutes the microphone, or toggles it, and says which it is now. The action is mute, unmute or toggle.
 function Microphone(action: Text) -> Text
   if action != "mute" && action != "unmute" && action != "toggle"
@@ -2003,3 +2011,9 @@ test ChoosesTheNextSoundOutputAndWrapsAround
   catch failure
     said = failure.Message
   AssertEqual("There is only one sound output.", said)
+
+test CyclesThroughThePowerProfiles
+  AssertEqual("balanced", NextProfile("power-saver"))
+  AssertEqual("performance", NextProfile("balanced"))
+  AssertEqual("power-saver", NextProfile("performance"))
+  AssertEqual("power-saver", NextProfile("unknown"))

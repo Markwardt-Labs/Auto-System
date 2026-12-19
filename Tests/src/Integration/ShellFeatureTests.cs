@@ -146,7 +146,7 @@ public sealed class ShellFeatureTests
         while (!(await raw.Ok("get_quiet"))["enabled"]!.GetValue<bool>())
         {
             Assert.True(DateTime.UtcNow < deadline, $"Quiet was not turned on. Log:\n{harness.Log}");
-            await harness.Client.InjectMotion(60, 205);
+            await harness.Client.InjectMotion(60, 251);
             await Task.Delay(500);
             await harness.Client.InjectButton();
             await Task.Delay(1500);
