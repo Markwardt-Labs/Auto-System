@@ -525,6 +525,18 @@ function Suggest(text: Text) -> List<Quick>
         Argument: name)]
   if lowered == "storage" || lowered == "disk space" || lowered == "free space"
     return [Quick(Label: "Show the free disk space", Kind: "storage")]
+  if RegularExpression.Test(
+    r"^(?:processes|task manager|top programs|what(?:'s| is) (?:using|eating) (?:my )?(?:cpu|processor)|what(?:'s| is) (?:slowing down|making) (?:my|the) (?:computer|pc) (?:slow)?|why is (?:my|the) (?:computer|pc|machine) (?:so )?slow)\??$",
+    lowered)
+    return [Quick(Label: "Show what is using the computer", Kind: "info", Argument: "slow")]
+  if RegularExpression.Test(
+    r"^(?:(?:my |the )?(?:cpu |processor |computer )?temp(?:erature)?|how hot is (?:my|the) (?:cpu|computer|pc|processor)|is (?:my|the) (?:computer|pc|cpu) (?:too )?hot)\??$",
+    lowered)
+    return [Quick(Label: "Show how hot the computer is", Kind: "info", Argument: "temperature")]
+  if RegularExpression.Test(
+    r"^(?:about (?:this|my) (?:computer|pc|machine)|system info(?:rmation)?|specs|my specs|computer specs|what (?:computer|pc|gpu|cpu) do i have|os version|kernel version)\??$",
+    lowered)
+    return [Quick(Label: "Show what this computer is", Kind: "info", Argument: "about")]
   constant info = RegularExpression.Find(
     r"^(?:(?:how much|what(?:'s| is| is the)?|show(?: me)?|check)\s+)?(?:my\s+|the\s+)?(?:(battery)(?:\s+(?:level|life|percentage|left|status))?|(?:(memory|ram)(?:\s+(?:usage|use|left|free))?|(?:processes|what(?:'s| is) using (?:memory|ram)))|(?:(cpu)(?:\s+(?:load|usage|use))?|processor(?:\s+load)?|load)|(uptime|how long (?:has )?(?:this|the) (?:computer|pc|machine) (?:been )?(?:on|running|up))|((?:local |ip |network )?(?:ip(?:\s+address)?|network address)))\??$",
     lowered)
@@ -2052,6 +2064,17 @@ test CountsAndChangesTheCopiedText
   catch failure
     said = failure.Message
   AssertEqual("Nothing is copied.", said)
+
+test ShowsWhatIsSlowHotAndWhatTheComputerIs
+  AssertEqual("slow", Suggest("why is my computer slow").First().Argument)
+  AssertEqual("slow", Suggest("task manager").First().Argument)
+  AssertEqual("slow", Suggest("what is using my cpu").First().Argument)
+  AssertEqual("temperature", Suggest("cpu temperature").First().Argument)
+  AssertEqual("temperature", Suggest("how hot is my cpu").First().Argument)
+  AssertEqual("about", Suggest("about this computer").First().Argument)
+  AssertEqual("about", Suggest("System info").First().Argument)
+  AssertEqual("memory", Suggest("what is using memory").First().Argument)
+  AssertEqual([], Suggest("temperature of the soup"))
 
 test BacksUpOnlyWhenClicked
   AssertEqual(true, Suggest("backup").First().Confirm)

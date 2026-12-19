@@ -514,7 +514,18 @@ function Info(topic: Text) -> Text
     if !load.Success
       throw "The processor load could not be read."
     constant fields = load.Output.Trim().Split()
-    return "Load {fields[0]} over the last minute, {fields[1]} over five, on {cores.Output.Trim()} cores"
+    constant busy = Process.Run(
+      [
+        "sh",
+        "-c",
+        r"LC_ALL=C top -b -n 2 -d 0.5 -w 200 | awk '/^top -/{n++} n==2 && $1 ~ /^[0-9]+$/ {c=$9; $1=$2=$3=$4=$5=$6=$7=$8=$9=$10=$11=x; sub(/^ +/,x); t[$0]+=c} END{for(k in t) print t[k], k}' | sort -rn | head -3"])
+    constant busiest = busy.Output
+      .Lines()
+      .Where(item => item.Trim() != "")
+      .Select(Busy)
+      .Where(
+        item => item != "")
+    return "Load {fields[0]} over the last minute, {fields[1]} over five, on {cores.Output.Trim()} cores{if busiest.Length == 0 then "" else ". Busiest: {busiest.Join(", ")}"}"
   if topic == "uptime"
     constant result = Process.Run(["uptime", "-p"])
     if !result.Success
@@ -528,6 +539,38 @@ function Info(topic: Text) -> Text
       throw "This computer is not connected to a network."
     constant network = WifiName()
     return if network == null then addresses[0] else "{addresses[0]} on {network}"
+  if topic == "slow"
+    return "{Info("cpu")}\n{Info("memory")}"
+  if topic == "temperature"
+    constant result = Process.Run(
+      [
+        "sh",
+        "-c",
+        r"for z in /sys/class/thermal/thermal_zone*; do [ -r $z/temp ] && echo $(cat $z/temp 2>/dev/null) $(cat $z/type 2>/dev/null); done | sort -rn | head -1"])
+    constant found = RegularExpression.Find(r"^(\d+)\s+(\S+)", result.Output.Trim())
+    if found == null
+      throw "This computer has no temperature sensor."
+    return "Hottest part: {Math.Round(found.Groups[0].ToInteger(0) / 1000.0)} °C ({found.Groups[1]})"
+  if topic == "about"
+    constant result = Process.Run(
+      [
+        "sh",
+        "-c",
+        r"""
+        . /etc/os-release; echo "os=$PRETTY_NAME"; echo "kernel=$(uname -r)"; echo "cpu=$(lscpu | sed -n 's/^Model name: *//p' | head -1)"; echo "memory=$(free -b | awk '/^Mem:/{print $2}')"; lspci 2>/dev/null | grep -iE 'vga|3d|display' | head -2 | sed 's/^[^ ]* [^:]*: /gpu=/'
+        """])
+    constant facts = Map()
+    constant graphics: List<Text> = []
+    for line in result.Output.Lines()
+      constant parts = line.Split("=", limit: 2)
+      if parts.Length == 2 && parts[1].Trim() != ""
+        if parts[0] == "gpu"
+          graphics.Add(parts[1].Trim())
+        else
+          facts[parts[0]] = parts[1].Trim()
+    if facts.Get("os", "") == ""
+      throw "The computer could not be described."
+    return "{facts.Get("os", "")}, Linux {facts.Get("kernel", "")}. {facts.Get("cpu", "unknown processor")}, {Written(facts.Get("memory", "0").ToInteger(0))} of memory{if graphics.Length == 0 then "" else ". Graphics: {graphics.Join(" and ")}"}"
   throw "Unknown topic {topic}."
 
 /// The name of the Wi-Fi network in use, or null when there is none or no network manager.
@@ -547,6 +590,13 @@ function Heavy(line: Text) -> Text
   if found == null
     return line.Trim()
   "{found.Groups[1]} {Written(found.Groups[0].ToInteger(0))}"
+
+/// One line of the busiest programs, "percent name", as "firefox 45%", or nothing for a program that does hardly anything.
+function Busy(line: Text) -> Text
+  constant found = RegularExpression.Find(r"^\s*([\d.]+)\s+(.+)$", line)
+  if found == null || found.Groups[0].ToNumber(0.0) < 1
+    return ""
+  "{found.Groups[1]} {Math.Round(found.Groups[0].ToNumber(0.0))}%"
 
 /// Empties the trash of the apps user, whose home is given, and returns how many items it held.
 function EmptyTrash(home: Text) -> Integer
@@ -1092,11 +1142,33 @@ test DescribesTheBatteryAndTheMemory
       if command[0] == "free" then "              total        used        free      shared  buff/cache   available\nMem:    16000000000  5000000000  2000000000   100000000  9000000000 11000000000\n" else "1200000000 firefox\n800000000 Isolated Web Co\n"))
   AssertEqual("5 GB used of 16 GB. Biggest: firefox 1 GB, Isolated Web Co 800 MB", Info("memory"))
 
+test DescribesTheTemperatureTheComputerAndWhatIsSlow
+  Automation.Stub(Process.Run, command => Finished("64000 x86_pkg_temp\n"))
+  AssertEqual("Hottest part: 64 °C (x86_pkg_temp)", Info("temperature"))
+  Automation.Stub(Process.Run, command => Finished(""))
+  let said = ""
+  try
+    Info("temperature")
+  catch failure
+    said = failure.Message
+  AssertEqual("This computer has no temperature sensor.", said)
+  Automation.Stub(
+    Process.Run,
+    command => Finished("os=Auto System\nkernel=6.12.0\ncpu=Fast CPU\nmemory=17179869184\ngpu=Big GPU\ngpu=Small GPU\n"))
+  AssertEqual(
+    "Auto System, Linux 6.12.0. Fast CPU, 17 GB of memory. Graphics: Big GPU and Small GPU",
+    Info("about"))
+
 test DescribesTheLoadTheUptimeAndTheNetworkAddress
   Automation.Stub(
     Process.Run,
-    command => Finished(if command[0] == "nproc" then "8\n" else "0.52 0.40 0.30 1/500 1234\n"))
-  AssertEqual("Load 0.52 over the last minute, 0.40 over five, on 8 cores", Info("cpu"))
+    command => Finished(
+      if command[0] == "nproc" then "8\n" else if command[0] == "sh" then "45.3 firefox\n0.4 systemd\n" else "0.52 0.40 0.30 1/500 1234\n"))
+  AssertEqual(
+    "Load 0.52 over the last minute, 0.40 over five, on 8 cores. Busiest: firefox 45%",
+    Info("cpu"))
+  AssertEqual("", Busy("0.3 systemd"))
+  AssertEqual("Web Content 12%", Busy("11.6 Web Content"))
   Automation.Stub(Process.Run, command => Finished("up 2 hours, 5 minutes\n"))
   AssertEqual("Up 2 hours, 5 minutes", Info("uptime"))
   Automation.Stub(
