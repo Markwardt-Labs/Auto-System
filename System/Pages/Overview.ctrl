@@ -146,6 +146,7 @@ component OverviewPage(
     if isPrimary
       Column
         Width: 310
+        Shrink: 0
         Background: Theme.Surface
         Padding: 16
         Gap: 4
@@ -185,6 +186,7 @@ component OverviewPage(
 
     Column
       Grow: 1
+      Basis: 0
       Padding: 24
       Gap: 16
 
@@ -243,9 +245,13 @@ component OverviewPage(
                 Gap: 2
                 Text("{Time.Format(item.Get("time_ms", 0), pattern: "HH:mm")}  {item.Get("title", "")}")
                   FontWeight: .Bold
+                  MaximumLines: 1
+                  Ellipsis: true
                 if item.Get("body", "") != ""
                   Text(item.Get("body", ""))
                     Color: Theme.TextMuted
+                    MaximumLines: 4
+                    Ellipsis: true
       else if showClipboard
         Row
           Gap: 8
