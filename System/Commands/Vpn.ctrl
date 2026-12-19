@@ -1,0 +1,33 @@
+#!/usr/bin/env -S ctrl --runtime auto-tools --daemon
+
+import "../Lib/Command" as Command
+import "../Lib/Machine" as Machine
+
+application
+  Name: "auto-vpn"
+  Description: "Lists, adds, connects and disconnects VPNs"
+
+/// Lists, adds, connects and disconnects VPNs (WireGuard and OpenVPN, through the network manager).
+///
+/// auto-vpn [list]                      the known VPNs and whether each is connected
+/// auto-vpn on|off <name>               connects or disconnects the VPN whose name is or contains the text
+/// auto-vpn import <file>               adds a VPN from a .conf (WireGuard) or .ovpn (OpenVPN) file; OpenVPN needs the network-manager-openvpn package
+function Main(...arguments: List<Text>) -> ExitCode
+  return Command.Guard("auto-vpn", () => Run(arguments))
+
+function Run(arguments: List<Text>) -> ExitCode
+  constant action = if arguments.Length == 0 then "list" else arguments[0]
+  constant rest = arguments.Skip(1)
+  if action == "list" && rest.Length == 0
+    for vpn in Machine.VpnConnections()
+      Print("{vpn[0]}\t{if vpn[1] == "yes" then "connected" else "off"}")
+    return .Success
+  if (action == "on" || action == "off") && rest.Length >= 1
+    constant name = Machine.FindVpn(rest.Join(" "))
+    Machine.SwitchVpn(name, action == "on")
+    Print("{name} {if action == "on" then "connected" else "off"}")
+    return .Success
+  if action == "import" && rest.Length >= 1
+    Print("Added {Machine.ImportVpn(rest.Join(" "))}")
+    return .Success
+  return Command.Misused("auto-vpn")

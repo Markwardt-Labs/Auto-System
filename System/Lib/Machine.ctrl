@@ -250,6 +250,13 @@ function Compress(path: Text, destination: Text) -> Text
     throw "{name} could not be zipped: {result.ErrorOutput.Trim()}"
   result.Output.Trim()
 
+/// The time zone the computer is set to, such as Europe/Paris.
+function CurrentTimeZone() -> Text
+  constant result = Process.Run(["timedatectl", "show", "-p", "Timezone", "--value"])
+  if !result.Success || result.Output.Trim() == ""
+    throw "The time zone could not be read."
+  result.Output.Trim()
+
 /// Sets the time zone of the computer to the zone of a place, such as "tokyo", and returns the zone.
 function SetTimeZone(place: Text) -> Text
   constant zone = ZoneOf(place)
@@ -567,6 +574,34 @@ function SwitchVpn(name: Text, up: Condition)
   constant result = Process.Run(["nmcli", "connection", if up then "up" else "down", "id", name])
   if !result.Success
     throw if result.ErrorOutput.Trim() == "" then "{name} did not switch." else result.ErrorOutput.Trim()
+
+/// The VPN connection whose name is this one or contains it, as the network manager names it.
+function FindVpn(wanted: Text) -> Text
+  constant lowered = wanted.Trim().ToLowerCase()
+  constant names = VpnConnections().Select(vpn => vpn[0])
+  constant found = names.Find(name => name.ToLowerCase() == lowered)
+    ?? names.Find(name => name.ToLowerCase().Contains(lowered))
+  if found != null
+    return found
+  if names.Length == 0
+    throw "No VPN is set up; auto-vpn import <file> adds one."
+  throw "No VPN matches {wanted}; the known ones: {names.Join(", ")}."
+
+/// Adds a VPN from a WireGuard (.conf) or an OpenVPN (.ovpn) file and returns the name it was given.
+function ImportVpn(file: Text) -> Text
+  constant path = Path.Absolute(Path.Expand(file))
+  if !FileSystem.IsFile(path)
+    throw "{path} does not exist."
+  constant lowered = path.ToLowerCase()
+  constant kind = if lowered.EndsWith(".ovpn") then "openvpn" else if lowered.EndsWith(".conf") then "wireguard" else ""
+  if kind == ""
+    throw "A VPN file ends in .conf (WireGuard) or .ovpn (OpenVPN)."
+  constant result = Process.Run(
+    ["sudo", "-n", "nmcli", "connection", "import", "type", kind, "file", path])
+  if !result.Success
+    throw if result.ErrorOutput.Trim() == "" then "The VPN could not be imported." else result.ErrorOutput.Trim()
+  constant added = RegularExpression.Find(r"Connection '(.+?)'", result.Output)
+  if added == null then RegularExpression.Replace(r"\.[^.]+$", Path.FileName(path), "") else added.Groups[0]
 
 /// A fact about this computer in a sentence. The topic is battery, memory, cpu, uptime or ip.
 function Info(topic: Text) -> Text
@@ -1546,6 +1581,29 @@ test ListsAndSwitchesVpnConnections
   AssertEqual(
     ["nmcli", "connection", "up", "id", "Work VPN"],
     Automation.CallsTo(Process.Run).Last().First())
+
+test FindsAndImportsVpnConnections
+  Automation.Stub(
+    Process.Run,
+    command => Finished("Home:802-11-wireless:yes\nWork VPN:vpn:no\nwg0:wireguard:yes\n"))
+  AssertEqual("Work VPN", FindVpn("work"))
+  AssertEqual("wg0", FindVpn("WG0"))
+  let said = ""
+  try
+    FindVpn("office")
+  catch failure
+    said = failure.Message
+  AssertEqual("No VPN matches office; the known ones: Work VPN, wg0.", said)
+  try
+    ImportVpn("/nonexistent/x.conf")
+  catch failure
+    said = failure.Message
+  AssertEqual("/nonexistent/x.conf does not exist.", said)
+  try
+    ImportVpn("/etc/hostname")
+  catch failure
+    said = failure.Message
+  AssertEqual("A VPN file ends in .conf (WireGuard) or .ovpn (OpenVPN).", said)
 
 test ReadsPicturesAndMakesQrCodes
   Automation.Stub(RunApp, (program, arguments) => Finished("  hello world \n"))

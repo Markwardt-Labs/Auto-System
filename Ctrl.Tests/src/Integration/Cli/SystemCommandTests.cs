@@ -47,7 +47,7 @@ public sealed class SystemCommandTests : IAsyncLifetime
         Tool("xdg-open", "echo \"xdg-open $*\" >> \"$CALLS\"");
         Tool("id", "exit 1");
         Tool("wpctl", "echo \"wpctl $*\" >> \"$CALLS\"\ncase \"$*\" in\n  status) printf 'Audio\\n \\342\\224\\234\\342\\224\\200 Sinks:\\n  *   52. Speakers   [vol: 0.40]\\n      53. HDMI Output   [vol: 1.00]\\n' ;;\n  *) echo \"Volume: 0.40\" ;;\nesac");
-        Tool("nmcli", "echo \"nmcli $*\" >> \"$CALLS\"\ncase \"$*\" in\n  *general*) echo connected:full ;;\n  *list*) echo '*:Home:80:WPA2'; echo ':Cafe:40:' ;;\nesac");
+        Tool("nmcli", "echo \"nmcli $*\" >> \"$CALLS\"\ncase \"$*\" in\n  *NAME,TYPE,ACTIVE*) echo Home:802-11-wireless:yes; echo 'Work VPN:vpn:no'; echo wg0:wireguard:yes ;;\n  *general*) echo connected:full ;;\n  *list*) echo '*:Home:80:WPA2'; echo ':Cafe:40:' ;;\nesac");
         Tool("lpstat", "echo 'printer Office is idle.  enabled since today'\necho 'system default destination: Office'");
         Tool("lp", "echo \"lp $*\" >> \"$CALLS\"\necho 'request id is Office-7 (1 file(s))'");
         Tool("cancel", "echo \"cancel $*\" >> \"$CALLS\"");
@@ -57,6 +57,7 @@ public sealed class SystemCommandTests : IAsyncLifetime
         Tool("apt-cache", "echo \"apt-cache $*\" >> \"$CALLS\"\necho 'vlc - the media player'\necho 'libvlc-dev - headers'");
         Tool("flatpak", "echo \"flatpak $*\" >> \"$CALLS\"\ncase \"$1\" in\n  search) printf 'com.spotify.Client\\tSpotify\\tMusic\\n' ;;\n  list) printf 'com.spotify.Client\\tSpotify\\n' ;;\nesac");
         Tool("dpkg-query", "case \"$*\" in\n  *vlc) printf 'install ok installed' ;;\n  *) exit 1 ;;\nesac");
+        Tool("timedatectl", "case \"$1\" in\n  show) echo Europe/Paris ;;\n  list-timezones) printf 'Asia/Tokyo\\nEurope/Paris\\n' ;;\nesac");
         Tool("xdg-mime", "echo \"xdg-mime $*\" >> \"$CALLS\"\ncase \"$1\" in\n  query) echo testviewer.desktop ;;\nesac");
         foreach (string name in new[] { "find", "grep", "xargs", "stat", "head", "sh" })
         {
@@ -144,7 +145,7 @@ public sealed class SystemCommandTests : IAsyncLifetime
     [Fact]
     public async Task EveryCommandHasTheSameFirstLineAndExplainsItself()
     {
-        Assert.Equal(41, commands.Length);
+        Assert.Equal(42, commands.Length);
         foreach (string command in commands)
         {
             Assert.Equal(firstLine, File.ReadLines(command).First());
@@ -326,6 +327,31 @@ public sealed class SystemCommandTests : IAsyncLifetime
         Assert.Equal("application/x-autotest now opens with Test Viewer\n", await Succeed("auto-default", "application/x-autotest", "viewer"));
         Assert.Contains("xdg-mime default testviewer.desktop application/x-autotest", Called());
         Assert.Equal(1, (await Run("auto-default", "application/x-autotest", "nothing")).Exit);
+    }
+
+    [Fact]
+    public async Task VpnsAreListedSwitchedAndImported()
+    {
+        Assert.Equal("Work VPN\toff\nwg0\tconnected\n", await Succeed("auto-vpn"));
+        Assert.Equal("Work VPN connected\n", await Succeed("auto-vpn", "on", "work"));
+        Assert.Contains("nmcli connection up id Work VPN", Called());
+        Assert.Equal("wg0 off\n", await Succeed("auto-vpn", "off", "wg0"));
+        Assert.Equal(1, (await Run("auto-vpn", "on", "office")).Exit);
+        string file = folder.Combine("work", "office.conf");
+        File.WriteAllText(file, "[Interface]\n");
+        Assert.Equal("Added office\n", await Succeed("auto-vpn", "import", file));
+        Assert.Contains($"sudo -n nmcli connection import type wireguard file {file}", Called());
+        Assert.Equal(1, (await Run("auto-vpn", "import", folder.Combine("work", "notes.txt"))).Exit);
+        Assert.Equal(64, (await Run("auto-vpn", "on")).Exit);
+    }
+
+    [Fact]
+    public async Task TheTimeZoneIsShownAndSetByPlace()
+    {
+        Assert.Equal("Europe/Paris\n", await Succeed("auto-timezone"));
+        Assert.Equal("Asia/Tokyo\n", await Succeed("auto-timezone", "tokyo"));
+        Assert.Contains("sudo -n timedatectl set-timezone Asia/Tokyo", Called());
+        Assert.Equal(1, (await Run("auto-timezone", "atlantis")).Exit);
     }
 
     [Fact]

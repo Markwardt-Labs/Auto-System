@@ -69,6 +69,7 @@ auto-power suspend in 30                  # or at 23:00; cancel; profile power-s
 auto-quiet 3600                           # do not disturb for an hour; presentation on
 auto-radio bluetooth off
 auto-apps search vlc                      # install <name>, remove <name>, list; Debian first, then Flathub
+auto-vpn on work                          # off, import <file.conf|file.ovpn>, list
 auto-bluetooth scan                       # then pair <address>, connect, disconnect, remove
 auto-audio output hdmi                    # which sound output plays; auto-audio lists them
 auto-network check                        # reconnect, password, hotspot [on|off]

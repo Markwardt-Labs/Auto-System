@@ -5,16 +5,18 @@ import "../Lib/Machine" as Machine
 
 application
   Name: "auto-timezone"
-  Description: "Sets the time zone of the computer"
+  Description: "Shows or sets the time zone of the computer"
 
 /// Sets the time zone of the computer to the zone of a place, such as tokyo or new york, and prints the zone.
 ///
+/// auto-timezone                        the zone it is set to now
 /// auto-timezone <place...>
 function Main(...arguments: List<Text>) -> ExitCode
   return Command.Guard("auto-timezone", () => Run(arguments))
 
 function Run(arguments: List<Text>) -> ExitCode
   if arguments.Length == 0
-    return Command.Misused("auto-timezone")
+    Print(Machine.CurrentTimeZone())
+    return .Success
   Print(Machine.SetTimeZone(arguments.Join(" ")))
   return .Success
