@@ -112,6 +112,12 @@ function FileAttachment(file: Text) -> Attachment
     Label: Path.FileName(file),
     Note: "{copy} is a copy of {file}; work on the original, not on the copy.")
 
+/// Whether a path is something a program keeps for itself, such as a database journal, a lock file or a partial download, which no one means by their recent files.
+function IsHousekeeping(path: Text) -> Condition
+  RegularExpression.Test(
+    r"(?i)(?:-wal|-shm|\.lock|\.lck|\.tmp|\.part|\.crdownload|\.swp|~|lock\.json)$",
+    path)
+
 /// The files the applications changed most recently whose path contains the filter.
 function RecentFiles(filter: Text = "", limit: Integer = 12) -> List<Text>
   constant user = Machine.AppsUser()
@@ -135,7 +141,9 @@ function RecentFiles(filter: Text = "", limit: Integer = 12) -> List<Text>
   found.Output
     .Lines()
     .Select(line => line.Split("\t", limit: 2))
-    .Where(parts => parts.Length == 2 && parts[1].ToLowerCase().Contains(filter.ToLowerCase()))
+    .Where(parts => parts.Length == 2
+      && parts[1].ToLowerCase().Contains(filter.ToLowerCase())
+      && !IsHousekeeping(parts[1]))
     .Sorted(parts => 0 - parts[0].ToNumber(0))
     .Take(limit)
     .Select(parts => parts[1])
@@ -232,3 +240,10 @@ component AttachmentPicker(items: List<Attachment>)
         for file in files key file
           Button(file) => Add(() => FileAttachment(file))
             Variant: .Flat
+
+test IgnoresTheFilesProgramsKeepForThemselves
+  Assert(IsHousekeeping("/home/a/db/radarr.db-wal"), "journal")
+  Assert(IsHousekeeping("/home/a/x/packages.lock.json"), "lock file")
+  Assert(IsHousekeeping("/home/a/Downloads/movie.mp4.part"), "partial download")
+  Assert(!IsHousekeeping("/home/a/Documents/Taxes 2025.pdf"), "a document")
+  Assert(!IsHousekeeping("/home/a/Documents/blockchain.txt"), "a name that only ends like a lock")

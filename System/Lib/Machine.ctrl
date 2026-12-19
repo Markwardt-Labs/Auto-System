@@ -764,6 +764,8 @@ function Weather(place: Text) -> Text
       "-m",
       "10",
       "https://wttr.in/{Url.Encode(place.Trim())}?format=3"])
+  if result.ExitCode == 22 || result.Output.Contains("Unknown location")
+    throw "No weather was found for {place.Trim()}."
   if !result.Success || result.Output.Trim() == ""
     throw "The weather could not be fetched: is the computer online?"
   result.Output.Trim()
@@ -1162,6 +1164,21 @@ test ReadsTheWeatherAndTheUpdates
   AssertEqual(
     "https://wttr.in/new%20york?format=3",
     Automation.CallsTo(Process.Run).Last().First().Last())
+  Automation.Stub(
+    Process.Run,
+    command => ProcessResult(
+      Success: false,
+      ExitCode: 22,
+      Output: "",
+      ErrorOutput: "curl: (22) The requested URL returned error: 500",
+      Signal: null,
+      Duration: 0Milliseconds))
+  let said = ""
+  try
+    Weather("zzzz")
+  catch failure
+    said = failure.Message
+  AssertEqual("No weather was found for zzzz.", said)
   Automation.Stub(
     Process.Run,
     command => Finished("Reading...\nInst curl [1.0] (1.1 Debian-Security:13/stable-security [amd64])\nInst bash [5] (6 x [amd64])\nConf curl (1.1 x)\n"))
