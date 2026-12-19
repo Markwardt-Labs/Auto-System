@@ -837,6 +837,15 @@ function Suggest(text: Text) -> List<Quick>
         Label: if what == "" then "Timer {after}" else "Remind in {after}: {what}",
         Kind: "timer",
         Argument: "{after}|{what}")]
+  constant resolution = RegularExpression.Find(
+    r"^(?:screen |display )?resolution\s+(\d{3,5}x\d{3,5}|\d{3,4}p)$",
+    lowered)
+  if resolution != null
+    return [
+      Quick(
+        Label: "Screen resolution {resolution.Groups[0]}",
+        Kind: "resolution",
+        Argument: resolution.Groups[0])]
   constant zoom = RegularExpression.Find(r"^zoom\s+(in|out|reset|\d{2,3})\s*%?$", lowered)
   if zoom != null
     return [Quick(Label: "Zoom {zoom.Groups[0]}", Kind: "zoom", Argument: zoom.Groups[0])]
@@ -896,6 +905,7 @@ function Run(quick: Quick) -> Text
       Auto.Lock()
       "Locked"
     "timer" => StartTimer(quick.Argument)
+    "resolution" => Choices.SetResolution(quick.Argument)
     "alarm" => StartAlarm(quick.Argument)
     "zoom" => Zoom(quick.Argument)
     "wallpaper" =>
@@ -1403,6 +1413,9 @@ test OffersTheSoundAndLightActions
   AssertEqual("50", Suggest("Brightness 50%").First().Argument)
   AssertEqual("lock", Suggest(" Lock ").First().Kind)
   AssertEqual("lock", Suggest("lock the screen").First().Kind)
+  AssertEqual("1080p", Suggest("resolution 1080p").First().Argument)
+  AssertEqual("1280x720", Suggest("Screen resolution 1280x720").First().Argument)
+  AssertEqual([], Suggest("resolution of the problem"))
   AssertEqual("lock", Suggest("lock screen").First().Kind)
   AssertEqual([], Suggest("lock down the server"))
   AssertEqual("time", Suggest("what time is it").First().Kind)

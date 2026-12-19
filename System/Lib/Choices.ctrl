@@ -1,4 +1,4 @@
-/// Choosing a Bluetooth device, a sound output, a Wi-Fi network or a reminder to cancel from the query box without asking the agent: `bluetooth`, `sound`, `wifi` and `reminders` list what there is as buttons.
+/// Choosing a Bluetooth device, a sound output, a Wi-Fi network, a screen resolution or a reminder to cancel from the query box without asking the agent: `bluetooth`, `sound`, `wifi`, `resolution` and `reminders` list what there is as buttons.
 
 import "Machine" as Machine
 import "Emoji" as Emoji
@@ -36,6 +36,8 @@ function Wanted(text: Text) -> Text?
     return "printers"
   if lowered == "print" || RegularExpression.Test(r"^print\s+\S", lowered)
     return "print"
+  if lowered == "resolution" || lowered == "screen resolution" || lowered == "display resolution"
+    return "resolution"
   if Emoji.Words(text) != null
     return "emoji"
   if lowered == "reminders" || lowered == "alarms" || lowered == "timers"
@@ -52,6 +54,45 @@ function Subject(request: Text) -> Text
   if request.Contains("timer the user set")
     return "timer"
   "reminder"
+
+/// The sizes a monitor can show, largest first, each as its text such as "1920x1080" and the mode with the highest refresh rate that has it, from mode texts such as "1920x1080@60.00".
+function Resolutions(modes: List<Text>) -> List<List<Text>>
+  constant best = Map()
+  constant sizes: List<List<Integer>> = []
+  for mode in modes
+    constant found = RegularExpression.Find(r"^(\d+)x(\d+)@([\d.]+)$", mode)
+    if found != null
+      constant size = "{found.Groups[0]}x{found.Groups[1]}"
+      constant current = best.Get(size, null)
+      if current == null
+        sizes.Add([found.Groups[0].ToInteger(0), found.Groups[1].ToInteger(0)])
+        best[size] = mode
+      else if found.Groups[2].ToNumber(0.0) > current.Split("@")[1].ToNumber(0.0)
+        best[size] = mode
+  sizes
+    .Sorted(size => 0 - size[0] * size[1])
+    .Select(size => ["{size[0]}x{size[1]}", best["{size[0]}x{size[1]}"]])
+
+/// The mode to set for a wanted resolution given as "1920x1080" or by its height as "1080p", or null when the monitor cannot show it.
+function ResolutionMode(modes: List<Text>, wanted: Text) -> Text?
+  constant lowered = wanted.Trim().ToLowerCase()
+  constant height = RegularExpression.Find(r"^(\d{3,4})p$", lowered)
+  constant all = Resolutions(modes)
+  if height != null
+    return all.Find(item => item[0].EndsWith("x{height.Groups[0]}"))?[1]
+  all.Find(item => item[0] == lowered)?[1]
+
+/// Changes the resolution of the primary monitor and says what it is now.
+function SetResolution(wanted: Text) -> Text
+  constant monitors = Auto.Monitors()
+  constant primary = monitors.Find(monitor => monitor.IsPrimary) ?? monitors.First()
+  if primary == null
+    throw "No monitor was found."
+  constant mode = ResolutionMode(primary.Modes, wanted)
+  if mode == null
+    throw "This monitor cannot show {wanted}."
+  Auto.SetMonitor(primary.Name, mode: mode)
+  "Resolution {mode.Split("@")[0]}"
 
 /// The paired Bluetooth devices from the lines of `bluetoothctl devices`, as address and name.
 function ParseDevices(output: Text) -> List<List<Text>>
@@ -106,6 +147,20 @@ function Look(kind: Text, text: Text = "") -> List<Choice>
         Hint: "Copy {entry[0]}",
         Kind: "emoji",
         Argument: entry[0]))
+  if kind == "resolution"
+    constant monitors = Auto.Monitors()
+    constant primary = monitors.Find(monitor => monitor.IsPrimary) ?? monitors.First()
+    if primary == null
+      return []
+    return Resolutions(primary.Modes)
+      .Where(item => item[0].Split("x")[0].ToInteger(0) >= 800)
+      .Select(item => Choice(
+        Id: "resolution {item[0]}",
+        Label: item[0],
+        Hint: "Show the screen at {item[0]}",
+        Kind: "resolution",
+        Argument: item[0]))
+      .Take(Limit())
   if kind == "vpn"
     return Machine.VpnConnections()
       .Select(item => Choice(
@@ -216,6 +271,7 @@ function Choose(choice: Choice) -> Text
       if !result.Success
         throw "The sound output could not be changed."
       "Sound output changed"
+    "resolution" => SetResolution(choice.Argument)
     "vpn" =>
       constant parts = choice.Argument.Split("|", 2)
       Machine.SwitchVpn(parts[1], parts[0] == "up")
@@ -247,6 +303,8 @@ function Finished(output: Text) -> ProcessResult
     Duration: 0Milliseconds)
 
 test OnlyTheNamesOfDevicesAskForThem
+  AssertEqual("resolution", Wanted("Resolution"))
+  AssertEqual(null, Wanted("resolution 1080p"))
   AssertEqual("bluetooth", Wanted("Bluetooth"))
   AssertEqual("sound", Wanted(" speakers "))
   AssertEqual("wifi", Wanted("wi-fi"))
@@ -373,3 +431,47 @@ test OffersEmojiToCopy
   Automation.Stub(Auto.PutClipboard, (text, secret) => null)
   AssertEqual("Copied 👍, paste it with Ctrl+V", Choose(choices.First()))
   AssertEqual(["👍", false], Automation.CallsTo(Auto.PutClipboard).Last())
+
+test OffersAndSetsTheResolutionOfTheMainMonitor
+  constant modes = [
+    "1920x1080@60.00",
+    "1920x1080@144.00",
+    "3840x2160@30.00",
+    "1280x720@60.00",
+    "640x480@60.00"]
+  AssertEqual(
+    [
+      ["3840x2160", "3840x2160@30.00"],
+      ["1920x1080", "1920x1080@144.00"],
+      ["1280x720", "1280x720@60.00"],
+      ["640x480", "640x480@60.00"]],
+    Resolutions(modes))
+  AssertEqual("1920x1080@144.00", ResolutionMode(modes, "1080p"))
+  AssertEqual("1280x720@60.00", ResolutionMode(modes, "1280X720"))
+  AssertEqual(null, ResolutionMode(modes, "800x600"))
+  Automation.Stub(Auto.Monitors, () => [
+    Auto.Monitor(
+      Name: "A",
+      X: 0,
+      Y: 0,
+      Width: 3840,
+      Height: 2160,
+      Scale: 1.0,
+      IsPrimary: true,
+      Refresh: 30,
+      Modes: modes,
+      Wallpaper: "",
+      Wallpapers: [],
+      WallpaperInterval: 0)])
+  Automation.Stub(Auto.SetMonitor, (output, mode, scale, x, y) => null)
+  constant choices = Look("resolution")
+  AssertEqual(["3840x2160", "1920x1080", "1280x720"], choices.Select(choice => choice.Label))
+  AssertEqual("Resolution 1280x720", Choose(choices.Last()))
+  AssertEqual("1280x720@60.00", Automation.CallsTo(Auto.SetMonitor).Last()[1])
+  AssertEqual("Resolution 1920x1080", SetResolution("1080p"))
+  let said = ""
+  try
+    SetResolution("800x600")
+  catch failure
+    said = failure.Message
+  AssertEqual("This monitor cannot show 800x600.", said)

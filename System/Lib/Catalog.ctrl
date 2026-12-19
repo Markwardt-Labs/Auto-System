@@ -32,6 +32,8 @@ function Entries() -> List<Entry>
     Entry(Phrase: "find taxes", Hint: "search your files"),
     Entry(Phrase: "zoom in", Hint: "make everything bigger"),
     Entry(Phrase: "zoom out", Hint: "make everything smaller"),
+    Entry(Phrase: "resolution", Hint: "pick the screen resolution"),
+    Entry(Phrase: "resolution 1080p", Hint: "set the screen resolution"),
     Entry(Phrase: "zoom reset", Hint: "normal size"),
     Entry(Phrase: "next wallpaper", Hint: "change the wallpaper"),
     Entry(Phrase: "layout de", Hint: "change the keyboard layout"),

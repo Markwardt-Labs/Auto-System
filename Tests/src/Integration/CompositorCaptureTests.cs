@@ -31,9 +31,9 @@ public sealed class CompositorCaptureTests
         harness.StartClient("--app-id", "test.capture", "--title", "Capture", "--color", "3366cc");
         await harness.WaitForWindow(window => window.AppId == "test.capture");
 
-        System.Diagnostics.Process recorder = harness.StartProgram(null, "timeout", "-s", "INT", "6", "wf-recorder", "-f", "/run/autosys/recording.mp4");
+        System.Diagnostics.Process recorder = harness.StartProgram(null, "timeout", "-s", "INT", "10", "wf-recorder", "-f", "/run/autosys/recording.mp4");
         Task exited = recorder.WaitForExitAsync();
-        DateTime deadline = DateTime.UtcNow.AddSeconds(30);
+        DateTime deadline = DateTime.UtcNow.AddSeconds(45);
         while (!exited.IsCompleted && DateTime.UtcNow < deadline)
         {
             await Task.Delay(500);

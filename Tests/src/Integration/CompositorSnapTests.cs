@@ -14,12 +14,12 @@ public sealed class CompositorSnapTests
         await using CompositorRawClient raw = CompositorRawClient.Connect(harness);
 
         await raw.Ok("snap", new JsonObject { ["window"] = window.Id, ["side"] = "left" });
-        WindowInfo left = await harness.Get(window.Id);
+        WindowInfo left = await harness.WaitForWindow(info => info.Id == window.Id && info.Width == 640);
         Assert.Equal(0, left.X);
         Assert.Equal(640, left.Width);
 
         await raw.Ok("snap", new JsonObject { ["window"] = window.Id, ["side"] = "right" });
-        WindowInfo right = await harness.Get(window.Id);
+        WindowInfo right = await harness.WaitForWindow(info => info.Id == window.Id && info.X == 640 && info.Width == 640);
         Assert.Equal(640, right.X);
         Assert.Equal(640, right.Width);
 
