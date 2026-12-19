@@ -254,6 +254,40 @@ public sealed class ShellFeatureTests
     }
 
     [CompositorFact]
+    public async Task ALockPasswordIsSetFromTheConfigurationPage()
+    {
+        await using CompositorHarness harness = new();
+        string shell = Prepare(harness);
+        await harness.Start("1280x720", shell: shell);
+        await harness.WaitForWindow(window => window.Role == WindowRole.Control, 30);
+        await using CompositorRawClient raw = CompositorRawClient.Connect(harness);
+        await Task.Delay(8000);
+
+        async Task Click(int x, int y)
+        {
+            await harness.Client.InjectMotion(x, y);
+            await Task.Delay(500);
+            await harness.Client.InjectButton();
+            await Task.Delay(1500);
+        }
+
+        await Click(226, 17);
+        await Task.Delay(3000);
+        await Click(820, 478);
+        await raw.Ok("inject_text", new JsonObject { ["text"] = "hunter2" });
+        await Task.Delay(1000);
+        await Click(790, 523);
+        await raw.Ok("inject_text", new JsonObject { ["text"] = "hunter2" });
+        await Task.Delay(1000);
+        await Click(1089, 523);
+
+        string lockFile = Path.Combine(harness.RunDirectory, "data", "lock");
+        await Until(harness, () => File.Exists(lockFile), "the lock password to be saved");
+        Assert.StartsWith("pbkdf2-sha256$", File.ReadAllText(lockFile), StringComparison.Ordinal);
+        Assert.DoesNotContain("hunter2", File.ReadAllText(lockFile), StringComparison.Ordinal);
+    }
+
+    [CompositorFact]
     public async Task SuperNShowsTheNotificationsThatWereMissed()
     {
         await using CompositorHarness harness = new();
