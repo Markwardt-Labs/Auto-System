@@ -332,6 +332,7 @@ function Rewrites() -> List<List<Text>>
     [r"^(un)?mute (?:the )?(?:sound|audio|speakers?)$", r"$1mute"],
     [r"^(?:monitors?|display) off$", r"screen off"],
     [r"^night mode(?: (on|off))?$", r"night light $1"],
+    [r"^whats (.+)$", r"what's $1"],
     [r"^notifications off$", r"quiet on"],
     [r"^notifications on$", r"quiet off"],
     [r"^(?:turn|bring|make) (?:the )?(?:volume|sound) (up|down)$", r"volume $1"],
@@ -491,6 +492,16 @@ function Match(text: Text) -> List<Quick>
       Quick(Label: "Brightness {light.Groups[0]}", Kind: "brightness", Argument: light.Groups[0])]
   if RegularExpression.Test(r"^(?:take a |a )?screen ?shot$", lowered)
     return [Quick(Label: "Take a screenshot", Kind: "screenshot")]
+  constant later = RegularExpression.Find(
+    r"^(?:take a |a )?(delayed )?screen ?shot(?:\s+(?:in|after)\s+(\d{1,3})\s*(?:seconds?|secs?|s))?$",
+    lowered)
+  if later != null && (later.Groups[0] != null || later.Groups[1] != null)
+    constant seconds = Math.Minimum(120, Math.Maximum(1, (later.Groups[1] ?? "5").ToInteger(5)))
+    return [
+      Quick(
+        Label: "Take a screenshot in {seconds} seconds",
+        Kind: "delayedscreenshot",
+        Argument: "{seconds}")]
   if RegularExpression.Test(r"^(?:start recording|record(?: the)?(?: screen)?)$", lowered)
     return [Quick(Label: "Record the screen", Kind: "record")]
   if RegularExpression.Test(r"^(?:stop|end) record(?:ing)?$", lowered)
@@ -1134,6 +1145,10 @@ function Run(quick: Quick) -> Text
     "screenshot" =>
       Auto.CloseQuery()
       Time.Sleep(400Milliseconds)
+      "Saved {Capture.Screenshot()}"
+    "delayedscreenshot" =>
+      Auto.CloseQuery()
+      Time.Sleep(quick.Argument.ToInteger(5) * 1Seconds)
       "Saved {Capture.Screenshot()}"
     "record" =>
       Auto.CloseQuery()
@@ -2132,12 +2147,32 @@ test UnderstandsRequestsSaidInOtherWords
   AssertEqual("6.213712", Suggest("convert 10 km to miles").First().Argument)
   AssertEqual("6.213712", Suggest("how many miles is 10 km").First().Argument)
   AssertEqual("night", Suggest("turn on night mode").First().Kind)
+  AssertEqual("info", Suggest("whats my battery").First().Kind)
+  AssertEqual("weather", Suggest("whats the weather").First().Kind)
   AssertEqual("on", Suggest("turn off notifications").First().Argument)
   AssertEqual("off", Suggest("turn on the notifications").First().Argument)
   AssertEqual([], Suggest("turn on the lights"))
   AssertEqual([], Suggest("set a timer for tea"))
   AssertEqual(null, Rephrase("sort the list"))
   AssertEqual("wifi off", Rephrase("turn off the wifi"))
+
+test TakesAScreenshotAfterADelay
+  AssertEqual("delayedscreenshot", Suggest("screenshot in 5 seconds").First().Kind)
+  AssertEqual("10", Suggest("Take a screenshot after 10 secs").First().Argument)
+  AssertEqual("3", Suggest("screenshot in 3s").First().Argument)
+  AssertEqual("5", Suggest("delayed screenshot").First().Argument)
+  AssertEqual("120", Suggest("screenshot in 500 seconds").First().Argument)
+  AssertEqual("screenshot", Suggest("screenshot").First().Kind)
+  AssertEqual([], Suggest("screenshot in a while"))
+  Automation.Stub(Auto.CloseQuery, () => null)
+  Automation.Stub(Time.Sleep, duration => null)
+  Automation.Stub(Capture.Screenshot, () => "Pictures/a.png")
+  AssertEqual("Saved Pictures/a.png", Run(
+      Quick(
+        Label: "x",
+        Kind: "delayedscreenshot",
+        Argument: "4")))
+  AssertEqual([4Seconds], Automation.CallsTo(Time.Sleep).Last())
 
 test SaysWhatIsPlayingAndUnpacksTheLatestDownload
   AssertEqual("nowplaying", Suggest("what's playing").First().Kind)

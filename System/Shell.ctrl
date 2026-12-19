@@ -351,6 +351,10 @@ function HardwareKey(id: Integer) -> Text
 function Sound(level: Text) -> Text
   if level.StartsWith("Muted") then "Sound {level}" else "Volume {level}"
 
+function ScreenshotLater(seconds: Integer)
+  Time.Sleep(seconds * 1Seconds)
+  SaveScreenshot()
+
 function SaveScreenshot()
   try
     Auto.Notify("Screenshot saved", Capture.Screenshot(), 0, true)
@@ -581,6 +585,12 @@ function RunQuick(quick: Quick.Quick)
     Auto.CloseQuery()
     Auto.Notify("Scanning, this takes a moment", null, 2500, true)
     Task.Start(ScanInBackground, quick.Kind)
+    return
+  if quick.Kind == "delayedscreenshot"
+    queryDraft = ""
+    Auto.CloseQuery()
+    Auto.Notify("Screenshot in {quick.Argument} seconds", null, 1200, true)
+    Task.Start(ScreenshotLater, quick.Argument.ToInteger(5))
     return
   if quick.Kind == "nightschedule"
     SetNightSchedule(quick.Argument)

@@ -20,6 +20,7 @@ function Entries() -> List<Entry>
     Entry(Phrase: "screenshot", Hint: "save a picture of the screen"),
     Entry(Phrase: "screenshot area", Hint: "save a picture of part of the screen"),
     Entry(Phrase: "screenshot window", Hint: "save a picture of a window"),
+    Entry(Phrase: "screenshot in 5 seconds", Hint: "take a screenshot after a delay"),
     Entry(Phrase: "record", Hint: "record the screen"),
     Entry(Phrase: "stop recording", Hint: "stop the screen recording"),
     Entry(Phrase: "timer 10m", Hint: "start a timer"),
@@ -176,7 +177,7 @@ test CompletesWhatIsTypedByItsStartOrItsDescription
     ["screenshot", "screenshot area", "screenshot window"],
     Complete("scr").Select(entry => entry.Phrase))
   AssertEqual(
-    ["screenshot area", "screenshot window"],
+    ["screenshot area", "screenshot window", "screenshot in 5 seconds"],
     Complete("screenshot ").Select(entry => entry.Phrase))
   Assert(
     Complete("loud").Any(entry => entry.Phrase == "volume up"),
