@@ -1,0 +1,107 @@
+/// The programs that run: which ones use the most, and ending one that hangs or hogs the computer.
+
+import "Machine" as Machine
+
+/// A running process.
+record Running
+  Id: Integer
+  Cpu: Number
+  Bytes: Integer
+  Name: Text
+
+/// The processes in the text of `ps -eo pid=,pcpu=,rss=,comm=` (memory in kilobytes).
+function ParseProcesses(output: Text) -> List<Running>
+  constant found: List<Running> = []
+  for line in output.Lines()
+    constant fields = RegularExpression.Find(r"^\s*(\d+)\s+([0-9.]+)\s+(\d+)\s+(.+?)\s*$", line)
+    if fields != null
+      found.Add(Running(
+        Id: fields.Groups[0].ToInteger(0),
+        Cpu: fields.Groups[1].ToNumber(0.0),
+        Bytes: fields.Groups[2].ToInteger(0) * 1000,
+        Name: fields.Groups[3]))
+  found
+
+/// The processes that use the most, by "cpu" or "memory", at most limit of them.
+function Top(by: Text = "cpu", limit: Integer = 10) -> List<Running>
+  if by != "cpu" && by != "memory"
+    throw "Sort by cpu or memory."
+  constant result = Process.Run(
+    ["ps", "-eo", "pid=,pcpu=,rss=,comm=", "--sort=-{if by == "cpu" then "pcpu" else "rss"}"])
+  if !result.Success
+    throw "The processes could not be listed."
+  ParseProcesses(result.Output).Take(limit)
+
+/// One process as a line: id, processor use, memory and name.
+function Describe(process: Running) -> Text
+  "{process.Id}\t{process.Cpu}%\t{Machine.Written(process.Bytes)}\t{process.Name}"
+
+/// The processes a word means: the one with that identifier, or those whose name is exactly it, else those whose name contains it.
+function Matching(processes: List<Running>, wanted: Text) -> List<Running>
+  constant text = wanted.Trim().ToLowerCase()
+  constant number = text.ToInteger(null)
+  if number != null
+    return processes.Where(process => process.Id == number)
+  constant exact = processes.Where(process => process.Name.ToLowerCase() == text)
+  if exact.Length > 0
+    return exact
+  processes.Where(process => process.Name.ToLowerCase().Contains(text))
+
+/// Asks the processes that a word means to end (or ends them at once when force is set) and says which. The first process and this one are never touched.
+function End(wanted: Text, force: Condition = false) -> Text
+  if wanted.Trim() == ""
+    throw "Say which program to end: a name or a process number."
+  constant result = Process.Run(["ps", "-eo", "pid=,pcpu=,rss=,comm="])
+  constant mine = Runtime.ProcessId
+  constant found = Matching(ParseProcesses(result.Output), wanted).Where(process => process.Id > 1
+    && process.Id != mine)
+  if found.Length == 0
+    throw "No running program matches {wanted}."
+  for process in found
+    constant ended = Process.Run(
+      ["sudo", "-n", "kill", if force then "-KILL" else "-TERM", "{process.Id}"])
+    if !ended.Success
+      throw "Process {process.Id} ({process.Name}) could not be ended."
+  "{if force then "Ended" else "Asked to end"} {found.Length} {if found.Length == 1 then "process" else "processes"}: {found.Select(process => "{process.Name} {process.Id}").Join(", ")}"
+
+function Sample() -> Text
+  "    1  0.0  9000 systemd\n  420 55.5 800000 firefox-esr\n  421  1.0 120000 firefox-esr\n  900  0.1  5000 bash\nnoise\n"
+
+test ReadsTheProcessList
+  constant found = ParseProcesses(Sample())
+  AssertEqual(4, found.Length)
+  AssertEqual("firefox-esr", found[1].Name)
+  AssertEqual(800000000, found[1].Bytes)
+  AssertEqual("420\t55.5%\t800 MB\tfirefox-esr", Describe(found[1]))
+
+test MatchesByNumberExactNameOrPartOfIt
+  constant found = ParseProcesses(Sample())
+  AssertEqual([900], Matching(found, "900").Select(process => process.Id))
+  AssertEqual([420, 421], Matching(found, "FIREFOX-esr").Select(process => process.Id))
+  AssertEqual([420, 421], Matching(found, "fire").Select(process => process.Id))
+  AssertEqual([], Matching(found, "nothing").Select(process => process.Id))
+
+function FakeProcesses(command: List<Text>) -> ProcessResult
+  Machine.Finished(if command[0] == "ps" then Sample() else "7")
+
+test EndsWhatMatchesAndNeverTheFirstProcess
+  Automation.Stub(Process.Run, FakeProcesses)
+  AssertEqual("Asked to end 2 processes: firefox-esr 420, firefox-esr 421", End("firefox"))
+  AssertEqual(
+    ["sudo", "-n", "kill", "-TERM", "421"],
+    Automation.CallsTo(Process.Run).Last().First())
+  AssertEqual("Ended 1 process: bash 900", End("bash", true))
+  AssertEqual(
+    ["sudo", "-n", "kill", "-KILL", "900"],
+    Automation.CallsTo(Process.Run).Last().First())
+  let said = ""
+  try
+    End("1")
+  catch failure
+    said = failure.Message
+  AssertEqual("No running program matches 1.", said)
+  try
+    End(" ")
+  catch failure
+    said = failure.Message
+  AssertEqual("Say which program to end: a name or a process number.", said)

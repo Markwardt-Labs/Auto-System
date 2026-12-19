@@ -946,15 +946,39 @@ function ConnectWifi(ssid: Text, password: Text? = null) -> Condition
     command.Add(password)
   return Process.Run(command).Success
 
+/// Whether the people of a time zone read temperatures in Fahrenheit: the zones of the United States.
+function UsesImperialUnits(zone: Text) -> Condition
+  constant zones = [
+    "America/New_York",
+    "America/Chicago",
+    "America/Denver",
+    "America/Boise",
+    "America/Phoenix",
+    "America/Los_Angeles",
+    "America/Anchorage",
+    "America/Juneau",
+    "America/Detroit",
+    "America/Adak",
+    "America/Indiana/",
+    "America/Kentucky/",
+    "America/North_Dakota/",
+    "Pacific/Honolulu"]
+  zones.Any(known => zone == known || (known.EndsWith("/") && zone.StartsWith(known)))
+
 /// The weather of a place as one line, or of where the computer seems to be when none is named (wttr.in sees the place and the address of the computer).
 function Weather(place: Text) -> Text
+  let zone = ""
+  try
+    zone = CurrentTimeZone()
+  catch failure
+    zone = ""
   constant result = Process.Run(
     [
       "curl",
       "-fsS",
       "-m",
       "10",
-      "https://wttr.in/{Url.Encode(place.Trim())}?format=3"])
+      "https://wttr.in/{Url.Encode(place.Trim())}?format=3&{if UsesImperialUnits(zone) then "u" else "m"}"])
   if result.ExitCode == 22 || result.Output.Contains("Unknown location")
     throw "No weather was found for {place.Trim()}."
   if !result.Success || result.Output.Trim() == ""
@@ -1451,11 +1475,26 @@ test SwitchesTheMicrophoneAndTheTimeZone
     ["sudo", "-n", "timedatectl", "set-timezone", "Europe/Paris"],
     Automation.CallsTo(Process.Run).Last().First())
 
+function ZoneThenWeather(command: List<Text>) -> ProcessResult
+  Finished(if command[0] == "timedatectl" then "America/Chicago\n" else "Austin: sun +60F\n")
+
+test ReadsTemperaturesInTheUnitsOfTheCountry
+  AssertEqual(true, UsesImperialUnits("America/Indiana/Knox"))
+  AssertEqual(true, UsesImperialUnits("Pacific/Honolulu"))
+  AssertEqual(false, UsesImperialUnits("America/Toronto"))
+  AssertEqual(false, UsesImperialUnits("Europe/Paris"))
+  AssertEqual(false, UsesImperialUnits(""))
+  Automation.Stub(Process.Run, ZoneThenWeather)
+  Weather("austin")
+  AssertEqual(
+    "https://wttr.in/austin?format=3&u",
+    Automation.CallsTo(Process.Run).Last().First().Last())
+
 test ReadsTheWeatherAndTheUpdates
   Automation.Stub(Process.Run, command => Finished("Paris: sun +8C\n"))
   AssertEqual("Paris: sun +8C", Weather("new york"))
   AssertEqual(
-    "https://wttr.in/new%20york?format=3",
+    "https://wttr.in/new%20york?format=3&m",
     Automation.CallsTo(Process.Run).Last().First().Last())
   Automation.Stub(
     Process.Run,

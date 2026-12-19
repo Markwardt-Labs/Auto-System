@@ -1,0 +1,30 @@
+#!/usr/bin/env -S ctrl --runtime auto-tools --daemon
+
+import "../Lib/Command" as Command
+import "../Lib/Processes" as Processes
+
+application
+  Name: "auto-processes"
+  Description: "Shows which programs use the most and ends one that hangs"
+
+/// Shows the programs that use the most processor or memory and ends one that hangs or hogs the computer. (auto-windows quit closes a window politely.)
+///
+/// auto-processes [top] [cpu|memory]    the ten biggest users: process number, processor, memory, name (cpu by default)
+/// auto-processes end <name or number>  asks the matching programs to end
+/// auto-processes kill <name or number> ends them at once, for one that does not answer
+function Main(...arguments: List<Text>) -> ExitCode
+  return Command.Guard("auto-processes", () => Run(arguments))
+
+function Run(arguments: List<Text>) -> ExitCode
+  constant action = if arguments.Length == 0 then "top" else arguments[0]
+  constant rest = arguments.Skip(1)
+  if ["cpu", "memory"].Contains(action) && rest.Length == 0
+    return Run(["top", action])
+  if action == "top" && rest.Length <= 1
+    for process in Processes.Top(if rest.Length == 1 then rest[0] else "cpu")
+      Print(Processes.Describe(process))
+    return .Success
+  if (action == "end" || action == "kill") && rest.Length >= 1
+    Print(Processes.End(rest.Join(" "), action == "kill"))
+    return .Success
+  return Command.Misused("auto-processes")

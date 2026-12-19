@@ -62,6 +62,7 @@ public sealed class SystemCommandTests : IAsyncLifetime
         Tool("pw-record", "echo \"pw-record $*\" >> \"$CALLS\"\ntouch \"$CALLS.rec\" \"$1\"\nsleep 30");
         Tool("pgrep", "case \"$*\" in\n  *pw-record*) [ -f \"$CALLS.rec\" ] ;;\n  *) exit 1 ;;\nesac");
         Tool("pkill", "echo \"pkill $*\" >> \"$CALLS\"\nrm -f \"$CALLS.rec\"");
+        Tool("ps", "printf '    1  0.0  9000 systemd\\n  420 55.5 800000 firefox-esr\\n  421  1.0 120000 firefox-esr\\n'");
         Tool("xdg-mime", "echo \"xdg-mime $*\" >> \"$CALLS\"\ncase \"$1\" in\n  query) echo testviewer.desktop ;;\nesac");
         foreach (string name in new[] { "find", "grep", "xargs", "stat", "head", "sh", "ls", "mkdir", "dirname", "touch", "rm", "sleep" })
         {
@@ -149,7 +150,7 @@ public sealed class SystemCommandTests : IAsyncLifetime
     [Fact]
     public async Task EveryCommandHasTheSameFirstLineAndExplainsItself()
     {
-        Assert.Equal(42, commands.Length);
+        Assert.Equal(43, commands.Length);
         foreach (string command in commands)
         {
             Assert.Equal(firstLine, File.ReadLines(command).First());
@@ -378,6 +379,20 @@ public sealed class SystemCommandTests : IAsyncLifetime
     public async Task EmptyListsSaySoInsteadOfPrintingNothing()
     {
         Assert.Equal("Nothing was copied yet.\n", await Succeed("auto-clipboard", "history"));
+    }
+
+    [Fact]
+    public async Task ProcessesAreRankedAndEndedByNameOrNumber()
+    {
+        Assert.Equal("1\t0.0%\t9 MB\tsystemd\n420\t55.5%\t800 MB\tfirefox-esr\n421\t1.0%\t120 MB\tfirefox-esr\n", await Succeed("auto-processes"));
+        Assert.StartsWith("1\t0.0%", await Succeed("auto-processes", "memory"), StringComparison.Ordinal);
+        Assert.Equal("Asked to end 2 processes: firefox-esr 420, firefox-esr 421\n", await Succeed("auto-processes", "end", "firefox"));
+        Assert.Contains("sudo -n kill -TERM 421", Called());
+        Assert.Equal("Ended 1 process: firefox-esr 420\n", await Succeed("auto-processes", "kill", "420"));
+        Assert.Contains("sudo -n kill -KILL 420", Called());
+        Assert.Equal(1, (await Run("auto-processes", "end", "systemd")).Exit);
+        Assert.Equal(1, (await Run("auto-processes", "end", "1")).Exit);
+        Assert.Equal(64, (await Run("auto-processes", "end")).Exit);
     }
 
     [Fact]
