@@ -109,6 +109,9 @@ component OverviewPage(
     catch failure
       clipboardNote = failure.Message
 
+  function Short(text: Text, length: Integer) -> Text
+    if text.Length > length then "{text[..length]}..." else text
+
   function Preview(text: Text) -> Text
     constant line = text.Lines().Find(item => item.Trim() != "") ?? ""
     if line.Length > 90 then "{line[..90]}..." else line
@@ -311,7 +314,8 @@ component OverviewPage(
               for file in recent key file.Path
                 Row
                   Align: .Start
-                  Button "{Path.FileName(file.Path)}  ({file.Changed})" => OpenFile(file.Path)
+                  Button "{Short(Path.FileName(file.Path), 70)}  ({file.Changed})" => OpenFile(
+                    file.Path)
                     Variant: .Flat
                     Tooltip: file.Path
             if openProblem != null
