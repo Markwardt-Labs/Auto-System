@@ -15,6 +15,7 @@ application
 /// auto-power <poweroff|reboot|suspend> at <HH:MM>        at that time today, or tomorrow when it has passed
 /// auto-power cancel                                      drops the planned action
 /// auto-power profile <power-saver|balanced|performance>
+/// auto-power idle-suspend [<minutes>|off] [always]       suspends by itself that long after the screen went dark (see auto-awake timeout), only on battery unless always; without arguments it says the setting
 function Main(...arguments: List<Text>) -> ExitCode
   return Command.Guard("auto-power", () => Run(arguments))
 
@@ -25,6 +26,15 @@ function Run(arguments: List<Text>) -> ExitCode
   if action == "cancel" && arguments.Length == 1
     Print(
       if Machine.CancelPower() then "The planned power action is cancelled" else "Nothing was planned")
+    return .Success
+  if action == "idle-suspend" && arguments.Length == 1
+    Print(Actions.SuspendSetting())
+    return .Success
+  if action == "idle-suspend" && (arguments.Length == 2 || arguments.Length == 3)
+    if arguments.Length == 3 && arguments[2] != "always"
+      return Command.Misused("auto-power")
+    constant minutes = if arguments[1] == "off" then 0 else Command.WholeNumber(arguments[1])
+    Print(Actions.SuspendWhenIdle(minutes * 60, arguments.Length == 3))
     return .Success
   if action == "profile" && arguments.Length == 2
     Print(Actions.Profile(arguments[1]))

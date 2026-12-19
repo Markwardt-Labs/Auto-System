@@ -1159,6 +1159,8 @@ function SaveSetting(key: Text, value: Text)
     && key != "left_handed"
     && key != "pointer_speed"
     && key != "idle_timeout"
+    && key != "suspend_timeout"
+    && key != "suspend_always"
     throw "{key} is not a setting that is kept this way."
   if !RegularExpression.Test(r"^(?:true|false|-?[0-9]+(?:\.[0-9]+)?)$", value)
     throw "{value} is not a value for {key}."

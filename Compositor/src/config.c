@@ -56,6 +56,7 @@ void config_defaults(struct config *c) {
 	c->thumb_interval_ms = 500;
 	c->overview_thumb_interval_ms = 150;
 	c->idle_timeout_s = 900;
+	snprintf(c->suspend_command, sizeof(c->suspend_command), "systemctl suspend");
 	c->tap_to_click = true;
 }
 
@@ -186,6 +187,12 @@ bool config_load(struct config *c, const char *path) {
 			c->overview_thumb_interval_ms = atoi(value);
 		} else if (!strcmp(key, "idle_timeout")) {
 			c->idle_timeout_s = atoi(value);
+		} else if (!strcmp(key, "suspend_timeout")) {
+			c->suspend_timeout_s = atoi(value);
+		} else if (!strcmp(key, "suspend_always")) {
+			c->suspend_always = parse_bool(value);
+		} else if (!strcmp(key, "suspend_command")) {
+			snprintf(c->suspend_command, sizeof(c->suspend_command), "%s", value);
 		} else if (!strcmp(key, "tap_to_click")) {
 			c->tap_to_click = parse_bool(value);
 		} else if (!strcmp(key, "natural_scroll")) {

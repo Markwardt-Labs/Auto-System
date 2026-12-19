@@ -65,7 +65,7 @@ auto-files find tax 2025                 # by name; contains <text>, recent [day
 auto-default pdf okular                   # which program opens a kind of file; browser for the web
 auto-files zip documents                  # into Downloads; unpack <archive>, newest downloads, cleanup, note <text>
 auto-windows switch firefox               # find, quit, kill, snap <id> left, monitor <id> next ...
-auto-power suspend in 30                  # or at 23:00; cancel; profile power-saver
+auto-power suspend in 30                  # or at 23:00; cancel; profile power-saver; idle-suspend 15 [always]
 auto-quiet 3600                           # do not disturb for an hour; presentation on
 auto-radio bluetooth off
 auto-processes memory                     # top by cpu or memory; end <name or number>, kill <name or number>
@@ -106,4 +106,4 @@ The first call starts a `ctrl` runtime named `auto-tools` that stays running and
 
 ## Configuration
 
-`/etc/auto-system/compositor.conf` (`key = value`) sets the idle timeout (`idle_timeout`, seconds, 900 by default: the monitors turn off and the screen locks when a password is set), the shell and rescue commands, the primary output, per-output mode, position and scale, the keyboard layout, the background colour, the title bar height whether new windows open maximized and which other user (`x11_allow_user`) may use XWayland. `/etc/auto-system/compositor.env` can set wlroots variables such as `WLR_DRM_DEVICES` for a machine with two GPUs. Both are written by the agent during setup and editable by hand.
+`/etc/auto-system/compositor.conf` (`key = value`) sets the idle timeout (`idle_timeout`, seconds, 900 by default: the monitors turn off and the screen locks when a password is set), when it then suspends (`suspend_timeout` seconds after that, `suspend_always`, `auto-power idle-suspend` sets both), the shell and rescue commands, the primary output, per-output mode, position and scale, the keyboard layout, the background colour, the title bar height whether new windows open maximized and which other user (`x11_allow_user`) may use XWayland. `/etc/auto-system/compositor.env` can set wlroots variables such as `WLR_DRM_DEVICES` for a machine with two GPUs. Both are written by the agent during setup and editable by hand.

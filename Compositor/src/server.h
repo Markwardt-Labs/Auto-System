@@ -115,6 +115,9 @@ struct config {
 	int thumb_interval_ms;
 	int overview_thumb_interval_ms;
 	int idle_timeout_s;
+	int suspend_timeout_s;
+	bool suspend_always;
+	char suspend_command[256];
 	bool tap_to_click;
 	bool natural_scroll;
 	double pointer_speed;
@@ -354,6 +357,7 @@ struct server {
 	struct wl_event_source *quiet_timer;
 
 	struct wl_event_source *idle_timer;
+	struct wl_event_source *suspend_timer;
 	struct wl_event_source *resume_timer;
 	/* How long the machine had been suspended in total at the last look, to notice a resume. */
 	int64_t suspended_ms;
@@ -462,6 +466,8 @@ void idle_resumed(struct server *s);
 /* Keeps the monitors on whatever the idle time, for the seconds given or until switched off. */
 void idle_set_awake(struct server *s, bool enabled, int seconds);
 void idle_set_timeout(struct server *s, int seconds);
+/* Suspends the machine this many seconds after the screens went dark (0 never), only on battery unless always is set. */
+void idle_set_suspend(struct server *s, int seconds, bool always);
 
 /* quiet.c: do not disturb, which keeps toasts away (the shell still hears of them) until switched off or until its time is up. */
 void quiet_init(struct server *s);

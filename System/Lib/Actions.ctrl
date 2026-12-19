@@ -104,6 +104,29 @@ function ScreenTimeout(seconds: Integer) -> Text
     return "The screen no longer turns off when idle{kept}"
   "The screen turns off after {if seconds >= 3600 then "{Math.Round(seconds / 3600, 1)}h" else "{Math.Round(seconds / 60)}m"} without use{kept}"
 
+/// Says when an unused computer suspends: the monitors go dark first (auto-awake timeout), then it sleeps after this many seconds.
+function SuspendWhenIdle(seconds: Integer, always: Condition) -> Text
+  if seconds < 0
+    throw "The time cannot be negative."
+  Auto.SetSuspend(seconds, always)
+  let kept = "."
+  try
+    Machine.SaveSetting("suspend_timeout", "{seconds}")
+    Machine.SaveSetting("suspend_always", if always then "true" else "false")
+  catch failure
+    kept = ", until the next start ({failure.Message})"
+  if seconds == 0
+    return "The computer no longer suspends by itself{kept}"
+  "The computer suspends {Math.Round(seconds / 60)} minutes after the screen went dark{if always then "" else ", only on battery"}{kept}"
+
+/// What the computer does when nobody uses it, as a sentence.
+function SuspendSetting() -> Text
+  constant setting = Auto.GetSuspend()
+  constant seconds = setting.Get("seconds", 0)
+  if seconds == 0
+    return "The computer does not suspend by itself"
+  "The computer suspends {Math.Round(seconds / 60)} minutes after the screen went dark{if setting.Get("always", false) then "" else ", only on battery"}"
+
 /// Reads the copied text aloud.
 function ReadClipboard() -> Text
   constant copied = Desktop.Clipboard.Read() ?? ""
@@ -602,6 +625,23 @@ test PlansAPowerAction
   AssertEqual(
     "Shutting down at 23:00; auto-power cancel stops it",
     Plan("poweroff||2026-12-31 23:00"))
+
+test SetsWhenAnUnusedComputerSuspends
+  Automation.Stub(Auto.SetSuspend, (seconds, always) => null)
+  Automation.Stub(Machine.SaveSetting, (key, value) => null)
+  AssertEqual(
+    "The computer suspends 15 minutes after the screen went dark, only on battery.",
+    SuspendWhenIdle(900, false))
+  AssertEqual([900, false], Automation.CallsTo(Auto.SetSuspend).Last())
+  AssertEqual(["suspend_always", "false"], Automation.CallsTo(Machine.SaveSetting).Last())
+  AssertEqual(
+    "The computer suspends 5 minutes after the screen went dark.",
+    SuspendWhenIdle(300, true))
+  AssertEqual("The computer no longer suspends by itself.", SuspendWhenIdle(0, false))
+  Automation.Stub(Auto.GetSuspend, () => Map(seconds: 600, always: true))
+  AssertEqual("The computer suspends 10 minutes after the screen went dark", SuspendSetting())
+  Automation.Stub(Auto.GetSuspend, () => Map(seconds: 0, always: false))
+  AssertEqual("The computer does not suspend by itself", SuspendSetting())
 
 test SetsAfterHowLongTheScreenTurnsOff
   Automation.Stub(Auto.SetIdle, seconds => null)

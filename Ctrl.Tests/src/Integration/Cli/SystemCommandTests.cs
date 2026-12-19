@@ -101,6 +101,7 @@ public sealed class SystemCommandTests : IAsyncLifetime
             "get_night" => new JsonObject { ["ok"] = true, ["kelvin"] = 3400, ["supported"] = 1 },
             "set_night" => new JsonObject { ["ok"] = true, ["applied"] = 1 },
             "get_notifications" => new JsonObject { ["ok"] = true, ["items"] = new JsonArray(new JsonObject { ["title"] = "Mail", ["body"] = "Two new messages", ["time_ms"] = 1766000000000 }) },
+            "get_suspend" => new JsonObject { ["ok"] = true, ["seconds"] = 900, ["always"] = false },
             "get_mode" => new JsonObject { ["ok"] = true, ["mode"] = "overview" },
             _ => new JsonObject { ["ok"] = true },
         };
@@ -395,6 +396,20 @@ public sealed class SystemCommandTests : IAsyncLifetime
         Assert.Equal(1, (await Run("auto-processes", "end", "systemd")).Exit);
         Assert.Equal(1, (await Run("auto-processes", "end", "1")).Exit);
         Assert.Equal(64, (await Run("auto-processes", "end")).Exit);
+    }
+
+    [Fact]
+    public async Task AnUnusedComputerCanBeToldToSuspendByItself()
+    {
+        Assert.Equal("The computer suspends 15 minutes after the screen went dark, only on battery\n", await Succeed("auto-power", "idle-suspend"));
+        Assert.Equal("The computer suspends 5 minutes after the screen went dark.\n", await Succeed("auto-power", "idle-suspend", "5", "always"));
+        JsonObject sent = Sent();
+        Assert.Equal("set_suspend", sent["cmd"]!.GetValue<string>());
+        Assert.Equal(300, sent["seconds"]!.GetValue<int>());
+        Assert.True(sent["always"]!.GetValue<bool>());
+        Assert.Contains("suspend_timeout", Called());
+        Assert.Equal("The computer no longer suspends by itself.\n", await Succeed("auto-power", "idle-suspend", "off"));
+        Assert.Equal(64, (await Run("auto-power", "idle-suspend", "5", "never")).Exit);
     }
 
     [Fact]

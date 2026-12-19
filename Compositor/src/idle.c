@@ -1,5 +1,10 @@
+#include <dirent.h>
+#include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
+#include <sys/wait.h>
 #include <time.h>
+#include <unistd.h>
 
 #include <wlr/types/wlr_idle_inhibit_v1.h>
 #include <wlr/types/wlr_output.h>
@@ -37,6 +42,67 @@ static void arm(struct server *s) {
 	}
 }
 
+static void arm_suspend(struct server *s) {
+	if (s->suspend_timer) {
+		wl_event_source_timer_update(s->suspend_timer, s->screens_off && s->cfg.suspend_timeout_s > 0 ? s->cfg.suspend_timeout_s * 1000 : 0);
+	}
+}
+
+static bool on_battery(void) {
+	DIR *dir = opendir("/sys/class/power_supply");
+	if (!dir) {
+		return false;
+	}
+	bool discharging = false;
+	struct dirent *entry;
+	while (!discharging && (entry = readdir(dir))) {
+		if (strncmp(entry->d_name, "BAT", 3)) {
+			continue;
+		}
+		char path[300];
+		snprintf(path, sizeof(path), "/sys/class/power_supply/%s/status", entry->d_name);
+		FILE *file = fopen(path, "r");
+		if (file) {
+			char status[32] = "";
+			if (fgets(status, sizeof(status), file)) {
+				discharging = !strncmp(status, "Discharging", 11);
+			}
+			fclose(file);
+		}
+	}
+	closedir(dir);
+	return discharging;
+}
+
+/* The command runs in a grandchild, so no zombie is left and the event loop never waits for the machine to wake up again. */
+static void run_suspend_command(struct server *s) {
+	pid_t child = fork();
+	if (child == 0) {
+		if (fork() == 0) {
+			execl("/bin/sh", "sh", "-c", s->cfg.suspend_command, (char *)NULL);
+			_exit(127);
+		}
+		_exit(0);
+	}
+	if (child > 0) {
+		waitpid(child, NULL, 0);
+	}
+}
+
+static int suspend_fired(void *data) {
+	struct server *s = data;
+	if (!s->screens_off || s->cfg.suspend_timeout_s <= 0) {
+		return 0;
+	}
+	if (!s->cfg.suspend_always && !on_battery()) {
+		wl_event_source_timer_update(s->suspend_timer, 60000);
+		return 0;
+	}
+	wlr_log(WLR_INFO, "suspending after %d seconds without use", s->cfg.suspend_timeout_s);
+	run_suspend_command(s);
+	return 0;
+}
+
 static int idle_fired(void *data) {
 	struct server *s = data;
 	if (s->idle_inhibitors > 0 || s->awake) {
@@ -55,6 +121,7 @@ void idle_blank(struct server *s) {
 		}
 		s->screens_off = true;
 		outputs_power(s, false);
+		arm_suspend(s);
 	}
 }
 
@@ -84,6 +151,7 @@ void idle_activity(struct server *s) {
 	if (s->screens_off) {
 		s->screens_off = false;
 		outputs_power(s, true);
+		arm_suspend(s);
 	}
 	arm(s);
 }
@@ -104,6 +172,12 @@ void idle_set_awake(struct server *s, bool enabled, int seconds) {
 void idle_set_timeout(struct server *s, int seconds) {
 	s->cfg.idle_timeout_s = seconds;
 	arm(s);
+}
+
+void idle_set_suspend(struct server *s, int seconds, bool always) {
+	s->cfg.suspend_timeout_s = seconds;
+	s->cfg.suspend_always = always;
+	arm_suspend(s);
 }
 
 /* CLOCK_BOOTTIME keeps counting while the machine sleeps and CLOCK_MONOTONIC does not, so their difference is the time spent suspended. */
@@ -138,6 +212,7 @@ void idle_init(struct server *s) {
 	wl_event_source_timer_update(s->resume_timer, 500);
 	s->awake_timer = wl_event_loop_add_timer(s->loop, awake_expired, s);
 	s->idle_timer = wl_event_loop_add_timer(s->loop, idle_fired, s);
+	s->suspend_timer = wl_event_loop_add_timer(s->loop, suspend_fired, s);
 	s->idle_inhibit = wlr_idle_inhibit_v1_create(s->display);
 	s->new_idle_inhibitor.notify = new_inhibitor;
 	wl_signal_add(&s->idle_inhibit->events.new_inhibitor, &s->new_idle_inhibitor);

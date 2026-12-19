@@ -301,6 +301,20 @@ static json_object *handle_command(struct server *s, struct ipc_client *client, 
 		json_object_object_add(reply, "seconds", json_object_new_int(s->cfg.idle_timeout_s));
 		return reply;
 	}
+	if (!strcmp(cmd, "set_suspend")) {
+		int64_t seconds;
+		if (!get_int(req, "seconds", &seconds) || seconds < 0 || seconds > 86400 * 7) {
+			return err("bad arguments");
+		}
+		idle_set_suspend(s, (int)seconds, get_bool(req, "always", false));
+		return ok();
+	}
+	if (!strcmp(cmd, "get_suspend")) {
+		json_object *reply = ok();
+		json_object_object_add(reply, "seconds", json_object_new_int(s->cfg.suspend_timeout_s));
+		json_object_object_add(reply, "always", json_object_new_boolean(s->cfg.suspend_always));
+		return reply;
+	}
 	if (!strcmp(cmd, "simulate_resume")) {
 		idle_resumed(s);
 		return ok();

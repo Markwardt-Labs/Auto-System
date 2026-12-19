@@ -228,6 +228,14 @@ function SetIdle(seconds: Integer)
 function GetIdle() -> Integer
   Compositor.Call("get_idle").Get("seconds", 900)
 
+/// Sets how many seconds after the monitors went dark the machine suspends (0 never), on battery only unless always is set, until the compositor restarts.
+function SetSuspend(seconds: Integer, always: Condition)
+  Compositor.Call("set_suspend", Map(seconds: seconds, always: always))
+
+/// The seconds after the monitors went dark at which the machine suspends (0 never), and whether it does so on mains power too.
+function GetSuspend() -> Map
+  Compositor.Call("get_suspend")
+
 /// Turns the monitors off now, like the idle time does (any input turns them on).
 function BlankScreens()
   Compositor.Call("blank_screens")
