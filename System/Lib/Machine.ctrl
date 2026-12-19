@@ -225,6 +225,31 @@ function Extract(path: Text) -> Text
     throw "{name} could not be unpacked: {result.ErrorOutput.Trim()}"
   result.Output.Trim()
 
+/// Packs a folder or file into a zip archive named like it in the destination folder, which is created when it is missing, and returns the archive.
+function Compress(path: Text, destination: Text) -> Text
+  constant name = Path.FileName(path)
+  if name == ""
+    throw "There is nothing to zip at {path}."
+  constant result = RunApp(
+    "sh",
+    [
+      "-c",
+      r"""
+      [ -e "$1" ] || { echo "$1 does not exist" >&2; exit 1; }
+      mkdir -p "$2" || exit 1
+      name="$(basename "$1")"
+      dest="$2/$name.zip"; n=1
+      while [ -e "$dest" ]; do n=$((n+1)); dest="$2/$name $n.zip"; done
+      cd "$(dirname "$1")" && zip -qr "$dest" "$name" || { rm -f "$dest"; exit 1; }
+      printf %s "$dest"
+      """,
+      "sh",
+      path,
+      destination])
+  if !result.Success
+    throw "{name} could not be zipped: {result.ErrorOutput.Trim()}"
+  result.Output.Trim()
+
 /// Sets the time zone of the computer to the zone of a place, such as "tokyo", and returns the zone.
 function SetTimeZone(place: Text) -> Text
   constant zone = ZoneOf(place)
@@ -1479,6 +1504,30 @@ test SaysWhatIsPlaying
   catch failure
     said = failure.Message
   AssertEqual("No player is running.", said)
+
+test ZipsAFolderIntoTheDestination
+  Automation.Stub(RunApp, (program, arguments) => Finished("/home/apps/Downloads/Documents.zip\n"))
+  AssertEqual(
+    "/home/apps/Downloads/Documents.zip",
+    Compress("/home/apps/Documents", "/home/apps/Downloads"))
+  AssertEqual(
+    ["/home/apps/Documents", "/home/apps/Downloads"],
+    Automation.CallsTo(RunApp).Last().Last().Slice(-2))
+  Automation.Stub(
+    RunApp,
+    (program, arguments) => ProcessResult(
+      Success: false,
+      ExitCode: 1,
+      Output: "",
+      ErrorOutput: "/x does not exist",
+      Signal: null,
+      Duration: 0Milliseconds))
+  let said = ""
+  try
+    Compress("/x", "/home/apps/Downloads")
+  catch failure
+    said = failure.Message
+  AssertEqual("x could not be zipped: /x does not exist", said)
 
 test UnpacksArchivesBesideThemselves
   Automation.Stub(RunApp, (program, arguments) => Finished("{arguments.Last()}\n"))

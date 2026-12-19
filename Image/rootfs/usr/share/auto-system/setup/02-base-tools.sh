@@ -4,7 +4,7 @@
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
 echo "@progress 5 Installing network and download tools"
-apt-get -o DPkg::Lock::Timeout=600 install -y --no-install-recommends curl ca-certificates unzip network-manager
+apt-get -o DPkg::Lock::Timeout=600 install -y --no-install-recommends curl ca-certificates zip unzip network-manager
 echo "@progress 30 Installing hardware inspection tools"
 apt-get -o DPkg::Lock::Timeout=600 install -y --no-install-recommends pciutils usbutils dmidecode lm-sensors mesa-utils vulkan-tools
 echo "@progress 55 Installing the clipboard and notification tools"

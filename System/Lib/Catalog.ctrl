@@ -145,6 +145,7 @@ function Entries() -> List<Entry>
     Entry(Phrase: "time in tokyo", Hint: "the time elsewhere"),
     Entry(Phrase: "date", Hint: "today's date"),
     Entry(Phrase: "what's playing", Hint: "the song or video that is playing now"),
+    Entry(Phrase: "zip my documents", Hint: "pack a folder into a zip in downloads"),
     Entry(Phrase: "unzip my latest download", Hint: "unpack the newest download into a folder"),
     Entry(Phrase: "pause", Hint: "pause the music or video that is playing"),
     Entry(Phrase: "next song", Hint: "skip to the next track"),

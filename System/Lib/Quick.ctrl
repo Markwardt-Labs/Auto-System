@@ -667,6 +667,16 @@ function Match(text: Text) -> List<Quick>
     r"^cancel\s+(?:the\s+)?(?:shutdown|shut down|sleep|restart|power(?:\s+off)?|power plan)$",
     lowered)
     return [Quick(Label: "Cancel the planned power action", Kind: "cancelplan")]
+  constant zipping = RegularExpression.Find(
+    r"(?i)^(?:zip|compress|archive)\s+(?:up\s+)?(?:(?:my|the)\s+)?(?:(downloads|documents|pictures|videos|music|desktop)(?:\s+folder)?|((?:~|/)\S.*))$",
+    text.Trim())
+  if zipping != null
+    constant target = (zipping.Groups[0] ?? zipping.Groups[1] ?? "").Trim()
+    return [
+      Quick(
+        Label: "Zip {target}",
+        Kind: "zip",
+        Argument: if zipping.Groups[0] != null then target.ToLowerCase() else target)]
   constant folder = RegularExpression.Find(
     r"^(?:open\s+(?:my\s+)?)?(downloads|documents|pictures|videos|music|desktop|trash|recycle bin|home|my files|files)$",
     lowered)
@@ -1066,6 +1076,7 @@ function Run(quick: Quick) -> Text
     "cancelplan" =>
       if Machine.CancelPower() then "The planned power action is cancelled" else "Nothing was planned"
     "folder" => OpenFolder(quick.Argument)
+    "zip" => ZipFolder(quick.Argument)
     "screenshotarea" =>
       Auto.CloseQuery()
       constant saved = Capture.AreaScreenshot()
@@ -1176,6 +1187,22 @@ function OpenNewest(kind: Text) -> Text
     throw "There is nothing in {folder} yet."
   Machine.StartApp("xdg-open", [path])
   "Opening {Path.FileName(path)}"
+
+/// Zips one of the folders of the apps user, or a path that starts with ~ or /, into Downloads (Documents for Downloads itself), and says where the archive is.
+function ZipFolder(target: Text) -> Text
+  constant home = Capture.Home()
+  constant names = Map(
+    downloads: "Downloads",
+    documents: "Documents",
+    pictures: "Pictures",
+    videos: "Videos",
+    music: "Music",
+    desktop: "Desktop")
+  constant known = names.Get(target, "")
+  constant path = if known != "" then Path.Combine(home, known) else Path.Absolute(Path.Expand(target))
+  constant folder = if Path.FileName(path) == "Downloads" then "Documents" else "Downloads"
+  constant archive = Machine.Compress(path, Path.Combine(home, folder))
+  "Zipped {Path.FileName(path)} into {folder}/{Path.FileName(archive)}"
 
 /// Unpacks the newest file of the downloads folder when it is an archive, and opens the folder it was unpacked into.
 function UnpackNewest() -> Text
@@ -2173,6 +2200,39 @@ test TakesAScreenshotAfterADelay
         Kind: "delayedscreenshot",
         Argument: "4")))
   AssertEqual([4Seconds], Automation.CallsTo(Time.Sleep).Last())
+
+test ZipsFoldersIntoDownloads
+  AssertEqual("documents", Suggest("zip my documents").First().Argument)
+  AssertEqual("pictures", Suggest("Compress the pictures folder").First().Argument)
+  AssertEqual(
+    "/home/Me/Projects/Big App",
+    Suggest("zip /home/Me/Projects/Big App").First().Argument)
+  AssertEqual("~/Work", Suggest("archive ~/Work").First().Argument)
+  AssertEqual("zip", Suggest("zip downloads").First().Kind)
+  AssertEqual([], Suggest("zip it up"))
+  AssertEqual([], Suggest("zip"))
+  Automation.Stub(Capture.Home, () => "/home/apps")
+  Automation.Stub(
+    Machine.Compress,
+    (path, destination) => "{destination}/{Path.FileName(path)}.zip")
+  AssertEqual("Zipped Documents into Downloads/Documents.zip", Run(
+      Quick(
+        Label: "x",
+        Kind: "zip",
+        Argument: "documents")))
+  AssertEqual(
+    ["/home/apps/Documents", "/home/apps/Downloads"],
+    Automation.CallsTo(Machine.Compress).Last())
+  AssertEqual("Zipped Downloads into Documents/Downloads.zip", Run(
+      Quick(
+        Label: "x",
+        Kind: "zip",
+        Argument: "downloads")))
+  AssertEqual("Zipped Work into Downloads/Work.zip", Run(
+      Quick(
+        Label: "x",
+        Kind: "zip",
+        Argument: "/srv/Work")))
 
 test SaysWhatIsPlayingAndUnpacksTheLatestDownload
   AssertEqual("nowplaying", Suggest("what's playing").First().Kind)

@@ -586,6 +586,12 @@ function RunQuick(quick: Quick.Quick)
     Auto.Notify("Scanning, this takes a moment", null, 2500, true)
     Task.Start(ScanInBackground, quick.Kind)
     return
+  if quick.Kind == "zip" || quick.Kind == "unpack"
+    queryDraft = ""
+    Auto.CloseQuery()
+    Auto.Notify("{quick.Label}, this takes a moment", null, 2000, true)
+    Task.Start(RunInBackground, quick)
+    return
   if quick.Kind == "delayedscreenshot"
     queryDraft = ""
     Auto.CloseQuery()
@@ -635,6 +641,12 @@ function ScanInBackground(kind: Text)
     Auto.Notify(said, null, 4000, true)
   catch failure
     Auto.Notify("The scan did not work", failure.Message, 0, true)
+
+function RunInBackground(quick: Quick.Quick)
+  try
+    Auto.Notify(Quick.Run(quick), null, 4000, true)
+  catch failure
+    Auto.Notify("{quick.Label} did not work", failure.Message, 0, true)
 
 function StartProgram(program: Launcher.App)
   try
