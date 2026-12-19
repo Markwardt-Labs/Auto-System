@@ -317,8 +317,61 @@ function Address(text: Text) -> Text?
     return "https://{text}"
   null
 
-/// What to offer for the text typed in the query box, nothing for most text.
+/// The pairs of pattern and replacement, applied in order, that put the same request said in other words (turn on bluetooth, set a timer for 5 minutes) into the wording that `Match` knows.
+function Rewrites() -> List<List<Text>>
+  [
+    [r"^(?:(?:please|hey|can you|could you|would you|will you) )+", r""],
+    [r" (?:please|for me|now|right now)$", r""],
+    [r"^(?:turn|switch) (?:the |my )?(.+?) (on|off)$", r"$1 $2"],
+    [r"^(?:turn|switch) (on|off) (?:the |my )?(.+)$", r"$2 $1"],
+    [r"^enable (?:the |my )?(.+)$", r"$1 on"],
+    [r"^disable (?:the |my )?(.+)$", r"$1 off"],
+    [r"^(?:the )?(?:computer|pc|laptop|machine|system) off$", r"shut down"],
+    [r"^(?:sound|audio|volume|speakers?) off$", r"mute"],
+    [r"^(?:sound|audio|speakers?) on$", r"unmute"],
+    [r"^(un)?mute (?:the )?(?:sound|audio|speakers?)$", r"$1mute"],
+    [r"^(?:monitors?|display) off$", r"screen off"],
+    [r"^night mode(?: (on|off))?$", r"night light $1"],
+    [r"^notifications off$", r"quiet on"],
+    [r"^notifications on$", r"quiet off"],
+    [r"^(?:turn|bring|make) (?:the )?(?:volume|sound) (up|down)$", r"volume $1"],
+    [r"^(?:turn|bring|make) (?:the )?brightness (up|down)$", r"brightness $1"],
+    [r"^(?:raise|increase|turn up|bump up|boost) (?:the |my )?(volume|brightness)$", r"$1 up"],
+    [r"^(?:lower|decrease|reduce|turn down) (?:the |my )?(volume|brightness)$", r"$1 down"],
+    [r"^(?:max|maximum|full) (volume|brightness)$", r"$1 100"],
+    [r"^(volume|brightness) (?:max|maximum|full)$", r"$1 100"],
+    [r"^(?:set|change|put) (?:the |my )?(volume|brightness) (?:to |at |on )?(\d+)%?$", r"$1 $2"],
+    [
+      r"^(?:set|start|make|create) (?:me )?(?:a |an |the )?timer (?:for |of |at )?(.+)$",
+      r"timer $1"],
+    [r"^(?:set|make|create) (?:me )?(?:an? |the )?alarm (?:for |at )?(.+)$", r"alarm $1"],
+    [r"^countdown (?:of |for )?(.+)$", r"timer $1"],
+    [r"^(\d+)[ -]?(?:minutes?|mins?) timer$", r"timer $1m"],
+    [r"^(\d+)[ -]?(?:hours?|hrs?) timer$", r"timer $1h"],
+    [r"^(\d+)[ -]?(?:seconds?|secs?) timer$", r"timer $1s"],
+    [r"^convert (.+)$", r"$1"],
+    [r"^how many ([a-z°/]+) (?:is|are|in) (-?\d+(?:\.\d+)?) ?([a-z°/]+)$", r"$2 $3 to $1"],
+    [r"^(?:hibernate|suspend|go to sleep|put (?:the |my )?computer to sleep)$", r"sleep"],
+    [r"^(?:will it|is it going to|does it) (?:rain|snow)(?: today| tomorrow)?\\??$", r"weather"],
+    [r"^(?:dim|darken) (?:the |my )?screen$", r"brightness down"]]
+
+/// The text with its rewrites applied, or null when none of them changed it.
+function Rephrase(text: Text) -> Text?
+  let result = text
+  for rule in Rewrites()
+    result = RegularExpression.Replace(rule[0], result, rule[1]).Trim()
+  if result == text || result == "" then null else result
+
+/// What to offer for the text typed in the query box, nothing for most text. Text that matches nothing is tried again in its rewritten form.
 function Suggest(text: Text) -> List<Quick>
+  constant found = Match(text)
+  if found.Length > 0
+    return found
+  constant other = Rephrase(text.Trim().ToLowerCase())
+  if other == null then [] else Match(other)
+
+/// What to offer for the text in exactly the wording it is written in.
+function Match(text: Text) -> List<Quick>
   constant lowered = text.Trim().ToLowerCase()
   if lowered == ""
     return []
@@ -1741,7 +1794,7 @@ test OffersDoNotDisturb
   AssertEqual("1800", Suggest("dnd 30 minutes").First().Argument)
   AssertEqual("Quiet for 1h", Suggest("quiet 1 hour").First().Label)
   AssertEqual("notifications", Suggest("notifications").First().Kind)
-  AssertEqual([], Suggest("quiet please"))
+  AssertEqual("on", Suggest("quiet please").First().Argument)
   AssertEqual([], Suggest("quiet 0m"))
 
 test SwitchesDoNotDisturbThroughTheCompositor
@@ -2056,6 +2109,35 @@ test SpeaksAndPresents
   AssertEqual("Presentation mode is over", Presentation("off"))
   Automation.Stub(Machine.SpeedTest, () => 87.5)
   AssertEqual("Download speed 87.5 Mbit/s", Run(Quick(Label: "x", Kind: "speedtest")))
+
+test UnderstandsRequestsSaidInOtherWords
+  AssertEqual("wifi|off", Suggest("turn off the wifi").First().Argument)
+  AssertEqual("wifi|off", Suggest("Turn wifi off please").First().Argument)
+  AssertEqual("bluetooth|on", Suggest("could you turn on bluetooth").First().Argument)
+  AssertEqual("wifi|on", Suggest("enable wifi").First().Argument)
+  AssertEqual("bluetooth|off", Suggest("disable the bluetooth").First().Argument)
+  AssertEqual("mute", Suggest("turn the sound off").First().Argument)
+  AssertEqual("unmute", Suggest("unmute the sound").First().Argument)
+  AssertEqual("up", Suggest("turn the volume up").First().Argument)
+  AssertEqual("down", Suggest("lower the brightness").First().Argument)
+  AssertEqual("100", Suggest("max brightness").First().Argument)
+  AssertEqual("50", Suggest("set volume to 50").First().Argument)
+  AssertEqual("5m|", Suggest("set a timer for 5 minutes").First().Argument)
+  AssertEqual("5m|", Suggest("5 minute timer").First().Argument)
+  AssertEqual("5m|", Suggest("countdown 5m").First().Argument)
+  AssertEqual("poweroff", Suggest("turn off the computer").First().Argument)
+  AssertEqual("suspend", Suggest("hibernate").First().Argument)
+  AssertEqual("suspend", Suggest("sleep now").First().Argument)
+  AssertEqual("weather", Suggest("will it rain").First().Kind)
+  AssertEqual("6.213712", Suggest("convert 10 km to miles").First().Argument)
+  AssertEqual("6.213712", Suggest("how many miles is 10 km").First().Argument)
+  AssertEqual("night", Suggest("turn on night mode").First().Kind)
+  AssertEqual("on", Suggest("turn off notifications").First().Argument)
+  AssertEqual("off", Suggest("turn on the notifications").First().Argument)
+  AssertEqual([], Suggest("turn on the lights"))
+  AssertEqual([], Suggest("set a timer for tea"))
+  AssertEqual(null, Rephrase("sort the list"))
+  AssertEqual("wifi off", Rephrase("turn off the wifi"))
 
 test SaysWhatIsPlayingAndUnpacksTheLatestDownload
   AssertEqual("nowplaying", Suggest("what's playing").First().Kind)
