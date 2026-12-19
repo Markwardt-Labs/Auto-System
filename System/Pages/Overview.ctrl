@@ -45,6 +45,11 @@ component OverviewPage(
   state showPrograms = false
   state search = ""
 
+  function StartFirst()
+    constant found = Launcher.Filter(apps, search)
+    if found.Length > 0
+      onStart(found[0])
+
   Row
     Grow: 1
     Background: Theme.Background
@@ -120,6 +125,7 @@ component OverviewPage(
       if showPrograms
         Input "Search programs"
           Value <=> search
+          on Submit(value) => StartFirst()
         ScrollView
           Grow: 1
 
