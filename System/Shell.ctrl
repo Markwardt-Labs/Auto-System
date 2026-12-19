@@ -464,7 +464,7 @@ function AskAndShow(text: Text)
   Remember(text)
   constant quick = Quick.Suggest(text).Find(item => !item.Confirm)
   constant program = Launcher.Exact(apps, text)
-  if quick != null
+  if quick != null && !(quick.Kind == "tab" && program != null)
     RunQuick(quick)
   else if program != null
     StartProgram(program)
@@ -512,6 +512,12 @@ function RunQuick(quick: Quick.Quick)
   if quick.Kind == "help"
     queryDraft = ""
     tourSeen = false
+    ShowControl()
+    Auto.CloseQuery()
+    return
+  if quick.Kind == "tab"
+    queryDraft = ""
+    ShowTab(quick.Argument.ToInteger(0))
     ShowControl()
     Auto.CloseQuery()
     return

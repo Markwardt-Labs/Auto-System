@@ -789,6 +789,14 @@ function Suggest(text: Text) -> List<Quick>
     r"^(?:read\s+(?:it\s+|the clipboard\s+|what i copied\s+)?(?:aloud|out loud|to me)|read (?:the )?clipboard)$",
     lowered)
     return [Quick(Label: "Read the copied text aloud", Kind: "readclipboard")]
+  if RegularExpression.Test(
+    r"^(?:open (?:the |a )?)?(?:terminal|console|command line|shell)$",
+    lowered)
+    return [Quick(Label: "Open the terminal", Kind: "tab", Argument: "1")]
+  if RegularExpression.Test(r"^(?:open (?:the )?)?(?:configuration|agent configuration)$", lowered)
+    return [Quick(Label: "Open the configuration", Kind: "tab", Argument: "2")]
+  if RegularExpression.Test(r"^(?:open (?:the )?)?(?:agent|chat)$", lowered)
+    return [Quick(Label: "Open the agent", Kind: "tab", Argument: "0")]
   if RegularExpression.Test(r"^(?:word count|count (?:the )?words|how many words)$", lowered)
     return [
       Quick(Label: "Count the words of the copied text", Kind: "copiedtext", Argument: "count")]
@@ -2010,6 +2018,13 @@ test SpeaksAndPresents
   AssertEqual("Presentation mode is over", Presentation("off"))
   Automation.Stub(Machine.SpeedTest, () => 87.5)
   AssertEqual("Download speed 87.5 Mbit/s", Run(Quick(Label: "x", Kind: "speedtest")))
+
+test OpensTheTabsOfTheControlScreen
+  AssertEqual("1", Suggest("terminal").First().Argument)
+  AssertEqual("1", Suggest("open the terminal").First().Argument)
+  AssertEqual("2", Suggest("configuration").First().Argument)
+  AssertEqual("0", Suggest("open agent").First().Argument)
+  AssertEqual([], Suggest("terminal velocity of a falling cat"))
 
 test CountsAndChangesTheCopiedText
   AssertEqual("count", Suggest("word count").First().Argument)

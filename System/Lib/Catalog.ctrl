@@ -140,6 +140,8 @@ function Entries() -> List<Entry>
     Entry(Phrase: "force quit firefox", Hint: "kill a frozen program"),
     Entry(Phrase: "time in tokyo", Hint: "the time elsewhere"),
     Entry(Phrase: "date", Hint: "today's date"),
+    Entry(Phrase: "terminal", Hint: "open the command line"),
+    Entry(Phrase: "configuration", Hint: "open the agent configuration"),
     Entry(Phrase: "downloads", Hint: "open the Downloads folder"),
     Entry(Phrase: "documents", Hint: "open the Documents folder"),
     Entry(Phrase: "pictures", Hint: "open the Pictures folder"),

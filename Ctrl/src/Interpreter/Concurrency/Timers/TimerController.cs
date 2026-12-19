@@ -32,7 +32,7 @@ internal interface ITimerController : IDisposable
     void Start();
 
     /// <summary>
-    /// Stops the timer; a tick already running continues. Nothing happens when it is stopped.
+    /// Stops the timer; a tick already running continues, but no new tick starts from the moment of the call, even while the stop waits its turn behind a busy slice. Nothing happens when it is stopped.
     /// </summary>
     void Stop();
 
@@ -101,6 +101,7 @@ internal sealed class TimerController : ITimerController
     private IDisposable? activity;
     private int skipped;
     private bool disposed;
+    private bool halting;
 
     /// <inheritdoc />
     public string Name => options.Name;
@@ -134,6 +135,7 @@ internal sealed class TimerController : ITimerController
             return;
         }
 
+        Volatile.Write(ref halting, false);
         running.Assign(ConditionValue.Of(true));
         activity = scheduler.KeepAlive($"timer {options.Name}");
         loop = scheduler.Start(Loop, $"timer {options.Name}", detached: true);
@@ -142,6 +144,7 @@ internal sealed class TimerController : ITimerController
     /// <inheritdoc />
     public void Stop()
     {
+        Volatile.Write(ref halting, true);
         if (!scheduler.IsInSlice)
         {
             scheduler.Post(Stop);
@@ -205,6 +208,11 @@ internal sealed class TimerController : ITimerController
 
     private void Fire()
     {
+        if (Volatile.Read(ref halting))
+        {
+            return;
+        }
+
         if (current is { IsCompleted: false })
         {
             Interlocked.Increment(ref skipped);
