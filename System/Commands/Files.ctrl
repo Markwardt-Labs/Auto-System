@@ -1,0 +1,66 @@
+#!/usr/bin/env -S ctrl --runtime auto-tools --daemon
+
+import "../Lib/Command" as Command
+import "../Lib/Machine" as Machine
+import "../Lib/Capture" as Capture
+import "../Lib/Actions" as Actions
+
+application
+  Name: "auto-files"
+  Description: "Zips, unpacks and tidies the files of the user"
+
+/// Works on the files of the user (the apps user, whose files are under /home/apps).
+///
+/// auto-files zip <documents|downloads|pictures|videos|music|desktop|path>   into Downloads, never over an earlier zip
+/// auto-files unpack <archive>          zip or tar, into a new folder beside it; prints the folder
+/// auto-files newest <downloads|pictures|screenshots|videos|recordings|documents|desktop|music>   prints the newest file of a folder
+/// auto-files cleanup                   clears caches and old logs
+/// auto-files empty-trash
+/// auto-files note <text...>            adds a line to Documents/Notes.md
+/// auto-files eject                     unmounts the plugged-in drives and says which are safe to unplug
+function Main(...arguments: List<Text>) -> ExitCode
+  return Command.Guard("auto-files", () => Run(arguments))
+
+function Run(arguments: List<Text>) -> ExitCode
+  if arguments.Length == 0
+    return Command.Misused("auto-files")
+  constant action = arguments[0]
+  constant rest = arguments.Skip(1)
+  if action == "zip" && rest.Length >= 1
+    Print(Actions.ZipFolder(rest.Join(" ")))
+    return .Success
+  if action == "unpack" && rest.Length >= 1
+    Print(Machine.Extract(Path.Absolute(Path.Expand(rest.Join(" ")))))
+    return .Success
+  if action == "newest" && rest.Length == 1
+    constant folders = Map(
+      downloads: "Downloads",
+      documents: "Documents",
+      pictures: "Pictures",
+      screenshots: "Pictures",
+      videos: "Videos",
+      recordings: "Videos",
+      music: "Music",
+      desktop: "Desktop")
+    constant name = folders.Get(rest[0].ToLowerCase(), "")
+    if name == ""
+      return Command.Misused("auto-files")
+    constant folder = Path.Combine(Capture.Home(), name)
+    constant found = Machine.Newest(folder)
+    if found == null
+      throw "There is nothing in {folder} yet."
+    Print(found)
+    return .Success
+  if action == "cleanup" && rest.Length == 0
+    Print(Machine.CleanUp(Capture.Home()))
+    return .Success
+  if action == "empty-trash" && rest.Length == 0
+    Print(Actions.EmptyTrash())
+    return .Success
+  if action == "note" && rest.Length >= 1
+    Print(Actions.SaveNote(rest.Join(" ")))
+    return .Success
+  if action == "eject" && rest.Length == 0
+    Print(Actions.Eject())
+    return .Success
+  return Command.Misused("auto-files")

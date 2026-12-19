@@ -1,0 +1,34 @@
+#!/usr/bin/env -S ctrl --runtime auto-tools --daemon
+
+import "../Lib/Command" as Command
+import "../Lib/Machine" as Machine
+import "../Lib/Actions" as Actions
+
+application
+  Name: "auto-scan"
+  Description: "Scans paper, reads text and QR codes from pictures and the screen"
+
+/// Scans a page, or reads the text or QR code in an area that the user marks on the screen.
+///
+/// auto-scan document                   scans a page to a picture in Pictures
+/// auto-scan text                       scans a page and copies the text on it
+/// auto-scan screen-text                the user marks an area of the screen; its text is copied
+/// auto-scan screen-qr                  the same for a QR code
+function Main(...arguments: List<Text>) -> ExitCode
+  return Command.Guard("auto-scan", () => Run(arguments))
+
+function Run(arguments: List<Text>) -> ExitCode
+  if arguments.Length != 1
+    return Command.Misused("auto-scan")
+  constant action = arguments[0]
+  if action == "document"
+    Print("Saved {Actions.ScanDocument()}")
+  else if action == "text"
+    Print(Actions.ScanText())
+  else if action == "screen-text"
+    Print(Actions.ReadScreen(false))
+  else if action == "screen-qr"
+    Print(Actions.ReadScreen(true))
+  else
+    return Command.Misused("auto-scan")
+  return .Success

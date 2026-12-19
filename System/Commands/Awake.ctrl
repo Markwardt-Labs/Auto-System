@@ -2,6 +2,7 @@
 
 import "../Lib/Auto" as Auto
 import "../Lib/Command" as Command
+import "../Lib/Actions" as Actions
 
 application
   Name: "auto-awake"
@@ -10,6 +11,7 @@ application
 /// Keeps the monitors on whatever the idle time, for a number of minutes or until turned off, or turns them off now.
 ///
 /// auto-awake <on|off|blank> [minutes]
+/// auto-awake timeout <minutes>         the monitors turn off after that many minutes without use (0 never), and it is kept
 /// action: on keeps the screen awake, off lets it sleep when idle again, blank turns the monitors off at once
 /// minutes: how long on lasts (until turned off when left out)
 function Main(action: Text, minutes: Integer = 0) -> ExitCode
@@ -22,6 +24,9 @@ function Change(action: Text, minutes: Integer)
     Auto.SetAwake(false)
   else if action == "blank"
     Auto.BlankScreens()
+  else if action == "timeout"
+    Print(Actions.ScreenTimeout(minutes * 60))
+    return
   else
-    throw "The action must be on, off or blank."
+    throw "The action must be on, off, blank or timeout."
   Print(action)

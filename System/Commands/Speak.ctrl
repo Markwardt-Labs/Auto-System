@@ -1,0 +1,29 @@
+#!/usr/bin/env -S ctrl --runtime auto-tools --daemon
+
+import "../Lib/Command" as Command
+import "../Lib/Machine" as Machine
+import "../Lib/Actions" as Actions
+
+application
+  Name: "auto-speak"
+  Description: "Reads text aloud through the speakers"
+
+/// Reads text aloud through the speakers and returns while it speaks, or stops it.
+///
+/// auto-speak <text...>
+/// auto-speak clipboard                 read what is copied
+/// auto-speak stop
+function Main(...arguments: List<Text>) -> ExitCode
+  return Command.Guard("auto-speak", () => Run(arguments))
+
+function Run(arguments: List<Text>) -> ExitCode
+  if arguments.Length == 0
+    return Command.Misused("auto-speak")
+  if arguments.Length == 1 && arguments[0] == "stop"
+    Print(if Machine.StopSpeaking() then "Stopped" else "Nothing was being read")
+    return .Success
+  if arguments.Length == 1 && arguments[0] == "clipboard"
+    Print(Actions.ReadClipboard())
+    return .Success
+  Machine.Speak(arguments.Join(" "))
+  return .Success

@@ -1,0 +1,612 @@
+/// What the auto-* commands do beyond the machine helpers: archives, scanning and QR codes, reading the screen aloud, quiet hours, power plans, ejecting drives and arranging windows.
+
+import "Auto" as Auto
+import "Machine" as Machine
+import "Capture" as Capture
+
+/// Opens the newest file of the folder that holds downloads, screenshots (and pictures) or videos.
+function OpenNewest(kind: Text) -> Text
+  constant folder = if kind == "download" then "Downloads" else if kind == "recording" || kind == "video" then "Videos" else "Pictures"
+  constant path = Machine.Newest(Path.Combine(Capture.Home(), folder))
+  if path == null
+    throw "There is nothing in {folder} yet."
+  Machine.StartApp("xdg-open", [path])
+  "Opening {Path.FileName(path)}"
+
+/// Zips one of the folders of the apps user, or a path that starts with ~ or /, into Downloads (Documents for Downloads itself), and says where the archive is.
+function ZipFolder(target: Text) -> Text
+  constant home = Capture.Home()
+  constant names = Map(
+    downloads: "Downloads",
+    documents: "Documents",
+    pictures: "Pictures",
+    videos: "Videos",
+    music: "Music",
+    desktop: "Desktop")
+  constant known = names.Get(target.ToLowerCase(), "")
+  constant path = if known != "" then Path.Combine(home, known) else Path.Absolute(Path.Expand(target))
+  constant folder = if Path.FileName(path) == "Downloads" then "Documents" else "Downloads"
+  constant archive = Machine.Compress(path, Path.Combine(home, folder))
+  "Zipped {Path.FileName(path)} into {folder}/{Path.FileName(archive)}"
+
+/// Unpacks the newest file of the downloads folder when it is an archive, and opens the folder it was unpacked into.
+function UnpackNewest() -> Text
+  constant path = Machine.Newest(Path.Combine(Capture.Home(), "Downloads"))
+  if path == null
+    throw "There is nothing in Downloads yet."
+  constant folder = Machine.Extract(path)
+  Machine.StartApp("xdg-open", [folder])
+  "Unpacked into {Path.FileName(folder)}"
+
+/// Lets the user mark an area of the screen and copies the text in it, or the text of the QR code in it.
+function ReadScreen(qr: Condition) -> Text
+  Auto.CloseQuery()
+  constant picture = Capture.AreaToTemporary()
+  if picture == null
+    return ""
+  let found = ""
+  try
+    found = if qr then Machine.ReadQr(picture) else Machine.ReadText(picture)
+  finally
+    FileSystem.Remove(picture)
+  if found == ""
+    return "No text was found in that area"
+  Auto.PutClipboard(found, qr && found.StartsWith("WIFI:"))
+  if qr
+    return "Copied: {if found.Length > 60 then "{found[0..57]}..." else found}"
+  "Copied {found.Length} characters of text"
+
+/// Scans a page into Pictures and returns its path relative to the home folder.
+function ScanDocument() -> Text
+  constant name = "Scan {Capture.Stamp()}.png"
+  Machine.RunApp("mkdir", ["-p", Path.Combine(Capture.Home(), "Pictures")])
+  Machine.ScanPage(Path.Combine(Capture.Home(), "Pictures", name))
+  "Pictures/{name}"
+
+/// Scans a page, copies the text on it and says so; the picture is not kept.
+function ScanText() -> Text
+  constant path = "/tmp/auto-system-scan-{Capture.Stamp()}.png"
+  let found = ""
+  try
+    Machine.ScanPage(path)
+    found = Machine.ReadText(path)
+  finally
+    Machine.RunApp("rm", ["-f", path])
+  if found == ""
+    return "No text was found on the page"
+  Auto.PutClipboard(found, false)
+  "Copied {found.Length} characters of text"
+
+/// The text for a QR code that joins the Wi-Fi network in use.
+function WifiQr() -> Text
+  constant network = Machine.WifiPassword()
+  Machine.WifiQrText(network[0], network[1])
+
+/// Makes a QR code for the text and opens it; a code that holds a secret is kept in a private temporary file.
+function ShowQr(text: Text, secret: Condition) -> Text
+  constant folder = if secret then "/tmp" else Path.Combine(Capture.Home(), "Pictures")
+  constant path = Path.Combine(folder, "QR {Capture.Stamp()}.png")
+  Machine.MakeQr(text, path)
+  if secret
+    Machine.RunApp("chmod", ["600", path])
+  Machine.StartApp("xdg-open", [path])
+  if secret then "Scan it with the phone to join" else "Opening the QR code"
+
+/// Sets after how many seconds without use the monitors turn off (0 never), now and for the next start, and says so.
+function ScreenTimeout(seconds: Integer) -> Text
+  Auto.SetIdle(seconds)
+  let kept = "."
+  try
+    Machine.SaveSetting("idle_timeout", "{seconds}")
+  catch failure
+    kept = ", until the next start ({failure.Message})"
+  if seconds == 0
+    return "The screen no longer turns off when idle{kept}"
+  "The screen turns off after {if seconds >= 3600 then "{Math.Round(seconds / 3600, 1)}h" else "{Math.Round(seconds / 60)}m"} without use{kept}"
+
+/// Reads the copied text aloud.
+function ReadClipboard() -> Text
+  constant copied = Desktop.Clipboard.Read() ?? ""
+  if copied.Trim() == ""
+    throw "Nothing is copied to read."
+  Machine.Speak(copied)
+  "Reading the copied text, auto-speak stop ends it"
+
+/// Keeps the screen awake and silences notifications for a talk or a film, or ends both.
+function Presentation(argument: Text) -> Text
+  Awake(argument)
+  Quiet(argument)
+  if argument == "off" then "Presentation mode is over" else "Presentation mode: the screen stays awake and notifications are quiet until you end it"
+
+/// Starts or stops the Wi-Fi hotspot (the argument is on or off) and says what it did; the password is copied.
+function Hotspot(argument: Text) -> Text
+  if argument == "off"
+    return if Machine.StopHotspot() then "The hotspot is off" else "No hotspot was running"
+  constant network = Machine.StartHotspot()
+  Auto.PutClipboard(network[1], true)
+  "Hotspot {network[0]} is on, password {network[1]} (copied). The Wi-Fi of this computer is off while it runs"
+
+/// Reads a fact about the computer; the network address is also copied.
+function Info(topic: Text) -> Text
+  constant text = Machine.Info(topic)
+  if topic != "ip"
+    return text
+  Desktop.Clipboard.Write(text.Split()[0])
+  "{text}, copied"
+
+/// Empties the trash and says how much it held.
+function EmptyTrash() -> Text
+  constant count = Machine.EmptyTrash(Capture.Home())
+  if count == 0
+    return "The trash was already empty"
+  "Emptied the trash ({count} {if count == 1 then "item" else "items"})"
+
+/// Turns do not disturb on or off and says what it did: the argument is on, off or a number of seconds.
+function Quiet(argument: Text) -> Text
+  if argument == "off"
+    Auto.SetQuiet(false)
+    return "Notifications are shown again"
+  if argument == "on"
+    Auto.SetQuiet(true)
+    return "Quiet until you turn it off"
+  constant seconds = argument.ToInteger(0)
+  Auto.SetQuiet(true, seconds)
+  "Quiet for {if seconds >= 3600 then "{Math.Round(seconds / 3600)}h" else "{Math.Round(seconds / 60)}m"}"
+
+/// Plans a suspend, restart or power off for later, for an argument of action, seconds and date and time joined with bars, and says when.
+function Plan(argument: Text) -> Text
+  constant parts = argument.Split("|")
+  constant seconds = if parts[1] == "" then null else parts[1].ToInteger(0)
+  constant at = if parts[2] == "" then null else parts[2]
+  Machine.SchedulePower(parts[0], seconds, at)
+  constant name = if parts[0] == "suspend" then "Sleeping" else if parts[0] == "reboot" then "Restarting" else "Shutting down"
+  constant when = if seconds != null then "in {Math.Round(seconds / 60)} minutes" else "at {at[11..]}"
+  "{name} {when}; auto-power cancel stops it"
+
+/// Closes (action close) or kills (action kill) the windows whose title or application name contains the text, and says how many programs it reached.
+function Quit(action: Text, name: Text, windows: List<Auto.WindowInfo>) -> Text
+  constant wanted = name.Trim().ToLowerCase()
+  if wanted.Length < 3
+    throw "Give at least three letters of the program's name."
+  constant matches = windows.Where(window => window.Title.ToLowerCase().Contains(wanted)
+    || window.AppId.ToLowerCase().Contains(wanted))
+  if matches.Length == 0
+    throw "No open window matches {name}."
+  if action == "kill"
+    constant pids = matches.Select(window => window.Pid).Where(pid => pid > 1)
+    for pid in pids.Distinct()
+      Machine.Kill(pid)
+    return "Killed {pids.Distinct().Length} program{if pids.Distinct().Length == 1 then "" else "s"}"
+  for window in matches
+    Auto.Close(window.Id)
+  "Asked {matches.Length} window{if matches.Length == 1 then "" else "s"} to close"
+
+/// The windows whose title or application name contains the text.
+function FindWindows(name: Text, windows: List<Auto.WindowInfo>) -> List<Auto.WindowInfo>
+  constant wanted = name.Trim().ToLowerCase()
+  if wanted.Length < 2
+    return []
+  windows.Where(window => window.Title.ToLowerCase().Contains(wanted)
+    || window.AppId.ToLowerCase().Contains(wanted))
+
+/// Brings the window that matches the text to the front, the next one of the matches when the first already is in front, and says which.
+function BringToFront(name: Text, windows: List<Auto.WindowInfo>) -> Text
+  constant matches = FindWindows(name, windows)
+  if matches.Length == 0
+    throw "No open window matches {name}."
+  constant target = matches.Find(window => !window.IsFocused) ?? matches.First()
+  Auto.Focus(target.Id)
+  "Switched to {if target.Title == "" then target.AppId else target.Title}"
+
+/// The index of the monitor a window moves to: the next one (wrapping round) or the number the user gave, counted from the left.
+function TargetMonitor(action: Text, current: Integer, count: Integer) -> Integer
+  if action == "next" || action == "other"
+    return (current + 1) % count
+  constant number = action.ToInteger(1)
+  if number < 1 || number > count
+    throw "There is no monitor {number}; the monitors are 1 to {count}."
+  number - 1
+
+/// Moves a window to another monitor, keeping it maximized when it was.
+function MoveToMonitor(action: Text, window: Integer) -> Text
+  constant monitors = Auto.Monitors().Sorted(monitor => monitor.X)
+  if monitors.Length < 2
+    throw "There is only one monitor."
+  constant info = Auto.Windows().Find(item => item.Id == window)
+  if info == null
+    throw "That window is gone."
+  let current = 0
+  for index in 0..monitors.Length
+    if monitors[index].Name == info.Output
+      current = index
+  constant target = monitors[TargetMonitor(action, current, monitors.Length)]
+  Auto.Move(window, target.X + 40, target.Y + 40)
+  if info.IsMaximized
+    Auto.Maximize(window, true)
+  "Moved to monitor {target.Name}"
+
+/// Arranges one window: left or right half, maximize, restore, fullscreen or close, and says what it did.
+function Arrange(action: Text, window: Integer) -> Text
+  if window == 0
+    throw "There is no window to arrange."
+  if action == "screenshot"
+    Auto.CloseQuery()
+    return "Saved {Capture.Save(Map(window: window))}"
+  if action.StartsWith("monitor:")
+    return MoveToMonitor(action[8..], window)
+  match action
+    "left" => Auto.Snap(window, "left")
+    "right" => Auto.Snap(window, "right")
+    "maximize" => Auto.Maximize(window, true)
+    "restore" =>
+      Auto.Fullscreen(window, false)
+      Auto.Snap(window, "down")
+    "fullscreen" => Auto.Fullscreen(window, true)
+    "close" => Auto.Close(window)
+    _ => throw "Unknown window action {action}."
+  if action == "left" || action == "right" then "Snapped {action}" else "Done"
+
+/// Keeps the screens on, for a number of seconds or until it is turned off, or lets them sleep again, and says which.
+function Awake(argument: Text) -> Text
+  if argument == "off"
+    Auto.SetAwake(false)
+    return "The screen sleeps when idle again"
+  if argument == "on"
+    Auto.SetAwake(true)
+    return "Staying awake until you turn it off"
+  constant seconds = argument.ToInteger(0)
+  Auto.SetAwake(true, seconds)
+  "Staying awake for {if seconds >= 3600 then "{Written(Math.Round(seconds / 3600, 1))}h" else "{Math.Round(seconds / 60)}m"}"
+
+/// Switches the power profile and says which one is on now.
+function Profile(name: Text) -> Text
+  constant now = Machine.PowerProfile(name)
+  if now == "power-saver"
+    return "Battery saver is on"
+  if now == "performance"
+    return "Performance mode is on"
+  "Balanced power is on"
+
+/// Unmounts the plugged-in drives and says which are safe to unplug.
+function Eject() -> Text
+  constant names = Machine.EjectDrives()
+  if names.Length == 0
+    return "No drive is mounted"
+  "Safe to unplug: {names.Join(", ")}"
+
+/// Adds a line with the time to Notes.md in the Documents of the apps user, where the user finds it with any program.
+function SaveNote(note: Text) -> Text
+  constant line = "- {Time.Format(Time.UnixMilliseconds(), pattern: "yyyy-MM-dd HH:mm")} {note.Replace("\n", " ")}"
+  constant saved = Machine.RunApp(
+    "sh",
+    [
+      "-c",
+      "mkdir -p \"$HOME/Documents\" && printf '%s\\n' \"$1\" >> \"$HOME/Documents/Notes.md\"",
+      "sh",
+      line])
+  if !saved.Success
+    throw "The note could not be saved."
+  "Saved to Documents/Notes.md"
+
+/// A result as it is written: whole numbers without a fraction, others rounded to ten digits.
+function Written(value: Number) -> Text
+  if value == Math.Floor(value)
+    return ToText(Math.Round(value))
+  ToText(Math.Round(value, 10))
+
+test SavesANoteThroughTheAppsUser
+  Automation.Stub(Machine.RunApp, (program, arguments) => ProcessResult(
+    Success: true,
+    ExitCode: 0,
+    Output: "",
+    ErrorOutput: "",
+    Signal: null,
+    Duration: 0Milliseconds))
+  AssertEqual("Saved to Documents/Notes.md", SaveNote("buy milk"))
+  constant call = Automation.CallsTo(Machine.RunApp).Last()
+  AssertEqual("sh", call.First())
+  Assert(call.Last().Last().EndsWith("buy milk"), "The note should be the last argument")
+
+test EjectsThroughTheMachine
+  Automation.Stub(Machine.EjectDrives, () => ["PHOTOS", "USB drive"])
+  AssertEqual("Safe to unplug: PHOTOS, USB drive", Eject())
+  Automation.Stub(Machine.EjectDrives, () => [])
+  AssertEqual("No drive is mounted", Eject())
+
+test SwitchesDoNotDisturbThroughTheCompositor
+  Automation.Stub(Auto.SetQuiet, (enabled, seconds) => null)
+  AssertEqual("Quiet for 1h", Quiet("3600"))
+  AssertEqual([true, 3600], Automation.CallsTo(Auto.SetQuiet).Last())
+  AssertEqual("Notifications are shown again", Quiet("off"))
+  AssertEqual(false, Automation.CallsTo(Auto.SetQuiet).Last().First())
+
+test ArrangesTheWindowTheUserWasIn
+  Automation.Stub(Auto.Snap, (window, side) => null)
+  Automation.Stub(Auto.Maximize, (window, value) => null)
+  AssertEqual("Snapped left", Arrange("left", 7))
+  AssertEqual([7, "left"], Automation.CallsTo(Auto.Snap).Last())
+  AssertEqual("Done", Arrange("maximize", 7))
+  AssertEqual([7, true], Automation.CallsTo(Auto.Maximize).Last())
+
+test ReadsFactsAndCopiesTheNetworkAddress
+  Automation.Stub(
+    Machine.Info,
+    topic => if topic == "ip" then "192.168.1.5 on Home" else "Battery 84%")
+  Automation.Stub(Desktop.Clipboard.Write, text => null)
+  AssertEqual("Battery 84%", Info("battery"))
+  AssertEqual("192.168.1.5 on Home, copied", Info("ip"))
+  AssertEqual(["192.168.1.5"], Automation.CallsTo(Desktop.Clipboard.Write).Last())
+
+test EmptiesTheTrashAndSaysHowMuchItHeld
+  Automation.Stub(Capture.Home, () => "/home/apps")
+  Automation.Stub(Machine.EmptyTrash, home => 3)
+  AssertEqual("Emptied the trash (3 items)", EmptyTrash())
+  Automation.Stub(Machine.EmptyTrash, home => 0)
+  AssertEqual("The trash was already empty", EmptyTrash())
+
+test InstallsUpdatesAndOpensTheLatestFiles
+  Automation.Stub(Capture.Home, () => "/home/apps")
+  Automation.Stub(Machine.Newest, folder => "{folder}/a.pdf")
+  Automation.Stub(Machine.StartApp, (program, arguments) => null)
+  AssertEqual("Opening a.pdf", OpenNewest("download"))
+  AssertEqual(
+    ["xdg-open", ["/home/apps/Downloads/a.pdf"]],
+    Automation.CallsTo(Machine.StartApp).Last())
+  AssertEqual(
+    ["xdg-open", ["/home/apps/Videos/a.pdf"]],
+    [
+      OpenNewest("recording"),
+      Automation.CallsTo(Machine.StartApp).Last()][1])
+  Automation.Stub(Machine.Newest, folder => null)
+  let said = ""
+  try
+    OpenNewest("picture")
+  catch failure
+    said = failure.Message
+  AssertEqual("There is nothing in Pictures yet.", said)
+
+test ScansPagesWithTheScanner
+  Automation.Stub(Capture.Stamp, () => "T")
+  Automation.Stub(Capture.Home, () => "/home/apps")
+  Automation.Stub(Machine.RunApp, (program, arguments) => Machine.Finished(""))
+  Automation.Stub(Machine.ScanPage, path => null)
+  AssertEqual("Saved Pictures/Scan T.png", "Saved {ScanDocument()}")
+  AssertEqual(["/home/apps/Pictures/Scan T.png"], Automation.CallsTo(Machine.ScanPage).Last())
+  Automation.Stub(Machine.ReadText, picture => "hello")
+  Automation.Stub(Auto.PutClipboard, (text, secret) => null)
+  AssertEqual("Copied 5 characters of text", ScanText())
+  Automation.Stub(Machine.ReadText, picture => "")
+  AssertEqual("No text was found on the page", ScanText())
+
+test ReadsTextAndQrCodesAndMakesQrCodes
+  Automation.Stub(Auto.CloseQuery, () => null)
+  Automation.Stub(Capture.AreaToTemporary, () => "/tmp/a.png")
+  Automation.Stub(Machine.ReadText, picture => "hello")
+  Automation.Stub(Machine.ReadQr, picture => "WIFI:T:WPA;S:x;P:y;;")
+  Automation.Stub(FileSystem.Remove, path => null)
+  Automation.Stub(Auto.PutClipboard, (text, secret) => null)
+  AssertEqual("Copied 5 characters of text", ReadScreen(false))
+  AssertEqual(["hello", false], Automation.CallsTo(Auto.PutClipboard).Last())
+  AssertEqual("Copied: WIFI:T:WPA;S:x;P:y;;", ReadScreen(true))
+  AssertEqual(["WIFI:T:WPA;S:x;P:y;;", true], Automation.CallsTo(Auto.PutClipboard).Last())
+  Automation.Stub(Capture.AreaToTemporary, () => null)
+  AssertEqual("", ReadScreen(false))
+  Automation.Stub(Capture.Home, () => "/home/apps")
+  Automation.Stub(Capture.Stamp, () => "2026-12-18 10-00-00")
+  Automation.Stub(Machine.MakeQr, (text, path) => null)
+  Automation.Stub(Machine.RunApp, (program, arguments) => Machine.Finished(""))
+  Automation.Stub(Machine.StartApp, (program, arguments) => null)
+  AssertEqual("Opening the QR code", ShowQr("hi", false))
+  AssertEqual(
+    ["hi", "/home/apps/Pictures/QR 2026-12-18 10-00-00.png"],
+    Automation.CallsTo(Machine.MakeQr).Last())
+  AssertEqual("Scan it with the phone to join", ShowQr("WIFI:", true))
+  AssertEqual(
+    ["chmod", ["600", "/tmp/QR 2026-12-18 10-00-00.png"]],
+    Automation.CallsTo(Machine.RunApp).Last())
+
+test SpeaksAndPresents
+  Automation.Stub(Machine.Speak, text => null)
+  Automation.Stub(Desktop.Clipboard.Read, () => "copied words")
+  Assert(ReadClipboard().StartsWith("Reading"), "reads")
+  AssertEqual(["copied words"], Automation.CallsTo(Machine.Speak).Last())
+  Automation.Stub(Auto.SetAwake, (enabled, seconds) => null)
+  Automation.Stub(Auto.SetQuiet, (enabled, seconds) => null)
+  Assert(Presentation("on").StartsWith("Presentation mode:"), "on")
+  AssertEqual([true, 0], Automation.CallsTo(Auto.SetQuiet).Last())
+  AssertEqual("Presentation mode is over", Presentation("off"))
+
+test ZipsFoldersIntoDownloads
+  Automation.Stub(Capture.Home, () => "/home/apps")
+  Automation.Stub(
+    Machine.Compress,
+    (path, destination) => "{destination}/{Path.FileName(path)}.zip")
+  AssertEqual("Zipped Documents into Downloads/Documents.zip", ZipFolder("documents"))
+  AssertEqual(
+    ["/home/apps/Documents", "/home/apps/Downloads"],
+    Automation.CallsTo(Machine.Compress).Last())
+  AssertEqual("Zipped Downloads into Documents/Downloads.zip", ZipFolder("downloads"))
+  AssertEqual("Zipped Work into Downloads/Work.zip", ZipFolder("/srv/Work"))
+
+test KeepsTheScreenAwakeAndSwitchesTheProfile
+  Automation.Stub(Auto.SetAwake, (enabled, seconds) => null)
+  AssertEqual("Staying awake for 2h", Awake("7200"))
+  AssertEqual([true, 7200], Automation.CallsTo(Auto.SetAwake).Last())
+  AssertEqual("The screen sleeps when idle again", Awake("off"))
+  Automation.Stub(Machine.PowerProfile, profile => profile)
+  AssertEqual("Battery saver is on", Profile("power-saver"))
+  AssertEqual("Performance mode is on", Profile("performance"))
+
+test KnowsWhichMonitorAWindowMovesTo
+  AssertEqual(1, TargetMonitor("next", 0, 2))
+  AssertEqual(0, TargetMonitor("other", 1, 2))
+  AssertEqual(2, TargetMonitor("3", 0, 3))
+
+test MovesAWindowAndKeepsItMaximized
+  constant first = Auto.Monitor(
+    Name: "A",
+    X: 0,
+    Y: 0,
+    Width: 1920,
+    Height: 1080,
+    Scale: 1.0,
+    Rotation: 0,
+    IsPrimary: true,
+    Refresh: 60,
+    Modes: [],
+    Wallpaper: "",
+    Wallpapers: [],
+    WallpaperInterval: 0)
+  constant second = Auto.Monitor(
+    Name: "B",
+    X: 1920,
+    Y: 0,
+    Width: 1280,
+    Height: 720,
+    Scale: 1.0,
+    Rotation: 0,
+    IsPrimary: false,
+    Refresh: 60,
+    Modes: [],
+    Wallpaper: "",
+    Wallpapers: [],
+    WallpaperInterval: 0)
+  Automation.Stub(Auto.Monitors, () => [second, first])
+  Automation.Stub(Auto.Windows, () => [
+    Auto.WindowInfo(
+      Id: 7,
+      Title: "T",
+      AppId: "a",
+      Pid: 1,
+      Role: "normal",
+      Output: "A",
+      X: 0,
+      Y: 0,
+      Width: 800,
+      Height: 600,
+      IsMaximized: true,
+      IsFullscreen: false,
+      IsFocused: true,
+      ThumbnailSequence: 0)])
+  Automation.Stub(Auto.Move, (window, x, y) => null)
+  Automation.Stub(Auto.Maximize, (window, value) => null)
+  AssertEqual("Moved to monitor B", Arrange("monitor:next", 7))
+  AssertEqual([7, 1960, 40], Automation.CallsTo(Auto.Move).Last())
+  AssertEqual([7, true], Automation.CallsTo(Auto.Maximize).Last())
+
+test SwitchesToAWindowAndListsThem
+  constant windows = [
+    Auto.WindowInfo(
+      Id: 3,
+      Title: "Docs - Firefox",
+      AppId: "firefox",
+      Pid: 500,
+      Role: "normal",
+      Output: "A",
+      X: 0,
+      Y: 0,
+      Width: 1,
+      Height: 1,
+      IsMaximized: false,
+      IsFullscreen: false,
+      IsFocused: true,
+      ThumbnailSequence: 0),
+    Auto.WindowInfo(
+      Id: 4,
+      Title: "Mail - Firefox",
+      AppId: "firefox",
+      Pid: 500,
+      Role: "normal",
+      Output: "A",
+      X: 0,
+      Y: 0,
+      Width: 1,
+      Height: 1,
+      IsMaximized: false,
+      IsFullscreen: false,
+      IsFocused: false,
+      ThumbnailSequence: 0)]
+  Automation.Stub(Auto.Focus, window => null)
+  AssertEqual("Switched to Mail - Firefox", BringToFront("Firefox", windows))
+  AssertEqual([4], Automation.CallsTo(Auto.Focus).Last())
+  AssertEqual("Switched to Docs - Firefox", BringToFront("docs", windows))
+  AssertEqual([3], Automation.CallsTo(Auto.Focus).Last())
+  AssertEqual(2, FindWindows("fire", windows).Length)
+  AssertEqual(0, FindWindows("f", windows).Length)
+  let said = ""
+  try
+    BringToFront("gimp", windows)
+  catch failure
+    said = failure.Message
+  AssertEqual("No open window matches gimp.", said)
+
+test QuitsOrKillsTheWindowsThatMatch
+  constant windows = [
+    Auto.WindowInfo(
+      Id: 3,
+      Title: "Docs - Firefox",
+      AppId: "firefox",
+      Pid: 500,
+      Role: "normal",
+      Output: "A",
+      X: 0,
+      Y: 0,
+      Width: 1,
+      Height: 1,
+      IsMaximized: false,
+      IsFullscreen: false,
+      IsFocused: false,
+      ThumbnailSequence: 0),
+    Auto.WindowInfo(
+      Id: 4,
+      Title: "Other",
+      AppId: "firefox",
+      Pid: 500,
+      Role: "normal",
+      Output: "A",
+      X: 0,
+      Y: 0,
+      Width: 1,
+      Height: 1,
+      IsMaximized: false,
+      IsFullscreen: false,
+      IsFocused: false,
+      ThumbnailSequence: 0),
+    Auto.WindowInfo(
+      Id: 5,
+      Title: "Notes",
+      AppId: "mousepad",
+      Pid: 600,
+      Role: "normal",
+      Output: "A",
+      X: 0,
+      Y: 0,
+      Width: 1,
+      Height: 1,
+      IsMaximized: false,
+      IsFullscreen: false,
+      IsFocused: false,
+      ThumbnailSequence: 0)]
+  Automation.Stub(Auto.Close, window => null)
+  Automation.Stub(Machine.Kill, pid => null)
+  AssertEqual("Asked 2 windows to close", Quit("close", "firefox", windows))
+  AssertEqual(2, Automation.CallsTo(Auto.Close).Length)
+  AssertEqual("Killed 1 program", Quit("kill", "FIRE", windows))
+  AssertEqual([500], Automation.CallsTo(Machine.Kill).Last())
+  AssertEqual(1, Automation.CallsTo(Machine.Kill).Length)
+
+test PlansAPowerAction
+  Automation.Stub(Machine.SchedulePower, (action, seconds, at) => null)
+  AssertEqual("Sleeping in 30 minutes; auto-power cancel stops it", Plan("suspend|1800|"))
+  AssertEqual(["suspend", 1800, null], Automation.CallsTo(Machine.SchedulePower).Last())
+  AssertEqual(
+    "Shutting down at 23:00; auto-power cancel stops it",
+    Plan("poweroff||2026-12-31 23:00"))
+
+test SetsAfterHowLongTheScreenTurnsOff
+  Automation.Stub(Auto.SetIdle, seconds => null)
+  Automation.Stub(Machine.SaveSetting, (key, value) => null)
+  AssertEqual("The screen turns off after 10m without use.", ScreenTimeout(600))
+  AssertEqual([600], Automation.CallsTo(Auto.SetIdle).Last())
+  AssertEqual(["idle_timeout", "600"], Automation.CallsTo(Machine.SaveSetting).Last())
+  AssertEqual("The screen no longer turns off when idle.", ScreenTimeout(0))

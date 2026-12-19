@@ -1,0 +1,32 @@
+#!/usr/bin/env -S ctrl --runtime auto-tools --daemon
+
+import "../Lib/Command" as Command
+import "../Lib/Auto" as Auto
+
+application
+  Name: "auto-clipboard"
+  Description: "Reads and changes what is copied"
+
+/// Reads or changes the clipboard of the user.
+///
+/// auto-clipboard [get]                 what is copied now
+/// auto-clipboard set <text...>
+/// auto-clipboard history               what was copied before, newest first
+/// auto-clipboard clear                 forgets everything that was copied
+function Main(...arguments: List<Text>) -> ExitCode
+  return Command.Guard("auto-clipboard", () => Run(arguments))
+
+function Run(arguments: List<Text>) -> ExitCode
+  constant action = if arguments.Length == 0 then "get" else arguments[0]
+  if action == "get" && arguments.Length <= 1
+    Print(Desktop.Clipboard.Read() ?? "")
+  else if action == "set" && arguments.Length >= 2
+    Auto.PutClipboard(arguments.Skip(1).Join(" "), false)
+  else if action == "history" && arguments.Length == 1
+    for item in Auto.Clipboard()
+      Print(item.Replace("\n", " "))
+  else if action == "clear" && arguments.Length == 1
+    Auto.ClearClipboard()
+  else
+    return Command.Misused("auto-clipboard")
+  return .Success

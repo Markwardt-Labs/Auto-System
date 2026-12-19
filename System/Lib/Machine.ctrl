@@ -517,9 +517,9 @@ function NetworkVerdict(
   internetUp: Condition,
   namesUp: Condition) -> Text
   if !connected || gateway == null
-    return "Not connected to any network: type wifi to join one"
+    return "Not connected to any network: ask to join one"
   if !gatewayUp
-    return "Connected to {network}, but the router at {gateway} does not answer: move closer or restart the router, or type reconnect"
+    return "Connected to {network}, but the router at {gateway} does not answer: move closer or restart the router, or reconnect"
   if !internetUp
     return "The router answers, but the internet does not: check the router's own connection"
   if !namesUp
@@ -806,6 +806,20 @@ function JobState(unit: Text) -> Text
 function ForgetJob(unit: Text)
   Process.Run(["sudo", "-n", "systemctl", "reset-failed", "{unit}.service"])
 
+/// What to tell the user about the update that was started: nothing while it runs, and when it has ended its title and message.
+function UpdateOutcome() -> List<Text>?
+  constant activity = JobState("auto-system-updates")
+  if activity == "running"
+    return null
+  if activity == "failed"
+    ForgetJob("auto-system-updates")
+    return [
+      "The updates did not finish",
+      "Ask the agent to look at journalctl -u auto-system-updates."]
+  [
+    "The updates are installed",
+    if RestartNeeded() then "Restart the computer to finish them." else "Nothing else is needed."]
+
 /// Whether the installed updates want the computer restarted.
 function RestartNeeded() -> Condition
   FileSystem.IsFile("/var/run/reboot-required")
@@ -1036,7 +1050,7 @@ function LastBackup() -> Text
     throw "The last backup could not be looked up."
   constant fields = result.Output.Trim().Split("\t", limit: 2)
   if fields.Length < 2
-    return "There has been no backup to a drive yet: type backup with a USB drive plugged in"
+    return "There has been no backup to a drive yet: plug in a USB drive and run a backup"
   "The last backup was {Format.Relative(fields[0].ToInteger(0) * 1000)}, to {fields[1]}"
 
 /// Saves the user's files as a restore point that a deleted or damaged file can be brought back from.
@@ -1419,7 +1433,7 @@ test NamesTheBiggestFolders
 
 test SaysWhereTheConnectionBreaks
   AssertEqual(
-    "Not connected to any network: type wifi to join one",
+    "Not connected to any network: ask to join one",
     NetworkVerdict(false, "Home", null, false, false, false))
   Assert(
     NetworkVerdict(
@@ -1541,6 +1555,18 @@ test UnpacksArchivesBesideThemselves
   catch failure
     said = failure.Message
   AssertEqual("report.pdf is not a zip or tar archive.", said)
+
+test FollowsTheUpdateUntilItEnds
+  Automation.Stub(JobState, unit => "running")
+  AssertEqual(null, UpdateOutcome())
+  Automation.Stub(JobState, unit => "done")
+  Automation.Stub(RestartNeeded, () => true)
+  AssertEqual(
+    ["The updates are installed", "Restart the computer to finish them."],
+    UpdateOutcome())
+  Automation.Stub(JobState, unit => "failed")
+  Automation.Stub(ForgetJob, unit => null)
+  AssertEqual("The updates did not finish", UpdateOutcome().First())
 
 test ControlsThePlayerThatIsRunning
   Automation.Stub(RunApp, (program, arguments) => Finished("Playing\n"))

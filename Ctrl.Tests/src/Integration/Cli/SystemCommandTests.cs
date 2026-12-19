@@ -51,6 +51,7 @@ public sealed class SystemCommandTests : IAsyncLifetime
         Tool("lpstat", "echo 'printer Office is idle.  enabled since today'\necho 'system default destination: Office'");
         Tool("lp", "echo \"lp $*\" >> \"$CALLS\"\necho 'request id is Office-7 (1 file(s))'");
         Tool("cancel", "echo \"cancel $*\" >> \"$CALLS\"");
+        Tool("playerctl", "echo \"playerctl $*\" >> \"$CALLS\"\ncase \"$*\" in\n  status) echo Paused ;;\n  metadata*) echo 'Playing|Daft Punk|Around the World' ;;\nesac");
         compositor = new FakeCompositorSocket(folder.Combine("auto-system.sock"));
         compositor.Handler = Reply;
         return Task.CompletedTask;
@@ -131,7 +132,7 @@ public sealed class SystemCommandTests : IAsyncLifetime
     [Fact]
     public async Task EveryCommandHasTheSameFirstLineAndExplainsItself()
     {
-        Assert.Equal(20, commands.Length);
+        Assert.Equal(36, commands.Length);
         foreach (string command in commands)
         {
             Assert.Equal(firstLine, File.ReadLines(command).First());
@@ -244,6 +245,41 @@ public sealed class SystemCommandTests : IAsyncLifetime
         await Succeed("auto-volume", "down", "10");
         Assert.Contains("wpctl set-volume @DEFAULT_AUDIO_SINK@ 10%-", Called());
         Assert.StartsWith("network\tonline Home 80%\nvolume\t40%\nbattery\t", await Succeed("auto-status"));
+    }
+
+    [Fact]
+    public async Task MediaAndTheMicrophoneDriveTheirTools()
+    {
+        Assert.Equal("Playing: Daft Punk - Around the World\n", await Succeed("auto-media"));
+        Assert.Equal("Paused\n", await Succeed("auto-media", "play-pause"));
+        Assert.Contains("playerctl play-pause", Called());
+        Assert.Equal("Next track\n", await Succeed("auto-media", "next"));
+        Assert.Equal(1, (await Run("auto-media", "rewind")).Exit);
+        Assert.Equal("Microphone is on\n", await Succeed("auto-mic", "unmute"));
+        Assert.Contains("wpctl set-mute @DEFAULT_AUDIO_SOURCE@ 0", Called());
+    }
+
+    [Fact]
+    public async Task WindowsAreFoundSwitchedToAndClosedByName()
+    {
+        Assert.Equal("3\tnormal\tA\t800x600+1+2\tapp\tTitle\tfocused\n", await Succeed("auto-windows", "find", "tit"));
+        Assert.Equal(string.Empty, await Succeed("auto-windows", "find", "nothing"));
+        Assert.Equal("Switched to Title\n", await Succeed("auto-windows", "switch", "title"));
+        Assert.Equal("focus", Sent()["cmd"]!.GetValue<string>());
+        Assert.Equal("Asked 1 window to close\n", await Succeed("auto-windows", "quit", "app"));
+        Assert.Equal("close", Sent()["cmd"]!.GetValue<string>());
+        Assert.Equal(1, (await Run("auto-windows", "switch", "gimp")).Exit);
+    }
+
+    [Fact]
+    public async Task RadiosAndDoNotDisturbAreSwitched()
+    {
+        Assert.Equal("wifi off\n", await Succeed("auto-radio", "wifi", "off"));
+        Assert.Contains("nmcli radio wifi off", Called());
+        Assert.Equal(64, (await Run("auto-radio", "wifi", "sideways")).Exit);
+        Assert.Equal("Notifications are shown again\n", await Succeed("auto-quiet", "off"));
+        Assert.Equal("set_quiet", Sent()["cmd"]!.GetValue<string>());
+        Assert.Equal("Quiet until you turn it off\n", await Succeed("auto-quiet", "on"));
     }
 
     [Fact]

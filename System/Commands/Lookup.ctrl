@@ -1,0 +1,27 @@
+#!/usr/bin/env -S ctrl --runtime auto-tools --daemon
+
+import "../Lib/Command" as Command
+import "../Lib/Machine" as Machine
+
+application
+  Name: "auto-lookup"
+  Description: "Looks up a word or a money amount on the internet"
+
+/// Looks something up on the internet.
+///
+/// auto-lookup define <word>
+/// auto-lookup currency <amount> <from> <to>       for example 100 USD EUR (current rate)
+function Main(...arguments: List<Text>) -> ExitCode
+  return Command.Guard("auto-lookup", () => Run(arguments))
+
+function Run(arguments: List<Text>) -> ExitCode
+  if arguments.Length == 2 && arguments[0] == "define"
+    Print(Machine.Define(arguments[1]))
+    return .Success
+  if arguments.Length == 4 && arguments[0] == "currency"
+    Print(Machine.ConvertCurrency(
+      arguments[1].ToNumber(0.0),
+      arguments[2].ToUpperCase(),
+      arguments[3].ToUpperCase()))
+    return .Success
+  return Command.Misused("auto-lookup")

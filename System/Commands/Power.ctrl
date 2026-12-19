@@ -2,14 +2,50 @@
 
 import "../Lib/Command" as Command
 import "../Lib/Machine" as Machine
+import "../Lib/Actions" as Actions
 
 application
   Name: "auto-power"
-  Description: "Powers off, restarts or suspends the machine"
+  Description: "Powers off, restarts or suspends the machine, now or later, and sets the power profile"
 
-/// Powers off, restarts or suspends the machine.
+/// Powers off, restarts or suspends the machine, at once or later, and chooses between saving battery and speed.
 ///
-/// auto-power <poweroff|reboot|suspend>
-/// action: poweroff, reboot or suspend
-function Main(action: Text) -> ExitCode
-  return Command.Guard("auto-power", () => Machine.Power(action))
+/// auto-power <poweroff|reboot|suspend>                   now
+/// auto-power <poweroff|reboot|suspend> in <minutes>      later, replacing an earlier plan
+/// auto-power <poweroff|reboot|suspend> at <HH:MM>        at that time today, or tomorrow when it has passed
+/// auto-power cancel                                      drops the planned action
+/// auto-power profile <power-saver|balanced|performance>
+function Main(...arguments: List<Text>) -> ExitCode
+  return Command.Guard("auto-power", () => Run(arguments))
+
+function Run(arguments: List<Text>) -> ExitCode
+  if arguments.Length == 0
+    return Command.Misused("auto-power")
+  constant action = arguments[0]
+  if action == "cancel" && arguments.Length == 1
+    Print(
+      if Machine.CancelPower() then "The planned power action is cancelled" else "Nothing was planned")
+    return .Success
+  if action == "profile" && arguments.Length == 2
+    Print(Actions.Profile(arguments[1]))
+    return .Success
+  if arguments.Length == 1
+    Machine.Power(action)
+    return .Success
+  if arguments.Length == 3 && arguments[1] == "in"
+    Print(Actions.Plan("{action}|{Command.WholeNumber(arguments[2]) * 60}|"))
+    return .Success
+  if arguments.Length == 3 && arguments[1] == "at"
+    constant clock = RegularExpression.Find(r"^(\d{1,2}):(\d{2})$", arguments[2])
+    if clock == null
+      throw "The time must be HH:MM."
+    constant hour = Command.WholeNumber(clock.Groups[0])
+    constant minute = Command.WholeNumber(clock.Groups[1])
+    if hour > 23 || minute > 59
+      throw "The time must be HH:MM."
+    constant text = "{ToText(hour).PadStart(2, "0")}:{ToText(minute).PadStart(2, "0")}"
+    constant now = Time.UnixMilliseconds()
+    constant day = if text > Time.Format(now, pattern: "HH:mm") then now else now + 86400000
+    Print(Actions.Plan("{action}||{Time.Format(day, pattern: "yyyy-MM-dd")} {text}"))
+    return .Success
+  return Command.Misused("auto-power")

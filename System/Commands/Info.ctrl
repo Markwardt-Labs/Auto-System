@@ -1,0 +1,51 @@
+#!/usr/bin/env -S ctrl --runtime auto-tools --daemon
+
+import "../Lib/Command" as Command
+import "../Lib/Machine" as Machine
+import "../Lib/Capture" as Capture
+
+application
+  Name: "auto-info"
+  Description: "Tells facts about the computer and its surroundings"
+
+/// Tells a fact about the computer, the network, the weather or the time.
+///
+/// auto-info battery|memory|cpu|slow|temperature|uptime|about|ip
+/// auto-info storage                    free disk space
+/// auto-info biggest                    the biggest folders of the user
+/// auto-info network                    whether the connection works, and where it stops if not
+/// auto-info public-ip|speed            the address the internet sees, and the download speed
+/// auto-info weather [place]            where the computer seems to be when no place is given
+/// auto-info time [place]               the time in a place
+/// auto-info updates                    the software updates that are waiting
+function Main(...arguments: List<Text>) -> ExitCode
+  return Command.Guard("auto-info", () => Run(arguments))
+
+function Run(arguments: List<Text>) -> ExitCode
+  if arguments.Length == 0
+    return Command.Misused("auto-info")
+  constant topic = arguments[0]
+  constant place = arguments.Skip(1).Join(" ")
+  let said = ""
+  if topic == "storage"
+    said = Machine.DiskSpace()
+  else if topic == "biggest"
+    said = Machine.BiggestFolders(Capture.Home())
+  else if topic == "network"
+    said = Machine.NetworkCheck()
+  else if topic == "public-ip"
+    said = Machine.PublicIp()
+  else if topic == "speed"
+    said = "Download speed {Machine.SpeedTest()} Mbit/s"
+  else if topic == "weather"
+    said = Machine.Weather(place)
+  else if topic == "time" && place != ""
+    said = Machine.TimeIn(place)
+  else if topic == "time"
+    said = Time.Format(Time.UnixMilliseconds(), pattern: "dddd d MMMM yyyy HH:mm")
+  else if topic == "updates"
+    said = Machine.Updates()
+  else
+    said = Machine.Info(topic)
+  Print(said)
+  return .Success

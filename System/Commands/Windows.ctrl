@@ -1,6 +1,7 @@
 #!/usr/bin/env -S ctrl --runtime auto-tools --daemon
 
 import "../Lib/Auto" as Auto
+import "../Lib/Actions" as Actions
 import "../Lib/Command" as Command
 
 application
@@ -15,6 +16,14 @@ application
 /// auto-windows maximize <id> [on|off]          maximize or restore
 /// auto-windows move <id> <x> <y>
 /// auto-windows resize <id> <width> <height>    resize its content
+/// auto-windows find <text...>                  list the windows whose title or program contains the text
+/// auto-windows switch <text...>                bring the first matching window to the front (the next one when it already is)
+/// auto-windows quit <text...>                  ask every matching window to close
+/// auto-windows kill <text...>                  end the programs of the matching windows at once
+/// auto-windows snap <id> <left|right>          fill one half of the monitor
+/// auto-windows restore <id>                    undo maximize, fullscreen and snapping
+/// auto-windows fullscreen <id> [on|off]
+/// auto-windows monitor <id> <next|number>      move to the next monitor or to the numbered one, counted from the left
 function Main(...arguments: List<Text>) -> ExitCode
   return Command.Guard("auto-windows", () => Run(arguments))
 
@@ -24,13 +33,29 @@ function Run(arguments: List<Text>) -> ExitCode
   constant count = rest.Length
   if action == "list" && count == 0
     for window in Auto.Windows()
-      constant flags = [
-        if window.IsMaximized then "maximized" else null,
-        if window.IsFullscreen then "fullscreen" else null,
-        if window.IsFocused then "focused" else null]
-        .Where(flag => flag != null)
-        .Join(",")
-      Print("{window.Id}\t{window.Role}\t{window.Output}\t{window.Width}x{window.Height}+{window.X}+{window.Y}\t{window.AppId}\t{window.Title}\t{flags}")
+      Print(WindowLine(window))
+    return .Success
+  if action == "find" && count >= 1
+    for window in Actions.FindWindows(rest.Join(" "), Auto.Windows())
+      Print(WindowLine(window))
+    return .Success
+  if action == "switch" && count >= 1
+    Print(Actions.BringToFront(rest.Join(" "), Auto.Windows()))
+    return .Success
+  if (action == "quit" || action == "kill") && count >= 1
+    Print(
+      Actions.Quit(if action == "quit" then "close" else "kill", rest.Join(" "), Auto.Windows()))
+    return .Success
+  if (action == "snap" && count == 2 && (rest[1] == "left" || rest[1] == "right"))
+    || (action == "restore" && count == 1)
+    || (action == "monitor" && count == 2)
+    constant what = if action == "snap" then rest[1] else if action == "restore" then "restore" else "monitor:{rest[1]}"
+    Print(Actions.Arrange(what, Command.WholeNumber(rest[0])))
+    return .Success
+  if action == "fullscreen" && (count == 1 || count == 2)
+    Auto.Fullscreen(
+      Command.WholeNumber(rest[0]),
+      count == 1 || rest[1] == "on" || rest[1] == "true")
     return .Success
   if action == "focus" && count == 1
     Auto.Focus(Command.WholeNumber(rest[0]))
@@ -54,3 +79,12 @@ function Run(arguments: List<Text>) -> ExitCode
       Command.WholeNumber(rest[2]))
     return .Success
   return Command.Misused("auto-windows")
+
+function WindowLine(window: Auto.WindowInfo) -> Text
+  constant flags = [
+    if window.IsMaximized then "maximized" else null,
+    if window.IsFullscreen then "fullscreen" else null,
+    if window.IsFocused then "focused" else null]
+    .Where(flag => flag != null)
+    .Join(",")
+  "{window.Id}\t{window.Role}\t{window.Output}\t{window.Width}x{window.Height}+{window.X}+{window.Y}\t{window.AppId}\t{window.Title}\t{flags}"

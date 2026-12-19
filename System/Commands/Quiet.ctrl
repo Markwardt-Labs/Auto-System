@@ -1,0 +1,24 @@
+#!/usr/bin/env -S ctrl --runtime auto-tools --daemon
+
+import "../Lib/Command" as Command
+import "../Lib/Actions" as Actions
+
+application
+  Name: "auto-quiet"
+  Description: "Silences notifications, or runs a presentation mode"
+
+/// Do not disturb: notifications are kept instead of shown, and the user hears how many were missed when it ends.
+///
+/// auto-quiet <on|off|seconds>
+/// auto-quiet presentation <on|off|seconds>   quiet and the screen stays awake, for a talk or a film
+function Main(...arguments: List<Text>) -> ExitCode
+  return Command.Guard("auto-quiet", () => Run(arguments))
+
+function Run(arguments: List<Text>) -> ExitCode
+  if arguments.Length == 1
+    Print(Actions.Quiet(arguments[0]))
+  else if arguments.Length == 2 && arguments[0] == "presentation"
+    Print(Actions.Presentation(arguments[1]))
+  else
+    return Command.Misused("auto-quiet")
+  return .Success

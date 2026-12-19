@@ -1,0 +1,28 @@
+#!/usr/bin/env -S ctrl --runtime auto-tools --daemon
+
+import "../Lib/Command" as Command
+import "../Lib/Machine" as Machine
+
+application
+  Name: "auto-updates"
+  Description: "Checks for software updates and installs them"
+
+/// Checks which software updates are waiting, or installs them in the background (the system is saved first).
+///
+/// auto-updates [check]                 the updates that are waiting
+/// auto-updates install                 starts the update service and returns; the shell announces when it is done
+function Main(...arguments: List<Text>) -> ExitCode
+  return Command.Guard("auto-updates", () => Run(arguments))
+
+function Run(arguments: List<Text>) -> ExitCode
+  constant action = if arguments.Length == 0 then "check" else arguments[0]
+  if arguments.Length > 1
+    return Command.Misused("auto-updates")
+  if action == "check"
+    Print(Machine.Updates())
+  else if action == "install"
+    Machine.StartUpdate()
+    Print("Installing updates in the background")
+  else
+    return Command.Misused("auto-updates")
+  return .Success

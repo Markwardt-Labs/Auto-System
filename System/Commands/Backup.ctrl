@@ -1,0 +1,30 @@
+#!/usr/bin/env -S ctrl --runtime auto-tools --daemon
+
+import "../Lib/Command" as Command
+import "../Lib/Machine" as Machine
+
+application
+  Name: "auto-backup"
+  Description: "Backs up the files of the user to a USB drive"
+
+/// Backs up the files of the user to the first USB drive that is plugged in, or saves a restore point on the disk itself.
+///
+/// auto-backup run                      copies /home to the drive; what it drops is kept for 30 days
+/// auto-backup last                     when the last backup to a drive was made
+/// auto-backup snapshot                 saves the files as a restore point that a deleted file can be brought back from
+function Main(...arguments: List<Text>) -> ExitCode
+  return Command.Guard("auto-backup", () => Run(arguments))
+
+function Run(arguments: List<Text>) -> ExitCode
+  if arguments.Length != 1
+    return Command.Misused("auto-backup")
+  if arguments[0] == "run"
+    Print(Machine.Backup())
+  else if arguments[0] == "last"
+    Print(Machine.LastBackup())
+  else if arguments[0] == "snapshot"
+    Machine.SaveFiles()
+    Print("The files are saved as a restore point")
+  else
+    return Command.Misused("auto-backup")
+  return .Success

@@ -15,9 +15,8 @@ public sealed class SystemLibraryTests : IAsyncLifetime
     [Theory]
     [InlineData("Tmux")]
     [InlineData("Launcher")]
-    [InlineData("Quick")]
+    [InlineData("Actions")]
     [InlineData("Machine")]
-    [InlineData("Finder")]
     [InlineData("Capture")]
     public async Task ALibraryPassesItsOwnTests(string library)
     {

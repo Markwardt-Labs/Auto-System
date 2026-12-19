@@ -1,0 +1,15 @@
+#!/usr/bin/env -S ctrl --runtime auto-tools --daemon
+
+import "../Lib/Command" as Command
+import "../Lib/Machine" as Machine
+
+application
+  Name: "auto-mic"
+  Description: "Mutes or unmutes the microphone"
+
+/// Mutes or unmutes the microphone, or switches it, and says which it is now.
+///
+/// auto-mic <mute|unmute|toggle>
+/// action: mute, unmute or toggle
+function Main(action: Text) -> ExitCode
+  return Command.Guard("auto-mic", () => Print(Machine.Microphone(action)))

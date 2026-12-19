@@ -1,0 +1,23 @@
+#!/usr/bin/env -S ctrl --runtime auto-tools --daemon
+
+import "../Lib/Command" as Command
+import "../Lib/Machine" as Machine
+
+application
+  Name: "auto-media"
+  Description: "Controls the music or video that is playing"
+
+/// Controls the player that is running (a music player, or a browser playing sound or video) and says what it does now.
+///
+/// auto-media [now]                     what is playing
+/// auto-media play-pause|play|pause     start, stop or switch
+/// auto-media next|previous|stop
+function Main(...arguments: List<Text>) -> ExitCode
+  return Command.Guard("auto-media", () => Run(arguments))
+
+function Run(arguments: List<Text>) -> ExitCode
+  constant action = if arguments.Length == 0 then "now" else arguments[0]
+  if arguments.Length > 1
+    return Command.Misused("auto-media")
+  Print(if action == "now" then Machine.NowPlaying() else Machine.Media(action))
+  return .Success

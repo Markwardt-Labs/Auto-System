@@ -1,4 +1,4 @@
-/// Starting an installed program by name, without asking the agent: what the query box offers while the user types.
+/// Installed programs by name: what the query box offers as buttons while the user types.
 
 import "Machine" as Machine
 import "Auto" as Auto
@@ -88,11 +88,6 @@ function Running(
       || window.AppId.ToLowerCase().Contains(wanted))
     .Take(limit)
 
-/// The program whose name is the text, ignoring case, or null.
-function Exact(apps: List<App>, text: Text) -> App?
-  constant wanted = text.Trim().ToLowerCase()
-  apps.Find(app => app.Name.ToLowerCase() == wanted)
-
 /// Starts the program as the apps user and returns without waiting.
 function Start(app: App)
   Machine.StartApp("gio", ["launch", app.Path])
@@ -120,11 +115,6 @@ test MatchesBeginningsBeforeOtherParts
   AssertEqual([], Matches(apps, "i"))
   AssertEqual(["GIMP"], Matches(apps, "gimp").Select(_.Name))
   AssertEqual(1, Matches(apps, "ima", 1).Length)
-
-test FindsAnExactNameIgnoringCase
-  constant apps = [App(Path: "1", Name: "Firefox ESR"), App(Path: "2", Name: "Files")]
-  AssertEqual("Files", Exact(apps, " files ")?.Name)
-  AssertEqual(null, Exact(apps, "fire"))
 
 test StartsThroughGio
   Automation.Stub(Machine.StartApp, (program, arguments) => null)

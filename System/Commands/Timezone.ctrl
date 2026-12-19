@@ -1,0 +1,20 @@
+#!/usr/bin/env -S ctrl --runtime auto-tools --daemon
+
+import "../Lib/Command" as Command
+import "../Lib/Machine" as Machine
+
+application
+  Name: "auto-timezone"
+  Description: "Sets the time zone of the computer"
+
+/// Sets the time zone of the computer to the zone of a place, such as tokyo or new york, and prints the zone.
+///
+/// auto-timezone <place...>
+function Main(...arguments: List<Text>) -> ExitCode
+  return Command.Guard("auto-timezone", () => Run(arguments))
+
+function Run(arguments: List<Text>) -> ExitCode
+  if arguments.Length == 0
+    return Command.Misused("auto-timezone")
+  Print(Machine.SetTimeZone(arguments.Join(" ")))
+  return .Success

@@ -6,12 +6,7 @@ import "Lib/Machine" as Machine
 import "Lib/Attach" as Attach
 import "Lib/Speech" as Speech
 import "Lib/Launcher" as Launcher
-import "Lib/Quick" as Quick
 import "Lib/Capture" as Capture
-import "Lib/Copied" as Copied
-import "Lib/Catalog" as Catalog
-import "Lib/Choices" as Choices
-import "Lib/Finder" as Finder
 import "Pages/Activity" as Activity
 import "Pages/Overview" as Pages
 import "Pages/BootLog" as Logs
@@ -49,19 +44,9 @@ state historyIndex = -1
 state apps: List<Launcher.App> = []
 // The drives that were already plugged in, so that each one is mounted and announced once.
 state knownDrives: List<Text> = []
-// The files the query box offers for "recent" and "find ...".
-state foundFiles: List<Text> = []
-// What the query box offers to copy again for "clipboard".
-state copiedItems: List<Text> = []
-// What the query box offers for "bluetooth", "sound", "wifi", "reminders" and "emoji".
-state offered: List<Choices.Choice> = []
 // The night light temperature the user chose, which the compositor forgets when it restarts.
 state nightKelvin = 6500 persisted
-// The daily window of the warm screen colour as "20:00-07:00", or nothing, and whether it was on at the last look.
-state nightSchedule = "" persisted
-state nightInside = false
-// How often a completion was chosen, so that the query box takes the keyboard back.
-state fills = 0
+state nightRestored = false
 state queryAttachments: List<Attach.Attachment> = []
 // The application window the user was last in, which is what the query box attaches.
 state lastFocused = 0
@@ -158,6 +143,11 @@ function SampleStatus()
     parts.Add("restart to finish updating")
   status = parts.Join("   ")
   online = info.Network == "online"
+  if nightRestored
+    try
+      nightKelvin = Auto.GetNight().Get("kelvin", nightKelvin)
+    catch failure
+      Log.Warning("The night light cannot be read: {failure.Message}")
   if setupDone
     try
       WarnAboutRestart(waiting)
@@ -195,7 +185,7 @@ function WarnAboutRestart(reason: Text?)
     restartWarned = true
     Auto.Notify(
       "Restart to finish updating",
-      "Whenever it suits you: {reason}. Type restart in the query box.")
+      "Whenever it suits you: {reason}. Ask the agent to restart.")
 
 function WarnAboutPower(level: Integer?, charging: Condition)
   if level == null
@@ -241,6 +231,10 @@ on Start
     Auto.GrabHotkey(1, "print")
   catch failure
     Log.Warning("The screenshot key is not available: {failure.Message}")
+  try
+    Auto.GrabHotkey(2, "n", ["super"])
+  catch failure
+    Log.Warning("The notifications key is not available: {failure.Message}")
   GrabHardwareKeys()
 
 function RestoreUpdate()
@@ -250,13 +244,14 @@ function RestoreUpdate()
     Log.Warning("The running update cannot be looked up: {failure.Message}")
 
 function WatchUpdate()
-  if !updating
-    return
   try
-    constant outcome = Quick.UpdateOutcome()
-    if outcome == null
+    if Machine.JobState("auto-system-updates") == "running"
+      updating = true
+      return
+    if !updating
       return
     updating = false
+    constant outcome = Machine.UpdateOutcome()
     Auto.Notify(outcome[0], outcome[1], 0, true)
   catch failure
     Log.Warning("The update cannot be followed: {failure.Message}")
@@ -267,35 +262,7 @@ function RestoreNight()
       Auto.SetNight(nightKelvin)
   catch failure
     Log.Warning("The night light cannot be restored: {failure.Message}")
-  ApplyNightSchedule()
-
-function ApplyNightSchedule()
-  if nightSchedule == ""
-    return
-  constant inside = Quick.InNightWindow(
-    nightSchedule,
-    Time.Format(Time.UnixMilliseconds(), pattern: "HH:mm"))
-  if inside == nightInside
-    return
-  nightInside = inside
-  try
-    constant kelvin = if inside then 3400 else 6500
-    Auto.SetNight(kelvin)
-    nightKelvin = kelvin
-  catch failure
-    Log.Warning("The night light schedule cannot be applied: {failure.Message}")
-
-function SetNightSchedule(schedule: Text)
-  nightSchedule = schedule
-  nightInside = false
-  ApplyNightSchedule()
-  queryDraft = ""
-  Auto.CloseQuery()
-  Auto.Notify(
-    if schedule == "" then "The screen colour no longer follows a schedule" else "Warm screen from {schedule.Replace("-", " to ")} every day",
-    null,
-    2500,
-    true)
+  nightRestored = true
 
 function GrabHardwareKeys()
   for key in HardwareKeys()
@@ -320,6 +287,9 @@ function HardwareKeys() -> List<List<Integer>>
 function OnHotkey(id: Integer)
   if id == 1
     SaveScreenshot()
+    return
+  if id == 2
+    ShowNotifications()
     return
   try
     Auto.Notify(HardwareKey(id), null, 1200, true)
@@ -350,10 +320,6 @@ function HardwareKey(id: Integer) -> Text
 
 function Sound(level: Text) -> Text
   if level.StartsWith("Muted") then "Sound {level}" else "Volume {level}"
-
-function ScreenshotLater(seconds: Integer)
-  Time.Sleep(seconds * 1Seconds)
-  SaveScreenshot()
 
 function SaveScreenshot()
   try
@@ -386,8 +352,6 @@ service Events restart 1Seconds
       Refresh()
 
 timer Clock every 1Seconds => Tick()
-
-timer NightLight every 30Seconds => ApplyNightSchedule()
 
 timer Sampler every 2Seconds
   if mode == "overview"
@@ -519,21 +483,9 @@ function RecallNewer()
   else
     queryDraft = queryHistory[historyIndex]
 
-/// What the query box can do for the text itself: a switch to a window that is not open is left to the agent.
-function QuickFor(text: Text) -> List<Quick.Quick>
-  Quick.Suggest(text).Where(item => item.Kind != "switch"
-    || Quick.FindWindows(item.Argument, windows).Length > 0)
-
 function AskAndShow(text: Text)
   Remember(text)
-  constant quick = QuickFor(text).Find(item => !item.Confirm)
-  constant program = Launcher.Exact(apps, text)
-  if quick != null && !(quick.Kind == "tab" && program != null)
-    RunQuick(quick)
-  else if program != null
-    StartProgram(program)
-  else
-    ShowAgent(text, true)
+  ShowAgent(text, true)
 
 function NoteNotification(event: Map)
   if event.Get("urgent", false)
@@ -549,7 +501,7 @@ function OnQuiet(enabled: Condition, missed: Integer)
   if !enabled && missed > 0
     Auto.Notify(
       "{missed} notification{if missed == 1 then "" else "s"} while it was quiet",
-      "Type notifications to read them.",
+      "Press Super+N to read them.",
       8000,
       true)
 
@@ -567,103 +519,6 @@ function ShowNotifications()
     15000,
     true)
 
-function RunQuick(quick: Quick.Quick)
-  if quick.Kind == "notifications"
-    queryDraft = ""
-    Auto.CloseQuery()
-    ShowNotifications()
-    return
-  if quick.Kind == "help"
-    queryDraft = ""
-    tourSeen = false
-    ShowControl()
-    Auto.CloseQuery()
-    return
-  if quick.Kind == "tab"
-    queryDraft = ""
-    ShowTab(quick.Argument.ToInteger(0))
-    ShowControl()
-    Auto.CloseQuery()
-    return
-  if quick.Kind == "scandoc" || quick.Kind == "scantext"
-    queryDraft = ""
-    Auto.CloseQuery()
-    Auto.Notify("Scanning, this takes a moment", null, 2500, true)
-    Task.Start(ScanInBackground, quick.Kind)
-    return
-  if quick.Kind == "zip" || quick.Kind == "unpack"
-    queryDraft = ""
-    Auto.CloseQuery()
-    Auto.Notify("{quick.Label}, this takes a moment", null, 2000, true)
-    Task.Start(RunInBackground, quick)
-    return
-  if quick.Kind == "delayedscreenshot"
-    queryDraft = ""
-    Auto.CloseQuery()
-    Auto.Notify("Screenshot in {quick.Argument} seconds", null, 1200, true)
-    Task.Start(ScreenshotLater, quick.Argument.ToInteger(5))
-    return
-  if quick.Kind == "nightschedule"
-    SetNightSchedule(quick.Argument)
-    return
-  if quick.Kind == "quit"
-    try
-      constant parts = quick.Argument.Split("|", 2)
-      constant said = Quick.Quit(parts[0], parts[1], windows)
-      queryDraft = ""
-      Auto.CloseQuery()
-      Auto.Notify(said, null, 2000, true)
-    catch failure
-      Auto.Notify("{quick.Label} did not work", failure.Message, 0, true)
-    return
-  if quick.Kind == "switch" || quick.Kind == "windows"
-    try
-      queryDraft = ""
-      Auto.CloseQuery()
-      if quick.Kind == "windows"
-        Auto.Notify("Open windows", Quick.Listing(windows), 8000, true)
-      else
-        Auto.Notify(Quick.BringToFront(quick.Argument, windows), null, 1500, true)
-    catch failure
-      Auto.Notify("{quick.Label} did not work", failure.Message, 0, true)
-    return
-  if quick.Kind == "window"
-    try
-      constant said = Quick.Arrange(quick.Argument, lastFocused)
-      queryDraft = ""
-      Auto.CloseQuery()
-      Auto.Notify(said, null, 1500, true)
-    catch failure
-      Auto.Notify("{quick.Label} did not work", failure.Message, 0, true)
-    return
-  try
-    constant said = Quick.Run(quick)
-    Task.Start(SampleStatus)
-    if quick.Kind == "updatenow"
-      updating = true
-    if quick.Kind == "night"
-      nightKelvin = quick.Argument.ToInteger(6500)
-    queryDraft = ""
-    Auto.CloseQuery()
-    if said != ""
-      Auto.Notify(said, null, 2500, true)
-  catch failure
-    Log.Warning("{quick.Label} did not work: {failure.Message}")
-    Auto.Notify("{quick.Label} did not work", failure.Message, 0, true)
-
-function ScanInBackground(kind: Text)
-  try
-    constant said = Quick.Run(Quick.Quick(Label: "Scan", Kind: kind))
-    Auto.Notify(said, null, 4000, true)
-  catch failure
-    Auto.Notify("The scan did not work", failure.Message, 0, true)
-
-function RunInBackground(quick: Quick.Quick)
-  try
-    Auto.Notify(Quick.Run(quick), null, 4000, true)
-  catch failure
-    Auto.Notify("{quick.Label} did not work", failure.Message, 0, true)
-
 function StartProgram(program: Launcher.App)
   try
     Launcher.Start(program)
@@ -672,65 +527,6 @@ function StartProgram(program: Launcher.App)
   catch failure
     Auto.Notify("{program.Name} did not start", failure.Message, 0, true)
 
-function LookForFiles(draft: Text)
-  if !Finder.Wanted(draft)
-    foundFiles = []
-    return
-  Time.Sleep(350Milliseconds)
-  if queryDraft != draft
-    return
-  try
-    constant files = Finder.Look(draft)
-    if queryDraft == draft
-      foundFiles = files
-  catch failure
-    Log.Warning("Files cannot be listed: {failure.Message}")
-
-function Fill(phrase: Text)
-  queryDraft = phrase
-  fills += 1
-  Time.Sleep(250Milliseconds)
-  Auto.PressKey("End")
-
-function LookForCopied(draft: Text)
-  if !Copied.Wanted(draft)
-    copiedItems = []
-    return
-  try
-    copiedItems = Copied.Recent()
-  catch failure
-    Log.Warning("The clipboard cannot be read: {failure.Message}")
-
-function LookForChoices(draft: Text)
-  constant kind = Choices.Wanted(draft)
-  if kind == null
-    offered = []
-    return
-  try
-    constant choices = Choices.Look(kind, draft)
-    if queryDraft == draft
-      offered = choices
-  catch failure
-    Log.Warning("The devices cannot be listed: {failure.Message}")
-
-function Pick(choice: Choices.Choice)
-  try
-    constant said = Choices.Choose(choice)
-    queryDraft = ""
-    Auto.CloseQuery()
-    Auto.Notify(said, null, 2500, true)
-  catch failure
-    Auto.Notify("{choice.Label} did not work", failure.Message, 0, true)
-
-function CopyAgain(item: Text)
-  try
-    Auto.PutClipboard(item)
-    queryDraft = ""
-    Auto.CloseQuery()
-    Auto.Notify("Copied again", "Paste it where you need it", 2500, true)
-  catch failure
-    Auto.Notify("The text could not be copied", failure.Message, 0, true)
-
 function SwitchTo(window: Auto.WindowInfo)
   try
     Auto.Focus(window.Id)
@@ -738,14 +534,6 @@ function SwitchTo(window: Auto.WindowInfo)
     Auto.CloseQuery()
   catch failure
     Auto.Notify("The window could not be shown", failure.Message, 0, true)
-
-function OpenFile(path: Text)
-  try
-    Machine.StartApp("xdg-open", [path])
-    queryDraft = ""
-    Auto.CloseQuery()
-  catch failure
-    Auto.Notify("{Path.FileName(path)} did not open", failure.Message, 0, true)
 
 function LoadPrograms()
   try
@@ -820,14 +608,7 @@ window Query(output: Text) hidden
 
   effect
     constant attached = queryAttachments.Length
-    constant filled = fills
     QueryInput.Focus()
-
-  effect
-    constant draft = queryDraft
-    Task.Start(LookForFiles, draft)
-    Task.Start(LookForCopied, draft)
-    Task.Start(LookForChoices, draft)
 
   Row
     Grow: 1
@@ -841,27 +622,8 @@ window Query(output: Text) hidden
       Grow: 1
       Value <=> queryDraft
       on Submit(value) => AskAndShow(value)
-    for quick in QuickFor(queryDraft)
-      Button quick.Label => RunQuick(quick)
-        Variant: .Primary
-        Tooltip: "Do this without asking the agent"
-    for item in copiedItems key item
-      constant itemName = Copied.Label(item)
-      Button itemName => CopyAgain(item)
-        Variant: .Flat
-        Tooltip: Copied.Preview(item)
-    for choice in offered key choice.Id
-      constant choiceName = choice.Label
-      Button choiceName => Pick(choice)
-        Variant: .Flat
-        Tooltip: choice.Hint
-    for file in foundFiles
-      constant fileName = Finder.Label(file)
-      Button fileName => OpenFile(file)
-        Variant: .Flat
-        Tooltip: file
     for window in Launcher.Running(windows, queryDraft) key window.Id
-      constant windowName = Finder.Label(if window.Title == "" then window.AppId else window.Title)
+      constant windowName = if window.Title == "" then window.AppId else window.Title
       Button "Switch to {windowName}" => SwitchTo(window)
         Variant: .Flat
         Tooltip: "{window.Title} is open"
@@ -869,11 +631,6 @@ window Query(output: Text) hidden
       Button program.Name => StartProgram(program)
         Variant: .Flat
         Tooltip: "Start {program.Name} without asking the agent"
-    if QuickFor(queryDraft).Length == 0
-      for entry in Catalog.Complete(queryDraft) key entry.Phrase
-        Button entry.Phrase => Fill(entry.Phrase)
-          Variant: .Flat
-          Tooltip: entry.Hint
     if queryAttachments.Length > 0
       Button "{queryAttachments.Length} attached  x" => queryAttachments = []
         Variant: .Flat

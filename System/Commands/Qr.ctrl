@@ -1,0 +1,24 @@
+#!/usr/bin/env -S ctrl --runtime auto-tools --daemon
+
+import "../Lib/Command" as Command
+import "../Lib/Actions" as Actions
+
+application
+  Name: "auto-qr"
+  Description: "Makes a QR code and shows it"
+
+/// Makes a QR code of the text, or of the Wi-Fi the computer is connected to, and shows it.
+///
+/// auto-qr <text...>
+/// auto-qr --wifi                       a code that lets a phone join the connected Wi-Fi
+function Main(...arguments: List<Text>) -> ExitCode
+  return Command.Guard("auto-qr", () => Run(arguments))
+
+function Run(arguments: List<Text>) -> ExitCode
+  if arguments.Length == 0
+    return Command.Misused("auto-qr")
+  if arguments.Length == 1 && arguments[0] == "--wifi"
+    Print(Actions.ShowQr(Actions.WifiQr(), true))
+  else
+    Print(Actions.ShowQr(arguments.Join(" "), false))
+  return .Success

@@ -1,0 +1,23 @@
+#!/usr/bin/env -S ctrl --runtime auto-tools --daemon
+
+import "../Lib/Command" as Command
+import "../Lib/Machine" as Machine
+
+application
+  Name: "auto-radio"
+  Description: "Switches Wi-Fi, Bluetooth or all radios on or off"
+
+/// Switches the Wi-Fi or Bluetooth radio, or all of them (airplane mode), on or off.
+///
+/// auto-radio <wifi|bluetooth|airplane> <on|off>
+function Main(...arguments: List<Text>) -> ExitCode
+  return Command.Guard("auto-radio", () => Run(arguments))
+
+function Run(arguments: List<Text>) -> ExitCode
+  if arguments.Length != 2
+    || !["wifi", "bluetooth", "airplane"].Contains(arguments[0])
+    || !["on", "off"].Contains(arguments[1])
+    return Command.Misused("auto-radio")
+  Machine.Radio(arguments[0], arguments[1] == "on")
+  Print("{arguments[0]} {arguments[1]}")
+  return .Success
