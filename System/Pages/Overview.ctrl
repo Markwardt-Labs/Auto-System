@@ -18,6 +18,7 @@ record ProcessRow
 /// processor: the processor load from 0 to 1
 /// memory: the memory use text
 /// onFocus: called with a window identifier when its tile is clicked
+/// onClose: called with a window identifier when the Close button of its tile is clicked
 /// onControl: called when the Control button is clicked
 component OverviewPage(
   output: Text,
@@ -31,6 +32,7 @@ component OverviewPage(
   processor: Text,
   memory: Text,
   onFocus: Function(Integer),
+  onClose: Function(Integer),
   onControl: Function())
   Row
     Grow: 1
@@ -128,10 +130,18 @@ component OverviewPage(
                   Height: 170
                   Fit: .Contain
 
-                Text window.Title
-                  MaximumLines: 1
-                  Ellipsis: true
-                  FontWeight: .Bold
+                Row
+                  Gap: 6
+                  Align: .Center
+
+                  Text window.Title
+                    Grow: 1
+                    Basis: 0
+                    MaximumLines: 1
+                    Ellipsis: true
+                    FontWeight: .Bold
+                  Button "Close" => onClose(window.Id)
+                    Variant: .Flat
                 Text window.AppId
                   Color: Theme.TextMuted
                   FontSize: 11

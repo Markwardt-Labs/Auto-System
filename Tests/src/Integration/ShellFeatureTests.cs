@@ -109,6 +109,30 @@ public sealed class ShellFeatureTests
     }
 
     [CompositorFact]
+    public async Task TheCloseButtonOfAnOverviewTileClosesThatWindow()
+    {
+        await using CompositorHarness harness = new();
+        string shell = Prepare(harness);
+        await harness.Start("1280x720", shell: shell);
+        await harness.WaitForWindow(window => window.Role == WindowRole.Control, 30);
+        System.Diagnostics.Process client = harness.StartClient("--app-id", "test.a", "--title", "Window A", "--color", "3366cc");
+        WindowInfo opened = await harness.WaitForWindow(window => window.AppId == "test.a", 30);
+        await harness.Client.SetMode(DesktopMode.Overview);
+
+        DateTime deadline = DateTime.UtcNow.AddSeconds(40);
+        while ((await harness.Client.ListWindows()).Any(window => window.Id == opened.Id))
+        {
+            Assert.True(DateTime.UtcNow < deadline, $"The window was not closed. Log:\n{harness.Log}");
+            await harness.Client.InjectMotion(591, 314);
+            await Task.Delay(500);
+            await harness.Client.InjectButton();
+            await Task.Delay(1500);
+        }
+
+        client.Kill();
+    }
+
+    [CompositorFact]
     public async Task APluggedInDriveIsMountedWithoutAskingAnyone()
     {
         await using CompositorHarness harness = new();

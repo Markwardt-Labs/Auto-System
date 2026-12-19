@@ -349,9 +349,12 @@ service Events restart 1Seconds
 timer Clock every 1Seconds => Tick()
 
 timer Sampler every 2Seconds
+  try
+    Refresh()
+  catch failure
+    Log.Warning("The windows could not be read: {failure.Message}")
   if mode == "overview"
     SampleSystem()
-    RefreshThumbnails()
 
 timer StatusSampler every 15Seconds => SampleStatus()
 
@@ -437,6 +440,7 @@ window Overview(output: Text) hidden
     processor,
     memory,
     Auto.Focus,
+    Auto.Close,
     ShowControl)
 
 function ShowControl()
