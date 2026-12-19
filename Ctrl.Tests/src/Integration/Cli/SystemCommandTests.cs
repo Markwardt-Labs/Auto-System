@@ -46,11 +46,12 @@ public sealed class SystemCommandTests : IAsyncLifetime
         Tool("sudo", "echo \"sudo $*\" >> \"$CALLS\"\ncase \"$*\" in\n  *brightnessctl*info*) echo intel_backlight,backlight,500,50%,1000 ;;\nesac");
         Tool("xdg-open", "echo \"xdg-open $*\" >> \"$CALLS\"");
         Tool("id", "exit 1");
-        Tool("wpctl", "echo \"wpctl $*\" >> \"$CALLS\"\necho \"Volume: 0.40\"");
+        Tool("wpctl", "echo \"wpctl $*\" >> \"$CALLS\"\ncase \"$*\" in\n  status) printf 'Audio\\n \\342\\224\\234\\342\\224\\200 Sinks:\\n  *   52. Speakers   [vol: 0.40]\\n      53. HDMI Output   [vol: 1.00]\\n' ;;\n  *) echo \"Volume: 0.40\" ;;\nesac");
         Tool("nmcli", "echo \"nmcli $*\" >> \"$CALLS\"\ncase \"$*\" in\n  *general*) echo connected:full ;;\n  *list*) echo '*:Home:80:WPA2'; echo ':Cafe:40:' ;;\nesac");
         Tool("lpstat", "echo 'printer Office is idle.  enabled since today'\necho 'system default destination: Office'");
         Tool("lp", "echo \"lp $*\" >> \"$CALLS\"\necho 'request id is Office-7 (1 file(s))'");
         Tool("cancel", "echo \"cancel $*\" >> \"$CALLS\"");
+        Tool("bluetoothctl", "echo \"bluetoothctl $*\" >> \"$CALLS\"\ncase \"$*\" in\n  devices) echo 'Device AA:BB:CC:DD:EE:FF Headphones'; echo 'Device 11:22:33:44:55:66 Mouse' ;;\n  'devices Paired') echo 'Device AA:BB:CC:DD:EE:FF Headphones' ;;\n  'devices Connected') ;;\nesac");
         Tool("playerctl", "echo \"playerctl $*\" >> \"$CALLS\"\ncase \"$*\" in\n  status) echo Paused ;;\n  metadata*) echo 'Playing|Daft Punk|Around the World' ;;\nesac");
         compositor = new FakeCompositorSocket(folder.Combine("auto-system.sock"));
         compositor.Handler = Reply;
@@ -132,7 +133,7 @@ public sealed class SystemCommandTests : IAsyncLifetime
     [Fact]
     public async Task EveryCommandHasTheSameFirstLineAndExplainsItself()
     {
-        Assert.Equal(36, commands.Length);
+        Assert.Equal(38, commands.Length);
         foreach (string command in commands)
         {
             Assert.Equal(firstLine, File.ReadLines(command).First());
@@ -191,6 +192,8 @@ public sealed class SystemCommandTests : IAsyncLifetime
 
         string state = await Succeed("ctrl", "--runtime", "auto-tools", "--daemon", script);
 
+        Assert.Contains("Now: ", state, StringComparison.Ordinal);
+        Assert.Contains("network Home 80%", state, StringComparison.Ordinal);
         Assert.Contains("Installed applications", state, StringComparison.Ordinal);
         Assert.Contains("Monitors:\n- A 1920x1080 at 0,0, scale 1", state, StringComparison.Ordinal);
         Assert.Contains("Open windows:\n- id 3: app \"Title\" on A, 800x600 at 1,2, focused", state, StringComparison.Ordinal);
@@ -257,6 +260,19 @@ public sealed class SystemCommandTests : IAsyncLifetime
         Assert.Equal(1, (await Run("auto-media", "rewind")).Exit);
         Assert.Equal("Microphone is on\n", await Succeed("auto-mic", "unmute"));
         Assert.Contains("wpctl set-mute @DEFAULT_AUDIO_SOURCE@ 0", Called());
+    }
+
+    [Fact]
+    public async Task BluetoothDevicesAreListedAndPairedAndSoundOutputsChosen()
+    {
+        Assert.Equal("AA:BB:CC:DD:EE:FF\tHeadphones\tpaired yes\tconnected no\n11:22:33:44:55:66\tMouse\tpaired no\tconnected no\n", await Succeed("auto-bluetooth"));
+        Assert.Equal("pair 11:22:33:44:55:66 done\n", await Succeed("auto-bluetooth", "pair", "11:22:33:44:55:66"));
+        Assert.Contains("bluetoothctl trust 11:22:33:44:55:66", Called());
+        Assert.Equal(1, (await Run("auto-bluetooth", "pair", "mouse")).Exit);
+        Assert.Equal("52\tSpeakers\tdefault\n53\tHDMI Output\t\n", await Succeed("auto-audio"));
+        Assert.Equal("Playing through HDMI Output\n", await Succeed("auto-audio", "output", "hdmi"));
+        Assert.Contains("wpctl set-default 53", Called());
+        Assert.Equal(1, (await Run("auto-audio", "output", "nothing")).Exit);
     }
 
     [Fact]

@@ -1115,6 +1115,84 @@ function SaveKeyboard(layout: Text, variant: Text, options: Text)
   if !result.Success
     throw "The layout could not be saved for the next start: {result.ErrorOutput.Trim()}"
 
+/// The devices in the text of `bluetoothctl devices`, as address and name.
+function ParseDevices(output: Text) -> List<List<Text>>
+  output
+    .Lines()
+    .Select(line => RegularExpression.Find(r"^Device\s+([0-9A-Fa-f:]{17})\s+(.+)$", line.Trim()))
+    .Where(found => found != null)
+    .Select(found => [found.Groups[0].ToUpperCase(), found.Groups[1]])
+
+/// The Bluetooth devices the computer knows, as address, name, and paired and connected as yes or no.
+function BluetoothDevices() -> List<List<Text>>
+  constant known = RunApp("bluetoothctl", ["devices"])
+  if !known.Success
+    throw "Bluetooth is not available: {known.ErrorOutput.Trim()}"
+  constant paired = ParseDevices(RunApp("bluetoothctl", ["devices", "Paired"]).Output).Select(
+    device => device[0])
+  constant connected = ParseDevices(RunApp("bluetoothctl", ["devices", "Connected"]).Output).Select(
+    device => device[0])
+  ParseDevices(known.Output).Select(
+    device => [
+      device[0],
+      device[1],
+      if paired.Contains(device[0]) then "yes" else "no",
+      if connected.Contains(device[0]) then "yes" else "no"])
+
+/// Looks for new Bluetooth devices for a number of seconds, then lists what is known.
+function BluetoothScan(seconds: Integer) -> List<List<Text>>
+  RunApp("bluetoothctl", ["--timeout", "{seconds}", "scan", "on"])
+  BluetoothDevices()
+
+/// Does one thing to a Bluetooth device (pair, which also trusts and connects it, or connect, disconnect or remove) and says what happened.
+function BluetoothDo(action: Text, address: Text) -> Text
+  if !["pair", "connect", "disconnect", "remove"].Contains(action)
+    throw "The Bluetooth action must be pair, connect, disconnect or remove."
+  if !RegularExpression.Test(r"^[0-9A-Fa-f:]{17}$", address)
+    throw "{address} is not a Bluetooth address such as AA:BB:CC:DD:EE:FF."
+  constant steps = if action == "pair" then ["pair", "trust", "connect"] else [action]
+  for step in steps
+    constant result = RunApp("bluetoothctl", [step, address])
+    if !result.Success
+      throw "Bluetooth could not {step} {address}: {result.Output.Trim().Lines().Last() ?? result.ErrorOutput.Trim()}"
+  "{action} {address} done"
+
+/// The sound outputs in the text of `wpctl status`, as id, name and whether it is the default (yes or no).
+function ParseSinks(status: Text) -> List<List<Text>>
+  constant found: List<List<Text>> = []
+  let inside = false
+  for line in status.Lines()
+    constant plain = RegularExpression.Replace(r"^[\s│├└─]+", line, "")
+    if plain.EndsWith(":") && !plain.Contains(".")
+      inside = plain == "Sinks:"
+      continue
+    if !inside
+      continue
+    constant sink = RegularExpression.Find(r"^(\*)?\s*(\d+)\.\s+(.+?)(?:\s+\[vol:.*)?$", plain)
+    if sink != null
+      found.Add([sink.Groups[1], sink.Groups[2], if sink.Groups[0] != null then "yes" else "no"])
+  found
+
+/// The sound outputs, as id, name and whether it is the default (yes or no).
+function SoundOutputs() -> List<List<Text>>
+  constant status = RunApp("wpctl", ["status"])
+  if !status.Success
+    throw "The sound system is not available."
+  ParseSinks(status.Output)
+
+/// Makes the sound output with this id or whose name contains the text the default, and returns its name.
+function SetSoundOutput(wanted: Text) -> Text
+  constant outputs = SoundOutputs()
+  constant lowered = wanted.Trim().ToLowerCase()
+  constant chosen = outputs.Find(output => output[0] == lowered)
+    ?? outputs.Find(output => output[1].ToLowerCase().Contains(lowered))
+  if chosen == null || lowered == ""
+    throw "No sound output matches {wanted}."
+  constant result = RunApp("wpctl", ["set-default", chosen[0]])
+  if !result.Success
+    throw "The sound output could not be changed: {result.ErrorOutput.Trim()}"
+  chosen[1]
+
 /// Turns the Wi-Fi or Bluetooth radio, or all of them (airplane), on or off.
 function Radio(device: Text, enabled: Condition)
   constant setting = if enabled then "on" else "off"
@@ -1723,3 +1801,32 @@ test KeepsAPointerSettingInTheConfiguration
   AssertEqual(
     ["sh", "natural_scroll", "true"],
     Automation.CallsTo(Process.Run).Last().First().Skip(5))
+
+test ReadsBluetoothDevicesAndSoundOutputs
+  AssertEqual(
+    [["AA:BB:CC:DD:EE:FF", "Headphones"], ["11:22:33:44:55:66", "Mouse K1"]],
+    ParseDevices("Device aa:bb:cc:dd:ee:ff Headphones\nnoise\nDevice 11:22:33:44:55:66 Mouse K1\n"))
+  constant status = "Audio\n ├─ Devices:\n │      47. Built-in Audio                      [alsa]\n │\n ├─ Sinks:\n │  *   52. Built-in Audio Analog Stereo        [vol: 0.40]\n │      53. HDMI / DisplayPort                  [vol: 1.00]\n │\n ├─ Sources:\n │  *   54. Microphone                          [vol: 1.00]\n"
+  AssertEqual(
+    [["52", "Built-in Audio Analog Stereo", "yes"], ["53", "HDMI / DisplayPort", "no"]],
+    ParseSinks(status))
+  Automation.Stub(RunApp, (program, arguments) => Finished(status))
+  AssertEqual("HDMI / DisplayPort", SetSoundOutput("hdmi"))
+  AssertEqual(["wpctl", ["set-default", "53"]], Automation.CallsTo(RunApp).Last())
+  let said = ""
+  try
+    SetSoundOutput("bluetooth")
+  catch failure
+    said = failure.Message
+  AssertEqual("No sound output matches bluetooth.", said)
+
+test ChangesABluetoothDeviceOnlyByItsAddress
+  Automation.Stub(RunApp, (program, arguments) => Finished("ok"))
+  AssertEqual("pair AA:BB:CC:DD:EE:FF done", BluetoothDo("pair", "AA:BB:CC:DD:EE:FF"))
+  AssertEqual(["bluetoothctl", ["connect", "AA:BB:CC:DD:EE:FF"]], Automation.CallsTo(RunApp).Last())
+  let said = ""
+  try
+    BluetoothDo("pair", "headphones")
+  catch failure
+    said = failure.Message
+  AssertEqual("headphones is not a Bluetooth address such as AA:BB:CC:DD:EE:FF.", said)

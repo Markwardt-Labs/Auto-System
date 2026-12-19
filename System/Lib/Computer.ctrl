@@ -1,6 +1,7 @@
 /// What the computer looks like right now. The agent is told with each message, so that a quick request needs no looking around.
 
 import "Auto" as Auto
+import "Machine" as Machine
 
 /// One menu entry as "Name (command): what it is", or null for an entry that is not a program the user starts.
 function Application(lines: List<Text>) -> Text?
@@ -43,10 +44,37 @@ function Note(name: Text) -> Text
 function Section(title: Text, lines: List<Text>) -> Text
   if lines.Length == 0 then "{title}: none" else "{title}:\n- {lines.Join("\n- ")}"
 
-/// The installed programs, the monitors, the open windows and the user's rules and preferences. A part that cannot be read is left out.
+/// The network, sound and battery as one line, so that a question about them needs no command.
+function StatusLine(info: Machine.SystemStatus) -> Text
+  constant parts = [
+    if info.NetworkName != "" then "network {info.NetworkName} {info.WifiSignal}%" else "network {info.Network}"]
+  if info.VolumePercent != null
+    parts.Add("volume {info.VolumePercent}%{if info.IsMuted then " (muted)" else ""}")
+  if info.BatteryPercent != null
+    parts.Add("battery {info.BatteryPercent}%{if info.IsCharging then " (charging)" else ""}")
+  parts.Join(", ")
+
+/// The local date and time, the network, sound and battery, and the modes that are on (quiet, staying awake). A part that cannot be read is left out.
+function Now() -> Text
+  constant parts = [Time.Format(Time.UnixMilliseconds(), pattern: "dddd d MMMM yyyy HH:mm")]
+  try
+    parts.Add(StatusLine(Machine.Status()))
+  catch failure
+    Log.Warning("The agent is not told the status: {failure.Message}")
+  try
+    if Auto.GetQuiet().Get("enabled", false)
+      parts.Add("do not disturb is on")
+    if Auto.GetAwake().Get("enabled", false)
+      parts.Add("the screen is kept awake")
+  catch failure
+    Log.Warning("The agent is not told the modes: {failure.Message}")
+  "Now: {parts.Join("; ")}"
+
+/// The time and status, the installed programs, the monitors, the open windows and the user's rules and preferences. A part that cannot be read is left out.
 function CurrentState() -> Text
   constant parts = [
     "This describes the computer right now. The shell added it; the user did not write it."]
+  parts.Add(Now())
   try
     parts.Add(Section("Installed applications", Applications("/usr/share/applications")))
   catch failure
@@ -70,3 +98,23 @@ function CurrentState() -> Text
   catch failure
     Log.Warning("The agent is not told the user's rules: {failure.Message}")
   parts.Join("\n\n")
+
+test DescribesTheStatusInOneLine
+  constant info = Machine.SystemStatus(
+    Network: "online",
+    NetworkName: "Home",
+    WifiSignal: 80,
+    VolumePercent: 40,
+    IsMuted: true,
+    BatteryPercent: 90,
+    IsCharging: false)
+  AssertEqual("network Home 80%, volume 40% (muted), battery 90%", StatusLine(info))
+  constant wired = Machine.SystemStatus(
+    Network: "online",
+    NetworkName: "",
+    WifiSignal: 0,
+    VolumePercent: null,
+    IsMuted: false,
+    BatteryPercent: null,
+    IsCharging: false)
+  AssertEqual("network online", StatusLine(wired))

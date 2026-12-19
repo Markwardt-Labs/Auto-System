@@ -1,0 +1,35 @@
+#!/usr/bin/env -S ctrl --runtime auto-tools --daemon
+
+import "../Lib/Command" as Command
+import "../Lib/Machine" as Machine
+
+application
+  Name: "auto-bluetooth"
+  Description: "Lists, finds, pairs and connects Bluetooth devices"
+
+/// Lists, finds, pairs and connects Bluetooth devices such as headphones, speakers, keyboards and mice. (auto-radio switches the radio on or off.)
+///
+/// auto-bluetooth [list]                what the computer knows: address, name, paired, connected
+/// auto-bluetooth scan [seconds]        looks for new devices (8 seconds by default), then lists them
+/// auto-bluetooth pair <address>        pairs, trusts and connects a device that is in pairing mode
+/// auto-bluetooth connect|disconnect|remove <address>
+function Main(...arguments: List<Text>) -> ExitCode
+  return Command.Guard("auto-bluetooth", () => Run(arguments))
+
+function Run(arguments: List<Text>) -> ExitCode
+  constant action = if arguments.Length == 0 then "list" else arguments[0]
+  if action == "list" && arguments.Length <= 1
+    Show(Machine.BluetoothDevices())
+    return .Success
+  if action == "scan" && arguments.Length <= 2
+    constant seconds = if arguments.Length == 2 then Command.WholeNumber(arguments[1]) else 8
+    Show(Machine.BluetoothScan(Math.Clamp(seconds, 1, 60)))
+    return .Success
+  if arguments.Length == 2 && ["pair", "connect", "disconnect", "remove"].Contains(action)
+    Print(Machine.BluetoothDo(action, arguments[1]))
+    return .Success
+  return Command.Misused("auto-bluetooth")
+
+function Show(devices: List<List<Text>>)
+  for device in devices
+    Print("{device[0]}\t{device[1]}\tpaired {device[2]}\tconnected {device[3]}")

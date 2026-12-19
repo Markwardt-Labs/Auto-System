@@ -66,6 +66,8 @@ auto-windows switch firefox               # find, quit, kill, snap <id> left, mo
 auto-power suspend in 30                  # or at 23:00; cancel; profile power-saver
 auto-quiet 3600                           # do not disturb for an hour; presentation on
 auto-radio bluetooth off
+auto-bluetooth scan                       # then pair <address>, connect, disconnect, remove
+auto-audio output hdmi                    # which sound output plays; auto-audio lists them
 auto-network check                        # reconnect, password, hotspot [on|off]
 auto-scan text                            # document, screen-text, screen-qr
 auto-clipboard history
