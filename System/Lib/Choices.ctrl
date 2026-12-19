@@ -457,13 +457,14 @@ test OffersAndSetsTheResolutionOfTheMainMonitor
       Width: 3840,
       Height: 2160,
       Scale: 1.0,
+      Rotation: 0,
       IsPrimary: true,
       Refresh: 30,
       Modes: modes,
       Wallpaper: "",
       Wallpapers: [],
       WallpaperInterval: 0)])
-  Automation.Stub(Auto.SetMonitor, (output, mode, scale, x, y) => null)
+  Automation.Stub(Auto.SetMonitor, (output, mode, scale, x, y, rotation) => null)
   constant choices = Look("resolution")
   AssertEqual(["3840x2160", "1920x1080", "1280x720"], choices.Select(choice => choice.Label))
   AssertEqual("Resolution 1280x720", Choose(choices.Last()))

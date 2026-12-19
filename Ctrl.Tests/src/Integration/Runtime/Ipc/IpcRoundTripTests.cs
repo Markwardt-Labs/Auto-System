@@ -241,7 +241,13 @@ public sealed class IpcRoundTripTests
         await using IpcHarness harness = await IpcHarness.Start(credentials: credentials.Object);
         RawConnection raw = await harness.Raw();
 
-        await raw.Send("""{"jsonrpc":"2.0","id":1,"method":"hello","params":{"protocol":1}}""" + "\n");
+        try
+        {
+            await raw.Send("""{"jsonrpc":"2.0","id":1,"method":"hello","params":{"protocol":1}}""" + "\n");
+        }
+        catch (IOException)
+        {
+        }
 
         Assert.True(await raw.IsClosed());
     }

@@ -23,6 +23,7 @@ record Monitor
   Width: Integer
   Height: Integer
   Scale: Number
+  Rotation: Integer
   IsPrimary: Condition
   Refresh: Integer
   Modes: List<Text>
@@ -69,6 +70,7 @@ function ToMonitor(item: Map) -> Monitor
     Width: item.Get("width", 0),
     Height: item.Get("height", 0),
     Scale: item.Get("scale", 1.0),
+    Rotation: item.Get("rotation", 0),
     IsPrimary: item.Get("primary", false),
     Refresh: item.Get("refresh", 0),
     Modes: item.Get("modes", []),
@@ -116,14 +118,17 @@ function Resize(window: Integer, width: Integer, height: Integer)
 function SetPrimary(output: Text)
   Compositor.Call("set_primary", Map(output: output))
 
-/// Changes the resolution, the scale or the position of a monitor, whichever is given.
+/// Changes the resolution, the scale, the position or the rotation (0, 90, 180 or 270 degrees, the picture turned counter-clockwise) of a monitor, whichever is given.
 function SetMonitor(
   output: Text,
   mode: Text? = null,
   scale: Number? = null,
   x: Integer? = null,
-  y: Integer? = null)
+  y: Integer? = null,
+  rotation: Integer? = null)
   constant request: Map = Map(output: output)
+  if rotation != null
+    request["rotation"] = rotation
   if mode != null
     request["mode"] = mode
   if scale != null

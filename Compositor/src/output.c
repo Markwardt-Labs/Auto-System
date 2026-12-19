@@ -74,6 +74,33 @@ static struct wlr_output_mode *find_mode(struct wlr_output *output, int width, i
 	return best;
 }
 
+/* The output transform that turns the picture by a number of degrees. */
+static enum wl_output_transform transform_of(int rotation) {
+	switch (rotation) {
+	case 90:
+		return WL_OUTPUT_TRANSFORM_90;
+	case 180:
+		return WL_OUTPUT_TRANSFORM_180;
+	case 270:
+		return WL_OUTPUT_TRANSFORM_270;
+	default:
+		return WL_OUTPUT_TRANSFORM_NORMAL;
+	}
+}
+
+static int rotation_of(enum wl_output_transform transform) {
+	switch (transform) {
+	case WL_OUTPUT_TRANSFORM_90:
+		return 90;
+	case WL_OUTPUT_TRANSFORM_180:
+		return 180;
+	case WL_OUTPUT_TRANSFORM_270:
+		return 270;
+	default:
+		return 0;
+	}
+}
+
 static void server_new_output(struct wl_listener *listener, void *data) {
 	struct server *s = wl_container_of(listener, s, new_output);
 	struct wlr_output *wlr_output = data;
@@ -100,6 +127,9 @@ static void server_new_output(struct wl_listener *listener, void *data) {
 	}
 	if (conf->has_scale) {
 		wlr_output_state_set_scale(&state, conf->scale);
+	}
+	if (conf->has_rotation) {
+		wlr_output_state_set_transform(&state, transform_of(conf->rotation));
 	}
 	if (s->night_kelvin > 0 && s->night_kelvin < NIGHT_NEUTRAL) {
 		night_apply(s, wlr_output, &state);
@@ -191,12 +221,15 @@ void outputs_state_save(struct server *s) {
 		if (c->has_scale) {
 			fprintf(f, "output.%s.scale = %g\n", c->name, c->scale);
 		}
+		if (c->has_rotation) {
+			fprintf(f, "output.%s.rotation = %d\n", c->name, c->rotation);
+		}
 	}
 	fclose(f);
 }
 
 const char *output_configure(struct server *s, struct output *o, int width, int height, int refresh_mhz,
-		double scale, bool has_pos, int x, int y) {
+		double scale, int rotation, bool has_pos, int x, int y) {
 	struct wlr_output *wo = o->wlr_output;
 	struct output_conf *conf = config_output(&s->cfg, wo->name);
 	struct wlr_output_state state;
@@ -217,6 +250,9 @@ const char *output_configure(struct server *s, struct output *o, int width, int 
 	if (scale > 0) {
 		wlr_output_state_set_scale(&state, (float)scale);
 	}
+	if (rotation >= 0) {
+		wlr_output_state_set_transform(&state, transform_of(rotation));
+	}
 	if (!wlr_output_commit_state(wo, &state)) {
 		wlr_output_state_finish(&state);
 		return "the monitor refused the change";
@@ -232,6 +268,10 @@ const char *output_configure(struct server *s, struct output *o, int width, int 
 		conf->scale = (float)scale;
 		conf->has_scale = true;
 		wlr_xcursor_manager_load(s->cursor_mgr, wo->scale);
+	}
+	if (rotation >= 0) {
+		conf->rotation = rotation;
+		conf->has_rotation = true;
 	}
 	if (has_pos) {
 		wlr_output_layout_add(s->output_layout, wo, x, y);
@@ -333,6 +373,7 @@ json_object *outputs_to_json(struct server *s) {
 		json_object_object_add(j, "width", json_object_new_int(box.width));
 		json_object_object_add(j, "height", json_object_new_int(box.height));
 		json_object_object_add(j, "scale", json_object_new_double(o->wlr_output->scale));
+		json_object_object_add(j, "rotation", json_object_new_int(rotation_of(o->wlr_output->transform)));
 		json_object_object_add(j, "primary", json_object_new_boolean(o == primary));
 		json_object_object_add(j, "refresh", json_object_new_int(o->wlr_output->refresh));
 		json_object_object_add(j, "enabled", json_object_new_boolean(o->wlr_output->enabled));

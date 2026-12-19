@@ -172,6 +172,8 @@ public sealed class SystemCommandTests : IAsyncLifetime
         await Succeed("auto-monitors", "resolution", "A", "1280x720@60");
         Assert.Equal("set_output", Sent()["cmd"]!.GetValue<string>());
         Assert.Equal("1280x720@60", Sent()["mode"]!.GetValue<string>());
+        await Succeed("auto-monitors", "rotate", "A", "90");
+        Assert.Equal(90, Sent()["rotation"]!.GetValue<int>());
         await Succeed("auto-monitors", "arrange", "B", "left-of", "A");
         Assert.Equal(-1920, Sent()["x"]!.GetValue<int>());
         Assert.Equal("auto-monitors: There is no monitor C.\n", (await Run("auto-monitors", "modes", "C")).Error);

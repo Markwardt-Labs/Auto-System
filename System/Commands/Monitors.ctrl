@@ -13,6 +13,7 @@ application
 /// auto-monitors modes <output>                      resolutions and refresh rates (* is the current one)
 /// auto-monitors resolution <output> <WxH[@Hz]>      e.g. 1920x1080@60
 /// auto-monitors scale <output> <factor>             e.g. 1.5
+/// auto-monitors rotate <output> <0|90|180|270>      degrees the picture is turned counter-clockwise
 /// auto-monitors position <output> <x> <y>
 /// auto-monitors arrange <output> <left-of|right-of|above|below> <other>
 /// auto-monitors primary <output>
@@ -25,7 +26,7 @@ function Run(arguments: List<Text>) -> ExitCode
   constant count = rest.Length
   if action == "list" && count == 0
     for monitor in Auto.Monitors()
-      Print("{monitor.Name}\t{monitor.Width}x{monitor.Height}+{monitor.X}+{monitor.Y}\t{if monitor.IsPrimary then "primary" else ""}\t{monitor.Wallpaper}")
+      Print("{monitor.Name}\t{monitor.Width}x{monitor.Height}+{monitor.X}+{monitor.Y}\t{Flags(monitor)}\t{monitor.Wallpaper}")
     return .Success
   if action == "primary" && count == 1
     Auto.SetPrimary(rest[0])
@@ -41,12 +42,23 @@ function Run(arguments: List<Text>) -> ExitCode
       throw "{rest[1]} is not a number."
     Auto.SetMonitor(rest[0], scale: factor)
     return .Success
+  if action == "rotate" && count == 2
+    Auto.SetMonitor(rest[0], rotation: Command.WholeNumber(rest[1]))
+    return .Success
   if action == "position" && count == 3
     Auto.SetMonitor(rest[0], x: Command.WholeNumber(rest[1]), y: Command.WholeNumber(rest[2]))
     return .Success
   if action == "arrange" && count == 3
     return Arrange(rest[0], rest[1], rest[2])
   return Command.Misused("auto-monitors")
+
+function Flags(monitor: Auto.Monitor) -> Text
+  constant flags: List<Text> = []
+  if monitor.IsPrimary
+    flags.Add("primary")
+  if monitor.Rotation != 0
+    flags.Add("rotated {monitor.Rotation}")
+  flags.Join(", ")
 
 function Modes(name: Text) -> ExitCode
   constant monitor = Auto.FindMonitor(name)

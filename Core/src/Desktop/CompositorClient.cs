@@ -82,13 +82,14 @@ public interface ICompositorClient : IAsyncDisposable
     /// <param name="cancellation">Cancels the request.</param>
     Task SetPrimary(string output, CancellationToken cancellation = default);
 
-    /// <summary>Changes a monitor's resolution, scale or position at once and remembers the change for the next start.</summary>
+    /// <summary>Changes a monitor's resolution, scale, position or rotation at once and remembers the change for the next start.</summary>
     /// <param name="output">The output name.</param>
     /// <param name="mode">The mode as 1920x1080 or 1920x1080@60, or null to keep it.</param>
     /// <param name="scale">The scale factor, or null to keep it.</param>
     /// <param name="position">The position in the layout, or null to keep it.</param>
+    /// <param name="rotation">The degrees the picture is turned counter-clockwise (0, 90, 180 or 270), or null to keep it.</param>
     /// <param name="cancellation">Cancels the request.</param>
-    Task SetOutput(string output, string? mode = null, double? scale = null, (int X, int Y)? position = null, CancellationToken cancellation = default);
+    Task SetOutput(string output, string? mode = null, double? scale = null, (int X, int Y)? position = null, int? rotation = null, CancellationToken cancellation = default);
 
     /// <summary>Opens the agent query box on the monitor that has the focus.</summary>
     /// <param name="cancellation">Cancels the request.</param>
@@ -318,7 +319,7 @@ public sealed class CompositorClient : ICompositorClient
         => await Send("set_primary", new JsonObject { ["output"] = output }, cancellation);
 
     /// <inheritdoc />
-    public async Task SetOutput(string output, string? mode = null, double? scale = null, (int X, int Y)? position = null, CancellationToken cancellation = default)
+    public async Task SetOutput(string output, string? mode = null, double? scale = null, (int X, int Y)? position = null, int? rotation = null, CancellationToken cancellation = default)
     {
         JsonObject arguments = new() { ["output"] = output };
         if (mode is not null)
@@ -335,6 +336,11 @@ public sealed class CompositorClient : ICompositorClient
         {
             arguments["x"] = x;
             arguments["y"] = y;
+        }
+
+        if (rotation is not null)
+        {
+            arguments["rotation"] = rotation;
         }
 
         await Send("set_output", arguments, cancellation);

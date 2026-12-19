@@ -600,10 +600,14 @@ static json_object *handle_command(struct server *s, struct ipc_client *client, 
 		}
 		get_double(req, "scale", &scale);
 		bool has_pos = get_double(req, "x", &x) && get_double(req, "y", &y);
-		if (width <= 0 && scale <= 0 && !has_pos) {
+		double degrees = -1;
+		if (get_double(req, "rotation", &degrees) && degrees != 0 && degrees != 90 && degrees != 180 && degrees != 270) {
+			return err("the rotation must be 0, 90, 180 or 270");
+		}
+		if (width <= 0 && scale <= 0 && !has_pos && degrees < 0) {
 			return err("nothing to change");
 		}
-		const char *failure = output_configure(s, o, width, height, (int)(refresh * 1000), scale, has_pos, (int)x, (int)y);
+		const char *failure = output_configure(s, o, width, height, (int)(refresh * 1000), scale, (int)degrees, has_pos, (int)x, (int)y);
 		return failure ? err(failure) : ok();
 	}
 	if (!strcmp(cmd, "pointer")) {

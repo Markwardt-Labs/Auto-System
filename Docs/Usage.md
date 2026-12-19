@@ -54,6 +54,7 @@ auto-monitors
 auto-monitors modes HDMI-1                # resolutions and refresh rates, * marks the current one
 auto-monitors resolution HDMI-1 1920x1080@60  # applied at once and kept after a restart
 auto-monitors scale HDMI-1 1.5
+auto-monitors rotate HDMI-1 90             # the picture turned counter-clockwise: 0, 90, 180 or 270
 auto-monitors arrange HDMI-2 right-of HDMI-1
 auto-wallpaper add HDMI-1 ~/photo.jpg
 auto-screenshot /tmp/look.png HDMI-1

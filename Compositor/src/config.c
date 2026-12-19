@@ -108,6 +108,12 @@ static void apply_output_key(struct config *c, const char *key, const char *valu
 		if (o->wallpaper_count < 16) {
 			snprintf(o->wallpapers[o->wallpaper_count++], sizeof(o->wallpapers[0]), "%s", value);
 		}
+	} else if (!strcmp(prop, "rotation")) {
+		int degrees = atoi(value);
+		if (degrees == 0 || degrees == 90 || degrees == 180 || degrees == 270) {
+			o->rotation = degrees;
+			o->has_rotation = true;
+		}
 	} else if (!strcmp(prop, "scale")) {
 		o->scale = (float)atof(value);
 		o->has_scale = o->scale > 0.0f;

@@ -7,7 +7,9 @@ function Parse(text: Text) -> Map?
     r"(?i)^(?:(?:flip|toss)\s+(?:a\s+)?coin|coin\s+(?:flip|toss)|heads or tails)\??$",
     cleaned)
     return Map(kind: "coin")
-  constant notation = RegularExpression.Find(r"(?i)^(?:roll\s+)?(\d{1,2})?\s*d(\d{1,3})$", cleaned)
+  constant notation = RegularExpression.Find(
+    r"(?i)^(?:roll\s+(?:an?\s+)?)?(\d{1,2})?\s*d(\d{1,3})$",
+    cleaned)
   if notation != null
     constant count = (notation.Groups[0] ?? "1").ToInteger(1)
     constant sides = notation.Groups[1].ToInteger(6)
@@ -82,6 +84,7 @@ test RecognizesWhatToFlipRollAndPick
   AssertEqual("Roll 3d6", Describe("roll 3 dice"))
   AssertEqual("Roll 2d20", Describe("roll 2d20"))
   AssertEqual("Roll 1d20", Describe("d20"))
+  AssertEqual("Roll 1d20", Describe("roll a d20"))
   AssertEqual("Pick a random number from 1 to 100", Describe("random number"))
   AssertEqual("Pick a random number from 5 to 10", Describe("random number between 10 and 5"))
   AssertEqual("Pick one: pizza, tacos, sushi", Describe("pick between pizza, tacos or sushi"))

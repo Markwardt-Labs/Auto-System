@@ -12,6 +12,7 @@ public sealed record OutputInfo
             Width = json["width"]?.GetValue<int>() ?? 0,
             Height = json["height"]?.GetValue<int>() ?? 0,
             Scale = json["scale"]?.GetValue<double>() ?? 1.0,
+            Rotation = json["rotation"]?.GetValue<int>() ?? 0,
             Primary = json["primary"]?.GetValue<bool>() ?? false,
             Refresh = json["refresh"]?.GetValue<int>() ?? 0,
             Enabled = json["enabled"]?.GetValue<bool>() ?? true,
@@ -38,6 +39,9 @@ public sealed record OutputInfo
 
     /// <summary>Gets the scale factor.</summary>
     public double Scale { get; init; } = 1.0;
+
+    /// <summary>Gets the degrees the picture is turned counter-clockwise: 0, 90, 180 or 270.</summary>
+    public int Rotation { get; init; }
 
     /// <summary>Gets a value indicating whether this is the primary output, which hosts the control screen.</summary>
     public bool Primary { get; init; }

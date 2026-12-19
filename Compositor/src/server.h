@@ -84,6 +84,9 @@ struct output_conf {
 	bool has_pos;
 	float scale;
 	bool has_scale;
+	/* Degrees the picture is turned counter-clockwise: 0, 90, 180 or 270. */
+	int rotation;
+	bool has_rotation;
 	char wallpapers[16][512];
 	int wallpaper_count;
 	int wallpaper_index;
@@ -472,7 +475,7 @@ void outputs_arrange(struct server *s);
 void outputs_state_load(struct server *s);
 void outputs_state_save(struct server *s);
 const char *output_configure(struct server *s, struct output *o, int width, int height, int refresh_mhz,
-		double scale, bool has_pos, int x, int y);
+		double scale, int rotation, bool has_pos, int x, int y);
 const struct wlr_drm_format *render_format(struct server *s);
 bool output_screenshot(struct server *s, struct output *o, const char *path, const struct wlr_box *crop);
 json_object *outputs_to_json(struct server *s);

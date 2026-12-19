@@ -694,6 +694,31 @@ public sealed class CompositorTests
     }
 
     [CompositorFact]
+    public async Task AMonitorCanBeRotatedAndTheRotationIsRemembered()
+    {
+        (CompositorHarness harness, _) = await StartWithShellWindows("1280x720");
+        await using (harness)
+        {
+            await harness.Client.SetOutput("HEADLESS-1", rotation: 90);
+            await Task.Delay(500);
+            OutputInfo turned = (await harness.Client.ListOutputs()).Single();
+            Assert.Equal(90, turned.Rotation);
+            Assert.Equal((720, 1280), (turned.Width, turned.Height));
+
+            string saved = File.ReadAllText(Path.Combine(harness.RunDirectory, "data", "outputs.conf"));
+            Assert.Contains("output.HEADLESS-1.rotation = 90", saved, StringComparison.Ordinal);
+
+            CompositorException failure = await Assert.ThrowsAsync<CompositorException>(() => harness.Client.SetOutput("HEADLESS-1", rotation: 45));
+            Assert.Contains("rotation must be", failure.Message, StringComparison.Ordinal);
+
+            await harness.Client.SetOutput("HEADLESS-1", rotation: 0);
+            await Task.Delay(500);
+            OutputInfo upright = (await harness.Client.ListOutputs()).Single();
+            Assert.Equal((0, 1280, 720), (upright.Rotation, upright.Width, upright.Height));
+        }
+    }
+
+    [CompositorFact]
     public async Task AMonitorsResolutionAndPositionChangeAtOnceAndAreRemembered()
     {
         (CompositorHarness harness, _) = await StartWithShellWindows("1280x720,800x600");
