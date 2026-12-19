@@ -58,8 +58,12 @@ public sealed class SystemCommandTests : IAsyncLifetime
         Tool("flatpak", "echo \"flatpak $*\" >> \"$CALLS\"\ncase \"$1\" in\n  search) printf 'com.spotify.Client\\tSpotify\\tMusic\\n' ;;\n  list) printf 'com.spotify.Client\\tSpotify\\n' ;;\nesac");
         Tool("dpkg-query", "case \"$*\" in\n  *vlc) printf 'install ok installed' ;;\n  *) exit 1 ;;\nesac");
         Tool("timedatectl", "case \"$1\" in\n  show) echo Europe/Paris ;;\n  list-timezones) printf 'Asia/Tokyo\\nEurope/Paris\\n' ;;\nesac");
+        Tool("fswebcam", "echo \"fswebcam $*\" >> \"$CALLS\"\nfor last; do :; done\ntouch \"$last\"");
+        Tool("pw-record", "echo \"pw-record $*\" >> \"$CALLS\"\ntouch \"$CALLS.rec\" \"$1\"\nsleep 30");
+        Tool("pgrep", "case \"$*\" in\n  *pw-record*) [ -f \"$CALLS.rec\" ] ;;\n  *) exit 1 ;;\nesac");
+        Tool("pkill", "echo \"pkill $*\" >> \"$CALLS\"\nrm -f \"$CALLS.rec\"");
         Tool("xdg-mime", "echo \"xdg-mime $*\" >> \"$CALLS\"\ncase \"$1\" in\n  query) echo testviewer.desktop ;;\nesac");
-        foreach (string name in new[] { "find", "grep", "xargs", "stat", "head", "sh" })
+        foreach (string name in new[] { "find", "grep", "xargs", "stat", "head", "sh", "ls", "mkdir", "dirname", "touch", "rm", "sleep" })
         {
             File.CreateSymbolicLink(Path.Combine(Bin, name), "/usr/bin/" + name);
         }
@@ -352,6 +356,22 @@ public sealed class SystemCommandTests : IAsyncLifetime
         Assert.Equal("Asia/Tokyo\n", await Succeed("auto-timezone", "tokyo"));
         Assert.Contains("sudo -n timedatectl set-timezone Asia/Tokyo", Called());
         Assert.Equal(1, (await Run("auto-timezone", "atlantis")).Exit);
+    }
+
+    [Fact]
+    public async Task ThePhotoAndTheVoiceRecordingAreSavedInTheFoldersOfTheUser()
+    {
+        string photo = (await Succeed("auto-capture", "photo")).Trim();
+        Assert.StartsWith("Pictures/Photo ", photo, StringComparison.Ordinal);
+        Assert.True(File.Exists(folder.Combine("home", photo)));
+        Assert.Contains("fswebcam -q --no-banner -r 1280x720 -S 10", Called());
+
+        string voice = (await Succeed("auto-capture", "audio")).Trim();
+        Assert.StartsWith("Music/Voice ", voice, StringComparison.Ordinal);
+        Assert.Equal(1, (await Run("auto-capture", "audio")).Exit);
+        Assert.Equal(voice, (await Succeed("auto-capture", "stop")).Trim());
+        Assert.Contains("pkill -INT -x pw-record", Called());
+        Assert.Equal(1, (await Run("auto-capture", "stop")).Exit);
     }
 
     [Fact]

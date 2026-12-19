@@ -109,6 +109,67 @@ function StopRecording() -> Text
   constant file = latest.Output.Trim()
   if file == "" then "Videos" else "Videos/{Path.FileName(file)}"
 
+/// Takes a picture with the camera, saves it in Pictures and returns its path relative to the home folder.
+function TakePhoto() -> Text
+  constant name = "Photo {Stamp()}.jpg"
+  constant target = Path.Combine(Home(), "Pictures", name)
+  constant result = Machine.RunApp(
+    "sh",
+    [
+      "-c",
+      "mkdir -p \"$(dirname \"$1\")\" && fswebcam -q --no-banner -r 1280x720 -S 10 \"$1\"",
+      "sh",
+      target])
+  if !result.Success
+    constant reason = (
+      if result.ErrorOutput.Trim() == "" then result.Output else result.ErrorOutput)
+      .Trim()
+      .Lines()
+      .Last()
+    throw "The camera could not take a picture: {reason ?? "no camera was found"}"
+  "Pictures/{name}"
+
+/// Whether the microphone is being recorded.
+function IsRecordingAudio() -> Condition
+  Machine.RunApp("pgrep", ["-x", "pw-record"]).Success
+
+/// Starts recording the microphone to a file in Music and returns its path relative to the home folder.
+function StartAudio() -> Text
+  if IsRecordingAudio()
+    throw "The microphone is already being recorded."
+  constant name = "Voice {Stamp()}.wav"
+  constant target = Path.Combine(Home(), "Music", name)
+  Machine.StartApp(
+    "sh",
+    ["-c", "mkdir -p \"$(dirname \"$1\")\" && exec pw-record \"$1\"", "sh", target])
+  Time.Sleep(900Milliseconds)
+  if !IsRecordingAudio()
+    throw "The microphone could not be recorded."
+  "Music/{name}"
+
+/// Ends the microphone recording and returns its path relative to the home folder.
+function StopAudio() -> Text
+  if !IsRecordingAudio()
+    throw "The microphone is not being recorded."
+  Machine.RunApp("pkill", ["-INT", "-x", "pw-record"])
+  for attempt in 0..15
+    if !IsRecordingAudio()
+      break
+    Time.Sleep(300Milliseconds)
+  constant latest = Machine.RunApp(
+    "sh",
+    ["-c", "ls -t \"$HOME\"/Music/Voice*.wav 2>/dev/null | head -n 1"])
+  constant file = latest.Output.Trim()
+  if file == "" then "Music" else "Music/{Path.FileName(file)}"
+
+/// Ends whichever recording runs, the screen or the microphone, and returns the path of the file.
+function StopAny() -> Text
+  if IsRecording()
+    return StopRecording()
+  if IsRecordingAudio()
+    return StopAudio()
+  throw "Nothing is being recorded."
+
 test PicksTheFolderOfTheAppsUser
   Automation.Stub(Machine.AppsUser, () => "apps")
   AssertEqual("/home/apps", Home())
@@ -144,3 +205,48 @@ test RefusesToStopWhenNothingRecords
   catch problem
     failure = problem.Message
   AssertEqual("The screen is not being recorded.", failure)
+
+function Failed(error: Text) -> ProcessResult
+  ProcessResult(
+    Success: false,
+    ExitCode: 1,
+    Output: "",
+    ErrorOutput: error,
+    Signal: null,
+    Duration: 0Milliseconds)
+
+test TakesAPictureWithTheCameraOrSaysWhyNot
+  Automation.Stub(Machine.AppsUser, () => null)
+  Automation.Stub(Machine.RunApp, (program, arguments) => Machine.Finished(""))
+  Assert(TakePhoto().StartsWith("Pictures/Photo "), "The picture goes to Pictures")
+  Assert(Automation.CallsTo(Machine.RunApp).Last().Last().Last().EndsWith(".jpg"), "A picture file")
+  Automation.Stub(
+    Machine.RunApp,
+    (program, arguments) => Failed("Error opening device\nNo such file: /dev/video0\n"))
+  let said = ""
+  try
+    TakePhoto()
+  catch failure
+    said = failure.Message
+  AssertEqual("The camera could not take a picture: No such file: /dev/video0", said)
+
+test StopsWhicheverRecordingRunsAndNothingElse
+  Automation.Stub(Machine.RunApp, (program, arguments) => Failed(""))
+  let said = ""
+  try
+    StopAny()
+  catch failure
+    said = failure.Message
+  AssertEqual("Nothing is being recorded.", said)
+  Automation.Stub(
+    Machine.RunApp,
+    (program, arguments) => Machine.Finished("/home/a/Music/Voice 1.wav\n"))
+  Automation.Stub(Time.Sleep, duration => null)
+  Automation.Stub(IsRecording, () => false)
+  Automation.Stub(
+    IsRecordingAudio,
+    () => Automation.CallsTo(Machine.RunApp).Where(call => call.First() == "pkill").Length == 0)
+  AssertEqual("Music/Voice 1.wav", StopAny())
+  AssertEqual(
+    ["pkill", ["-INT", "-x", "pw-record"]],
+    Automation.CallsTo(Machine.RunApp).Find(call => call.First() == "pkill"))

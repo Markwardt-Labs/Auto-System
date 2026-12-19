@@ -58,7 +58,7 @@ auto-monitors rotate HDMI-1 90             # the picture turned counter-clockwis
 auto-monitors arrange HDMI-2 right-of HDMI-1
 auto-wallpaper add HDMI-1 ~/photo.jpg
 auto-screenshot /tmp/look.png HDMI-1
-auto-capture screenshot 5                 # into Pictures after five seconds; also area, window <id>, record, stop
+auto-capture screenshot 5                 # into Pictures after five seconds; also area, window <id>, record, photo (camera), audio (microphone), stop
 auto-media next                           # play-pause, play, pause, next, previous, stop, now
 auto-info battery                         # memory, cpu, slow, temperature, storage, weather [place], time [place] ...
 auto-files find tax 2025                 # by name; contains <text>, recent [days]; newest first

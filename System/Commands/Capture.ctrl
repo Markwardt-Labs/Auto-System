@@ -6,7 +6,7 @@ import "../Lib/Auto" as Auto
 
 application
   Name: "auto-capture"
-  Description: "Takes screenshots and records the screen to the folders of the user"
+  Description: "Takes screenshots and camera pictures and records the screen or the microphone to the folders of the user"
 
 /// Saves pictures and videos of the screen in the Pictures and Videos of the user and prints the path. (auto-screenshot saves one monitor to a file you name.)
 ///
@@ -14,7 +14,9 @@ application
 /// auto-capture area                    the user marks an area of the screen
 /// auto-capture window <id>             one window, as auto-windows lists it
 /// auto-capture record                  starts recording the screen
-/// auto-capture stop                    ends the recording and prints the file
+/// auto-capture photo                   a picture from the camera, into Pictures
+/// auto-capture audio                   starts recording the microphone into Music
+/// auto-capture stop                    ends the screen or microphone recording and prints the file
 function Main(...arguments: List<Text>) -> ExitCode
   return Command.Guard("auto-capture", () => Run(arguments))
 
@@ -32,8 +34,12 @@ function Run(arguments: List<Text>) -> ExitCode
     Print(Capture.Save(Map(window: Command.WholeNumber(arguments[1]))))
   else if action == "record" && arguments.Length == 1
     Print(Capture.StartRecording())
+  else if action == "photo" && arguments.Length == 1
+    Print(Capture.TakePhoto())
+  else if action == "audio" && arguments.Length == 1
+    Print(Capture.StartAudio())
   else if action == "stop" && arguments.Length == 1
-    Print(Capture.StopRecording())
+    Print(Capture.StopAny())
   else
     return Command.Misused("auto-capture")
   return .Success
