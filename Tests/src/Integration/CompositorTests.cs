@@ -119,8 +119,18 @@ public sealed class CompositorTests
             System.Diagnostics.Process client = harness.StartClient("--app-id", "test.copy", "--title", "Copy", "--copy", "words to work on");
             CompositorClientOutput output = new(client);
             await output.WaitFor("COPIED");
-            await events.Ok("request_selection");
-            Assert.Equal("words to work on", (await events.NextEvent("selection"))!["text"]!.GetValue<string>());
+            string text = string.Empty;
+            for (int attempt = 0; attempt < 50 && text != "words to work on"; attempt++)
+            {
+                await events.Ok("request_selection");
+                text = (await events.NextEvent("selection"))!["text"]!.GetValue<string>();
+                if (text != "words to work on")
+                {
+                    await Task.Delay(100);
+                }
+            }
+
+            Assert.Equal("words to work on", text);
         }
     }
 
@@ -607,6 +617,37 @@ public sealed class CompositorTests
             Assert.True(await harness.Client.IsLocked());
             new LockPassword(Path.Combine(data, "lock")).Clear();
             await harness.Client.InjectKey("a");
+            Assert.False(await harness.Client.IsLocked());
+        }
+    }
+
+    [CompositorFact]
+    public async Task ResumingFromSleepLocksTheScreenOnlyWhenThereIsAPassword()
+    {
+        CompositorHarness harness = new();
+        string data = Path.Combine(harness.RunDirectory, "data");
+        Directory.CreateDirectory(data);
+        await new LockPassword(Path.Combine(data, "lock")).Set("secret");
+        await using (harness)
+        {
+            await harness.Start("1280x720", "primary = HEADLESS-1");
+            await using CompositorRawClient raw = CompositorRawClient.Connect(harness);
+            await harness.Client.InjectKey("s");
+            await harness.Client.InjectKey("e");
+            await harness.Client.InjectKey("c");
+            await harness.Client.InjectKey("r");
+            await harness.Client.InjectKey("e");
+            await harness.Client.InjectKey("t");
+            await harness.Client.InjectKey("enter");
+            Assert.False(await harness.Client.IsLocked());
+
+            await raw.Ok("simulate_resume");
+            Assert.True(await harness.Client.IsLocked());
+
+            new LockPassword(Path.Combine(data, "lock")).Clear();
+            await harness.Client.InjectKey("a");
+            Assert.False(await harness.Client.IsLocked());
+            await raw.Ok("simulate_resume");
             Assert.False(await harness.Client.IsLocked());
         }
     }

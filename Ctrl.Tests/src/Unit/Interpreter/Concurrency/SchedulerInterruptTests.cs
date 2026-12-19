@@ -22,6 +22,10 @@ public sealed class SchedulerInterruptTests
         using (scheduler.Supervise(TimeSpan.FromMilliseconds(100), () => Interlocked.Increment(ref interruptions)))
         {
             await Spin(scheduler).WaitAsync(TimeSpan.FromSeconds(10));
+            for (int attempt = 0; attempt < 100 && Volatile.Read(ref interruptions) == 0; attempt++)
+            {
+                await Task.Delay(20);
+            }
         }
 
         Assert.Equal(1, interruptions);

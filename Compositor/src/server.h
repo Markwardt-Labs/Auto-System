@@ -344,6 +344,9 @@ struct server {
 	struct wl_event_source *quiet_timer;
 
 	struct wl_event_source *idle_timer;
+	struct wl_event_source *resume_timer;
+	/* How long the machine had been suspended in total at the last look, to notice a resume. */
+	int64_t suspended_ms;
 	struct wlr_idle_inhibit_manager_v1 *idle_inhibit;
 	struct wl_listener new_idle_inhibitor;
 	int idle_inhibitors;
@@ -445,6 +448,7 @@ void idle_init(struct server *s);
 void idle_activity(struct server *s);
 /* Turns the monitors off now (and locks when a password is set), as the idle timeout does. */
 void idle_blank(struct server *s);
+void idle_resumed(struct server *s);
 /* Keeps the monitors on whatever the idle time, for the seconds given or until switched off. */
 void idle_set_awake(struct server *s, bool enabled, int seconds);
 void idle_set_timeout(struct server *s, int seconds);

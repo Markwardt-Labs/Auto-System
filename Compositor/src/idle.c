@@ -1,4 +1,5 @@
 #include <stdlib.h>
+#include <time.h>
 
 #include <wlr/types/wlr_idle_inhibit_v1.h>
 #include <wlr/types/wlr_output.h>
@@ -105,7 +106,36 @@ void idle_set_timeout(struct server *s, int seconds) {
 	arm(s);
 }
 
+/* CLOCK_BOOTTIME keeps counting while the machine sleeps and CLOCK_MONOTONIC does not, so their difference is the time spent suspended. */
+static int64_t suspended_total_ms(void) {
+	struct timespec boot, mono;
+	clock_gettime(CLOCK_BOOTTIME, &boot);
+	clock_gettime(CLOCK_MONOTONIC, &mono);
+	return ((int64_t)boot.tv_sec - mono.tv_sec) * 1000 + (boot.tv_nsec - mono.tv_nsec) / 1000000;
+}
+
+void idle_resumed(struct server *s) {
+	if (!s->locked && lock_password_set()) {
+		lock_begin(s);
+	}
+	idle_activity(s);
+}
+
+static int resume_tick(void *data) {
+	struct server *s = data;
+	int64_t total = suspended_total_ms();
+	if (total - s->suspended_ms > 2000) {
+		idle_resumed(s);
+	}
+	s->suspended_ms = total;
+	wl_event_source_timer_update(s->resume_timer, 500);
+	return 0;
+}
+
 void idle_init(struct server *s) {
+	s->suspended_ms = suspended_total_ms();
+	s->resume_timer = wl_event_loop_add_timer(s->loop, resume_tick, s);
+	wl_event_source_timer_update(s->resume_timer, 500);
 	s->awake_timer = wl_event_loop_add_timer(s->loop, awake_expired, s);
 	s->idle_timer = wl_event_loop_add_timer(s->loop, idle_fired, s);
 	s->idle_inhibit = wlr_idle_inhibit_v1_create(s->display);

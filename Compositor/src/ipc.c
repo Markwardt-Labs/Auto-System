@@ -298,6 +298,10 @@ static json_object *handle_command(struct server *s, struct ipc_client *client, 
 		json_object_object_add(reply, "seconds", json_object_new_int(s->cfg.idle_timeout_s));
 		return reply;
 	}
+	if (!strcmp(cmd, "simulate_resume")) {
+		idle_resumed(s);
+		return ok();
+	}
 	if (!strcmp(cmd, "blank_screens")) {
 		idle_blank(s);
 		return ok();
