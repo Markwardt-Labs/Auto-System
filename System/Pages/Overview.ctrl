@@ -199,12 +199,12 @@ component OverviewPage(
         if isPrimary
           Button "Control" => onControl()
             Variant: .Primary
-          Button(if showPrograms then "Windows" else "Programs") => TogglePrograms()
-            Variant: .Flat
-          Button(if showClipboard then "Windows" else "Clipboard") => ToggleClipboard()
-            Variant: .Flat
-          Button(if showNotifications then "Windows" else "Notifications") => ToggleNotifications()
-            Variant: .Flat
+          Button "Programs" => TogglePrograms()
+            Variant: if showPrograms then .Default else .Flat
+          Button "Clipboard" => ToggleClipboard()
+            Variant: if showClipboard then .Default else .Flat
+          Button "Notifications" => ToggleNotifications()
+            Variant: if showNotifications then .Default else .Flat
 
         Column
           Grow: 1

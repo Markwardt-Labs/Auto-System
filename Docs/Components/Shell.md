@@ -16,6 +16,8 @@ Commands. The image links `Commands/Volume.ctrl` as `/usr/bin/auto-volume`, and 
 
 Connection. The shell reads `Compositor.Events()` in a restarting service: any event reloads the windows, monitors and mode, a mode change to the overview also refreshes thumbnails. The same reload runs every two seconds as well, so a window or a mode change that happened before the event stream was connected is not missed. Overview and query windows are opened and closed as monitors come and go. The shell may start before the compositor socket exists, because the link retries until it does.
 
+The Programs, Clipboard and Notifications buttons of the primary overview keep their labels and place; the one whose view is showing is outlined, and clicking it again brings the window tiles back, so only one of the views shows at a time.
+
 Programs. The Programs button of the primary overview swaps the tiles for a search box and a button per installed program (`Lib/Launcher.Filter` over the same list as the query box); a click, or Enter in the box for the first match, starts it as the apps user; below the programs the last eight files that changed in the week (`Lib/Locate.Recent`) open with `xdg-open` on a click and shows the app mode.
 
 Clipboard. The Clipboard button of the primary overview swaps the tiles for the clipboard history of the compositor (`Auto.Clipboard`), each item with a Copy again button (`Auto.PutClipboard`) and a Clear button.
