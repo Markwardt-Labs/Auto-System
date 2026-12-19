@@ -85,6 +85,30 @@ public sealed class ShellFeatureTests
     }
 
     [CompositorFact]
+    public async Task TheVolumeKeysOfALaptopChangeTheSpeakerVolume()
+    {
+        await using CompositorHarness harness = new();
+        string shell = Prepare(harness);
+        Tool(harness, "wpctl", "echo \"wpctl $*\" >> /run/autosys/calls\ncase \"$1\" in\n  get-volume) echo 'Volume: 0.40' ;;\nesac");
+        await harness.Start("1280x720", shell: shell);
+        await harness.WaitForWindow(window => window.Role == WindowRole.Control, 30);
+        string calls = Path.Combine(harness.RunDirectory, "calls");
+
+        DateTime deadline = DateTime.UtcNow.AddSeconds(30);
+        while (!(File.Exists(calls) && File.ReadAllText(calls).Contains("set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 5%+", StringComparison.Ordinal)))
+        {
+            Assert.True(DateTime.UtcNow < deadline, $"The volume was not raised. Log:\n{harness.Log}");
+            await harness.Client.InjectKey("115");
+            await Task.Delay(1500);
+        }
+
+        await harness.Client.InjectKey("114");
+        await Until(harness, () => File.ReadAllText(calls).Contains("set-volume @DEFAULT_AUDIO_SINK@ 5%-", StringComparison.Ordinal), "the volume to be lowered");
+        await harness.Client.InjectKey("113");
+        await Until(harness, () => File.ReadAllText(calls).Contains("set-mute @DEFAULT_AUDIO_SINK@ toggle", StringComparison.Ordinal), "the sound to be muted");
+    }
+
+    [CompositorFact]
     public async Task APluggedInDriveIsMountedWithoutAskingAnyone()
     {
         await using CompositorHarness harness = new();
