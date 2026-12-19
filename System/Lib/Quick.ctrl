@@ -801,6 +801,14 @@ function Suggest(text: Text) -> List<Quick>
     r"^(?:read\s+(?:it\s+|the clipboard\s+|what i copied\s+)?(?:aloud|out loud|to me)|read (?:the )?clipboard)$",
     lowered)
     return [Quick(Label: "Read the copied text aloud", Kind: "readclipboard")]
+  if RegularExpression.Test(
+    r"^(?:what(?:'s| is) (?:playing|this song|that song|this track)(?: right now)?|what song is (?:this|playing)|now playing|current (?:song|track)|which song is this)\??$",
+    lowered)
+    return [Quick(Label: "What is playing", Kind: "nowplaying")]
+  if RegularExpression.Test(
+    r"^(?:unzip|extract|unpack|decompress)\s+(?:my\s+|the\s+)?(?:last|latest|newest|most recent)\s+download$",
+    lowered)
+    return [Quick(Label: "Unpack the latest download", Kind: "unpack")]
   constant media = RegularExpression.Find(
     r"^(?:(play|resume|unpause)(?: the)?(?: music| song| video| player)?|(pause)(?: the)?(?: music| song| video| player)?|(play pause|play/pause|toggle (?:the )?(?:music|player))|(stop (?:the )?(?:music|player|song))|(next (?:song|track|video)|skip(?: this)?(?: song| track)?)|(previous (?:song|track|video)|last (?:song|track)|go back a (?:song|track)))$",
     lowered)
@@ -1016,6 +1024,8 @@ function Run(quick: Quick) -> Text
     "readclipboard" => ReadClipboard()
     "copiedtext" => ChangeCopied(quick.Argument)
     "media" => Machine.Media(quick.Argument)
+    "nowplaying" => Machine.NowPlaying()
+    "unpack" => UnpackNewest()
     "stopspeaking" => if Machine.StopSpeaking() then "Stopped" else "Nothing was being read"
     "presentation" => Presentation(quick.Argument)
     "speedtest" => "Download speed {Machine.SpeedTest()} Mbit/s"
@@ -1098,6 +1108,15 @@ function OpenNewest(kind: Text) -> Text
     throw "There is nothing in {folder} yet."
   Machine.StartApp("xdg-open", [path])
   "Opening {Path.FileName(path)}"
+
+/// Unpacks the newest file of the downloads folder when it is an archive, and opens the folder it was unpacked into.
+function UnpackNewest() -> Text
+  constant path = Machine.Newest(Path.Combine(Capture.Home(), "Downloads"))
+  if path == null
+    throw "There is nothing in Downloads yet."
+  constant folder = Machine.Extract(path)
+  Machine.StartApp("xdg-open", [folder])
+  "Unpacked into {Path.FileName(folder)}"
 
 /// Opens Notes.md of the apps user, where `note:` adds lines.
 function OpenNotes() -> Text
@@ -2037,6 +2056,23 @@ test SpeaksAndPresents
   AssertEqual("Presentation mode is over", Presentation("off"))
   Automation.Stub(Machine.SpeedTest, () => 87.5)
   AssertEqual("Download speed 87.5 Mbit/s", Run(Quick(Label: "x", Kind: "speedtest")))
+
+test SaysWhatIsPlayingAndUnpacksTheLatestDownload
+  AssertEqual("nowplaying", Suggest("what's playing").First().Kind)
+  AssertEqual("nowplaying", Suggest("What song is this?").First().Kind)
+  AssertEqual("nowplaying", Suggest("now playing").First().Kind)
+  AssertEqual("unpack", Suggest("unzip my latest download").First().Kind)
+  AssertEqual("unpack", Suggest("extract the last download").First().Kind)
+  AssertEqual([], Suggest("unzip the report"))
+  Automation.Stub(Machine.NowPlaying, () => "Playing: A - B")
+  AssertEqual("Playing: A - B", Run(Quick(Label: "x", Kind: "nowplaying")))
+  Automation.Stub(Capture.Home, () => "/home/apps")
+  Automation.Stub(Machine.Newest, folder => "{folder}/a.zip")
+  Automation.Stub(Machine.Extract, path => "/home/apps/Downloads/a")
+  Automation.Stub(Machine.StartApp, (program, arguments) => null)
+  AssertEqual("Unpacked into a", Run(Quick(Label: "x", Kind: "unpack")))
+  AssertEqual(["/home/apps/Downloads/a.zip"], Automation.CallsTo(Machine.Extract).Last())
+  AssertEqual(["xdg-open", ["/home/apps/Downloads/a"]], Automation.CallsTo(Machine.StartApp).Last())
 
 test ControlsTheMediaPlayer
   AssertEqual("play", Suggest("play").First().Argument)

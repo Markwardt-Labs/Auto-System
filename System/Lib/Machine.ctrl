@@ -182,6 +182,49 @@ function Media(action: Text) -> Text
   constant status = RunApp("playerctl", ["status"])
   if status.Output.Trim() == "Playing" then "Playing" else "Paused"
 
+/// What the player that is running is playing, such as "Playing: Artist - Title", from the metadata of its MPRIS interface.
+function NowPlaying() -> Text
+  constant result = RunApp(
+    "playerctl",
+    ["metadata", "--format", r"{{status}}|{{artist}}|{{title}}"])
+  if !result.Success || result.Output.Trim() == ""
+    throw "No player is running."
+  constant parts = result.Output.Trim().Split("|", 3)
+  if parts.Length < 3 || parts[2] == ""
+    return "Nothing is playing"
+  constant song = if parts[1] == "" then parts[2] else "{parts[1]} - {parts[2]}"
+  "{parts[0]}: {song}"
+
+/// Unpacks a zip or tar archive into a new folder beside it that is named like the archive, and returns the folder.
+function Extract(path: Text) -> Text
+  constant name = Path.FileName(path)
+  constant stem = RegularExpression.Replace(
+    r"(?i)\.(?:zip|tar(?:\.(?:gz|xz|bz2|zst))?|tgz|tbz2|txz)$",
+    name,
+    "")
+  if stem == name
+    throw "{name} is not a zip or tar archive."
+  constant result = RunApp(
+    "sh",
+    [
+      "-c",
+      r"""
+      dest="$2"; n=1
+      while [ -e "$dest" ]; do n=$((n+1)); dest="$2 $n"; done
+      mkdir -p "$dest" || exit 1
+      case "$(printf %s "$1" | tr A-Z a-z)" in
+        *.zip) unzip -q "$1" -d "$dest" ;;
+        *) tar -xf "$1" -C "$dest" ;;
+      esac || { rm -rf "$dest"; exit 1; }
+      printf %s "$dest"
+      """,
+      "sh",
+      path,
+      Path.Combine(Path.Directory(path), stem)])
+  if !result.Success
+    throw "{name} could not be unpacked: {result.ErrorOutput.Trim()}"
+  result.Output.Trim()
+
 /// Sets the time zone of the computer to the zone of a place, such as "tokyo", and returns the zone.
 function SetTimeZone(place: Text) -> Text
   constant zone = ZoneOf(place)
@@ -1418,6 +1461,37 @@ test ScansAPageOnTheFirstScannerFound
   AssertEqual(
     ["scanimage", ["--format=png", "--resolution", "200", "--output-file", "/tmp/s.png"]],
     Automation.CallsTo(RunApp).Last())
+
+test SaysWhatIsPlaying
+  Automation.Stub(RunApp, (program, arguments) => Finished("Playing|Daft Punk|Around the World\n"))
+  AssertEqual("Playing: Daft Punk - Around the World", NowPlaying())
+  AssertEqual(
+    ["playerctl", ["metadata", "--format", r"{{status}}|{{artist}}|{{title}}"]],
+    Automation.CallsTo(RunApp).Last())
+  Automation.Stub(RunApp, (program, arguments) => Finished("Paused||Some Video\n"))
+  AssertEqual("Paused: Some Video", NowPlaying())
+  Automation.Stub(RunApp, (program, arguments) => Finished("Stopped||\n"))
+  AssertEqual("Nothing is playing", NowPlaying())
+  Automation.Stub(RunApp, (program, arguments) => Finished(""))
+  let said = ""
+  try
+    NowPlaying()
+  catch failure
+    said = failure.Message
+  AssertEqual("No player is running.", said)
+
+test UnpacksArchivesBesideThemselves
+  Automation.Stub(RunApp, (program, arguments) => Finished("{arguments.Last()}\n"))
+  AssertEqual("/home/apps/Downloads/photos", Extract("/home/apps/Downloads/photos.ZIP"))
+  AssertEqual("/home/apps/Downloads/photos", Automation.CallsTo(RunApp).Last().Last().Last())
+  AssertEqual("/home/apps/Downloads/src", Extract("/home/apps/Downloads/src.tar.gz"))
+  AssertEqual("/home/apps/Downloads/src", Automation.CallsTo(RunApp).Last().Last().Last())
+  let said = ""
+  try
+    Extract("/home/apps/Downloads/report.pdf")
+  catch failure
+    said = failure.Message
+  AssertEqual("report.pdf is not a zip or tar archive.", said)
 
 test ControlsThePlayerThatIsRunning
   Automation.Stub(RunApp, (program, arguments) => Finished("Playing\n"))

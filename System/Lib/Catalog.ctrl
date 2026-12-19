@@ -143,6 +143,8 @@ function Entries() -> List<Entry>
     Entry(Phrase: "force quit firefox", Hint: "kill a frozen program"),
     Entry(Phrase: "time in tokyo", Hint: "the time elsewhere"),
     Entry(Phrase: "date", Hint: "today's date"),
+    Entry(Phrase: "what's playing", Hint: "the song or video that is playing now"),
+    Entry(Phrase: "unzip my latest download", Hint: "unpack the newest download into a folder"),
     Entry(Phrase: "pause", Hint: "pause the music or video that is playing"),
     Entry(Phrase: "next song", Hint: "skip to the next track"),
     Entry(Phrase: "terminal", Hint: "open the command line"),
