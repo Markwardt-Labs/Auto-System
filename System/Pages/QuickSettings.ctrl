@@ -91,6 +91,18 @@ component QuickSettings(onDone: Function())
 
     Row
       Gap: 6
+      Button "Wi-Fi" => Try(() => Machine.ToggleRadio("wifi"))
+        Grow: 1
+        Basis: 0
+      Button "Bluetooth" => Try(() => Machine.ToggleRadio("bluetooth"))
+        Grow: 1
+        Basis: 0
+      Button "Mic" => Try(() => Machine.Microphone("toggle"))
+        Grow: 1
+        Basis: 0
+
+    Row
+      Gap: 6
       Button(if confirming == "reboot" then "Sure?" else "Restart") => Try(() => Power("reboot"))
         Grow: 1
         Basis: 0

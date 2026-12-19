@@ -1276,6 +1276,23 @@ function Radio(device: Text, enabled: Condition)
     if !result.Success
       throw if result.ErrorOutput.Trim() == "" then "The {device} radio could not be changed." else result.ErrorOutput.Trim()
 
+/// Whether the Wi-Fi or Bluetooth radio is switched on. A computer without that radio counts as off.
+function RadioIsOn(device: Text) -> Condition
+  if device == "wifi"
+    constant wifi = Process.Run(["nmcli", "radio", "wifi"])
+    return wifi.Success && wifi.Output.Trim() == "enabled"
+  if device == "bluetooth"
+    constant bluetooth = Process.Run(["sudo", "-n", "rfkill", "list", "bluetooth"])
+    return bluetooth.Success && bluetooth.Output.Contains("Soft blocked: no")
+  throw "The radio must be wifi or bluetooth."
+
+/// Switches the Wi-Fi or Bluetooth radio the other way and says what it did.
+function ToggleRadio(device: Text) -> Text
+  constant name = if device == "wifi" then "Wi-Fi" else "Bluetooth"
+  constant enable = !RadioIsOn(device)
+  Radio(device, enable)
+  "{name} is {if enable then "on" else "off"}"
+
 /// Powers off, restarts or suspends the machine.
 function Power(action: Text)
   if action != "poweroff" && action != "reboot" && action != "suspend"
@@ -1935,3 +1952,27 @@ test ChangesABluetoothDeviceOnlyByItsAddress
   catch failure
     said = failure.Message
   AssertEqual("headphones is not a Bluetooth address such as AA:BB:CC:DD:EE:FF.", said)
+
+test ReadsWhetherTheRadiosAreOn
+  Automation.Stub(Process.Run, command => Finished("enabled\n"))
+  Assert(RadioIsOn("wifi"))
+  Automation.Stub(Process.Run, command => Finished("disabled\n"))
+  Assert(!RadioIsOn("wifi"))
+  Automation.Stub(
+    Process.Run,
+    command => Finished("0: hci0: Bluetooth\n\tSoft blocked: no\n\tHard blocked: no\n"))
+  Assert(RadioIsOn("bluetooth"))
+  Automation.Stub(Process.Run, command => Finished("0: hci0: Bluetooth\n\tSoft blocked: yes\n"))
+  Assert(!RadioIsOn("bluetooth"))
+  Automation.Stub(Process.Run, command => Finished(""))
+  Assert(!RadioIsOn("bluetooth"))
+
+test TogglesARadioTheOtherWay
+  Automation.Stub(Process.Run, command => Finished("enabled\n"))
+  AssertEqual("Wi-Fi is off", ToggleRadio("wifi"))
+  AssertEqual(["nmcli", "radio", "wifi", "off"], Automation.CallsTo(Process.Run).Last().First())
+  Automation.Stub(Process.Run, command => Finished("0: hci0: Bluetooth\n\tSoft blocked: yes\n"))
+  AssertEqual("Bluetooth is on", ToggleRadio("bluetooth"))
+  AssertEqual(
+    ["sudo", "-n", "rfkill", "unblock", "bluetooth"],
+    Automation.CallsTo(Process.Run).Last().First())

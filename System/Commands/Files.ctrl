@@ -69,8 +69,9 @@ function Run(arguments: List<Text>) -> ExitCode
     return .Success
   if action == "usage" && rest.Length <= 1
     constant target = if rest.Length == 1 then Path.Absolute(Path.Expand(rest[0])) else Capture.Home()
+    constant uses = Locate.Usage(target)
     Print(Machine.DiskSpace())
-    for use in Locate.Usage(target)
+    for use in uses
       Print(Locate.DescribeUse(use))
     return .Success
   if action == "trash" && rest.Length >= 1
