@@ -162,6 +162,26 @@ function Microphone(action: Text) -> Text
   constant status = RunApp("wpctl", ["get-volume", source])
   if status.Output.Contains("[MUTED]") then "Microphone is muted" else "Microphone is on"
 
+/// Controls the player that is running, any program that speaks MPRIS such as a browser or a music player, as the apps user, and says what it does now. The action is play-pause, play, pause, next, previous or stop.
+function Media(action: Text) -> Text
+  if !["play-pause", "play", "pause", "next", "previous", "stop"].Contains(action)
+    throw "The media action must be play-pause, play, pause, next, previous or stop."
+  constant result = RunApp("playerctl", [action])
+  if !result.Success
+    throw "No player is running."
+  if action == "next"
+    return "Next track"
+  if action == "previous"
+    return "Previous track"
+  if action == "stop"
+    return "Stopped"
+  if action == "play"
+    return "Playing"
+  if action == "pause"
+    return "Paused"
+  constant status = RunApp("playerctl", ["status"])
+  if status.Output.Trim() == "Playing" then "Playing" else "Paused"
+
 /// Sets the time zone of the computer to the zone of a place, such as "tokyo", and returns the zone.
 function SetTimeZone(place: Text) -> Text
   constant zone = ZoneOf(place)
@@ -1398,6 +1418,33 @@ test ScansAPageOnTheFirstScannerFound
   AssertEqual(
     ["scanimage", ["--format=png", "--resolution", "200", "--output-file", "/tmp/s.png"]],
     Automation.CallsTo(RunApp).Last())
+
+test ControlsThePlayerThatIsRunning
+  Automation.Stub(RunApp, (program, arguments) => Finished("Playing\n"))
+  AssertEqual("Playing", Media("play-pause"))
+  AssertEqual(["playerctl", ["status"]], Automation.CallsTo(RunApp).Last())
+  AssertEqual("Next track", Media("next"))
+  AssertEqual("Paused", Media("pause"))
+  Automation.Stub(
+    RunApp,
+    (program, arguments) => ProcessResult(
+      Success: false,
+      ExitCode: 1,
+      Output: "",
+      ErrorOutput: "No players found",
+      Signal: null,
+      Duration: 0Milliseconds))
+  let said = ""
+  try
+    Media("next")
+  catch failure
+    said = failure.Message
+  AssertEqual("No player is running.", said)
+  try
+    Media("rewind")
+  catch failure
+    said = failure.Message
+  Assert(said.StartsWith("The media action"), "an unknown action")
 
 test SpeaksMeasuresAndTellsThePublicAddress
   Automation.Stub(StartApp, (program, arguments) => null)

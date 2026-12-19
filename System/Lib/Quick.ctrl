@@ -801,6 +801,12 @@ function Suggest(text: Text) -> List<Quick>
     r"^(?:read\s+(?:it\s+|the clipboard\s+|what i copied\s+)?(?:aloud|out loud|to me)|read (?:the )?clipboard)$",
     lowered)
     return [Quick(Label: "Read the copied text aloud", Kind: "readclipboard")]
+  constant media = RegularExpression.Find(
+    r"^(?:(play|resume|unpause)(?: the)?(?: music| song| video| player)?|(pause)(?: the)?(?: music| song| video| player)?|(play pause|play/pause|toggle (?:the )?(?:music|player))|(stop (?:the )?(?:music|player|song))|(next (?:song|track|video)|skip(?: this)?(?: song| track)?)|(previous (?:song|track|video)|last (?:song|track)|go back a (?:song|track)))$",
+    lowered)
+  if media != null
+    constant action = if media.Groups[0] != null then "play" else if media.Groups[1] != null then "pause" else if media.Groups[2] != null then "play-pause" else if media.Groups[3] != null then "stop" else if media.Groups[4] != null then "next" else "previous"
+    return [Quick(Label: "Media: {action}", Kind: "media", Argument: action)]
   if RegularExpression.Test(
     r"^(?:open (?:the |a )?)?(?:terminal|console|command line|shell)$",
     lowered)
@@ -1009,6 +1015,7 @@ function Run(quick: Quick) -> Text
       "Speaking, type stop talking to end it"
     "readclipboard" => ReadClipboard()
     "copiedtext" => ChangeCopied(quick.Argument)
+    "media" => Machine.Media(quick.Argument)
     "stopspeaking" => if Machine.StopSpeaking() then "Stopped" else "Nothing was being read"
     "presentation" => Presentation(quick.Argument)
     "speedtest" => "Download speed {Machine.SpeedTest()} Mbit/s"
@@ -2030,6 +2037,20 @@ test SpeaksAndPresents
   AssertEqual("Presentation mode is over", Presentation("off"))
   Automation.Stub(Machine.SpeedTest, () => 87.5)
   AssertEqual("Download speed 87.5 Mbit/s", Run(Quick(Label: "x", Kind: "speedtest")))
+
+test ControlsTheMediaPlayer
+  AssertEqual("play", Suggest("play").First().Argument)
+  AssertEqual("play", Suggest("Resume music").First().Argument)
+  AssertEqual("pause", Suggest("pause the music").First().Argument)
+  AssertEqual("play-pause", Suggest("play pause").First().Argument)
+  AssertEqual("stop", Suggest("stop the music").First().Argument)
+  AssertEqual("next", Suggest("next song").First().Argument)
+  AssertEqual("next", Suggest("skip").First().Argument)
+  AssertEqual("previous", Suggest("previous track").First().Argument)
+  AssertEqual([], Suggest("play chess with me"))
+  AssertEqual([], Suggest("skip the intro"))
+  Automation.Stub(Machine.Media, action => "Paused")
+  AssertEqual("Paused", Run(Quick(Label: "x", Kind: "media", Argument: "pause")))
 
 test OpensTheTabsOfTheControlScreen
   AssertEqual("1", Suggest("terminal").First().Argument)

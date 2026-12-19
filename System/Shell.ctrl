@@ -241,6 +241,7 @@ on Start
     Auto.GrabHotkey(1, "print")
   catch failure
     Log.Warning("The screenshot key is not available: {failure.Message}")
+  GrabHardwareKeys()
 
 function RestoreUpdate()
   try
@@ -296,6 +297,60 @@ function SetNightSchedule(schedule: Text)
     2500,
     true)
 
+function GrabHardwareKeys()
+  for key in HardwareKeys()
+    try
+      Auto.GrabHotkey(key[0], "{key[1]}")
+    catch failure
+      Log.Warning("The key {key[1]} is not available: {failure.Message}")
+
+/// The keys of a laptop for sound, brightness and media as hotkey number and Linux key code.
+function HardwareKeys() -> List<List<Integer>>
+  [
+    [10, 115],
+    [11, 114],
+    [12, 113],
+    [13, 248],
+    [14, 225],
+    [15, 224],
+    [16, 164],
+    [17, 163],
+    [18, 165]]
+
+function OnHotkey(id: Integer)
+  if id == 1
+    SaveScreenshot()
+    return
+  try
+    Auto.Notify(HardwareKey(id), null, 1200, true)
+  catch failure
+    Auto.Notify("The key did not work", failure.Message, 2500, true)
+
+/// Does what a key of the laptop stands for and says what happened.
+function HardwareKey(id: Integer) -> Text
+  if id == 10
+    return Sound(Machine.Volume("up"))
+  if id == 11
+    return Sound(Machine.Volume("down"))
+  if id == 12
+    return Sound(Machine.Volume("toggle"))
+  if id == 13
+    return Machine.Microphone("toggle")
+  if id == 14
+    return "Brightness {Machine.Brightness("up")}"
+  if id == 15
+    return "Brightness {Machine.Brightness("down")}"
+  if id == 16
+    return Machine.Media("play-pause")
+  if id == 17
+    return Machine.Media("next")
+  if id == 18
+    return Machine.Media("previous")
+  throw "Unknown key {id}."
+
+function Sound(level: Text) -> Text
+  if level.StartsWith("Muted") then "Sound {level}" else "Volume {level}"
+
 function SaveScreenshot()
   try
     Auto.Notify("Screenshot saved", Capture.Screenshot(), 0, true)
@@ -317,7 +372,7 @@ service Events restart 1Seconds
       OnVoice(event.Get("state", ""))
       continue
     if name == "hotkey"
-      Task.Start(SaveScreenshot)
+      Task.Start(OnHotkey, event.Get("hotkey", 0))
       continue
     if name == "mode_changed"
       mode = event.Get("mode", mode)
