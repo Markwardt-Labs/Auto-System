@@ -528,9 +528,9 @@ internal sealed partial class InstanceRun : IInstanceRun, IReloadTarget
     {
         reloader ??= new Reloader(this);
         ReloadReport report = await reloader.Reload(cancellation);
-        LastReload = report;
-        // A rejected version may import files the running one does not, and the fix may be made in one of them.
+        // A rejected version may import files the running one does not, and the fix may be made in one of them. The files are watched before the report is visible, so that a fix made as soon as it is seen is not missed.
         watcher?.Watch(Program.Modules.Select(module => module.Snapshot.Path).Concat(report.AttemptedFiles));
+        LastReload = report;
 
         StatusChanged?.Invoke(Status);
         return report;

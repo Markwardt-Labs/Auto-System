@@ -53,6 +53,10 @@ public sealed class SystemCommandTests : IAsyncLifetime
         Tool("cancel", "echo \"cancel $*\" >> \"$CALLS\"");
         Tool("bluetoothctl", "echo \"bluetoothctl $*\" >> \"$CALLS\"\ncase \"$*\" in\n  devices) echo 'Device AA:BB:CC:DD:EE:FF Headphones'; echo 'Device 11:22:33:44:55:66 Mouse' ;;\n  'devices Paired') echo 'Device AA:BB:CC:DD:EE:FF Headphones' ;;\n  'devices Connected') ;;\nesac");
         Tool("playerctl", "echo \"playerctl $*\" >> \"$CALLS\"\ncase \"$*\" in\n  status) echo Paused ;;\n  metadata*) echo 'Playing|Daft Punk|Around the World' ;;\nesac");
+        Tool("env", "echo \"env $*\" >> \"$CALLS\"\ncase \"$*\" in\n  *policy*vlc) echo '  Candidate: 3.0.20' ;;\n  *policy*) echo '  Candidate: (none)' ;;\nesac");
+        Tool("apt-cache", "echo \"apt-cache $*\" >> \"$CALLS\"\necho 'vlc - the media player'\necho 'libvlc-dev - headers'");
+        Tool("flatpak", "echo \"flatpak $*\" >> \"$CALLS\"\ncase \"$1\" in\n  search) printf 'com.spotify.Client\\tSpotify\\tMusic\\n' ;;\n  list) printf 'com.spotify.Client\\tSpotify\\n' ;;\nesac");
+        Tool("dpkg-query", "case \"$*\" in\n  *vlc) printf 'install ok installed' ;;\n  *) exit 1 ;;\nesac");
         compositor = new FakeCompositorSocket(folder.Combine("auto-system.sock"));
         compositor.Handler = Reply;
         return Task.CompletedTask;
@@ -134,7 +138,7 @@ public sealed class SystemCommandTests : IAsyncLifetime
     [Fact]
     public async Task EveryCommandHasTheSameFirstLineAndExplainsItself()
     {
-        Assert.Equal(39, commands.Length);
+        Assert.Equal(40, commands.Length);
         foreach (string command in commands)
         {
             Assert.Equal(firstLine, File.ReadLines(command).First());
@@ -274,6 +278,20 @@ public sealed class SystemCommandTests : IAsyncLifetime
         Assert.Equal("Playing through HDMI Output\n", await Succeed("auto-audio", "output", "hdmi"));
         Assert.Contains("wpctl set-default 53", Called());
         Assert.Equal(1, (await Run("auto-audio", "output", "nothing")).Exit);
+    }
+
+    [Fact]
+    public async Task ProgramsAreFoundInstalledAndRemovedFromDebianThenFlathub()
+    {
+        Assert.Equal("debian\tvlc\tthe media player\nflathub\tcom.spotify.Client\tSpotify: Music\n", await Succeed("auto-apps", "search", "vlc"));
+        Assert.Equal("Installed vlc from Debian\n", await Succeed("auto-apps", "install", "vlc"));
+        Assert.Contains("sudo -n env DEBIAN_FRONTEND=noninteractive apt-get install -y vlc", Called());
+        Assert.Equal("Installed com.spotify.Client from Flathub\n", await Succeed("auto-apps", "install", "spotify"));
+        Assert.Contains("sudo -n flatpak install -y --noninteractive flathub com.spotify.Client", Called());
+        Assert.Equal("Removed vlc\n", await Succeed("auto-apps", "remove", "vlc"));
+        Assert.Equal("Removed com.spotify.Client\n", await Succeed("auto-apps", "remove", "Spotify"));
+        Assert.Equal(1, (await Run("auto-apps", "install", "nothing-like-it")).Exit);
+        Assert.Equal(64, (await Run("auto-apps", "install")).Exit);
     }
 
     [Fact]

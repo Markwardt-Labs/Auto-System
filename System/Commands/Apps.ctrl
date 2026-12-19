@@ -1,0 +1,36 @@
+#!/usr/bin/env -S ctrl --runtime auto-tools --daemon
+
+import "../Lib/Command" as Command
+import "../Lib/Launcher" as Launcher
+import "../Lib/Software" as Software
+
+application
+  Name: "auto-apps"
+  Description: "Lists, finds, installs and removes programs"
+
+/// Lists the installed programs and finds, installs and removes them: Debian first, Flathub for what Debian lacks.
+///
+/// auto-apps [list]                     the installed programs that have a launcher
+/// auto-apps search <words>             what matches, from Debian and from Flathub: source, name to install it by, what it is
+/// auto-apps install <name>             a Debian package, a Flatpak identifier such as org.videolan.VLC, or the exact name of a Flathub program; installs can take minutes, so allow a long timeout
+/// auto-apps remove <name>              removes a Debian package or a Flatpak program
+function Main(...arguments: List<Text>) -> ExitCode
+  return Command.Guard("auto-apps", () => Run(arguments))
+
+function Run(arguments: List<Text>) -> ExitCode
+  constant action = if arguments.Length == 0 then "list" else arguments[0]
+  if action == "list" && arguments.Length <= 1
+    for app in Launcher.Installed()
+      Print(app.Name)
+    return .Success
+  if action == "search" && arguments.Length >= 2
+    for offer in Software.Search(arguments.Skip(1).Join(" "))
+      Print("{offer.Source}\t{offer.Id}\t{offer.Description}")
+    return .Success
+  if action == "install" && arguments.Length >= 2
+    Print(Software.Install(arguments.Skip(1).Join(" ")))
+    return .Success
+  if action == "remove" && arguments.Length >= 2
+    Print(Software.Remove(arguments.Skip(1).Join(" ")))
+    return .Success
+  return Command.Misused("auto-apps")

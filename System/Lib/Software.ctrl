@@ -1,0 +1,262 @@
+/// Finding, installing and removing programs: Debian packages first, Flathub for what Debian lacks.
+
+import "Machine" as Machine
+
+/// A program that can be installed: where it comes from (debian or flathub), the name to install it by and what it is.
+record Offer
+  Source: Text
+  Id: Text
+  Description: Text
+
+/// Whether the name is the identifier of a Flatpak program, such as org.videolan.VLC.
+function IsFlatpakId(name: Text) -> Condition
+  RegularExpression.Test(r"^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+){2,}$", name)
+
+/// Whether the name could be a Debian package name, which also keeps it from being read as an option.
+function IsPackageName(name: Text) -> Condition
+  RegularExpression.Test(r"^[a-z0-9][a-z0-9+.-]*$", name)
+
+/// The Debian packages in the text of `apt-cache search`, programs before libraries and documentation, the exact name first and shorter names before longer ones.
+function ParsePackages(output: Text, query: Text) -> List<Offer>
+  constant wanted = query.Trim().ToLowerCase()
+  output
+    .Lines()
+    .Select(line => line.Split(" - ", limit: 2))
+    .Where(parts => parts.Length == 2 && IsPackageName(parts[0]))
+    .Where(parts => !parts[0].StartsWith("lib")
+      && ["-dev", "-dbg", "-doc", "-data", "-common", "-dbgsym"].All(
+        ending => !parts[0].EndsWith(ending)))
+    .Select(parts => Offer(Source: "debian", Id: parts[0], Description: parts[1].Trim()))
+    .Sorted(offer => "{if offer.Id == wanted then 0 else 1}{100 + offer.Id.Length}{offer.Id}")
+
+/// The Flathub programs in the text of `flatpak search --columns=application,name,description`.
+function ParseFlatpaks(output: Text) -> List<Offer>
+  constant found: List<Offer> = []
+  for line in output.Lines()
+    constant parts = line.Split("\t", limit: 3)
+    if parts.Length >= 2 && IsFlatpakId(parts[0].Trim())
+      constant description = if parts.Length == 3 && parts[2].Trim() != "" then ": {parts[2].Trim()}" else ""
+      found.Add(Offer(
+        Source: "flathub",
+        Id: parts[0].Trim(),
+        Description: "{parts[1].Trim()}{description}"))
+  found
+
+/// Programs that match the words, from Debian and from Flathub, at most limit from each.
+function Search(query: Text, limit: Integer = 8) -> List<Offer>
+  constant words = query.Trim().Split(" ").Where(word => word != "" && !word.StartsWith("-"))
+  if words.Length == 0
+    throw "Say what to search for."
+  constant found: List<Offer> = []
+  constant names = Process.Run(["apt-cache", "search", "--names-only", ...words])
+  let listing = names.Output
+  if !names.Success || listing.Trim() == ""
+    listing = Process.Run(["apt-cache", "search", ...words]).Output
+  found.AddRange(ParsePackages(listing, words.Join(" ")).Take(limit))
+  if Process.FindExecutable("flatpak") != null
+    constant flathub = Process.Run(
+      ["flatpak", "search", "--columns=application,name,description", words.Join(" ")],
+      timeout: 40Seconds)
+    if flathub.Success
+      constant wanted = words.Join(" ").ToLowerCase()
+      found.AddRange(
+        ParseFlatpaks(flathub.Output)
+          .Sorted(
+            offer => "{if offer.Description.ToLowerCase().StartsWith("{wanted}:") then 0 else 1}{100 + offer.Id.Length}{offer.Id}")
+          .Take(limit))
+  found
+
+/// Whether Debian has a package of this exact name to install.
+function HasPackage(name: Text) -> Condition
+  if !IsPackageName(name)
+    return false
+  constant policy = Process.Run(["env", "LC_ALL=C", "apt-cache", "policy", name])
+  policy.Success
+    && policy.Output.Contains("Candidate:")
+    && !policy.Output.Contains("Candidate: (none)")
+
+/// The Flathub program whose name is exactly this one, or null when there are none or several.
+function FindFlatpak(name: Text) -> Offer?
+  if Process.FindExecutable("flatpak") == null
+    return null
+  constant wanted = name.Trim().ToLowerCase()
+  constant result = Process.Run(
+    ["flatpak", "search", "--columns=application,name,description", name.Trim()],
+    timeout: 40Seconds)
+  if !result.Success
+    return null
+  constant matches = ParseFlatpaks(result.Output).Where(offer => offer.Description
+    .ToLowerCase()
+    .StartsWith("{wanted}:")
+    || offer.Description.ToLowerCase() == wanted)
+  if matches.Length == 1 then matches[0] else null
+
+/// Installs a program by its Debian package name, its Flatpak identifier or its Flathub name, and says where it came from.
+function Install(name: Text) -> Text
+  constant wanted = name.Trim()
+  if wanted == ""
+    throw "Say which program to install."
+  if IsFlatpakId(wanted)
+    InstallFlatpak(wanted)
+    return "Installed {wanted} from Flathub"
+  if HasPackage(wanted)
+    InstallPackage(wanted)
+    return "Installed {wanted} from Debian"
+  constant offer = FindFlatpak(wanted)
+  if offer == null
+    throw "No program is called {wanted}; auto-apps search {wanted} lists what matches."
+  InstallFlatpak(offer.Id)
+  "Installed {offer.Id} from Flathub"
+
+/// Installs a Debian package without asking questions.
+function InstallPackage(name: Text)
+  constant result = Process.Run(
+    ["sudo", "-n", "env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "-y", name],
+    timeout: 30Minutes)
+  if !result.Success
+    throw "{name} could not be installed: {Reason(result)}"
+
+/// Installs a Flatpak program from Flathub without asking questions.
+function InstallFlatpak(id: Text)
+  constant result = Process.Run(
+    ["sudo", "-n", "flatpak", "install", "-y", "--noninteractive", "flathub", id],
+    timeout: 30Minutes)
+  if !result.Success
+    throw "{id} could not be installed: {Reason(result)}"
+
+/// The last line of what a failed command said.
+function Reason(result: ProcessResult) -> Text
+  constant text = if result.ErrorOutput.Trim() == "" then result.Output else result.ErrorOutput
+  text.Trim().Lines().Last() ?? "it failed"
+
+/// The Flatpak programs that are installed, as identifier and name.
+function FlatpakPrograms() -> List<List<Text>>
+  if Process.FindExecutable("flatpak") == null
+    return []
+  constant result = Process.Run(["flatpak", "list", "--app", "--columns=application,name"])
+  if !result.Success
+    return []
+  result.Output
+    .Lines()
+    .Select(line => line.Split("\t", limit: 2))
+    .Where(parts => parts.Length == 2 && IsFlatpakId(parts[0].Trim()))
+    .Select(parts => [parts[0].Trim(), parts[1].Trim()])
+
+/// Removes an installed program: a Debian package of that name, or a Flatpak program by identifier or name.
+function Remove(name: Text) -> Text
+  constant wanted = name.Trim()
+  if wanted == ""
+    throw "Say which program to remove."
+  if IsPackageName(wanted)
+    constant status = Process.Run(["dpkg-query", "-W", r"-f=${Status}", wanted])
+    if status.Success && status.Output.Contains("install ok installed")
+      constant result = Process.Run(
+        ["sudo", "-n", "env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "remove", "-y", wanted],
+        timeout: 30Minutes)
+      if !result.Success
+        throw "{wanted} could not be removed: {Reason(result)}"
+      return "Removed {wanted}"
+  constant lowered = wanted.ToLowerCase()
+  constant flatpak = FlatpakPrograms().Find(program => program[0].ToLowerCase() == lowered)
+    ?? FlatpakPrograms().Find(program => program[1].ToLowerCase() == lowered)
+  if flatpak == null
+    throw "{wanted} is not installed from Debian or Flathub."
+  constant result = Process.Run(
+    ["sudo", "-n", "flatpak", "uninstall", "-y", "--noninteractive", flatpak[0]],
+    timeout: 30Minutes)
+  if !result.Success
+    throw "{flatpak[0]} could not be removed: {Reason(result)}"
+  "Removed {flatpak[0]}"
+
+test ListsProgramsBeforeLibrariesWithTheExactNameFirst
+  constant output = "vlc-plugin-base - plugins\nlibvlc-dev - headers\nvlc - the media player\nvlc-data - data\nvlc-bin - binaries\n"
+  AssertEqual(
+    ["vlc", "vlc-bin", "vlc-plugin-base"],
+    ParsePackages(output, "vlc").Select(offer => offer.Id))
+  AssertEqual("debian", ParsePackages(output, "vlc")[0].Source)
+  AssertEqual("the media player", ParsePackages(output, "vlc")[0].Description)
+
+test ReadsTheFlathubColumns
+  constant found = ParseFlatpaks("org.videolan.VLC\tVLC\tThe media player\nNo matches found\ncom.x.Y\tY\t\n")
+  AssertEqual(["org.videolan.VLC", "com.x.Y"], found.Select(offer => offer.Id))
+  AssertEqual("VLC: The media player", found[0].Description)
+  AssertEqual("Y", found[1].Description)
+
+test TellsFlatpakIdentifiersFromPackageNames
+  AssertEqual(true, IsFlatpakId("org.videolan.VLC"))
+  AssertEqual(false, IsFlatpakId("python3.12"))
+  AssertEqual(true, IsPackageName("g++"))
+  AssertEqual(false, IsPackageName("--help"))
+
+test SearchesDebianAndFlathub
+  Automation.Stub(Process.FindExecutable, name => "/usr/bin/flatpak")
+  Automation.Stub(
+    Process.Run,
+    command => Machine.Finished(
+      if command[0] == "apt-cache" then "vlc - the media player\n" else "org.videolan.VLC\tVLC\tPlayer\n"))
+  constant found = Search("vlc")
+  AssertEqual(["vlc", "org.videolan.VLC"], found.Select(offer => offer.Id))
+  AssertEqual("VLC: Player", found[1].Description)
+  AssertEqual(
+    ["apt-cache", "search", "--names-only", "vlc"],
+    Automation.CallsTo(Process.Run).First().First())
+  let said = ""
+  try
+    Search("  -x ")
+  catch failure
+    said = failure.Message
+  AssertEqual("Say what to search for.", said)
+
+test InstallsFromDebianWhenItHasThePackage
+  Automation.Stub(Process.FindExecutable, name => null)
+  Automation.Stub(
+    Process.Run,
+    command => Machine.Finished(if command[0] == "env" then "  Candidate: 3.0\n" else ""))
+  AssertEqual("Installed vlc from Debian", Install("vlc"))
+  AssertEqual(
+    ["sudo", "-n", "env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "install", "-y", "vlc"],
+    Automation.CallsTo(Process.Run).Last().First())
+
+function FlathubOnly(command: List<Text>) -> ProcessResult
+  if command[0] == "env"
+    return Machine.Finished("  Candidate: (none)\n")
+  if command[1] == "search"
+    return Machine.Finished("com.spotify.Client\tSpotify\tMusic\ncom.x.Spotifyer\tSpotifyer\tOther\n")
+  Machine.Finished("")
+
+function DebianPackageInstalled(command: List<Text>) -> ProcessResult
+  Machine.Finished(if command[0] == "dpkg-query" then "install ok installed" else "")
+
+function FlatpakInstalled(command: List<Text>) -> ProcessResult
+  Machine.Finished(if command[0] == "flatpak" then "com.spotify.Client\tSpotify\n" else "deinstall")
+
+test InstallsFromFlathubByIdentifierOrByExactName
+  Automation.Stub(Process.FindExecutable, name => "/usr/bin/flatpak")
+  Automation.Stub(Process.Run, FlathubOnly)
+  AssertEqual("Installed com.spotify.Client from Flathub", Install("Spotify"))
+  AssertEqual(
+    ["sudo", "-n", "flatpak", "install", "-y", "--noninteractive", "flathub", "com.spotify.Client"],
+    Automation.CallsTo(Process.Run).Last().First())
+  AssertEqual("Installed org.videolan.VLC from Flathub", Install("org.videolan.VLC"))
+  let said = ""
+  try
+    Install("Spot")
+  catch failure
+    said = failure.Message
+  AssertEqual("No program is called Spot; auto-apps search Spot lists what matches.", said)
+
+test RemovesWhatIsInstalledFromEitherSource
+  Automation.Stub(Process.FindExecutable, name => "/usr/bin/flatpak")
+  Automation.Stub(Process.Run, DebianPackageInstalled)
+  AssertEqual("Removed vlc", Remove("vlc"))
+  AssertEqual(
+    ["sudo", "-n", "env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "remove", "-y", "vlc"],
+    Automation.CallsTo(Process.Run).Last().First())
+  Automation.Stub(Process.Run, FlatpakInstalled)
+  AssertEqual("Removed com.spotify.Client", Remove("spotify"))
+  let said = ""
+  try
+    Remove("nothing")
+  catch failure
+    said = failure.Message
+  AssertEqual("nothing is not installed from Debian or Flathub.", said)

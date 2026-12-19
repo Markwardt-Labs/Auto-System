@@ -16,7 +16,7 @@ How to do what people ask of a computer on this system. The user is not technica
 
 ## Programs
 
-- First choice is Debian: `sudo apt-get install -y <package>` (`apt-cache search <words>` to find one). Updates install by themselves in the background.
+- `auto-apps search <words>` finds programs in Debian and on Flathub, `auto-apps install <name>` installs a Debian package, a Flatpak identifier or the exact name of a Flathub program (Debian first, no questions asked; give it a long timeout), `auto-apps remove <name>` removes one and `auto-apps list` shows what is installed. First choice is Debian: `sudo apt-get install -y <package>` (`apt-cache search <words>` to find one). Updates install by themselves in the background.
 - For programs Debian lacks (Spotify, Discord, Signal, Zoom, Slack, OBS and many more) use Flathub: `sudo flatpak install -y flathub <application id>` (`flatpak search <name>` finds the id), start it with `launch_app flatpak run <application id>`. Flatpak programs update with the rest, and `sudo flatpak uninstall -y <id>` removes one. Steam is installed from Debian (enable `contrib` and `non-free`, the multiarch `i386` architecture and the graphics driver first).
 - Documents, spreadsheets and presentations: `sudo apt-get install -y libreoffice-writer libreoffice-calc libreoffice-impress libreoffice-gtk3` (about 600 MB, so say what you are installing). Microsoft file formats open in it, and the Liberation fonts keep their layout.
 - Email and calendar: `thunderbird`. Messaging, music and games are Flatpak or Debian packages as above. Photo editing: `gimp`; drawing: `inkscape`; video editing: `kdenlive`; screen recording: `obs-studio` (Flatpak `com.obsproject.Studio`).
