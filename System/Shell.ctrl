@@ -442,7 +442,9 @@ window Overview(output: Text) hidden
     Auto.Focus,
     Auto.Close,
     ShowControl,
-    Refresh)
+    apps,
+    Refresh,
+    StartFromOverview)
 
 function ShowControl()
   Auto.SetMode("control")
@@ -516,6 +518,13 @@ function StartProgram(program: Launcher.App)
     Launcher.Start(program)
     queryDraft = ""
     Auto.CloseQuery()
+  catch failure
+    Auto.Notify("{program.Name} did not start", failure.Message, 0, true)
+
+function StartFromOverview(program: Launcher.App)
+  try
+    Launcher.Start(program)
+    Auto.SetMode("app")
   catch failure
     Auto.Notify("{program.Name} did not start", failure.Message, 0, true)
 

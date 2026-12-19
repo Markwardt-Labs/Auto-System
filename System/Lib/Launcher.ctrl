@@ -75,6 +75,16 @@ function Matches(apps: List<App>, text: Text, limit: Integer = 3) -> List<App>
     && app.Name.ToLowerCase().Contains(wanted))
   [...starting, ...containing].Take(limit)
 
+/// The programs whose name contains the text, those that begin with it first, or all of them when the text is empty.
+function Filter(apps: List<App>, text: Text) -> List<App>
+  constant wanted = text.Trim().ToLowerCase()
+  if wanted == ""
+    return apps
+  constant starting = apps.Where(app => app.Name.ToLowerCase().StartsWith(wanted))
+  constant containing = apps.Where(app => !app.Name.ToLowerCase().StartsWith(wanted)
+    && app.Name.ToLowerCase().Contains(wanted))
+  [...starting, ...containing]
+
 /// The open windows whose title or application name contains the text, at most limit of them, to switch to instead of starting another program. Three letters are needed.
 function Running(
   windows: List<Auto.WindowInfo>,
@@ -158,3 +168,13 @@ test FindsOpenWindowsByTitleOrApplication
   AssertEqual([2], Running([first, second], "FIRE").Select(_.Id))
   AssertEqual([], Running([first, second], "in"))
   AssertEqual([1], Running([first, second], "evince").Select(_.Id))
+
+test FiltersTheProgramsOfTheLauncherGrid
+  constant apps = [
+    App(Path: "1", Name: "Image Viewer"),
+    App(Path: "2", Name: "Files"),
+    App(Path: "3", Name: "Video Player")]
+  AssertEqual(3, Filter(apps, "  ").Length)
+  AssertEqual(["Image Viewer"], Filter(apps, "VIEW").Select(app => app.Name))
+  AssertEqual(["Video Player", "Image Viewer"], Filter(apps, "v").Select(app => app.Name))
+  AssertEqual([], Filter(apps, "zzz"))

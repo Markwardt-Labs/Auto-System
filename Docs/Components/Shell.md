@@ -16,6 +16,8 @@ Commands. The image links `Commands/Volume.ctrl` as `/usr/bin/auto-volume`, and 
 
 Connection. The shell reads `Compositor.Events()` in a restarting service: any event reloads the windows, monitors and mode, a mode change to the overview also refreshes thumbnails. The same reload runs every two seconds as well, so a window or a mode change that happened before the event stream was connected is not missed. Overview and query windows are opened and closed as monitors come and go. The shell may start before the compositor socket exists, because the link retries until it does.
 
+Programs. The Programs button of the primary overview swaps the tiles for a search box and a button per installed program (`Lib/Launcher.Filter` over the same list as the query box); a click starts it as the apps user and shows the app mode.
+
 Quick settings. The overview of the primary monitor has buttons (`Pages/QuickSettings`) for volume, mute, the sound output, brightness, night light, do not disturb, lock, sleep, the Wi-Fi and Bluetooth radios, the microphone, restart and shut down, for a user with the mouse only; restart and shut down ask a second click. They call the same helpers as the `auto-*` commands, and Night, Quiet, Wi-Fi and Bluetooth show as active while on.
 
 Overview. Each overview shows the windows whose output is its monitor as tiles with their thumbnails (`Compositor.Thumbnail` returns a PNG made from the compositor's thumbnail file), refreshed every two seconds while the overview is the mode. Clicking a tile focuses the window, and the Close button on it closes the window. Only the primary monitor shows the Control button, the network, sound and battery line, and the process sidebar sampled from `System.Processes()`.

@@ -1,5 +1,6 @@
 import "../Lib/Auto" as Auto
 import "../Lib/Machine" as Machine
+import "../Lib/Launcher" as Launcher
 import "QuickSettings" as Quick
 
 /// One row of the process list of the overview.
@@ -21,7 +22,9 @@ record ProcessRow
 /// onFocus: called with a window identifier when its tile is clicked
 /// onClose: called with a window identifier when the Close button of its tile is clicked
 /// onControl: called when the Control button is clicked
+/// apps: the installed programs
 /// onChanged: called after a quick setting acted
+/// onStart: called with a program when its button of the program list is clicked
 component OverviewPage(
   output: Text,
   isPrimary: Condition,
@@ -36,7 +39,12 @@ component OverviewPage(
   onFocus: Function(Integer),
   onClose: Function(Integer),
   onControl: Function(),
-  onChanged: Function())
+  apps: List<Launcher.App>,
+  onChanged: Function(),
+  onStart: Function(Launcher.App))
+  state showPrograms = false
+  state search = ""
+
   Row
     Grow: 1
     Background: Theme.Background
@@ -92,6 +100,8 @@ component OverviewPage(
         if isPrimary
           Button "Control" => onControl()
             Variant: .Primary
+          Button(if showPrograms then "Windows" else "Programs") => showPrograms = !showPrograms
+            Variant: .Flat
 
         Column
           Grow: 1
@@ -107,7 +117,21 @@ component OverviewPage(
           Text status
             Color: Theme.TextMuted
 
-      if windows.Length == 0
+      if showPrograms
+        Input "Search programs"
+          Value <=> search
+        ScrollView
+          Grow: 1
+
+          Row
+            Wrap: true
+            Gap: 8
+
+            for program in Launcher.Filter(apps, search) key program.Path
+              Button program.Name => onStart(program)
+                Width: 180
+                Tooltip: "Start {program.Name}"
+      else if windows.Length == 0
         Column
           Grow: 1
           Align: .Center

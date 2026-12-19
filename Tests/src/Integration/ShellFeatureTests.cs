@@ -154,6 +154,36 @@ public sealed class ShellFeatureTests
     }
 
     [CompositorFact]
+    public async Task TheProgramsButtonOfTheOverviewShowsTheProgramSearch()
+    {
+        await using CompositorHarness harness = new();
+        string shell = Prepare(harness);
+        await harness.Start("1280x720", shell: shell);
+        await harness.WaitForWindow(window => window.Role == WindowRole.Control, 30);
+        await harness.Client.SetMode(DesktopMode.Overview);
+
+        async Task<string> Field(string name)
+        {
+            await harness.Client.Screenshot($"/run/autosys/{name}.png", "HEADLESS-1");
+            return PngImage.Load(Path.Combine(harness.RunDirectory, $"{name}.png")).Pixel(800, 129);
+        }
+
+        await Task.Delay(5000);
+        string before = await Field("before");
+        DateTime deadline = DateTime.UtcNow.AddSeconds(40);
+        string after = before;
+        while (after == before)
+        {
+            Assert.True(DateTime.UtcNow < deadline, $"The program search did not appear. Log:\n{harness.Log}");
+            await harness.Client.InjectMotion(440, 41);
+            await Task.Delay(500);
+            await harness.Client.InjectButton();
+            await Task.Delay(1500);
+            after = await Field("after");
+        }
+    }
+
+    [CompositorFact]
     public async Task SuperNShowsTheNotificationsThatWereMissed()
     {
         await using CompositorHarness harness = new();
