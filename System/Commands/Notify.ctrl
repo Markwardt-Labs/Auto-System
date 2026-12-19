@@ -9,9 +9,14 @@ application
 
 /// Shows a toast notification over everything.
 ///
-/// auto-notify <title> [text] [--urgent]
+/// auto-notify <title> [text] [--urgent] [--group <name>]
 /// title: the first line
 /// text: more text under it
+/// group: a later toast with the same group name replaces this one while it is showing, for progress such as "Copying 40%"
 /// urgent: show it also while the user has turned on do not disturb, for what they must not miss
-function Main(title: Text, text: Text? = null, urgent: Condition = false) -> ExitCode
-  return Command.Guard("auto-notify", () => Auto.Notify(title, text, 0, urgent))
+function Main(
+  title: Text,
+  text: Text? = null,
+  urgent: Condition = false,
+  group: Text = "") -> ExitCode
+  return Command.Guard("auto-notify", () => Auto.Notify(title, text, 0, urgent, group))

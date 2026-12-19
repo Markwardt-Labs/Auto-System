@@ -542,7 +542,8 @@ void switcher_cancel(struct server *s);
 void confirm_open(struct server *s, struct view *v);
 void confirm_close(struct server *s);
 void confirm_key(struct server *s, uint32_t sym);
-void toast_show(struct server *s, const char *title, const char *body, int timeout_ms);
+/* A toast with a group replaces the toasts of that group, so a key pressed again updates what is shown. */
+void toast_show(struct server *s, const char *title, const char *body, int timeout_ms, const char *group);
 void lock_begin(struct server *s);
 void lock_redraw(struct server *s);
 void lock_key(struct server *s, uint32_t sym, const char *utf8);

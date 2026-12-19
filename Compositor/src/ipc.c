@@ -255,7 +255,7 @@ static json_object *handle_command(struct server *s, struct ipc_client *client, 
 		}
 		if (!quiet_hold(s, urgent)) {
 			idle_activity(s);
-			toast_show(s, title, body, (int)timeout);
+			toast_show(s, title, body, (int)timeout, get_str(req, "group"));
 		}
 		return ok();
 	}

@@ -93,7 +93,7 @@ bool region_begin(struct server *s) {
 	s->region.dragging = false;
 	wlr_seat_pointer_clear_focus(s->seat);
 	wlr_cursor_set_xcursor(s->cursor, s->cursor_mgr, "crosshair");
-	toast_show(s, "Select a region", "Drag with the mouse. Escape cancels.", 2500);
+	toast_show(s, "Select a region", "Drag with the mouse. Escape cancels.", 2500, NULL);
 	return true;
 }
 

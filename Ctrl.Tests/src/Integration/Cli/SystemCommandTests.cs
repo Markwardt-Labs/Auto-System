@@ -246,6 +246,8 @@ public sealed class SystemCommandTests : IAsyncLifetime
         Assert.Equal("lock", Sent()["cmd"]!.GetValue<string>());
         await Succeed("auto-notify", "Done", "all of it");
         Assert.Equal("all of it", Sent()["body"]!.GetValue<string>());
+        await Succeed("auto-notify", "Copying 40%", "--group", "copy");
+        Assert.Equal("copy", Sent()["group"]!.GetValue<string>());
         Assert.Equal(folder.Combine("work", "look.png") + "\n", await Succeed("auto-screenshot", "look.png", "B"));
         Assert.Equal("B", Sent()["output"]!.GetValue<string>());
         await Succeed("auto-input", "type", "hello", "there");

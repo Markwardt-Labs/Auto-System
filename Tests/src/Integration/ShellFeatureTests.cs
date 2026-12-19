@@ -133,6 +133,37 @@ public sealed class ShellFeatureTests
     }
 
     [CompositorFact]
+    public async Task SuperNShowsTheNotificationsThatWereMissed()
+    {
+        await using CompositorHarness harness = new();
+        string shell = Prepare(harness);
+        await harness.Start("1280x720", shell: shell);
+        await harness.WaitForWindow(window => window.Role == WindowRole.Control, 30);
+        await using CompositorRawClient raw = CompositorRawClient.Connect(harness);
+        await raw.Ok("notify", new JsonObject { ["title"] = "Mail", ["body"] = "Two new messages", ["timeout_ms"] = 200 });
+        await Task.Delay(3000);
+
+        async Task<string> Toast(string name)
+        {
+            await harness.Client.Screenshot($"/run/autosys/{name}.png", "HEADLESS-1");
+            return PngImage.Load(Path.Combine(harness.RunDirectory, $"{name}.png")).Pixel(780, 60);
+        }
+
+        string before = await Toast("before");
+        DateTime deadline = DateTime.UtcNow.AddSeconds(40);
+        string after = before;
+        while (after == before)
+        {
+            Assert.True(DateTime.UtcNow < deadline, $"No notification list appeared. Log:\n{harness.Log}");
+            await harness.Client.InjectKey("super", "press");
+            await harness.Client.InjectKey("n");
+            await harness.Client.InjectKey("super", "release");
+            await Task.Delay(2000);
+            after = await Toast("after");
+        }
+    }
+
+    [CompositorFact]
     public async Task APluggedInDriveIsMountedWithoutAskingAnyone()
     {
         await using CompositorHarness harness = new();

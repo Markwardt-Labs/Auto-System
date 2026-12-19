@@ -34,4 +34,29 @@ public sealed class CompositorNotificationTests
         await raw.Ok("clear_notifications");
         Assert.Empty((await raw.Ok("get_notifications"))["items"]!.AsArray());
     }
+
+    [CompositorFact]
+    public async Task AToastOfAGroupReplacesTheOneThatIsStillShowing()
+    {
+        await using CompositorHarness harness = new();
+        await harness.Start("1280x720", "primary = HEADLESS-1");
+        await using CompositorRawClient raw = CompositorRawClient.Connect(harness);
+
+        async Task<string> SecondToast(string name)
+        {
+            await harness.Client.Screenshot($"/run/autosys/{name}.png", "HEADLESS-1");
+            return PngImage.Load(Path.Combine(harness.RunDirectory, $"{name}.png")).Pixel(780, 150);
+        }
+
+        string background = await SecondToast("empty");
+        await raw.Ok("notify", new JsonObject { ["title"] = "Volume 40%", ["timeout_ms"] = 20000, ["urgent"] = true, ["group"] = "key" });
+        await raw.Ok("notify", new JsonObject { ["title"] = "Volume 45%", ["timeout_ms"] = 20000, ["urgent"] = true, ["group"] = "key" });
+        await Task.Delay(500);
+        Assert.Equal(background, await SecondToast("grouped"));
+
+        await raw.Ok("notify", new JsonObject { ["title"] = "Mail", ["timeout_ms"] = 20000, ["urgent"] = true });
+        await raw.Ok("notify", new JsonObject { ["title"] = "Mail", ["timeout_ms"] = 20000, ["urgent"] = true });
+        await Task.Delay(500);
+        Assert.NotEqual(background, await SecondToast("stacked"));
+    }
 }

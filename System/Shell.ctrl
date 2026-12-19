@@ -290,7 +290,7 @@ function OnHotkey(id: Integer)
     ShowNotifications()
     return
   try
-    Auto.Notify(HardwareKey(id), null, 1200, true)
+    Auto.Notify(HardwareKey(id), null, 1200, true, "key")
   catch failure
     Auto.Notify("The key did not work", failure.Message, 2500, true)
 
@@ -507,7 +507,8 @@ function ShowNotifications()
         item => "{Time.Format(item.Get("time_ms", 0), pattern: "HH:mm")} {item.Get("title", "")}: {item.Get("body", "")}")
       .Join("\n"),
     15000,
-    true)
+    true,
+    "recent")
 
 function StartProgram(program: Launcher.App)
   try

@@ -150,15 +150,21 @@ function CloseQuery()
 function LockShortcuts(locked: Condition)
   Compositor.Call("lock_shortcuts", Map(locked: locked))
 
-/// Shows a toast notification. An urgent one is shown also while do not disturb is on, for what the user just asked for or must not miss.
+/// Shows a toast notification. A toast with a group replaces the toast of that group that is still showing, so pressing a key again updates it. An urgent one is shown also while do not disturb is on, for what the user just asked for or must not miss.
 function Notify(
   title: Text,
   body: Text? = null,
   timeoutMilliseconds: Integer = 0,
-  urgent: Condition = false)
+  urgent: Condition = false,
+  group: Text = "")
   Compositor.Call(
     "notify",
-    Map(title: title, body: body ?? "", timeout_ms: timeoutMilliseconds, urgent: urgent))
+    Map(
+      title: title,
+      body: body ?? "",
+      timeout_ms: timeoutMilliseconds,
+      urgent: urgent,
+      group: group))
 
 /// Changes the keyboard layout at once: layout codes such as us, de or "us,de" (several, switched with the options), a variant such as intl, and xkb options.
 function SetKeyboard(layout: Text, variant: Text = "", options: Text = "")

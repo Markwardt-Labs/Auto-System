@@ -86,7 +86,7 @@ auto-updates                              # check, or install in the background
 auto-backup last                          # run, snapshot
 auto-mode overview
 auto-lock
-auto-notify "Done" "The build finished"
+auto-notify "Done" "The build finished"   # --urgent; --group copy replaces the earlier toast of that group (progress)
 auto-volume up | auto-volume 40 | auto-volume mute
 auto-brightness up | auto-brightness 60   # a laptop screen
 auto-keyboard de nodeadkeys              # the layout, at once and kept

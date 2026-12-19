@@ -17,6 +17,7 @@ struct toast {
 	struct server *server;
 	struct wlr_scene_buffer *node;
 	struct wl_event_source *timer;
+	char *group;
 	int height;
 };
 
@@ -294,6 +295,7 @@ static void toast_destroy(struct toast *t) {
 	wl_list_remove(&t->link);
 	wl_event_source_remove(t->timer);
 	wlr_scene_node_destroy(&t->node->node);
+	free(t->group);
 	free(t);
 	toasts_layout(s);
 }
@@ -303,7 +305,15 @@ static int toast_expired(void *data) {
 	return 0;
 }
 
-void toast_show(struct server *s, const char *title, const char *body, int timeout_ms) {
+void toast_show(struct server *s, const char *title, const char *body, int timeout_ms, const char *group) {
+	if (group && group[0]) {
+		struct toast *same, *next;
+		wl_list_for_each_safe(same, next, &s->toasts, link) {
+			if (same->group && !strcmp(same->group, group)) {
+				toast_destroy(same);
+			}
+		}
+	}
 	int count = 0;
 	struct toast *old;
 	wl_list_for_each(old, &s->toasts, link) {
@@ -341,6 +351,7 @@ void toast_show(struct server *s, const char *title, const char *body, int timeo
 	struct toast *t = calloc(1, sizeof(*t));
 	t->server = s;
 	t->height = h;
+	t->group = group && group[0] ? strdup(group) : NULL;
 	t->node = place(s, NULL, buffer, 0, 0);
 	t->timer = wl_event_loop_add_timer(s->loop, toast_expired, t);
 	wl_event_source_timer_update(t->timer, timeout_ms > 0 ? timeout_ms : 5000);
