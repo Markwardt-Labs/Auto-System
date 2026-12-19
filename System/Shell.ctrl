@@ -67,8 +67,6 @@ state tourSeen = Tour.Seen()
 state batteryWarned = 100
 state diskWarned = false
 state restartWarned = false
-// What was announced while the user was away or did not look, newest last: title, body and time.
-state notifications: List<Map> = []
 
 derive primary = monitors.Find(monitor => monitor.IsPrimary)?.Name ?? ""
 
@@ -332,9 +330,6 @@ service Events restart 1Seconds
     constant name = event.Get("event", "")
     if name == "thumbnail"
       continue
-    if name == "notification"
-      NoteNotification(event)
-      continue
     if name == "quiet"
       OnQuiet(event.Get("enabled", false), event.Get("missed", 0))
       continue
@@ -487,16 +482,6 @@ function AskAndShow(text: Text)
   Remember(text)
   ShowAgent(text, true)
 
-function NoteNotification(event: Map)
-  if event.Get("urgent", false)
-    return
-  notifications.Add(Map(
-    title: event.Get("title", ""),
-    body: event.Get("body", ""),
-    at: Time.Format(Time.UnixMilliseconds(), pattern: "HH:mm")))
-  if notifications.Length > 30
-    notifications.RemoveAt(0)
-
 function OnQuiet(enabled: Condition, missed: Integer)
   if !enabled && missed > 0
     Auto.Notify(
@@ -506,15 +491,16 @@ function OnQuiet(enabled: Condition, missed: Integer)
       true)
 
 function ShowNotifications()
-  constant latest = notifications.TakeLast(5)
+  constant latest = Auto.Notifications().TakeLast(5)
   if latest.Length == 0
-    Auto.Notify("Nothing new", "No notification arrived since the shell started.", 4000, true)
+    Auto.Notify("Nothing new", "No notification was kept.", 4000, true)
     return
   Auto.Notify(
     "Recent notifications",
     latest
       .Reversed()
-      .Select(item => "{item.Get("at", "")} {item.Get("title", "")}: {item.Get("body", "")}")
+      .Select(
+        item => "{Time.Format(item.Get("time_ms", 0), pattern: "HH:mm")} {item.Get("title", "")}: {item.Get("body", "")}")
       .Join("\n"),
     15000,
     true)

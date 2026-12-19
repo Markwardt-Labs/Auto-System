@@ -84,6 +84,7 @@ public sealed class SystemCommandTests : IAsyncLifetime
             "set_pointer" => new JsonObject { ["ok"] = true, ["devices"] = 2 },
             "get_night" => new JsonObject { ["ok"] = true, ["kelvin"] = 3400, ["supported"] = 1 },
             "set_night" => new JsonObject { ["ok"] = true, ["applied"] = 1 },
+            "get_notifications" => new JsonObject { ["ok"] = true, ["items"] = new JsonArray(new JsonObject { ["title"] = "Mail", ["body"] = "Two new messages", ["time_ms"] = 1766000000000 }) },
             "get_mode" => new JsonObject { ["ok"] = true, ["mode"] = "overview" },
             _ => new JsonObject { ["ok"] = true },
         };
@@ -133,7 +134,7 @@ public sealed class SystemCommandTests : IAsyncLifetime
     [Fact]
     public async Task EveryCommandHasTheSameFirstLineAndExplainsItself()
     {
-        Assert.Equal(38, commands.Length);
+        Assert.Equal(39, commands.Length);
         foreach (string command in commands)
         {
             Assert.Equal(firstLine, File.ReadLines(command).First());
@@ -273,6 +274,16 @@ public sealed class SystemCommandTests : IAsyncLifetime
         Assert.Equal("Playing through HDMI Output\n", await Succeed("auto-audio", "output", "hdmi"));
         Assert.Contains("wpctl set-default 53", Called());
         Assert.Equal(1, (await Run("auto-audio", "output", "nothing")).Exit);
+    }
+
+    [Fact]
+    public async Task MissedNotificationsAreListedAndForgotten()
+    {
+        string listed = await Succeed("auto-notifications");
+        Assert.EndsWith("\tMail\tTwo new messages\n", listed, StringComparison.Ordinal);
+        await Succeed("auto-notifications", "clear");
+        Assert.Equal("clear_notifications", Sent()["cmd"]!.GetValue<string>());
+        Assert.Equal(64, (await Run("auto-notifications", "burn")).Exit);
     }
 
     [Fact]

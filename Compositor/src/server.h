@@ -247,6 +247,14 @@ struct constraint {
 	struct wlr_pointer_constraint_v1 *constraint;
 };
 
+#define NOTIFICATION_HISTORY 30
+
+struct notification_entry {
+	char title[160];
+	char body[512];
+	int64_t time_ms;
+};
+
 struct server {
 	struct wl_display *display;
 	struct wl_event_loop *loop;
@@ -341,6 +349,8 @@ struct server {
 	int night_kelvin;
 	bool quiet;
 	int quiet_missed;
+	struct notification_entry notifications[NOTIFICATION_HISTORY];
+	int notification_count;
 	struct wl_event_source *quiet_timer;
 
 	struct wl_event_source *idle_timer;
@@ -457,6 +467,11 @@ void idle_set_timeout(struct server *s, int seconds);
 void quiet_init(struct server *s);
 void quiet_set(struct server *s, bool enabled, int seconds);
 bool quiet_hold(struct server *s, bool urgent);
+
+/* notifications.c: the last notifications that were not urgent, oldest first, so that what was missed can be read later. */
+void notifications_add(struct server *s, const char *title, const char *body);
+json_object *notifications_list(struct server *s);
+void notifications_clear(struct server *s);
 
 /* config.c */
 void config_defaults(struct config *c);

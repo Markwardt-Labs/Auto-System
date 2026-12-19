@@ -95,6 +95,7 @@ compositor_sources = files(
   'src/rescue.c',
   'src/assist.c',
   'src/idle.c',
+  'src/notifications.c',
   'src/quiet.c',
   'src/clipboard.c',
   'src/night.c',

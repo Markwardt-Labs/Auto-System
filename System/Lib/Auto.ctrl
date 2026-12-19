@@ -185,6 +185,14 @@ function PutClipboard(text: Text, secret: Condition = false)
 function ClearClipboard()
   Compositor.Call("clear_clipboard")
 
+/// The last 30 notifications that were not urgent, oldest first, each with `title`, `body` and `time_ms` (Unix milliseconds).
+function Notifications() -> List<Map>
+  Compositor.Call("get_notifications").Get("items", [])
+
+/// Forgets the notifications the compositor kept.
+function ClearNotifications()
+  Compositor.Call("clear_notifications")
+
 /// Whether do not disturb is on, and how many notifications it has held back.
 function GetQuiet() -> Map
   Compositor.Call("get_quiet")

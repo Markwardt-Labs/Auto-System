@@ -250,6 +250,9 @@ static json_object *handle_command(struct server *s, struct ipc_client *client, 
 		json_object_object_add(ev, "body", json_object_new_string(body ? body : ""));
 		json_object_object_add(ev, "urgent", json_object_new_boolean(urgent));
 		ipc_broadcast(s, ev);
+		if (!urgent) {
+			notifications_add(s, title, body);
+		}
 		if (!quiet_hold(s, urgent)) {
 			idle_activity(s);
 			toast_show(s, title, body, (int)timeout);
@@ -375,6 +378,15 @@ static json_object *handle_command(struct server *s, struct ipc_client *client, 
 		int64_t seconds = 0;
 		get_int(req, "seconds", &seconds);
 		quiet_set(s, get_bool(req, "enabled", true), seconds > 0 && seconds < 86400 * 7 ? (int)seconds : 0);
+		return ok();
+	}
+	if (!strcmp(cmd, "get_notifications")) {
+		json_object *reply = ok();
+		json_object_object_add(reply, "items", notifications_list(s));
+		return reply;
+	}
+	if (!strcmp(cmd, "clear_notifications")) {
+		notifications_clear(s);
 		return ok();
 	}
 	if (!strcmp(cmd, "get_quiet")) {

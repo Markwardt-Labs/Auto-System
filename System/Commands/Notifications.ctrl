@@ -1,0 +1,28 @@
+#!/usr/bin/env -S ctrl --runtime auto-tools --daemon
+
+import "../Lib/Auto" as Auto
+import "../Lib/Command" as Command
+
+application
+  Name: "auto-notifications"
+  Description: "Lists the notifications the user may have missed"
+
+/// Lists the last 30 notifications that were not urgent (from programs, and the shell's own), oldest first, as time, title and text. The compositor keeps them, also while do-not-disturb hid the toasts.
+///
+/// auto-notifications [list]
+/// auto-notifications clear             forgets them
+function Main(...arguments: List<Text>) -> ExitCode
+  return Command.Guard("auto-notifications", () => Run(arguments))
+
+function Run(arguments: List<Text>) -> ExitCode
+  constant action = if arguments.Length == 0 then "list" else arguments[0]
+  if arguments.Length > 1
+    return Command.Misused("auto-notifications")
+  if action == "list"
+    for item in Auto.Notifications()
+      Print("{Time.Format(item.Get("time_ms", 0), pattern: "yyyy-MM-dd HH:mm")}\t{item.Get("title", "")}\t{item.Get("body", "")}")
+  else if action == "clear"
+    Auto.ClearNotifications()
+  else
+    return Command.Misused("auto-notifications")
+  return .Success
