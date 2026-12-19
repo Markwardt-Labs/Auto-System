@@ -8,6 +8,19 @@ import "../Lib/Machine" as Machine
 component QuickSettings(onDone: Function())
   state note = ""
   state confirming: Text? = null
+  state quietOn = false
+  state nightOn = false
+  state wifiOn = false
+  state bluetoothOn = false
+
+  function Read()
+    try
+      quietOn = Auto.GetQuiet().Get("enabled", false)
+      nightOn = Auto.GetNight().Get("kelvin", 6500) < 6500
+      wifiOn = Machine.RadioIsOn("wifi")
+      bluetoothOn = Machine.RadioIsOn("bluetooth")
+    catch failure
+      note = failure.Message
 
   function Try(action: Function() -> Text)
     confirming = null
@@ -15,6 +28,7 @@ component QuickSettings(onDone: Function())
       note = action()
     catch failure
       note = failure.Message
+    Read()
     onDone()
 
   function Night() -> Text
@@ -41,6 +55,10 @@ component QuickSettings(onDone: Function())
       return ""
     Machine.Power(action)
     "Working on it"
+
+  effect
+    constant task = Task.Start(Read)
+    OnCleanup(() => task.Cancel())
 
   Column
     Gap: 6
@@ -76,12 +94,14 @@ component QuickSettings(onDone: Function())
       Button "Night" => Try(Night)
         Grow: 1
         Basis: 0
+        Variant: if nightOn then .Primary else .Default
 
     Row
       Gap: 6
       Button "Quiet" => Try(Quiet)
         Grow: 1
         Basis: 0
+        Variant: if quietOn then .Primary else .Default
       Button "Lock" => Try(Lock)
         Grow: 1
         Basis: 0
@@ -94,9 +114,11 @@ component QuickSettings(onDone: Function())
       Button "Wi-Fi" => Try(() => Machine.ToggleRadio("wifi"))
         Grow: 1
         Basis: 0
+        Variant: if wifiOn then .Primary else .Default
       Button "Bluetooth" => Try(() => Machine.ToggleRadio("bluetooth"))
         Grow: 1
         Basis: 0
+        Variant: if bluetoothOn then .Primary else .Default
       Button "Mic" => Try(() => Machine.Microphone("toggle"))
         Grow: 1
         Basis: 0

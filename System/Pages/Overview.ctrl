@@ -60,6 +60,9 @@ component OverviewPage(
 
         Quick.QuickSettings(onChanged)
 
+        Column
+          Height: 8
+
         ScrollView
           Grow: 1
 
