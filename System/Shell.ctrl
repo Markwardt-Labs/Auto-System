@@ -444,7 +444,8 @@ window Overview(output: Text) hidden
     ShowControl,
     apps,
     Refresh,
-    StartFromOverview)
+    StartFromOverview,
+    ShowApp)
 
 function ShowControl()
   Auto.SetMode("control")
@@ -520,6 +521,9 @@ function StartProgram(program: Launcher.App)
     Auto.CloseQuery()
   catch failure
     Auto.Notify("{program.Name} did not start", failure.Message, 0, true)
+
+function ShowApp()
+  Auto.SetMode("app")
 
 function StartFromOverview(program: Launcher.App)
   try

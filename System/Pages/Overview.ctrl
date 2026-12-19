@@ -1,6 +1,8 @@
 import "../Lib/Auto" as Auto
 import "../Lib/Machine" as Machine
 import "../Lib/Launcher" as Launcher
+import "../Lib/Locate" as Locate
+import "../Lib/Capture" as Capture
 import "QuickSettings" as Quick
 
 /// One row of the process list of the overview.
@@ -24,6 +26,7 @@ record ProcessRow
 /// onControl: called when the Control button is clicked
 /// apps: the installed programs
 /// onChanged: called after a quick setting acted
+/// onOpened: called after a recent file was opened
 /// onStart: called with a program when its button of the program list is clicked
 component OverviewPage(
   output: Text,
@@ -41,9 +44,31 @@ component OverviewPage(
   onControl: Function(),
   apps: List<Launcher.App>,
   onChanged: Function(),
-  onStart: Function(Launcher.App))
+  onStart: Function(Launcher.App),
+  onOpened: Function())
   state showPrograms = false
   state search = ""
+  state recent: List<Locate.Hit> = []
+  state openProblem: Text? = null
+
+  function LoadRecent()
+    try
+      recent = Locate.Recent(Capture.Home(), 7, 8)
+    catch failure
+      openProblem = failure.Message
+
+  function TogglePrograms()
+    showPrograms = !showPrograms
+    if showPrograms
+      Task.Start(LoadRecent)
+
+  function OpenFile(path: Text)
+    try
+      Machine.Open(path)
+      openProblem = null
+      onOpened()
+    catch failure
+      openProblem = failure.Message
 
   function StartFirst()
     constant found = Launcher.Filter(apps, search)
@@ -105,7 +130,7 @@ component OverviewPage(
         if isPrimary
           Button "Control" => onControl()
             Variant: .Primary
-          Button(if showPrograms then "Windows" else "Programs") => showPrograms = !showPrograms
+          Button(if showPrograms then "Windows" else "Programs") => TogglePrograms()
             Variant: .Flat
 
         Column
@@ -129,14 +154,31 @@ component OverviewPage(
         ScrollView
           Grow: 1
 
-          Row
-            Wrap: true
+          Column
             Gap: 8
+            Row
+              Wrap: true
+              Gap: 8
 
-            for program in Launcher.Filter(apps, search) key program.Path
-              Button program.Name => onStart(program)
-                Width: 180
-                Tooltip: "Start {program.Name}"
+              for program in Launcher.Filter(apps, search) key program.Path
+                Button program.Name => onStart(program)
+                  Width: 180
+                  Tooltip: "Start {program.Name}"
+
+            if recent.Length > 0 && search.Trim() == ""
+              Text "RECENT FILES"
+                Color: Theme.TextMuted
+                FontSize: 11
+                FontWeight: .Bold
+              for file in recent key file.Path
+                Row
+                  Align: .Start
+                  Button "{Path.FileName(file.Path)}  ({file.Changed})" => OpenFile(file.Path)
+                    Variant: .Flat
+                    Tooltip: file.Path
+            if openProblem != null
+              Text(openProblem)
+                Color: Theme.Danger
       else if windows.Length == 0
         Column
           Grow: 1
