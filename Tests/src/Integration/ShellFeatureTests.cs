@@ -288,6 +288,40 @@ public sealed class ShellFeatureTests
     }
 
     [CompositorFact]
+    public async Task TheNotificationsViewOfTheOverviewListsAndClearsTheMissedOnes()
+    {
+        await using CompositorHarness harness = new();
+        string shell = Prepare(harness);
+        await harness.Start("1280x720", shell: shell);
+        await harness.WaitForWindow(window => window.Role == WindowRole.Control, 30);
+        await using CompositorRawClient raw = CompositorRawClient.Connect(harness);
+        await raw.Ok("notify", new JsonObject { ["title"] = "Mail", ["body"] = "Two new messages", ["timeout_ms"] = 200 });
+        Assert.Single((await raw.Ok("get_notifications"))["items"]!.AsArray());
+        await harness.Client.SetMode(DesktopMode.Overview);
+        await Task.Delay(5000);
+
+        DateTime deadline = DateTime.UtcNow.AddSeconds(60);
+        bool shown = false;
+        while ((await raw.Ok("get_notifications"))["items"]!.AsArray().Count > 0)
+        {
+            Assert.True(DateTime.UtcNow < deadline, $"The notifications were not cleared. Log:\n{harness.Log}");
+            if (!shown)
+            {
+                await harness.Client.InjectMotion(690, 41);
+                await Task.Delay(500);
+                await harness.Client.InjectButton();
+                await Task.Delay(2500);
+                shown = true;
+            }
+
+            await harness.Client.InjectMotion(1222, 130);
+            await Task.Delay(500);
+            await harness.Client.InjectButton();
+            await Task.Delay(1500);
+        }
+    }
+
+    [CompositorFact]
     public async Task SuperNShowsTheNotificationsThatWereMissed()
     {
         await using CompositorHarness harness = new();
