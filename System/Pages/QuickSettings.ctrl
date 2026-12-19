@@ -1,0 +1,107 @@
+/// The buttons for what people change most often, shown on the overview of the primary monitor: the sound, the screen, quiet and the power of the computer.
+
+import "../Lib/Auto" as Auto
+import "../Lib/Machine" as Machine
+
+/// Buttons for the volume, the brightness, the night light, do not disturb, locking and the power of the computer. Restart and shut down ask once more before they act.
+/// onDone: called after a button acted, so that the overview shows the new state
+component QuickSettings(onDone: Function())
+  state note = ""
+  state confirming: Text? = null
+
+  function Try(action: Function() -> Text)
+    confirming = null
+    try
+      note = action()
+    catch failure
+      note = failure.Message
+    onDone()
+
+  function Night() -> Text
+    constant warm = Auto.GetNight().Get("kelvin", 6500) < 6500
+    Auto.SetNight(if warm then 6500 else 3400)
+    if warm then "The screen colour is normal" else "The screen is warm"
+
+  function Quiet() -> Text
+    constant quiet = Auto.GetQuiet().Get("enabled", false)
+    Auto.SetQuiet(!quiet)
+    if quiet then "Notifications are shown again" else "Quiet until you turn it off"
+
+  function Lock() -> Text
+    Auto.Lock()
+    ""
+
+  function Sleep() -> Text
+    Machine.Power("suspend")
+    ""
+
+  function Power(action: Text) -> Text
+    if confirming != action
+      confirming = action
+      return ""
+    Machine.Power(action)
+    "Working on it"
+
+  Column
+    Gap: 6
+
+    Column
+      Height: 8
+
+    Text "QUICK SETTINGS"
+      Color: Theme.TextMuted
+      FontSize: 11
+      FontWeight: .Bold
+
+    Row
+      Gap: 6
+      Button "Vol -" => Try(() => Machine.Volume("down"))
+        Grow: 1
+        Basis: 0
+      Button "Vol +" => Try(() => Machine.Volume("up"))
+        Grow: 1
+        Basis: 0
+      Button "Mute" => Try(() => Machine.Volume("toggle"))
+        Grow: 1
+        Basis: 0
+
+    Row
+      Gap: 6
+      Button "Dim" => Try(() => Machine.Brightness("down"))
+        Grow: 1
+        Basis: 0
+      Button "Bright" => Try(() => Machine.Brightness("up"))
+        Grow: 1
+        Basis: 0
+      Button "Night" => Try(Night)
+        Grow: 1
+        Basis: 0
+
+    Row
+      Gap: 6
+      Button "Quiet" => Try(Quiet)
+        Grow: 1
+        Basis: 0
+      Button "Lock" => Try(Lock)
+        Grow: 1
+        Basis: 0
+      Button "Sleep" => Try(Sleep)
+        Grow: 1
+        Basis: 0
+
+    Row
+      Gap: 6
+      Button(if confirming == "reboot" then "Sure?" else "Restart") => Try(() => Power("reboot"))
+        Grow: 1
+        Basis: 0
+        Variant: if confirming == "reboot" then .Danger else .Default
+      Button(if confirming == "poweroff" then "Sure?" else "Shut down") => Try(
+        () => Power("poweroff"))
+        Grow: 1
+        Basis: 0
+        Variant: if confirming == "poweroff" then .Danger else .Default
+
+    if note != ""
+      Text note
+        Color: Theme.TextMuted
+        FontSize: 12

@@ -1,5 +1,6 @@
 import "../Lib/Auto" as Auto
 import "../Lib/Machine" as Machine
+import "QuickSettings" as Quick
 
 /// One row of the process list of the overview.
 record ProcessRow
@@ -20,6 +21,7 @@ record ProcessRow
 /// onFocus: called with a window identifier when its tile is clicked
 /// onClose: called with a window identifier when the Close button of its tile is clicked
 /// onControl: called when the Control button is clicked
+/// onChanged: called after a quick setting acted
 component OverviewPage(
   output: Text,
   isPrimary: Condition,
@@ -33,7 +35,8 @@ component OverviewPage(
   memory: Text,
   onFocus: Function(Integer),
   onClose: Function(Integer),
-  onControl: Function())
+  onControl: Function(),
+  onChanged: Function())
   Row
     Grow: 1
     Background: Theme.Background
@@ -54,6 +57,8 @@ component OverviewPage(
           FontWeight: .Bold
         Text memory
           FontSize: 14
+
+        Quick.QuickSettings(onChanged)
 
         ScrollView
           Grow: 1

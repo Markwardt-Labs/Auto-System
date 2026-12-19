@@ -133,6 +133,27 @@ public sealed class ShellFeatureTests
     }
 
     [CompositorFact]
+    public async Task TheQuickSettingsOfTheOverviewTurnDoNotDisturbOn()
+    {
+        await using CompositorHarness harness = new();
+        string shell = Prepare(harness);
+        await harness.Start("1280x720", shell: shell);
+        await harness.WaitForWindow(window => window.Role == WindowRole.Control, 30);
+        await using CompositorRawClient raw = CompositorRawClient.Connect(harness);
+        await harness.Client.SetMode(DesktopMode.Overview);
+
+        DateTime deadline = DateTime.UtcNow.AddSeconds(40);
+        while (!(await raw.Ok("get_quiet"))["enabled"]!.GetValue<bool>())
+        {
+            Assert.True(DateTime.UtcNow < deadline, $"Quiet was not turned on. Log:\n{harness.Log}");
+            await harness.Client.InjectMotion(60, 205);
+            await Task.Delay(500);
+            await harness.Client.InjectButton();
+            await Task.Delay(1500);
+        }
+    }
+
+    [CompositorFact]
     public async Task SuperNShowsTheNotificationsThatWereMissed()
     {
         await using CompositorHarness harness = new();
