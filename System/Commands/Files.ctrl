@@ -4,16 +4,20 @@ import "../Lib/Command" as Command
 import "../Lib/Machine" as Machine
 import "../Lib/Capture" as Capture
 import "../Lib/Actions" as Actions
+import "../Lib/Locate" as Locate
 
 application
   Name: "auto-files"
-  Description: "Zips, unpacks and tidies the files of the user"
+  Description: "Finds, zips, unpacks and tidies the files of the user"
 
 /// Works on the files of the user (the apps user, whose files are under /home/apps).
 ///
 /// auto-files zip <documents|downloads|pictures|videos|music|desktop|path>   into Downloads, never over an earlier zip
 /// auto-files unpack <archive>          zip or tar, into a new folder beside it; prints the folder
 /// auto-files newest <downloads|pictures|screenshots|videos|recordings|documents|desktop|music>   prints the newest file of a folder
+/// auto-files find <words>              files of the user whose name contains every word, newest first: changed, size, path
+/// auto-files contains <text>           text files of the user that contain the text, newest first
+/// auto-files recent [days]             files that changed in the last days (7 by default), newest first
 /// auto-files cleanup                   clears caches and old logs
 /// auto-files empty-trash
 /// auto-files note <text...>            adds a line to Documents/Notes.md
@@ -51,6 +55,16 @@ function Run(arguments: List<Text>) -> ExitCode
       throw "There is nothing in {folder} yet."
     Print(found)
     return .Success
+  if action == "find" && rest.Length >= 1
+    ShowHits(Locate.ByName(Capture.Home(), rest))
+    return .Success
+  if action == "contains" && rest.Length >= 1
+    ShowHits(Locate.ByContent(Capture.Home(), rest.Join(" ")))
+    return .Success
+  if action == "recent" && rest.Length <= 1
+    ShowHits(
+      Locate.Recent(Capture.Home(), if rest.Length == 1 then Command.WholeNumber(rest[0]) else 7))
+    return .Success
   if action == "cleanup" && rest.Length == 0
     Print(Machine.CleanUp(Capture.Home()))
     return .Success
@@ -64,3 +78,7 @@ function Run(arguments: List<Text>) -> ExitCode
     Print(Actions.Eject())
     return .Success
   return Command.Misused("auto-files")
+
+function ShowHits(hits: List<Locate.Hit>)
+  for hit in hits
+    Print(Locate.Describe(hit))

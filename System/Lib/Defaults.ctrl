@@ -1,0 +1,159 @@
+/// Which program opens which kind of file: reading and changing the defaults of the apps user.
+
+import "Machine" as Machine
+import "Launcher" as Launcher
+
+/// The file types a browser stands for.
+function BrowserTypes() -> List<Text>
+  ["x-scheme-handler/http", "x-scheme-handler/https", "text/html"]
+
+/// The file type of a name in the shared MIME database text (globs2), for an extension such as pdf, the heaviest pattern first; null when none fits.
+function ParseGlobs(globs: Text, extension: Text) -> Text?
+  constant pattern = "*.{extension.ToLowerCase()}"
+  let best: Text? = null
+  let weight = -1
+  for line in globs.Lines()
+    constant parts = line.Split(":")
+    if parts.Length >= 3 && parts[2].ToLowerCase() == pattern && parts[0].ToInteger(0) > weight
+      weight = parts[0].ToInteger(0)
+      best = parts[1]
+  best
+
+/// The file type a word names: a type such as application/pdf, browser (web pages and addresses), or an extension such as pdf or .docx.
+function MimeFor(kind: Text) -> Text
+  constant wanted = kind.Trim()
+  if wanted == ""
+    throw "Say which kind of file."
+  if wanted.ToLowerCase() == "browser"
+    return BrowserTypes().First()
+  if wanted.Contains("/")
+    return wanted.ToLowerCase()
+  constant path = "/usr/share/mime/globs2"
+  let found: Text? = null
+  if FileSystem.IsFile(path)
+    found = ParseGlobs(
+      FileSystem.ReadText(path),
+      if wanted.StartsWith(".") then wanted[1..] else wanted)
+  if found == null
+    throw "No file type is known for {wanted}; give a type such as application/pdf."
+  found
+
+/// The types a desktop entry says it can open.
+function HandledTypes(text: Text) -> List<Text>
+  constant line = text.Lines().Find(entry => entry.Trim().StartsWith("MimeType="))
+  if line == null
+    return []
+  line.Trim()[9..].Split(";").Where(type => type != "")
+
+/// The installed programs whose desktop entry lists the type.
+function Candidates(mime: Text) -> List<Launcher.App>
+  Launcher.Installed().Where(app => HandledTypes(FileSystem.ReadText(app.Path)).Contains(mime))
+
+/// The name of the program that opens the type now, or null when none is chosen.
+function Current(mime: Text) -> Text?
+  constant result = Machine.RunApp("xdg-mime", ["query", "default", mime])
+  constant id = result.Output.Trim()
+  if !result.Success || id == ""
+    return null
+  constant app = Launcher.Installed().Find(entry => Path.FileName(entry.Path) == id)
+  if app == null then id else app.Name
+
+/// What opens the kind of file now and what else could.
+function Describe(kind: Text) -> Text
+  constant mime = MimeFor(kind)
+  constant current = Current(mime) ?? "nothing is chosen"
+  constant others = Candidates(mime).Select(app => app.Name)
+  constant offer = if others.Length == 0 then "no installed program lists it" else others.Join(", ")
+  "{mime}: {current}\ncan open it: {offer}"
+
+/// Makes an installed program the one that opens the kind of file, by name or part of one, and says what happened.
+function Choose(kind: Text, program: Text) -> Text
+  constant mime = MimeFor(kind)
+  constant able = Candidates(mime)
+  constant lowered = program.Trim().ToLowerCase()
+  constant chosen = able.Find(app => app.Name.ToLowerCase() == lowered)
+    ?? able.Find(app => app.Name.ToLowerCase().Contains(lowered))
+  if chosen == null
+    constant installed = Launcher.Installed().Any(app => app.Name.ToLowerCase().Contains(lowered))
+    constant listed = if able.Length == 0 then "no installed program" else able.Select(app => app.Name).Join(", ")
+    if installed
+      throw "{program} cannot open {mime}; the programs that can: {listed}."
+    throw "{program} is not installed; the programs that can open {mime}: {listed}."
+  constant types = if kind.Trim().ToLowerCase() == "browser" then BrowserTypes() else [mime]
+  for type in types
+    constant result = Machine.RunApp("xdg-mime", ["default", Path.FileName(chosen.Path), type])
+    if !result.Success
+      throw "The default for {type} could not be set."
+  "{mime} now opens with {chosen.Name}"
+
+function GlobSample() -> Text
+  "50:application/pdf:*.pdf\n50:application/x-bzpdf:*.pdf.bz2\n10:application/x-weak:*.pdf\n50:image/png:*.png\n"
+
+test FindsTheTypeOfAnExtension
+  AssertEqual("application/pdf", ParseGlobs(GlobSample(), "PDF"))
+  AssertEqual("image/png", ParseGlobs(GlobSample(), "png"))
+  AssertEqual(null, ParseGlobs(GlobSample(), "xyz"))
+
+test ReadsWhatADesktopEntryCanOpen
+  AssertEqual(
+    ["application/pdf", "image/png"],
+    HandledTypes("[Desktop Entry]\nName=Viewer\nMimeType=application/pdf;image/png;\n"))
+  AssertEqual([], HandledTypes("[Desktop Entry]\nName=Viewer\n"))
+
+test NamesTheTypesOfAKind
+  AssertEqual("application/pdf", MimeFor("Application/PDF"))
+  AssertEqual("x-scheme-handler/http", MimeFor("browser"))
+  let said = ""
+  try
+    MimeFor(" ")
+  catch failure
+    said = failure.Message
+  AssertEqual("Say which kind of file.", said)
+
+function TwoViewers() -> List<Launcher.App>
+  [
+    Launcher.App(Path: "/usr/share/applications/okular.desktop", Name: "Okular"),
+    Launcher.App(Path: "/usr/share/applications/evince.desktop", Name: "Document Viewer")]
+
+test ChoosesAProgramThatCanOpenTheType
+  Automation.Stub(Candidates, mime => TwoViewers())
+  Automation.Stub(Launcher.Installed, () => [
+    ...TwoViewers(),
+    Launcher.App(Path: "/usr/share/applications/gimp.desktop", Name: "GIMP")])
+  Automation.Stub(Machine.RunApp, (program, arguments) => Machine.Finished(""))
+  AssertEqual("application/pdf now opens with Okular", Choose("pdf", "okul"))
+  AssertEqual(
+    ["xdg-mime", ["default", "okular.desktop", "application/pdf"]],
+    Automation.CallsTo(Machine.RunApp).Last())
+  let said = ""
+  try
+    Choose("application/pdf", "gimp")
+  catch failure
+    said = failure.Message
+  AssertEqual(
+    "gimp cannot open application/pdf; the programs that can: Okular, Document Viewer.",
+    said)
+  try
+    Choose("application/pdf", "word")
+  catch failure
+    said = failure.Message
+  AssertEqual(
+    "word is not installed; the programs that can open application/pdf: Okular, Document Viewer.",
+    said)
+
+test ASetBrowserCoversAddressesAndWebPages
+  Automation.Stub(Candidates, mime => TwoViewers())
+  Automation.Stub(Machine.RunApp, (program, arguments) => Machine.Finished(""))
+  Choose("browser", "okular")
+  AssertEqual(3, Automation.CallsTo(Machine.RunApp).Length)
+  AssertEqual(
+    ["xdg-mime", ["default", "okular.desktop", "text/html"]],
+    Automation.CallsTo(Machine.RunApp).Last())
+
+test SaysWhatOpensATypeNow
+  Automation.Stub(Candidates, mime => TwoViewers())
+  Automation.Stub(Launcher.Installed, () => TwoViewers())
+  Automation.Stub(Machine.RunApp, (program, arguments) => Machine.Finished("evince.desktop\n"))
+  AssertEqual(
+    "application/pdf: Document Viewer\ncan open it: Okular, Document Viewer",
+    Describe("application/pdf"))

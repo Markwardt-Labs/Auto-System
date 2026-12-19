@@ -57,6 +57,12 @@ public sealed class SystemCommandTests : IAsyncLifetime
         Tool("apt-cache", "echo \"apt-cache $*\" >> \"$CALLS\"\necho 'vlc - the media player'\necho 'libvlc-dev - headers'");
         Tool("flatpak", "echo \"flatpak $*\" >> \"$CALLS\"\ncase \"$1\" in\n  search) printf 'com.spotify.Client\\tSpotify\\tMusic\\n' ;;\n  list) printf 'com.spotify.Client\\tSpotify\\n' ;;\nesac");
         Tool("dpkg-query", "case \"$*\" in\n  *vlc) printf 'install ok installed' ;;\n  *) exit 1 ;;\nesac");
+        Tool("xdg-mime", "echo \"xdg-mime $*\" >> \"$CALLS\"\ncase \"$1\" in\n  query) echo testviewer.desktop ;;\nesac");
+        foreach (string name in new[] { "find", "grep", "xargs", "stat", "head", "sh" })
+        {
+            File.CreateSymbolicLink(Path.Combine(Bin, name), "/usr/bin/" + name);
+        }
+
         compositor = new FakeCompositorSocket(folder.Combine("auto-system.sock"));
         compositor.Handler = Reply;
         return Task.CompletedTask;
@@ -138,7 +144,7 @@ public sealed class SystemCommandTests : IAsyncLifetime
     [Fact]
     public async Task EveryCommandHasTheSameFirstLineAndExplainsItself()
     {
-        Assert.Equal(40, commands.Length);
+        Assert.Equal(41, commands.Length);
         foreach (string command in commands)
         {
             Assert.Equal(firstLine, File.ReadLines(command).First());
@@ -292,6 +298,34 @@ public sealed class SystemCommandTests : IAsyncLifetime
         Assert.Equal("Removed com.spotify.Client\n", await Succeed("auto-apps", "remove", "Spotify"));
         Assert.Equal(1, (await Run("auto-apps", "install", "nothing-like-it")).Exit);
         Assert.Equal(64, (await Run("auto-apps", "install")).Exit);
+    }
+
+    [Fact]
+    public async Task FilesAreFoundByNameContentAndAgeAndTheDefaultProgramIsChosen()
+    {
+        string documents = folder.Combine("home", "Documents");
+        Directory.CreateDirectory(documents);
+        Directory.CreateDirectory(folder.Combine("home", ".hidden"));
+        File.WriteAllText(Path.Combine(documents, "Tax 2025.txt"), "the quarterly invoice 7 total");
+        File.WriteAllText(folder.Combine("home", ".hidden", "tax.txt"), "x");
+        File.WriteAllText(Path.Combine(documents, "old.txt"), "old");
+        File.SetLastWriteTimeUtc(Path.Combine(documents, "old.txt"), DateTime.UtcNow.AddDays(-20));
+        string tax = Path.Combine(documents, "Tax 2025.txt");
+
+        Assert.EndsWith($"\t29 B\t{tax}\n", await Succeed("auto-files", "find", "tax", "2025"), StringComparison.Ordinal);
+        Assert.Equal(string.Empty, await Succeed("auto-files", "find", "nothing"));
+        Assert.EndsWith($"\t29 B\t{tax}\n", await Succeed("auto-files", "contains", "invoice", "7"), StringComparison.Ordinal);
+        Assert.DoesNotContain("old.txt", await Succeed("auto-files", "recent"), StringComparison.Ordinal);
+        Assert.Contains("old.txt", await Succeed("auto-files", "recent", "30"), StringComparison.Ordinal);
+        Assert.Equal(64, (await Run("auto-files", "find")).Exit);
+
+        string applications = folder.Combine("home", ".local", "share", "applications");
+        Directory.CreateDirectory(applications);
+        File.WriteAllText(Path.Combine(applications, "testviewer.desktop"), "[Desktop Entry]\nType=Application\nName=Test Viewer\nMimeType=application/x-autotest;\n");
+        Assert.Equal("application/x-autotest: Test Viewer\ncan open it: Test Viewer\n", await Succeed("auto-default", "application/x-autotest"));
+        Assert.Equal("application/x-autotest now opens with Test Viewer\n", await Succeed("auto-default", "application/x-autotest", "viewer"));
+        Assert.Contains("xdg-mime default testviewer.desktop application/x-autotest", Called());
+        Assert.Equal(1, (await Run("auto-default", "application/x-autotest", "nothing")).Exit);
     }
 
     [Fact]

@@ -1,0 +1,144 @@
+/// Finding the files of the user by name, by what they contain and by when they changed.
+
+import "Machine" as Machine
+
+/// A file that was found.
+record Hit
+  Changed: Text
+  Bytes: Integer
+  Path: Text
+
+/// A size as people say it: bytes, kilobytes, then the units of Machine.Written.
+function Size(bytes: Integer) -> Text
+  if bytes < 1000
+    return "{bytes} B"
+  if bytes < 1000000
+    return "{Math.Round(bytes / 1000)} KB"
+  Machine.Written(bytes)
+
+/// The files in lines of "date|bytes|path", the newest first, at most limit of them.
+function ParseHits(output: Text, limit: Integer) -> List<Hit>
+  output
+    .Lines()
+    .Select(line => line.Split("|", limit: 3))
+    .Where(parts => parts.Length == 3 && parts[2] != "")
+    .Select(parts => Hit(
+      Changed: parts[0].Trim(),
+      Bytes: parts[1].Trim().ToInteger(0),
+      Path: parts[2]))
+    .Sorted(hit => hit.Changed)
+    .Reversed()
+    .Take(limit)
+
+/// One hit as a line: when it changed, how big it is and where it is.
+function Describe(hit: Hit) -> Text
+  "{hit.Changed}\t{Size(hit.Bytes)}\t{hit.Path}"
+
+/// The arguments of `find` for the files under a folder, not looking into hidden folders or at hidden files.
+function Arguments(home: Text, tests: List<Text>) -> List<Text>
+  [
+    home,
+    "(",
+    "-name",
+    ".*",
+    "-prune",
+    ")",
+    "-o",
+    "-type",
+    "f",
+    ...tests,
+    "-printf",
+    "%TY-%Tm-%Td %TH:%TM|%s|%p\n"]
+
+/// The files under a folder whose name contains all the words, the newest first.
+function ByName(home: Text, words: List<Text>, limit: Integer = 20) -> List<Hit>
+  constant names = words.Where(word => word.Trim() != "")
+  if names.Length == 0
+    throw "Say part of the file name."
+  constant tests = names.SelectMany(word => ["-iname", "*{word.Trim()}*"])
+  ParseHits(Machine.RunApp("find", Arguments(home, tests)).Output, limit)
+
+/// The files under a folder that changed in the last days, the newest first.
+function Recent(home: Text, days: Integer, limit: Integer = 30) -> List<Hit>
+  if days < 1
+    throw "The number of days must be at least 1."
+  ParseHits(Machine.RunApp("find", Arguments(home, ["-mtime", "-{days}"])).Output, limit)
+
+/// The text files under a folder that contain the phrase, the newest first.
+function ByContent(home: Text, phrase: Text, limit: Integer = 20) -> List<Hit>
+  if phrase.Trim() == ""
+    throw "Say what the file contains."
+  constant result = Machine.RunApp(
+    "sh",
+    [
+      "-c",
+      r"""
+      grep -rIliF --exclude-dir='.*' --exclude='.*' -e "$2" "$1" 2>/dev/null | head -200 | xargs -d '\n' -r stat -c '%.16y|%s|%n'
+      """,
+      "sh",
+      home,
+      phrase.Trim()])
+  ParseHits(result.Output, limit)
+
+test ListsTheNewestFilesFirstAndKeepsPathsWithBars
+  constant hits = ParseHits(
+    "2026-12-01 10:00|10|/a/old.txt\n\n2026-12-18 09:30|2500|/a/b|c.txt\nnoise\n",
+    5)
+  AssertEqual(["/a/b|c.txt", "/a/old.txt"], hits.Select(hit => hit.Path))
+  AssertEqual("2026-12-18 09:30\t3 KB\t/a/b|c.txt", Describe(hits[0]))
+  AssertEqual(
+    1,
+    ParseHits("2026-12-01 10:00|10|/a/old.txt\n2026-12-02 10:00|10|/a/b.txt\n", 1).Length)
+
+test WritesSizesInTheUnitThatFits
+  AssertEqual("999 B", Size(999))
+  AssertEqual("1 KB", Size(1000))
+  AssertEqual("5 MB", Size(5000000))
+  AssertEqual("3 GB", Size(3000000000))
+
+function FoundTwo(program: Text, arguments: List<Text>) -> ProcessResult
+  Machine.Finished("2026-12-01 10:00|10|/h/Documents/Tax 2025.pdf\n2026-12-18 09:30|20|/h/Documents/tax notes.txt\n")
+
+test SearchesByEveryWordOfTheNameWithoutHiddenFolders
+  Automation.Stub(Machine.RunApp, FoundTwo)
+  constant hits = ByName("/h", ["tax", "2025"])
+  AssertEqual(2, hits.Length)
+  constant call = Automation.CallsTo(Machine.RunApp).Last()
+  AssertEqual("find", call.First())
+  AssertEqual(
+    [
+      "/h",
+      "(",
+      "-name",
+      ".*",
+      "-prune",
+      ")",
+      "-o",
+      "-type",
+      "f",
+      "-iname",
+      "*tax*",
+      "-iname",
+      "*2025*"],
+    call.Last().Take(13))
+
+test FindsRecentFilesAndFileContents
+  Automation.Stub(Machine.RunApp, FoundTwo)
+  Recent("/h", 3)
+  AssertEqual(["-mtime", "-3"], Automation.CallsTo(Machine.RunApp).Last().Last().Skip(9).Take(2))
+  ByContent("/h", "  invoice 7 ")
+  AssertEqual("sh", Automation.CallsTo(Machine.RunApp).Last().First())
+  AssertEqual(["sh", "/h", "invoice 7"], Automation.CallsTo(Machine.RunApp).Last().Last().Skip(2))
+
+test RefusesEmptySearches
+  let said = ""
+  try
+    ByName("/h", [" "])
+  catch failure
+    said = failure.Message
+  AssertEqual("Say part of the file name.", said)
+  try
+    Recent("/h", 0)
+  catch failure
+    said = failure.Message
+  AssertEqual("The number of days must be at least 1.", said)

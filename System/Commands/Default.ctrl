@@ -1,0 +1,26 @@
+#!/usr/bin/env -S ctrl --runtime auto-tools --daemon
+
+import "../Lib/Command" as Command
+import "../Lib/Defaults" as Defaults
+
+application
+  Name: "auto-default"
+  Description: "Shows and changes which program opens which kind of file"
+
+/// Shows or changes the program that opens a kind of file, for the user of the graphical programs.
+///
+/// auto-default <kind>                  what opens it now and which installed programs could
+/// auto-default <kind> <program>        makes that program the one, by the name in the program list
+///
+/// The kind is an extension (pdf, docx, mp3), a type such as application/pdf, or browser (web pages and addresses).
+function Main(...arguments: List<Text>) -> ExitCode
+  return Command.Guard("auto-default", () => Run(arguments))
+
+function Run(arguments: List<Text>) -> ExitCode
+  if arguments.Length == 1
+    Print(Defaults.Describe(arguments[0]))
+    return .Success
+  if arguments.Length >= 2
+    Print(Defaults.Choose(arguments[0], arguments.Skip(1).Join(" ")))
+    return .Success
+  return Command.Misused("auto-default")

@@ -61,6 +61,8 @@ auto-screenshot /tmp/look.png HDMI-1
 auto-capture screenshot 5                 # into Pictures after five seconds; also area, window <id>, record, stop
 auto-media next                           # play-pause, play, pause, next, previous, stop, now
 auto-info battery                         # memory, cpu, slow, temperature, storage, weather [place], time [place] ...
+auto-files find tax 2025                 # by name; contains <text>, recent [days]; newest first
+auto-default pdf okular                   # which program opens a kind of file; browser for the web
 auto-files zip documents                  # into Downloads; unpack <archive>, newest downloads, cleanup, note <text>
 auto-windows switch firefox               # find, quit, kill, snap <id> left, monitor <id> next ...
 auto-power suspend in 30                  # or at 23:00; cancel; profile power-saver
