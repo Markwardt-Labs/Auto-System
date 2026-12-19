@@ -252,6 +252,7 @@ component AgentSetupPage(flow: Text, onFinished: Function()? = null)
                   Kit.Disclosure("Enter the code by hand", !login.isAutomatic)
                     Row
                       Gap: 8
+                      Align: .Center
                       Input "Paste the code here"
                         Value <=> loginCode
                         Grow: 1
@@ -265,6 +266,7 @@ component AgentSetupPage(flow: Text, onFinished: Function()? = null)
                 TextAlign: .Center
               Row
                 Gap: 8
+                Align: .Center
                 Input(
                   if provider == null || provider.ApiKeyHint == "" then "sk-..." else provider.ApiKeyHint)
                   Secret: true

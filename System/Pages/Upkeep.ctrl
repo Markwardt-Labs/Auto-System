@@ -88,6 +88,7 @@ component StandingCard
       Value <=> request
     Row
       Gap: 8
+      Align: .Center
       Input "When, such as daily 03:00"
         Name: StandingTriggerInput
         Grow: 1
