@@ -66,6 +66,7 @@ public sealed class SystemCommandTests : IAsyncLifetime
         Tool("xdg-mime", "echo \"xdg-mime $*\" >> \"$CALLS\"\ncase \"$1\" in\n  query) echo testviewer.desktop ;;\nesac");
         Tool("df", "printf '     Avail  1B-blocks\\n 84000000000 457000000000\\n'");
         Tool("gio", "echo \"gio $*\" >> \"$CALLS\"");
+        Tool("locale", "if [ -f \"$CALLS\" ] && grep -q locale-gen \"$CALLS\"; then echo fr_FR.utf8; fi\necho C\necho de_DE.utf8\necho POSIX");
         foreach (string name in new[] { "du", "sort", "find", "grep", "xargs", "stat", "head", "sh", "ls", "mkdir", "dirname", "touch", "rm", "sleep" })
         {
             File.CreateSymbolicLink(Path.Combine(Bin, name), "/usr/bin/" + name);
@@ -129,6 +130,7 @@ public sealed class SystemCommandTests : IAsyncLifetime
         info.Environment["XDG_RUNTIME_DIR"] = folder.Combine("run");
         info.Environment["AUTOSYS_IPC_SOCKET"] = folder.Combine("auto-system.sock");
         info.Environment["AUTOSYS_DATA"] = folder.Combine("data");
+        info.Environment["AUTOSYS_LOCALE_FILE"] = folder.Combine("locale");
         using Process process = Process.Start(info)!;
         Task<string> output = process.StandardOutput.ReadToEndAsync();
         Task<string> error = process.StandardError.ReadToEndAsync();
@@ -153,7 +155,7 @@ public sealed class SystemCommandTests : IAsyncLifetime
     [Fact]
     public async Task EveryCommandHasTheSameFirstLineAndExplainsItself()
     {
-        Assert.Equal(43, commands.Length);
+        Assert.Equal(44, commands.Length);
         foreach (string command in commands)
         {
             Assert.Equal(firstLine, File.ReadLines(command).First());
@@ -468,6 +470,22 @@ public sealed class SystemCommandTests : IAsyncLifetime
         await Succeed("auto-brightness", "0");
         Assert.Contains("sudo -n brightnessctl --quiet set 1%", Called());
         Assert.Equal(1, (await Run("auto-brightness", "bright")).Exit);
+    }
+
+    [Fact]
+    public async Task LanguageIsReadListedAndChangedAndGeneratedWhenMissing()
+    {
+        Assert.Equal("C.UTF-8\n", await Succeed("auto-language"));
+        Assert.Equal("de_DE.utf8\n", await Succeed("auto-language", "list"));
+        Assert.Equal("Language set to de_DE.UTF-8\n", await Succeed("auto-language", "de"));
+        Assert.Contains("sudo -n localectl set-locale LANG=de_DE.UTF-8", Called());
+        Assert.DoesNotContain("locale-gen", Called(), StringComparison.Ordinal);
+        Assert.Equal("Language set to fr_FR.UTF-8\n", await Succeed("auto-language", "fr"));
+        Assert.Contains("sudo -n locale-gen", Called());
+        File.WriteAllText(folder.Combine("locale"), "LANG=fr_FR.UTF-8\n");
+        Assert.Equal("fr_FR.UTF-8\n", await Succeed("auto-language"));
+        Assert.Equal(1, (await Run("auto-language", "de;rm")).Exit);
+        Assert.Equal(64, (await Run("auto-language", "a", "b")).Exit);
     }
 
     [Fact]

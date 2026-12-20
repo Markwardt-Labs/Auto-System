@@ -8,6 +8,6 @@ Ask once with ask_user, in one question: which city or region they are in and wh
 
 - Time zone: `sudo timedatectl set-timezone <Area/City>`.
 - Keyboard: `auto-keyboard <layout> [variant]` (for instance `auto-keyboard de nodeadkeys`, or `auto-keyboard us,de "" grp:alt_shift_toggle` for two layouts switched with Alt+Shift) changes the layout at once and keeps it for the next start; `auto-keyboard` alone shows it.
-- Language: the system speaks English (`LANG=C.UTF-8`). Only when the user wants another language, install its `locales` entry, hunspell dictionary and LibreOffice language pack when LibreOffice is there, and set LANG in /etc/default/locale and /etc/auto-system/compositor.env.
+- Language: the system speaks English (`LANG=C.UTF-8`). Only when the user wants another language, run `auto-language <language>` (it generates the locale and sets LANG for the system and the programs), and install its hunspell dictionary and LibreOffice language pack when LibreOffice is there.
 
 Report in one sentence what you set. Set rebootRequired to false.

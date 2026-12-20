@@ -42,6 +42,9 @@ function AppEnvironment() -> List<Text>
     "XDG_DATA_DIRS=/usr/local/share:/usr/share:/var/lib/flatpak/exports/share",
     "GNOME_ACCESSIBILITY=1",
     "QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1"]
+  constant language = CurrentLocale()
+  if language != "C.UTF-8"
+    pairs.Add("LANG={language}")
   constant wayland = Environment.Get("WAYLAND_DISPLAY")
   if wayland != null && wayland != ""
     pairs.Add("WAYLAND_DISPLAY={wayland}")
@@ -54,6 +57,71 @@ function AppEnvironment() -> List<Text>
     if AppsUser() != null
       pairs.Add("DBUS_SESSION_BUS_ADDRESS=unix:path={runtime}/bus")
   return pairs
+
+/// The file that names the language of the system.
+function LocaleFile() -> Text
+  constant named = Environment.Get("AUTOSYS_LOCALE_FILE")
+  if named != null && named != ""
+    return named
+  "/etc/default/locale"
+
+/// The locale named by the LANG line of the text of a locale file, or null when there is none.
+function ParseLocale(text: Text) -> Text?
+  constant line = text.Lines().Find(item => item.Trim().StartsWith("LANG="))
+  if line == null
+    return null
+  constant value = line.Trim()[5..].Replace("\"", "").Trim()
+  if value == ""
+    return null
+  value
+
+/// The language of the system as a locale name such as de_DE.UTF-8; C.UTF-8 (plain English) when none is set.
+function CurrentLocale() -> Text
+  try
+    if FileSystem.IsFile(LocaleFile())
+      return ParseLocale(FileSystem.ReadText(LocaleFile())) ?? "C.UTF-8"
+  catch failure
+    Log.Warning("The language cannot be read: {failure.Message}")
+  "C.UTF-8"
+
+/// A locale as people may type it (de, de_DE, de_DE.utf8) in the form of locale.gen: language_COUNTRY.UTF-8. A bare language takes the country with the same letters in capitals, so that fr is fr_FR; C and C.UTF-8 are plain English.
+function NormalizeLocale(wanted: Text) -> Text
+  constant text = wanted.Trim()
+  if text == "C" || text == "C.UTF-8"
+    return "C.UTF-8"
+  if !RegularExpression.Test(r"^[a-z]{2,3}(_[A-Z]{2})?(\.[Uu][Tt][Ff]-?8)?$", text)
+    throw "{wanted} is not a language such as de, de_DE or pt_BR."
+  constant language = text.Split("_")[0].Split(".")[0]
+  constant country = if text.Contains("_") then text.Split("_")[1].Split(".")[0] else language.ToUpperCase()
+  "{language}_{country}.UTF-8"
+
+/// The locales that are generated on this computer, as locale -a names such as de_DE.utf8.
+function InstalledLocales() -> List<Text>
+  constant result = Process.Run(["locale", "-a"])
+  if !result.Success
+    throw "The installed languages could not be listed."
+  result.Output
+    .Lines()
+    .Select(line => line.Trim())
+    .Where(line => line != "" && line != "C" && line != "POSIX")
+
+/// Whether a locale of the form language_COUNTRY.UTF-8 is generated.
+function LocaleIsInstalled(locale: Text) -> Condition
+  constant wanted = locale.ToLowerCase().Replace("-", "")
+  InstalledLocales().Any(name => name.ToLowerCase().Replace("-", "") == wanted)
+
+/// Makes a language the one of the system and of the programs started from now on, generating the locale when it is not there yet, and returns its name.
+function SetLocale(wanted: Text) -> Text
+  constant locale = NormalizeLocale(wanted)
+  if locale != "C.UTF-8" && !LocaleIsInstalled(locale)
+    Process.Run(["sudo", "-n", "sed", "-i", "s/^# *\\({locale} UTF-8\\)/\\1/", "/etc/locale.gen"])
+    Process.Run(["sudo", "-n", "locale-gen"])
+    if !LocaleIsInstalled(locale)
+      throw "The language {locale} is not available on this computer."
+  constant changed = Process.Run(["sudo", "-n", "localectl", "set-locale", "LANG={locale}"])
+  if !changed.Success
+    throw "The language could not be changed: {changed.ErrorOutput.Trim()}"
+  locale
 
 function AppsRuntime() -> Text?
   constant named = Environment.Get("AUTOSYS_APPS_RUNTIME")
@@ -2017,3 +2085,40 @@ test CyclesThroughThePowerProfiles
   AssertEqual("performance", NextProfile("balanced"))
   AssertEqual("power-saver", NextProfile("performance"))
   AssertEqual("power-saver", NextProfile("unknown"))
+
+test ReadsAndNormalizesLocales
+  AssertEqual("de_DE.UTF-8", ParseLocale("# comment\nLANG=de_DE.UTF-8\n"))
+  AssertEqual("fr_FR.UTF-8", ParseLocale("LANG=\"fr_FR.UTF-8\"\n"))
+  AssertEqual(null, ParseLocale("LANGUAGE=x\n"))
+  AssertEqual("fr_FR.UTF-8", NormalizeLocale("fr"))
+  AssertEqual("pt_BR.UTF-8", NormalizeLocale("pt_BR"))
+  AssertEqual("de_DE.UTF-8", NormalizeLocale("de_DE.utf8"))
+  AssertEqual("C.UTF-8", NormalizeLocale("C"))
+  let said = ""
+  try
+    NormalizeLocale("de;rm")
+  catch failure
+    said = failure.Message
+  AssertEqual("de;rm is not a language such as de, de_DE or pt_BR.", said)
+
+function LocaleTools(command: List<Text>) -> ProcessResult
+  if command.First() == "locale"
+    constant generated = Automation.CallsTo(Process.Run).Any(
+      call => call.First().Contains("locale-gen"))
+    return Finished(if generated then "C\nPOSIX\nfr_FR.utf8\n" else "C\nPOSIX\n")
+  Finished("")
+
+test GeneratesAMissingLocaleBeforeSettingIt
+  Automation.Stub(Process.Run, LocaleTools)
+  AssertEqual("fr_FR.UTF-8", SetLocale("fr"))
+  AssertEqual(
+    ["sudo", "-n", "localectl", "set-locale", "LANG=fr_FR.UTF-8"],
+    Automation.CallsTo(Process.Run).Last().First())
+  Assert(Automation.CallsTo(Process.Run).Any(call => call.First().Contains("sed")))
+
+test ProgramsStartedByTheAgentSpeakTheLanguageOfTheSystem
+  Automation.Stub(AppsUser, () => null)
+  Automation.Stub(CurrentLocale, () => "de_DE.UTF-8")
+  Assert(AppEnvironment().Contains("LANG=de_DE.UTF-8"))
+  Automation.Stub(CurrentLocale, () => "C.UTF-8")
+  Assert(!AppEnvironment().Any(item => item.StartsWith("LANG=")))

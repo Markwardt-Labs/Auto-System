@@ -91,6 +91,7 @@ auto-notify "Done" "The build finished"   # --urgent; --group copy replaces the 
 auto-volume up | auto-volume 40 | auto-volume mute
 auto-brightness up | auto-brightness 60   # a laptop screen
 auto-keyboard de nodeadkeys              # the layout, at once and kept
+auto-language fr                         # the language of the system and of programs started from now on; generates it when missing; list shows the generated ones
 auto-night 2800                          # a warmer screen colour (6500 is normal)
 auto-awake on 30                         # keep the screen on for 30 minutes (off, blank)
 auto-pointer natural_scroll true         # touchpad and mouse: tap_to_click, natural_scroll, left_handed, pointer_speed (-1 to 1)

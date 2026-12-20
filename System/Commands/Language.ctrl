@@ -1,0 +1,29 @@
+#!/usr/bin/env -S ctrl --runtime auto-tools --daemon
+
+import "../Lib/Command" as Command
+import "../Lib/Machine" as Machine
+
+application
+  Name: "auto-language"
+  Description: "Reads or changes the language of the system and its programs"
+
+/// Prints the language of the system, lists the generated ones, or changes it.
+///
+/// auto-language                        the language now, as a locale such as de_DE.UTF-8 (C.UTF-8 is plain English)
+/// auto-language list                   the languages that are generated on this computer
+/// auto-language <language>             de, fr, pt_BR or es_MX; generates it when it is missing. Programs started from now on use it, the ones that are open keep theirs
+function Main(...arguments: List<Text>) -> ExitCode
+  return Command.Guard("auto-language", () => Run(arguments))
+
+function Run(arguments: List<Text>) -> ExitCode
+  if arguments.Length == 0
+    Print(Machine.CurrentLocale())
+    return .Success
+  if arguments.Length == 1 && arguments[0] == "list"
+    for name in Machine.InstalledLocales()
+      Print(name)
+    return .Success
+  if arguments.Length == 1
+    Print("Language set to {Machine.SetLocale(arguments[0])}")
+    return .Success
+  return Command.Misused("auto-language")
