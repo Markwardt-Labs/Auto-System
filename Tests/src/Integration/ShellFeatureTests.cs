@@ -430,6 +430,34 @@ public sealed class ShellFeatureTests
     }
 
     [CompositorFact]
+    public async Task TheScreenshotButtonOfTheOverviewSavesAPictureOfTheDesktop()
+    {
+        await using CompositorHarness harness = new();
+        string shell = Prepare(harness);
+        await harness.Start("1280x720", shell: shell);
+        await harness.WaitForWindow(window => window.Role == WindowRole.Control, 30);
+        await harness.Client.SetMode(DesktopMode.Overview);
+        await Task.Delay(5000);
+        string pictures = Path.Combine(harness.RunDirectory, "home", "Pictures");
+
+        DateTime deadline = DateTime.UtcNow.AddSeconds(60);
+        while (!(Directory.Exists(pictures) && Directory.GetFiles(pictures, "Screenshot *.png").Length > 0))
+        {
+            Assert.True(DateTime.UtcNow < deadline, $"No screenshot was saved. Log:\n{harness.Log}");
+            if (await harness.Client.GetMode() == DesktopMode.Overview)
+            {
+                await harness.Client.InjectMotion(84, 330);
+                await Task.Delay(500);
+                await harness.Client.InjectButton();
+            }
+
+            await Task.Delay(2500);
+        }
+
+        Assert.NotEqual(DesktopMode.Overview, await harness.Client.GetMode());
+    }
+
+    [CompositorFact]
     public async Task SuperNShowsTheNotificationsThatWereMissed()
     {
         await using CompositorHarness harness = new();
