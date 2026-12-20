@@ -109,6 +109,7 @@ component ConfigurationPage
 
     Stack
       ScrollView
+        Height: 100%
         Column
           Padding: 32
           Align: .Center

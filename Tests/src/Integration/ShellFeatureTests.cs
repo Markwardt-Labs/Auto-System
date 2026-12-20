@@ -353,6 +353,48 @@ public sealed class ShellFeatureTests
     }
 
     [CompositorFact]
+    public async Task TheConfigurationPageScrollsToTheCardsBelowTheFold()
+    {
+        await using CompositorHarness harness = new();
+        string shell = Prepare(harness);
+        Tool(harness, "hostname", "echo test-box");
+        Tool(harness, "sudo", "echo \"sudo $*\" >> /run/autosys/calls");
+        await harness.Start("1280x720", shell: shell);
+        await harness.WaitForWindow(window => window.Role == WindowRole.Control, 30);
+        await using CompositorRawClient raw = CompositorRawClient.Connect(harness);
+        await Task.Delay(8000);
+
+        async Task Click(int x, int y)
+        {
+            await harness.Client.InjectMotion(x, y);
+            await Task.Delay(500);
+            await harness.Client.InjectButton();
+            await Task.Delay(1500);
+        }
+
+        await Click(226, 17);
+        await Task.Delay(3000);
+        await harness.Client.InjectMotion(1000, 300);
+        await Task.Delay(1000);
+        await harness.Client.InjectMotion(1010, 310);
+        await Task.Delay(1000);
+        for (int i = 0; i < 8; i++)
+        {
+            await raw.Ok("inject_axis", new JsonObject { ["dy"] = 3 });
+            await Task.Delay(500);
+        }
+
+        await Task.Delay(1000);
+        await Click(775, 482);
+        await raw.Ok("inject_text", new JsonObject { ["text"] = "fr" });
+        await Task.Delay(1000);
+        await Click(1074, 482);
+
+        string calls = Path.Combine(harness.RunDirectory, "calls");
+        await Until(harness, () => File.Exists(calls) && File.ReadAllText(calls).Contains("locale-gen", StringComparison.Ordinal), "the language to be looked up after scrolling");
+    }
+
+    [CompositorFact]
     public async Task SuperNShowsTheNotificationsThatWereMissed()
     {
         await using CompositorHarness harness = new();
