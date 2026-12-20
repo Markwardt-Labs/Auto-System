@@ -8,6 +8,8 @@ application
   Description: "Locks the computer"
 
 /// Locks the computer.
+///
+/// auto-lock
 function Main(...arguments: List<Text>) -> ExitCode
   if arguments.Length > 0
     return Command.Misused("auto-lock")

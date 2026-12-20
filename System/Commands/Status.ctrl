@@ -8,6 +8,8 @@ application
   Description: "Shows the network, volume and battery state"
 
 /// Shows the network, volume and battery state.
+///
+/// auto-status
 function Main(...arguments: List<Text>) -> ExitCode
   if arguments.Length > 0
     return Command.Misused("auto-status")
