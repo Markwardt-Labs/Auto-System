@@ -20,7 +20,7 @@ Connection. The shell reads `Compositor.Events()` in a restarting service: any e
 
 The Programs, Clipboard and Notifications buttons of the primary overview keep their labels and place; the one whose view is showing is outlined, and clicking it again brings the window tiles back, so only one of the views shows at a time.
 
-Programs. The Programs button of the primary overview swaps the tiles for a search box and a button per installed program (`Lib/Launcher.Filter` over the same list as the query box); a click, or Enter in the box for the first match, starts it as the apps user; below the programs the last eight files that changed in the week (`Lib/Locate.Recent`) open with `xdg-open` on a click and shows the app mode.
+Programs. The Programs button of the primary overview swaps the tiles for a search box and a button per installed program (`Lib/Launcher.Filter` over the same list as the query box); a click, or Enter in the box for the first match, starts it as the apps user; below the programs a button per home folder (Documents, Downloads, Pictures, Music, Videos, Desktop; `xdg-open` on the folder) and the last eight files that changed in the week (`Lib/Locate.Recent`) open with `xdg-open` on a click and shows the app mode.
 
 Clipboard. The Clipboard button of the primary overview swaps the tiles for the clipboard history of the compositor (`Auto.Clipboard`), each item with a Copy again button (`Auto.PutClipboard`) and a Clear button.
 

@@ -306,6 +306,19 @@ component OverviewPage(
                   Width: 180
                   Tooltip: "Start {program.Name}"
 
+            if search.Trim() == ""
+              Text "FOLDERS"
+                Color: Theme.TextMuted
+                FontSize: 11
+                FontWeight: .Bold
+              Row
+                Wrap: true
+                Gap: 8
+                for folder in ["Documents", "Downloads", "Pictures", "Music", "Videos", "Desktop"]
+                  Button folder => OpenFile(Path.Combine(Capture.Home(), folder))
+                    Width: 120
+                    Tooltip: "Open {folder} in the file manager"
+
             if recent.Length > 0 && search.Trim() == ""
               Text "RECENT FILES"
                 Color: Theme.TextMuted

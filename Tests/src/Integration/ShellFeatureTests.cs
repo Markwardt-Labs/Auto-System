@@ -184,6 +184,41 @@ public sealed class ShellFeatureTests
     }
 
     [CompositorFact]
+    public async Task AFolderButtonOfTheProgramListOpensTheFolder()
+    {
+        await using CompositorHarness harness = new();
+        string shell = Prepare(harness);
+        Tool(harness, "xdg-open", "echo \"xdg-open $*\" >> /run/autosys/calls");
+        string documents = Path.Combine(harness.RunDirectory, "home", "Documents");
+        Directory.CreateDirectory(documents);
+        await harness.Start("1280x720", shell: shell);
+        await harness.WaitForWindow(window => window.Role == WindowRole.Control, 30);
+        await harness.Client.SetMode(DesktopMode.Overview);
+        await Task.Delay(5000);
+        string calls = Path.Combine(harness.RunDirectory, "calls");
+
+        DateTime deadline = DateTime.UtcNow.AddSeconds(60);
+        bool shown = false;
+        while (!(File.Exists(calls) && File.ReadAllText(calls).Contains("/home/Documents", StringComparison.Ordinal)))
+        {
+            Assert.True(DateTime.UtcNow < deadline, $"The folder was not opened. Log:\n{harness.Log}");
+            if (!shown)
+            {
+                await harness.Client.InjectMotion(463, 41);
+                await Task.Delay(500);
+                await harness.Client.InjectButton();
+                await Task.Delay(2500);
+                shown = true;
+            }
+
+            await harness.Client.InjectMotion(393, 241);
+            await Task.Delay(500);
+            await harness.Client.InjectButton();
+            await Task.Delay(1500);
+        }
+    }
+
+    [CompositorFact]
     public async Task ARecentFileOfTheProgramListIsOpened()
     {
         await using CompositorHarness harness = new();
@@ -212,7 +247,7 @@ public sealed class ShellFeatureTests
                 shown = true;
             }
 
-            await harness.Client.InjectMotion(450, 241);
+            await harness.Client.InjectMotion(450, 304);
             await Task.Delay(500);
             await harness.Client.InjectButton();
             await Task.Delay(1500);
