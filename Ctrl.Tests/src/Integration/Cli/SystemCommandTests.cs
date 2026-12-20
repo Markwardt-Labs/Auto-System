@@ -66,6 +66,7 @@ public sealed class SystemCommandTests : IAsyncLifetime
         Tool("xdg-mime", "echo \"xdg-mime $*\" >> \"$CALLS\"\ncase \"$1\" in\n  query) echo testviewer.desktop ;;\nesac");
         Tool("df", "printf '     Avail  1B-blocks\\n 84000000000 457000000000\\n'");
         Tool("gio", "echo \"gio $*\" >> \"$CALLS\"");
+        Tool("hostname", "echo test-box");
         Tool("locale", "if [ -f \"$CALLS\" ] && grep -q locale-gen \"$CALLS\"; then echo fr_FR.utf8; fi\necho C\necho de_DE.utf8\necho POSIX");
         foreach (string name in new[] { "du", "sort", "find", "grep", "xargs", "stat", "head", "sh", "ls", "mkdir", "dirname", "touch", "rm", "sleep" })
         {
@@ -155,7 +156,7 @@ public sealed class SystemCommandTests : IAsyncLifetime
     [Fact]
     public async Task EveryCommandHasTheSameFirstLineAndExplainsItself()
     {
-        Assert.Equal(44, commands.Length);
+        Assert.Equal(45, commands.Length);
         foreach (string command in commands)
         {
             Assert.Equal(firstLine, File.ReadLines(command).First());
@@ -470,6 +471,17 @@ public sealed class SystemCommandTests : IAsyncLifetime
         await Succeed("auto-brightness", "0");
         Assert.Contains("sudo -n brightnessctl --quiet set 1%", Called());
         Assert.Equal(1, (await Run("auto-brightness", "bright")).Exit);
+    }
+
+    [Fact]
+    public async Task TheComputerIsNamedAndBadNamesAreRefused()
+    {
+        Assert.Equal("test-box\n", await Succeed("auto-hostname"));
+        Assert.Equal("The computer is now called living-room\n", await Succeed("auto-hostname", "Living-Room"));
+        Assert.Contains("sudo -n hostnamectl set-hostname living-room", Called());
+        Assert.Contains("sudo -n sh -c", Called());
+        Assert.Equal(1, (await Run("auto-hostname", "bad name")).Exit);
+        Assert.Equal(64, (await Run("auto-hostname", "a", "b")).Exit);
     }
 
     [Fact]

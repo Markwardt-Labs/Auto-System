@@ -1,0 +1,24 @@
+#!/usr/bin/env -S ctrl --runtime auto-tools --daemon
+
+import "../Lib/Command" as Command
+import "../Lib/Machine" as Machine
+
+application
+  Name: "auto-hostname"
+  Description: "Reads or changes the name of the computer on the network"
+
+/// Prints the name of the computer, or gives it another one.
+///
+/// auto-hostname [name]
+/// name: letters, digits and hyphens, such as living-room-pc; it shows on the network and in the router
+function Main(...arguments: List<Text>) -> ExitCode
+  return Command.Guard("auto-hostname", () => Run(arguments))
+
+function Run(arguments: List<Text>) -> ExitCode
+  if arguments.Length == 0
+    Print(Machine.HostName())
+    return .Success
+  if arguments.Length == 1
+    Print("The computer is now called {Machine.SetHostName(arguments[0])}")
+    return .Success
+  return Command.Misused("auto-hostname")

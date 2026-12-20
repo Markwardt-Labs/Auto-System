@@ -123,6 +123,34 @@ function SetLocale(wanted: Text) -> Text
     throw "The language could not be changed: {changed.ErrorOutput.Trim()}"
   locale
 
+/// The name of this computer on the network.
+function HostName() -> Text
+  constant result = Process.Run(["hostname"])
+  if !result.Success || result.Output.Trim() == ""
+    throw "The name of the computer could not be read."
+  result.Output.Trim()
+
+/// Gives the computer another name on the network, in the system and in /etc/hosts (so that sudo does not stop finding it), and returns the name. A name has letters, digits and hyphens.
+function SetHostName(wanted: Text) -> Text
+  constant name = wanted.Trim().ToLowerCase()
+  if !RegularExpression.Test(r"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$", name)
+    throw "{wanted} cannot be a computer name: use letters, digits and hyphens, not starting or ending with a hyphen."
+  constant changed = Process.Run(["sudo", "-n", "hostnamectl", "set-hostname", name])
+  if !changed.Success
+    throw "The name could not be changed: {changed.ErrorOutput.Trim()}"
+  Process.Run(
+    [
+      "sudo",
+      "-n",
+      "sh",
+      "-c",
+      r"""
+      if grep -q '^127\.0\.1\.1' /etc/hosts; then sed -i "s/^127\.0\.1\.1.*/127.0.1.1\t$1/" /etc/hosts; else printf '127.0.1.1\t%s\n' "$1" >> /etc/hosts; fi
+      """,
+      "sh",
+      name])
+  name
+
 function AppsRuntime() -> Text?
   constant named = Environment.Get("AUTOSYS_APPS_RUNTIME")
   if named != null && named != ""
@@ -2122,3 +2150,20 @@ test ProgramsStartedByTheAgentSpeakTheLanguageOfTheSystem
   Assert(AppEnvironment().Contains("LANG=de_DE.UTF-8"))
   Automation.Stub(CurrentLocale, () => "C.UTF-8")
   Assert(!AppEnvironment().Any(item => item.StartsWith("LANG=")))
+
+test NamesTheComputerAndRefusesBadNames
+  Automation.Stub(Process.Run, command => Finished(""))
+  AssertEqual("my-laptop", SetHostName("  My-Laptop "))
+  AssertEqual(
+    ["sudo", "-n", "hostnamectl", "set-hostname", "my-laptop"],
+    Automation.CallsTo(Process.Run)
+      .Skip(Automation.CallsTo(Process.Run).Length - 2)
+      .First()
+      .First())
+  AssertEqual("my-laptop", Automation.CallsTo(Process.Run).Last().First().Last())
+  let said = ""
+  try
+    SetHostName("-bad name")
+  catch failure
+    said = failure.Message
+  Assert(said.Contains("cannot be a computer name"))
