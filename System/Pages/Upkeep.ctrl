@@ -1,6 +1,7 @@
 /// What keeps the computer as the user wants it, shown on the Configuration page: the requests the agent is asked again by itself, the saved states of the system and the access from a phone.
 
 import "../Lib/Kit.ctrl" as Kit
+import "../Lib/Machine" as Machine
 
 record Standing
   Id: Integer key
@@ -101,6 +102,85 @@ component StandingCard
     if unreachable != null
       Text(unreachable)
         Color: Theme.Danger
+    if problem != null
+      Text(problem)
+        Color: Theme.Danger
+
+/// The name of the computer on the network and the language of the system, with fields to change them.
+component ComputerCard
+  state hostName = ""
+  state language = ""
+  state newName = ""
+  state newLanguage = ""
+  state message: Text? = null
+  state problem: Text? = null
+
+  function Refresh()
+    try
+      hostName = Machine.HostName()
+      language = Machine.CurrentLocale()
+    catch failure
+      problem = failure.Message
+
+  function Rename()
+    problem = null
+    message = null
+    if newName.Trim() == ""
+      return
+    try
+      constant name = Machine.SetHostName(newName)
+      newName = ""
+      message = "The computer is now called {name}."
+      Refresh()
+    catch failure
+      problem = failure.Message
+
+  function ChangeLanguage()
+    problem = null
+    message = null
+    if newLanguage.Trim() == ""
+      return
+    try
+      constant locale = Machine.SetLocale(newLanguage)
+      newLanguage = ""
+      message = "The language is {locale}: programs you start from now on use it."
+      Refresh()
+    catch failure
+      problem = failure.Message
+
+  effect
+    constant task = Task.Start(Refresh)
+    OnCleanup(() => task.Cancel())
+
+  Kit.Card
+    Text "This computer"
+      FontSize: 16
+      FontWeight: .SemiBold
+    Text "Name on the network: {hostName}"
+      Color: Theme.TextMuted
+    Row
+      Gap: 8
+      Align: .Center
+      Input "New name, such as living-room-pc"
+        Grow: 1
+        Value <=> newName
+        on Submit(value) => Rename()
+      Button "Rename" => Rename()
+        Enabled: newName.Trim() != ""
+    Text "Language: {language}"
+      Color: Theme.TextMuted
+    Row
+      Gap: 8
+      Align: .Center
+      Input "Another language, such as de, fr or pt_BR"
+        Grow: 1
+        Value <=> newLanguage
+        on Submit(value) => ChangeLanguage()
+      Button "Change" => ChangeLanguage()
+        Enabled: newLanguage.Trim() != ""
+    if message != null
+      Text(message)
+        Color: Theme.TextMuted
     if problem != null
       Text(problem)
         Color: Theme.Danger

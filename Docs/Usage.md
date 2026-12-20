@@ -91,7 +91,7 @@ auto-notify "Done" "The build finished"   # --urgent; --group copy replaces the 
 auto-volume up | auto-volume 40 | auto-volume mute
 auto-brightness up | auto-brightness 60   # a laptop screen
 auto-keyboard de nodeadkeys              # the layout, at once and kept
-auto-hostname living-room-pc              # the name of the computer on the network; without a name it shows the current one
+auto-hostname living-room-pc              # (also a card on the Configuration page) the name of the computer on the network; without a name it shows the current one
 auto-language fr                         # the language of the system and of programs started from now on; generates it when missing; list shows the generated ones
 auto-night 2800                          # a warmer screen colour (6500 is normal)
 auto-awake on 30                         # keep the screen on for 30 minutes (off, blank)

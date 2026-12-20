@@ -153,6 +153,7 @@ component ConfigurationPage
             if setupFlow == null
               Upkeep.StandingCard()
               Upkeep.LockCard()
+              Upkeep.ComputerCard()
               Upkeep.UndoCard()
               Upkeep.PhoneCard()
       if message != null

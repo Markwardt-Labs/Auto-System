@@ -8,6 +8,8 @@ Layout of `System/`. `Shell.ctrl` owns the state and the windows. `Pages/` has o
 
 Drives. A watcher (every four seconds, once the setup is done) lists the unpluggable drives that hold a file system (`lsblk`, not swap, RAID or encrypted ones and not what the system uses), mounts each new one as the apps user with `udisksctl` (so it appears under `/run/media/apps` for every program) and toasts that it is ready; a failed mount is toasted with its reason. A drive that was ejected stays unmounted until it is unplugged. `auto-files eject` unmounts the mounted ones and powers their disks off.
 
+This computer. A card of the Configuration page (`Upkeep.ComputerCard`) shows the name of the computer and the system language and changes them through `Machine.SetHostName` and `Machine.SetLocale`, the same helpers as `auto-hostname` and `auto-language`.
+
 Lock password. The Configuration page has a card (`Upkeep.LockCard`) that sets, changes or removes the lock password through `FirstRun.ChangeLockPassword` and `FirstRun.RemoveLockPassword`, so the password never passes through the agent.
 
 Warnings. The status sampler also toasts once when the battery falls to 15% and again at 5% while it discharges (charging starts a new round), and once when the disk has under 5% free (it warns again after 10% was reached). They need no agent. The Print key (a compositor hotkey grabbed at start) saves a screenshot to the apps user's Pictures and toasts it (`Lib/Capture`, shared with `auto-capture`). The laptop keys for volume, mute, microphone mute, brightness and play, next and previous are grabbed the same way by Linux key code at start (ignored while the lock screen shows) and toast what they did; the player is driven through `playerctl` (`auto-media`).
